@@ -12,8 +12,18 @@ test_accounts and test_audit_fixes do.
 """
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# BEFORE anything from app/ is imported: app.settings reads DATABASE_URL
+# once, at import. This module used to import provisioner first, so every
+# test file's own temporary database was set too late and the whole suite
+# ran against the developer's storefront.db (found 2026-10-11: 195 test
+# purchases in it, and every run after the first failing on their ids).
+os.environ.setdefault(
+    "DATABASE_URL",
+    "sqlite:///" + os.path.join(tempfile.mkdtemp(prefix="sf-tests-"), "test.db").replace("\\", "/"))
 
 from app import provisioner  # noqa: E402
 

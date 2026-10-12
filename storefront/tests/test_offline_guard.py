@@ -13,6 +13,10 @@ class EveryTestFileIsOffline(unittest.TestCase):
                    if "import _offline" not in p.read_text(encoding="utf-8")]
         self.assertEqual(missing, [])
 
+    def test_the_suite_never_uses_the_developers_database(self):
+        from app import settings
+        self.assertNotIn("storefront.db", settings.DATABASE_URL)
+
     def test_the_probe_is_stubbed(self):
         from app import provisioner
         self.assertFalse(provisioner._domain_serves("example.invalid"))
