@@ -3331,8 +3331,7 @@ async function startTheRead() {
       throw err;
     }
   } catch (err) {
-    toast(`The read did not finish: ${err.message} — build the design plan on `
-          + "Prod. Design when you are ready.", true);
+    toast(`The read did not finish: ${err.message}`, true);
   } finally {
     /* `arming` must never outlive this call. There are two early returns
        ABOVE begin() — an analysis already exists, or no model is usable —
@@ -3369,24 +3368,6 @@ function bindScreenplayUpload(form, cap = null) {
     form.parentElement.querySelector("[data-f=up-gate-go]").onclick =
       () => showView("settings");
   }
-  /* ONE control (user, 2026-09-27: "you have two buttons. Upload a new
-     draft and Choose File. That's confusing right?"). It was the browser's
-     own file input — unstyled, `No file chosen` beside it — and then the
-     verb, disabled until the input had been used. So the live-looking
-     button was the browser's and the one dressed as the action was dead.
-
-     Now the verb IS the picker: it opens the file dialog, and choosing a
-     file submits. The OS dialog is the confirmation — cancelling it does
-     nothing — which is the same shape `Add images` has always had. The
-     native input stays in the form, hidden, because it is still what
-     carries the file. */
-  input.hidden = true;
-  input.required = false;   // a hidden required field blocks the submit it no longer guards
-  submit.type = "button";
-  submit.addEventListener("click", () => { if (!submit.disabled) input.click(); });
-  input.addEventListener("change", () => {
-    if (input.files.length) form.requestSubmit();
-  });
   const sync = () => {
     // First run: the verb does not exist until there is a file for it to
     // act on (user 2026-10-04). Replace keeps its stated disabled button.
@@ -3394,8 +3375,10 @@ function bindScreenplayUpload(form, cap = null) {
       submit.classList.toggle("hidden", noEngine || !input.files.length);
     submit.disabled = noEngine || !input.files.length;
     submit.title = noEngine
-      ? "Connect an AI model first — Settings → AI & engines" : "";
+      ? "Connect an AI model first — Settings → AI & engines"
+      : input.files.length ? "" : "Choose a screenplay file first";
   };
+  input.addEventListener("change", sync);
   sync();
   /* The upload takes seconds — the file goes up, the server extracts its
      text, and every quote the breakdowns cite is re-checked against the
@@ -3446,8 +3429,8 @@ function bindScreenplayUpload(form, cap = null) {
         ? `${cc.missing} OF ${cc.quotes_checked} CITED QUOTES MISSING`
         : "UPLOADED");
       toast(cc && cc.missing
-        ? `Draft uploaded — ${cc.missing} of ${cc.quotes_checked} cited quote(s) no longer found; review below.`
-        : "Draft uploaded." + (cc ? ` All ${cc.quotes_checked} cited quotes still present.` : ""));
+        ? `Draft uploaded — ${cc.missing} of ${cc.quotes_checked} cited quote(s) missing`
+        : "Draft uploaded");
       /* Before the view renders, not after: the stage must never draw the
          panels a read is about to hide.
 
@@ -5092,17 +5075,6 @@ async function renderWizard() {
         true));
   }
   if (wizAnalysis) wizACacheSet(wizAnalysis);
-  const spChars = state.screenplay?.text_chars;
-  $("#wiz-screenplay").innerHTML = state.screenplay
-    ? `${esc(state.screenplay.file)}${spChars ? ` &middot; ${spChars.toLocaleString()} CHARACTERS` : ""}
-       <button type="button" class="text-act" data-f="open-screenplay"
-         title="Open the original upload in a new tab — yours to read, never sent to a model">Open screenplay</button>`
-    : `<span class="badge REJECTED">NO SCREENPLAY</span>
-       <button type="button" class="text-act" data-f="go-screenplay">Upload it ↗</button>`;
-  $("[data-f=open-screenplay]", $("#wiz-screenplay"))
-    ?.addEventListener("click", () => window.open("/api/screenplay/file", "_blank"));
-  $("[data-f=go-screenplay]", $("#wiz-screenplay"))
-    ?.addEventListener("click", () => showView("screenplay"));
 
   // Engine state (user ruling 2026-08-01): keys live in Settings only —
   // the wizard's model selector states the gate when none are configured
@@ -5839,69 +5811,6 @@ async function renderWizard() {
       .catch(() => wizLangArt);
   };
 
-  /* A generated plate per design language (user 2026-09-28). Matched by
-     NAME, case-folded — the server owns the key. Until the Bible exists a
-     card waits; once it does, each confirmed language with no plate
-     renders on its own, one at a time, once per page (a failure is never
-     retried automatically — Generate retries it). */
-  let wizLangPlates = [], wizLangServerBusy = new Set();
-  let wizLangPlatesAsked = false, wizLangPlatesLoaded = false;
-  const wizLangLocalBusy = new Set(), wizLangAutoTried = new Set();
-  // A refusal before the render starts (the Bible contradicting an anchor)
-  // records nothing server-side; the card still has to say it failed.
-  const wizLangErr = new Map();
-  let wizLangQueueRunning = false, wizLangPoll = null;
-  const fold = n => String(n || "").trim().toLowerCase();
-  const plateFor = name => wizLangPlates.find(r => fold(r.name) === fold(name));
-  const plateBusy = name => wizLangLocalBusy.has(fold(name)) || wizLangServerBusy.has(fold(name));
-  const imageModelReady = () => !!state?.capability?.image?.usable;
-  const loadWizLangPlates = () => {
-    wizLangPlatesAsked = true;
-    return api("/api/design-languages/plates").then(r => {
-      wizLangPlates = r.plates || [];
-      wizLangServerBusy = new Set((r.rendering || []).map(fold));
-      wizLangPlatesLoaded = true;
-    }).catch(() => {});
-  };
-  const generateLangPlate = async (name, { auto = false } = {}) => {
-    wizLangLocalBusy.add(fold(name));
-    renderWorlds();
-    try {
-      const rec = await api("/api/design-languages/plates", { method: "POST", json: { name } });
-      wizLangPlates = [...wizLangPlates.filter(r => r.key !== rec.key), rec];
-      wizLangErr.delete(fold(name));
-    } catch (err) {
-      wizLangErr.set(fold(name), err.message);
-      if (!auto) toast(err.message, true);
-      await loadWizLangPlates();
-    } finally {
-      wizLangLocalBusy.delete(fold(name));
-      renderWorlds();
-    }
-  };
-  const langAutoQueue = () => {
-    if (wizLangQueueRunning || !wizLangPlatesLoaded || !bibleIsSaved() || !imageModelReady()) return;
-    const next = (getAnalysis()?.design_worlds || []).find(w =>
-      fold(w.name) && w.status !== "PROPOSED" && !plateFor(w.name)
-      && !plateBusy(w.name) && !wizLangAutoTried.has(fold(w.name)));
-    if (!next) return;
-    wizLangAutoTried.add(fold(next.name));
-    wizLangQueueRunning = true;
-    generateLangPlate(next.name, { auto: true })
-      .finally(() => { wizLangQueueRunning = false; langAutoQueue(); });
-  };
-  // Another tab (or a page reload mid-render) is rendering: look again
-  // until it lands, then paint it.
-  const langPollServer = () => {
-    if (wizLangPoll || !wizLangServerBusy.size) return;
-    wizLangPoll = setTimeout(async () => {
-      wizLangPoll = null;
-      if (activeView !== "wizard") return;
-      await loadWizLangPlates();
-      renderWorlds();
-    }, 4000);
-  };
-
   // Each card's thumbnail: rendered from a best guess before the Bible
   // exists, from the Bible after. Fetched once per stage render; the queue
   // above does the spending.
@@ -6459,9 +6368,9 @@ async function renderWizard() {
        subject has reference IMAGES has nothing to do with which acts it
        appears in. Nothing in this app maps a subject to an act — the
        read returns both and no edge between them — so there is no
-       condition to write. The cell states what would produce the answer,
-       always, until a subject is on a breakdown and the edge exists. */
-    return `<i class="cd-none">NOT UNTIL THIS SUBJECT IS ON A BREAKDOWN</i>`;
+       condition to write. A label, not the sentence about what would
+       produce the answer (user 2026-10-07: labels only). */
+    return `<i class="cd-none">NONE YET</i>`;
   };
 
   /* The subject's own screen (CAST_CHARACTER_SCREEN_2026-09-12).
@@ -6536,11 +6445,7 @@ async function renderWizard() {
                      || String(s.subtitle || "").trim()
                      || (s.traits || []).length);
     return !bibleIsSaved()
-        ? { why: "The Art Direction Bible is not saved yet, and a picture "
-               + "renders FROM it.", act: "Save the Bible in step 04", go: "bible" }
-      : !hasWords
-        ? { why: "NEEDS A DESCRIPTION", act: "", go: null }
-      : null;
+        ? { why: "NEEDS THE BIBLE", act: "Open it", go: "bible" }
       : !hasWords
         ? { why: "NEEDS A DESCRIPTION", act: "", go: null }
       : null;
@@ -6882,8 +6787,7 @@ async function renderWizard() {
     // READ went too — the locked picker already says the read ran.
     lockHost.innerHTML = (older
       ? `<span class="badge DRAFT">OLDER DRAFT</span> ${esc(a.screenplay || "")}` : "") + `
-      <button class="ghost" id="wiz-analyze-unlock" style="margin-left:${older ? 8 : 0}px">Rerun design review</button>
-      <span class="mini wiz-unlock-note">Selecting will show confirmation modal and details.</span>`;
+      <button class="ghost" id="wiz-analyze-unlock" style="margin-left:${older ? 8 : 0}px">Rerun design review</button>`;
     // The dialog IS the rerun (user 2026-09-28): no unlock step, no model
     // picker — it reads with the Settings script-read model.
     $("#wiz-analyze-unlock").onclick = async e => {
@@ -7230,9 +7134,8 @@ async function renderWizard() {
                 acts.some(a => a.title) ? "Rename the acts" : "Name the acts"}</button>`
         }</span></div>`,
         gate: bibleIsSaved() ? "" :
-          `<p class="loc-gate-one">No breakdown can be drafted until the Art
-             Direction Bible is saved.
-             <button type="button" class="text-act" data-f="loc-gate-go">Save it in step 04 &nearr;</button></p>`,
+          `<p class="loc-gate-one mono">NEEDS THE BIBLE &middot;
+             <button type="button" class="text-act" data-f="loc-gate-go">Open it &nearr;</button></p>`,
         headRow: WIZ_LOC_THEAD,
         placeholder: "find a location…",
         /* A workbook: one tab per act, and the act's locations under it
@@ -7396,7 +7299,6 @@ async function renderWizard() {
     // correct itself.
     if (!wizRefsAsked) loadWizRefs().then(renderWorlds);
     if (!wizLangArtAsked) loadWizLangArt().then(renderWorlds);
-    if (!wizLangPlatesAsked) loadWizLangPlates().then(renderWorlds);
     // Re-asked when a language is added, dropped or renamed — compared
     // with the names it was last ASKED for, so a pair of names the server
     // folds into one can never make this ask again on every paint.
@@ -7561,46 +7463,21 @@ async function renderWizard() {
       const chip = document.createElement("span");
       chip.className = "lang-card" + (open ? " open" : "") + (proposed ? " proposed" : "");
       chip.style.cursor = "pointer";
-      /* The picture, in order: this language's generated plate; a spinner
-         while it renders or while the Bible it renders from does not
-         exist yet; an approved panel in the language; a stated blank. */
       const shot = wizLangArt[String(w.name || "").trim().toUpperCase()];
-      const plate = plateFor(w.name);
-      const busy = plateBusy(w.name);
-      const ready = plate?.status === "ready";
-      const wait = t => `<span class="busy busy-inline lang-wait"><span class="spinner"></span>${t}</span>`;
-      const art = document.createElement("span");
-      let fill = "";
+      // An approved panel is a real example and wins. Otherwise the
+      // language's thumbnail, labelled with what it was rendered from.
       const prev = (wizLangPrev.languages || []).find(l =>
         l.name.toLowerCase() === String(w.name || "").trim().toLowerCase());
+      const art = document.createElement("span");
       const pic = shot || prev?.url || "";
-      if (ready && !busy) {
-        art.style.backgroundImage = `url('/api/design-languages/plates/${encodeURIComponent(plate.key)}/image?v=${encodeURIComponent(plate.made_at || "")}')`;
-      } else if (pic) {
-        art.style.backgroundImage = `url("${pic}")`;
-      }
       art.className = "lang-shot" + (pic ? "" : " none");
-      if (busy) {
-        fill = wait("Generating");
-      } else if (!bibleIsSaved()) {
-        fill = wait("Waiting for art bible");
-      } else if (shot) {
-        art.style.backgroundImage = `url("${shot}")`;
-      } else if (!imageModelReady()) {
-        fill = `<i>No image model connected.</i>`;
-      } else if (plate?.status === "failed" || wizLangErr.has(fold(w.name))) {
-        fill = `<i title="${esc(wizLangErr.get(fold(w.name)) || plate?.error || "")}">Didn't render.</i>`;
-      } else if (proposed || wizLangAutoTried.has(fold(w.name))) {
-        fill = `<i>Not generated yet.</i>`;
-      } else {
-        fill = wait("Queued");
-      }
-      art.innerHTML = fill;
+      if (pic) art.style.backgroundImage = `url("${pic}")`;
+      const nextWord = prev?.next_basis === "bible" ? "from the Bible" : "a best guess";
       if (!shot && prev?.rendering) {
         art.className = "lang-shot" + (prev.url ? "" : " none");
         art.insertAdjacentHTML("beforeend",
           `<span class="lang-basis"><span class="busy busy-inline work">`
-          + `<span class="spinner"></span><span class="busy-label">Rendering ${prev?.next_basis === "bible" ? "from the Bible" : "a best guess"}…</span>`
+          + `<span class="spinner"></span><span class="busy-label">Rendering ${nextWord}…</span>`
           + `</span></span>`);
       } else if (!shot && prev?.url) {
         const label = prev.basis === "bible" ? "FROM THE BIBLE" : "BEST GUESS";
@@ -7661,7 +7538,7 @@ async function renderWizard() {
       }
       chip.title = `${w.description || ""}\nClick to ${open ? "collapse" : "expand"}.`;
       chip.onclick = e => {
-        if (e.target.closest(".prop-act, .lang-gen")) return;
+        if (e.target.closest(".prop-act")) return;
         open ? expandedWorlds.delete(i) : expandedWorlds.add(i);
         renderWorlds();
       };
@@ -7683,8 +7560,6 @@ async function renderWizard() {
       $("[data-f=edit]", rows[rows.length - 1])?.click();
     };
     tagHost.append(addChip);
-    langAutoQueue();
-    langPollServer();
     if (proposedN) tagHost.insertAdjacentHTML("afterend",
       `<p class="mini">The self-check found ${proposedN === 1 ? "a named group" : `${proposedN} named groups`} no language covers. Confirming writes its Bible section; the read never adds one itself.</p>`);
     worlds.forEach((w, i) => {
@@ -8004,7 +7879,7 @@ async function renderWizard() {
              { key: "questions", label: "Open questions" },
              { key: "period", label: "Period" }],
     });
-    lad.phase("assemble", `Sending the screenplay to ${selectedModelLabel($("#wiz-provider")) || modelLabel}.`);
+    lad.phase("assemble", `Sending the screenplay to ${modelLabel}`);
     try {
       lad.phase("read", "");
       const analysis = await api("/api/wizard/analyze", {
@@ -9062,8 +8937,7 @@ async function renderWizard() {
       $("#style-status").innerHTML = `<span class="badge LOCKED">REV ${r.rev}</span> saved`;
       updateBand();  // Breakdowns unlock themselves right now, visibly
       syncSwatchGen();  // the step-1 swatch gate arms itself right now too
-      renderWorlds();   // design-language plates stop waiting and start
-      toast("Art Direction Bible saved — Breakdowns are open.");
+      toast("Bible saved");
       return true;
     } catch (err) { toast(err.message, true); return false; }
   };

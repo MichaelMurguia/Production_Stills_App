@@ -24,14 +24,13 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2866 tests** across 143 files.
+**2922 tests** across 145 files.
 
 
-## Product app — 2636 tests in 126 files
+## Product app — 2689 tests in 127 files
 
 | File | Tests | What it holds |
 |---|---:|---|
-| `test_a_design_language_has_a_plate.py` | 18 | A design language gets its own generated plate. |
 | `test_a_pass_does_not_outlive_its_key.py` | 9 | A stored test result must not outlive the credential it tested. |
 | `test_a_read_names_the_draft_it_read.py` | 16 | A read names the draft it read, and a stage does not retract itself. |
 | `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
@@ -150,7 +149,7 @@ temp home and external services are faked.
 | `test_the_findings_read_in_order.py` | 22 | The findings show what the read found, not just how much of it. |
 | `test_the_pdf_never_reaches_a_model.py` | 12 | The raw upload is for the user to read. |
 | `test_the_read_is_paced_and_the_logline_leads.py` | 26 | The read stops pretending to take a minute, and the logline leads. |
-| `test_the_release_review_findings.py` | 54 | Eight defects found reviewing the 2026.08.05.90 batch, and their fixes. |
+| `test_the_release_review_findings.py` | 49 | Eight defects found reviewing the 2026.08.05.90 batch, and their fixes. |
 | `test_token_economy.py` | 12 | What a model call costs, and what happens when it runs out. |
 | `test_tutorial_does_not_poll.py` | 9 | An idle tab must not talk to the server. |
 | `test_tutorials.py` | 42 | The tutorial system: content, vocabulary, and the two places it can rot. |
@@ -161,7 +160,7 @@ temp home and external services are faked.
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
 
 
-## Storefront — 232 tests in 18 files
+## Storefront — 233 tests in 18 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -173,7 +172,7 @@ temp home and external services are faked.
 | `test_fleet_autoupdate.py` | 5 | The fleet updates itself when a push deploys the storefront (user ruling 2026-08-12: "update automatically when you push changes"). |
 | `test_fulfillment.py` | 3 | Fulfillment invariants: idempotency on stripe_session_id, detached-safe returns, and Stripe-shaped (attribute-only, no dict .get()) field access. |
 | `test_mail_paths.py` | 17 | Mail, end to end — the send path and the receive path. |
-| `test_offline_guard.py` | 2 | Every storefront test file imports _offline, so no test reaches the network. |
+| `test_offline_guard.py` | 3 | Every storefront test file imports _offline, so no test reaches the network. |
 | `test_pipeline.py` | 3 | The /pipeline page: static, always 200, and its provenance claims stay tied to the real Beltminers record (STORE_DESIGN_SYSTEM §6 — true numbers). |
 | `test_provisioner.py` | 11 | Provisioning invariants: cloud fulfillment queues a workspace; reconcile converges PENDING → ACTIVE exactly once with a configured Railway; missing co |
 | `test_recovery_and_export.py` | 9 | Tier A invariants: license recovery is anti-enumeration and env-gated, legal pages exist, the entitlement export hides without its token and never lea |

@@ -2189,6 +2189,7 @@ different vocabularies, and a ruling for one is not a ruling for the other.
 
 ## Changelog
 
+- **2026-10-16** — MERGE RECONCILED (01aa17a joined two branches and was pushed broken: `app.js` did not parse). RETIRED: my 2026-09-28 design-language plates (`.lang-gen`, `.lang-wait`, `/api/design-languages/plates`) in favour of the 2026-10-04 best-guess-then-Bible thumbnails; my 2026-09-27 one-control upload in favour of the 2026-10-04 file-first reveal; the "Selecting will show confirmation modal and details." line (2026-10-07 labels-only). KEPT: no READ badge, Rerun design review and its dialog.
 - **2026-09-28** — Design-language plates: `/api/design-languages/plates`, `.lang-gen`, `.lang-wait`; the Bible save starts them.
 - **2026-09-28** — The rerun dialog (`.rr`, three outcome columns + cost footer) runs the read with the script-read model; a hand-typed period or act names survive a rerun. Copy → Voice section added from the user's edits.
 - **2026-09-28** — Stage 02 read line is `Unlock & re-run` only — no READ badge; the MODEL picker and its label hide once read and return on Unlock (file, upload/read dates and model removed; an older draft keeps its filename). The period card drops "Every render is held to this".

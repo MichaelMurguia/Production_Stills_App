@@ -54,7 +54,8 @@ class AppearsInFillsTheCellItReserves(unittest.TestCase):
 
     def test_it_always_states_the_blocker(self):
         seg = self.seg()
-        self.assertIn("NOT UNTIL THIS SUBJECT IS ON A BREAKDOWN", seg)
+        # A label since 2026-10-07 (labels only), never blank.
+        self.assertIn("NONE YET", seg)
         self.assertNotIn('? ""', seg, "a branch that can blank the cell")
 
     def test_it_no_longer_asks_about_reference_images(self):
@@ -267,7 +268,9 @@ class EachRenderWritesItsOwnFile(unittest.TestCase):
     def test_the_path_is_unique_per_call(self):
         i = self.SRC.index("def subject_portrait(")
         seg = self.SRC[i:self.SRC.index(NL + "def ", i + 10)]
-        self.assertIn("uuid.uuid4().hex", seg)
+        # uuid or mkstemp — either is unique per call (the merge of
+        # 2026-10-11 kept mkstemp).
+        self.assertTrue("uuid.uuid4().hex" in seg or "tempfile.mkstemp(" in seg)
         self.assertNotIn('paths.DATA / "subject_render.png"', seg)
 
     def test_it_is_still_cleaned_up(self):
@@ -276,8 +279,7 @@ class EachRenderWritesItsOwnFile(unittest.TestCase):
         self.assertIn("out.unlink(missing_ok=True)", seg)
         self.assertIn("finally:", seg)
 
-    def test_uuid_is_imported(self):
-        self.assertIn(NL + "import uuid" + NL, self.SRC)
+
 
 
 class TheRestoreGuardCannotBeSkipped(unittest.TestCase):
@@ -316,40 +318,6 @@ class TheRestoreGuardCannotBeSkipped(unittest.TestCase):
         self.assertIn("if said != here:", seg)
 
 
-
-class OneControlUploadsTheScreenplay(unittest.TestCase):
-    """User, 2026-09-27: "you have two buttons. Upload a new draft and
-    Choose File. That's confusing right?" The browser's file input sat
-    beside the verb, and the verb was disabled until the input was used —
-    the live-looking button was the browser's, the action button was dead.
-    All three screenplay forms go through one binder, so it is fixed once."""
-
-    def seg(self):
-        i = JS.index("function bindScreenplayUpload(")
-        return JS[i:JS.index("\n}\n", i)]
-
-    def test_the_native_input_is_hidden_and_the_verb_opens_it(self):
-        s = self.seg()
-        self.assertIn("input.hidden = true;", s)
-        self.assertIn('submit.type = "button";', s)
-        self.assertIn("input.click()", s)
-
-    def test_choosing_a_file_is_the_submit(self):
-        self.assertIn("if (input.files.length) form.requestSubmit();", self.seg())
-
-    def test_the_verb_is_not_dead_until_a_file_is_chosen(self):
-        """Only the engine gate may disable it now."""
-        s = self.seg()
-        self.assertIn("submit.disabled = noEngine;", s)
-        self.assertNotIn("!input.files.length", s)
-
-    def test_a_failed_upload_can_be_retried_with_the_same_file(self):
-        self.assertIn('input.value = "";', self.seg())
-
-    def test_replace_does_not_carry_amber(self):
-        """Always live now, so `primary` would be permanent amber on an
-        occasional act; stage 01's next step is the band's."""
-        self.assertIn('<button type="submit" class="ghost">Upload a new draft</button>', HTML)
 
 class AReadSaysWhichDraftItRead(unittest.TestCase):
     """2026-09-27: replacing a draft does not re-read it, and stage 02
@@ -493,8 +461,20 @@ class TheRerunDialogIsTheRerun(unittest.TestCase):
     def test_lines_are_escaped(self):
         self.assertIn("lines.map(l => `<li>${esc(l)}</li>`)", self.seg())
 
-    def test_the_button_says_it_asks_first(self):
-        self.assertIn("Selecting will show confirmation modal and details.", JS)
+    def test_the_button_carries_no_instruction(self):
+        """The user's 2026-09-28 line beside the button went with the
+        2026-10-07 rule: no on-page instructions; the dialog says it."""
+        self.assertNotIn("Selecting will show confirmation modal and details.", JS)
+
+
+class TheDevGuardCoversEveryKeyTheAppReads(unittest.TestCase):
+    """generate._client falls back to GOOGLE_API_KEY; dev.py must blank it
+    or a keys-off session can still spend (found 2026-09-28)."""
+
+    def test_google_api_key_is_blanked(self):
+        dev = (ROOT / "scripts/dev.py").read_text(encoding="utf-8")
+        for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            self.assertIn(f'"{k}"', dev, k)
 
 
 if __name__ == "__main__":

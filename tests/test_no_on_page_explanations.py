@@ -132,8 +132,10 @@ class TheDesignPlanStepCarriesNoReadLineOrModel(unittest.TestCase):
     def test_the_read_line_is_the_mark_and_its_verb(self):
         i = JS.index("const renderAnalyzeLock = () => {")
         seg = JS[i:i + 1600]
-        self.assertIn('<span class="badge APPROVED">READ</span>', seg)
-        self.assertIn("Unlock &amp; re-run", seg)
+        # The READ badge went on the user's word (2026-09-28: "remove"), and
+        # Unlock & re-run became Rerun design review, whose dialog runs it.
+        self.assertNotIn('<span class="badge APPROVED">READ</span>', seg)
+        self.assertIn("Rerun design review", seg)
         for gone in ("`uploaded ${", "`read ${", "`by ${"):
             self.assertNotIn(gone, seg, gone)
 

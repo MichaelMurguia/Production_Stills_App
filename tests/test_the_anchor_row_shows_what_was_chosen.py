@@ -408,10 +408,6 @@ class ThePeriodSaysWhatTheReadFound(unittest.TestCase):
 
     def test_unstated_is_not_treated_as_a_value(self):
         """The scan is TOLD to answer UNSTATED when the screenplay does not
-
-
-    def test_unstated_is_not_treated_as_a_value(self):
-        """The scan is TOLD to answer UNSTATED when the screenplay does not
         fix a period, and that string is truthy — so the card offered
         "Edit" and claimed every render was held to it."""
         s = self.seg()

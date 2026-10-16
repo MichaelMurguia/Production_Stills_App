@@ -58,17 +58,13 @@ class DesignLanguagesLeadWithAPicture(unittest.TestCase):
         scoped to a language is a vocabulary nothing on this screen
         teaches; a panel is what the language actually produced, and
         every production gets panels."""
-        # 2026-09-28: a generated plate leads; the panel is the fallback
-        # when there is no plate (user: "have a generate button").
         i = JS.index("const shot = wizLangArt[")
-        seg = JS[i:JS.index("chip.append(art);", i)]
+        seg = JS[i:i + 900]
         self.assertIn('String(w.name || "").trim().toUpperCase()', seg)
         # A real panel still wins (2026-10-04): the language's thumbnail
         # fills the card only when no approved panel exists.
         self.assertIn("const pic = shot || prev?.url", seg)
         self.assertIn('art.style.backgroundImage = `url("${pic}")`', seg)
-        self.assertIn('art.style.backgroundImage = `url("${shot}")`', seg)
-        self.assertLess(seg.index("if (ready && !busy)"), seg.index("} else if (shot) {"))
         self.assertNotIn("wizRefs", seg)
 
     def test_the_server_derives_it_from_approved_panels(self):
@@ -98,8 +94,6 @@ class DesignLanguagesLeadWithAPicture(unittest.TestCase):
         # label, the one the user named: "NO PANELS YET".
         self.assertIn("NO PANELS YET", seg)
         self.assertNotIn("Examples will appear here from your panels.", seg)
-        for said in ('"Waiting for art bible"', "No image model connected.", "Didn't render."):
-            self.assertIn(said, seg, said)
         self.assertNotIn("SCOPED", seg)
         b = CSS.split(NL + ".lang-shot.none {")[1].split("}")[0]
         self.assertIn("repeating-linear-gradient", b)
