@@ -471,3 +471,17 @@ delta as new instructions.
   hand ON THE BOARDS. Nothing was restored here because nothing of that
   kind was cut here: sluglines, act headings, `TURNS ON` provenance,
   cast tallies and subject facts were all verified present after the pass.
+
+- **PRODUCTION_DESIGN_R4_BENTO_2026-10-16.md** + **README_2026-10-16.md** —
+  implemented 2026-10-16, folded into `app/static/DESIGN_SYSTEM.md`
+  (Uncanonized table + Changelog). Arrived inside `design_handoff/Style Rev.zip`
+  and was never committed to the tree. Production Design opens on an
+  Overview of named, bordered panels; six tabs with counts; item pages with
+  a breadcrumb and a filmstrip. Two calls the plan left open, made and
+  flagged for review: the model test (not one of the six tabs) sits at the
+  foot of Style anchors; the anchor page shows every style in its library
+  rather than six. **The same zip re-synced 21 older plans**, all already
+  ledgered above except `TREATMENT_LAYER_2026-09-13.md` +
+  `styles-treatment.css`, which were NOT implemented: the README names one
+  plan this pass, and the stylesheet sets `--t-scale` back to 1, against
+  the user's 2026-09-13 ruling to make everything 20% smaller.

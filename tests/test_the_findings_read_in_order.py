@@ -168,7 +168,8 @@ class EnvironmentsAreAGridOfCards(unittest.TestCase):
 
     def test_the_name_the_description_and_the_count_are_on_the_card(self):
         s = self.seg()
-        self.assertIn('<span class="ah-role mono">${esc(env.name || "(unnamed)")}</span>', s)
+        # R4 (2026-10-16): the name rides the scrim with the count.
+        self.assertIn('<span class="ah-name env-name">${esc(env.name || "(unnamed)")}</span>', s)
         self.assertIn('<span class="ah-line env-desc">${esc(env.notes', s)
         self.assertIn("${locs.length} LOCATION${locs.length === 1", s)
 
@@ -181,7 +182,10 @@ class EnvironmentsAreAGridOfCards(unittest.TestCase):
         self.assertIn('["BIBLE CHANGED", ""]', s)
 
     def test_the_click_opens_the_room_with_locations_and_editing(self):
-        self.assertIn("card.onclick = () => openEnvModal(env, i, patchEnvs, ep);", self.seg())
+        # R4 (2026-10-16): the card opens the environment's PAGE; the room
+        # is that page's Edit.
+        self.assertIn('card.onclick = () => pdOpen("world", { kind: "env", i, name: env.name || "" });', self.seg())
+        self.assertIn("pdEnvEdit = i => openEnvModal(envs[i], i, patchEnvs,", JS)
         i = JS.index("async function openEnvModal(env, idx, patchEnvs, ep = null)")
         room = JS[i:i + 6000]
         self.assertIn("LOCATIONS THAT INHERIT THIS", room)

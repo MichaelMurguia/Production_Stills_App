@@ -654,13 +654,8 @@ class TokenContractTests(unittest.TestCase):
     def test_pd_v3_rail_and_headings(self):
         """D2: current chip bordered accent-line on --panel2, done numbers
         --ok; D1: Courier step headings and faint condition lines."""
-        self.assert_decls(".rail-chip.current", [
-            "border: 1px solid var(--accent-line)", "background: var(--panel2)"])
-        self.assert_decls(".rail-chip.done .rail-num", ["color: var(--ok)"])
-        # 2026-09-28: each chip bordered, so the rail reads as buttons.
-        self.assert_decls(".rail-chip", ["border: 1px solid var(--line)",
-                                         "background: var(--field)"])
-        self.assert_decls(".rail-chip:hover", ["border-color: var(--line-bright)"])
+        # The rail went with R4 (2026-10-16); the tabs carry the current mark.
+        self.assert_decls(".pd-tab.on", ["border-bottom-color: var(--accent)"])
         # 2026-09-28: the rerun dialog — outcome colours on the column rules.
         self.assert_decls(".rr-kept", ["border-top-color: var(--ok)"])
         self.assert_decls(".rr-added", ["border-top-color: var(--hold)"])
@@ -1365,7 +1360,9 @@ class TheReadPanelIsLegibleAndHasOneAmber(unittest.TestCase):
                            "the live bar and a done bar are the same value")
 
     def test_the_panel_carries_exactly_one_amber(self):
-        block = CSS.split(".rd {")[1]
+        # Bounded by the next UNCANONIZED block: it used to run to the end
+        # of the file, which held only while this was the last block.
+        block = CSS.split(".rd {")[1].split("/* UNCANONIZED")[0]
         uses = [ln.strip() for ln in block.splitlines()
                 if "--accent" in ln and not ln.strip().startswith(("*", "/*"))]
         self.assertEqual(len(uses), 1, f"read panel ambers: {uses}")

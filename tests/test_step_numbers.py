@@ -44,87 +44,61 @@ def step_of(needle: str) -> int:
     return opens[-1][1]
 
 
-def rail() -> dict[str, int]:
-    """The rail's own labels, which are what the user reads on screen."""
-    m = re.search(r"const RAIL = \[(.*?)\];", JS, re.S)
-    assert m, "the six-step rail must be declared as RAIL"
-    return {label.lower(): int(n)
-            for n, label in re.findall(r'\[(\d+), "([^"]+)"\]', m.group(1))}
+CSS = (ROOT / "app" / "static" / "styles.css").read_text(encoding="utf-8")
 
 
-class TheRailAgreesWithThePanels(unittest.TestCase):
-    """Two independent statements of the same numbering."""
-
-    def test_the_bible_panel_is_the_rail_s_bible_chip(self):
-        self.assertEqual(step_of('id="wiz-draft"'), rail()["bible"])
-
-    def test_the_design_plan_panel_is_the_rails_design_plan_chip(self):
-        """Renamed 2026-08-28. "Script scene scan" named a mechanism and
-        collided with stage 01, which also calls itself a read."""
-        self.assertEqual(step_of("<h2>Build Design Plan"), rail()["design plan"])
-
-    def test_the_model_test_is_last(self):
-        self.assertEqual(rail()["test"], max(rail().values()))
+def tabs() -> dict:
+    """Since R4 (2026-10-16) the TABS are what the user reads on screen; the
+    CSS says which numbered panel each tab shows. {tab label: step}."""
+    seg = JS[JS.index("const PD_TABS = ["):JS.index("const PD_LABEL")]
+    labels = dict(re.findall(r'\["(\w+)", "([^"]+)"\]', seg))
+    rule = r'body\[data-pd-tab="(\w+)"\] \.wiz-v3 > \.panel\.step\[data-step="(\d)"\]'
+    out = {}
+    for tab, n in re.findall(rule, CSS):
+        out.setdefault(labels[tab].lower(), int(n))
+    return out
 
 
-class CopyPointsAtTheRightStep(unittest.TestCase):
+class TheTabsAgreeWithThePanels(unittest.TestCase):
+    """Two independent statements of where things live."""
 
-    def bible(self):
-        return step_of('id="wiz-draft"')
+    def test_the_bible_tab_shows_the_bible_panel(self):
+        self.assertEqual(step_of('id="wiz-draft"'), tabs()["bible"])
 
-    def palette(self):
-        return step_of('<div class="wiz-col" data-role="COLOR_PALETTE">')
+    def test_the_world_tab_shows_the_design_plan_panel(self):
+        self.assertEqual(step_of("<h2>Build Design Plan"), tabs()["world"])
 
-    def test_the_palette_origin_line_points_at_the_bible(self):
-        i = JS.index("const paletteOrigin")
-        seg = JS[i:i + 2000]
-        for m in re.finditer(r"[Ss]tep (\d+)", seg):
-            self.assertEqual(int(m.group(1)), self.bible(),
-                             f"palette origin says step {m.group(1)}, "
-                             f"the Bible is step {self.bible()}")
+    def test_the_anchors_tab_shows_the_anchor_panel(self):
+        self.assertEqual(step_of('data-role="WORLD_TEXTURE"'), tabs()["style anchors"])
 
-    def test_the_empty_bible_toast_points_somewhere_real(self):
-        """It names the control rather than a step now — the button is on
-        the same panel, and "above" cannot go stale the way a number can.
-        If it ever names a step again, that step must be the Bible's."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. An error keeps its
-        # reason and drops its advice — so it no longer points anywhere,
-        # and therefore cannot point at a wrong step.
+    def test_the_model_test_rides_with_the_anchors(self):
+        """Not one of R4's six tabs; it tests the anchors and the Bible, so
+        it sits at the foot of Style anchors."""
+        self.assertIn('body[data-pd-tab="anchors"] .wiz-v3 > .panel.step[data-step="5"]', CSS)
+
+
+class CopyPointsAtTheRightPlace(unittest.TestCase):
+    """No step numbers are on screen any more, so copy names a TAB. A
+    leftover "step N" points at nothing the user can see."""
+
+    def test_no_copy_points_at_a_step_number(self):
+        html = re.sub(r"<!--.*?-->", "", HTML, flags=re.S)
+        for pat in (r"Production Design step \d", r"[Ss]tep \d built the design plan"):
+            self.assertNotRegex(html, pat)
+        self.assertNotRegex(WIZ, r"Bible first \(step \d\)")
+
+    def test_the_server_refusal_names_the_bible_tab(self):
+        self.assertIn("Draft and save the Bible first (Bible tab).", WIZ)
+
+    def test_the_empty_bible_toast_points_nowhere(self):
+        # RULED 2026-10-07 (user): an error keeps its reason, drops advice.
         self.assertIn('toast("The bible is empty", true)', JS)
         self.assertNotRegex(JS, r"The bible is empty — ")
 
-    def test_the_server_refusal_points_at_the_bible(self):
-        m = re.search(r"Draft and save the Bible first \(step (\d+)\)", WIZ)
-        self.assertTrue(m, "the refusal must name where to go")
-        self.assertEqual(int(m.group(1)), self.bible())
-
-    def test_the_swatch_result_names_the_palette_s_own_step(self):
-        """The act and its result were two steps apart until 2026-08-29 —
-        generation reads the saved Bible in step 4 and the swatches landed
-        in step 1. Colour moved to the Bible, so they are one step now and
-        the line says "beside this" rather than pointing away."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The standing
-        # "LANDS IN STEP n" line went; the RESULT still names where the
-        # swatches landed and links there.
+    def test_the_swatch_result_names_where_they_landed(self):
         self.assertNotRegex(JS, r"LANDS IN STEP (\d+) / COLOUR")
         self.assertIn("PROPOSED IN COLOR PALETTE · ", JS)
         self.assertIn('data-f="sw-goto">REVIEW THEM</button>', JS)
-
-    def test_the_cast_pointer_names_the_cast_step(self):
-        cast = rail()["cast"]
-        for text, where in ((JS, "app.js"), (HTML, "index.html")):
-            for m in re.finditer(r"cast (?:the film )?in Production Design "
-                                 r"step (\d+)", text):
-                self.assertEqual(int(m.group(1)), cast, where)
-
-    def test_the_design_plan_pointers_name_the_design_plan_step(self):
-        """Copy elsewhere that sends the user to this step must name the
-        step it is actually at. Renamed 2026-08-28 with the step."""
-        n = rail()["design plan"]
-        for m in re.finditer(r"[Ss]tep (\d+) built the design plan", HTML):
-            self.assertEqual(int(m.group(1)), n)
-        for m in re.finditer(r"design plan in Step (\d+)", JS):
-            self.assertEqual(int(m.group(1)), n)
 
 
 if __name__ == "__main__":

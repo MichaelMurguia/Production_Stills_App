@@ -1731,9 +1731,6 @@ details.meta pre {
 .env-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
 @media (max-width: 1100px) { .env-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .env-cards { grid-template-columns: 1fr; } }
-.env-card .ah-role { right: 10px; color: var(--ink); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.env-card:has(.ah-state) .ah-role { right: 130px; }
 .env-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
   overflow: hidden; }
 .env-count { font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-faint); }
@@ -3219,17 +3216,6 @@ body[data-cast="1"] .wiz-head { display: none; }
   color: var(--ink); margin: 0; letter-spacing: -.01em; }
 .wiz-head-label { font-family: var(--mono); font-size: var(--t-body); font-weight: 700;
   letter-spacing: .12em; color: var(--ink); white-space: nowrap; }
-/* UNCANONIZED — 2026-09-28 — the rail reads as buttons (user: "I was not
-   sure what I could click"). Separators alone made it a line of labels. */
-.step-rail { display: flex; gap: 6px; flex-wrap: wrap; }
-.rail-chip { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .06em;
-  color: var(--ink-dim); background: var(--field); border: 1px solid var(--line);
-  padding: 7px 12px; cursor: pointer; white-space: nowrap; }
-.rail-chip:hover { color: var(--ink); border-color: var(--line-bright); }
-.rail-chip.current { border: 1px solid var(--accent-line);
-  background: var(--panel2); color: var(--ink); }
-.rail-chip.done .rail-num { color: var(--ok); }
-.rail-num { font-weight: 700; }
 .wiz-v3 h2 { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .1em;
   text-transform: uppercase; font-weight: 700; }
 .step-cond { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .06em;
@@ -5435,4 +5421,223 @@ code, pre,
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
 .mf-color input[type=text] {
   font-size: var(--t-body);
+}
+
+/* UNCANONIZED — 2026-10-16 — PRODUCTION_DESIGN_R4_BENTO
+   Production Design as an Overview with primary tabs and item pages. The
+   tab bar is the page's only navigation; a tab SHOWS the parts of the
+   stage that belong to it (body[data-pd-tab], set by app.js). The plan's
+   hex values transliterate to --bg, --line, --ink and --ink-dim. Type by
+   role, on the scaled table. */
+
+/* ---- header and tabs */
+.wiz-head.pd-head { display: block; padding: 0; margin: 0 0 16px; }
+.pd-title-row { display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 4px 0 6px; }
+.pd-head .wiz-stage-title { font-size: var(--t-head); font-weight: 600; }
+.pd-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.pd-tab { font-family: var(--sans); font-size: var(--t-body); font-weight: 600;
+  color: var(--ink-dim); background: none; border: 0; border-bottom: 2px solid transparent;
+  margin-bottom: -1px; padding: 14px 20px; cursor: pointer; white-space: nowrap; }
+.pd-tab:hover { color: var(--ink); background: var(--bg); }
+/* The current tab: the one amber on the bar, sitting on its hairline. */
+.pd-tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+.pd-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pd-tab-n { font-family: var(--mono); font-size: var(--t-mark); font-weight: 400;
+  color: var(--ink-faint); letter-spacing: .06em; margin-left: 8px; }
+
+/* ---- which parts of the stage each tab shows */
+.pd-overview, .pd-item { display: none; }
+body[data-pd-tab] .wiz-v3 > .panel.step,
+body[data-pd-tab] .wiz-v3 > .wiz-logline { display: none; }
+body[data-pd-tab="anchors"] .wiz-v3 > .panel.step[data-step="1"],
+body[data-pd-tab="anchors"] .wiz-v3 > .panel.step[data-step="5"],
+body[data-pd-tab="world"] .wiz-v3 > .panel.step[data-step="2"],
+body[data-pd-tab="locations"] .wiz-v3 > .panel.step[data-step="2"],
+body[data-pd-tab="bible"] .wiz-v3 > .panel.step[data-step="4"] { display: block; }
+body[data-pd-tab="overview"]:not([data-pd-item]) .pd-overview { display: block; }
+body[data-pd-item] .pd-item { display: block; }
+body[data-pd-item][data-pd-tab] .wiz-v3 > .panel.step { display: none; }
+/* The tab names the section, so the step headings go. */
+body[data-pd-tab] .wiz-v3 > .panel.step > h2 { display: none; }
+body[data-pd-tab="world"] #wiz-locs-sec,
+body[data-pd-tab="world"] #wiz-subj-sec { display: none; }
+body[data-pd-tab="locations"] .panel.step[data-step="2"] > :not(#wiz-analysis),
+body[data-pd-tab="locations"] #wiz-analysis > :not(#wiz-locs-sec) { display: none; }
+/* No steps on screen: the panels lose their gutter numbers. */
+body[data-pd-tab] .wiz-v3 > .panel.step { padding-left: 20px; }
+body[data-pd-tab] .wiz-v3 > .panel.step::before,
+body[data-pd-tab] .wiz-v3 > .panel.step::after { display: none; }
+/* Style anchors, all four in one group: world texture and cinematography
+   two rows high, board rendering beside the palette. */
+body[data-pd-tab="anchors"] .wiz-cols-anchors {
+  grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch;
+  grid-template-areas: "lm lm lb" "wt ci br" "wt ci pa"; }
+body[data-pd-tab="anchors"] .wiz-cols-anchors .wiz-span2 { grid-area: lm; }
+body[data-pd-tab="anchors"] .wiz-cols-anchors .wiz-label-boards { grid-area: lb; }
+body[data-pd-tab="anchors"] .wiz-col[data-role="WORLD_TEXTURE"] { grid-area: wt; }
+body[data-pd-tab="anchors"] .wiz-col[data-role="CINEMATOGRAPHY_STYLE"] { grid-area: ci; }
+body[data-pd-tab="anchors"] .wiz-col[data-role="BOARD_RENDERING_STYLE"] { grid-area: br; }
+body[data-pd-tab="anchors"] .wiz-col[data-role="COLOR_PALETTE"] { grid-area: pa; }
+body[data-pd-tab="anchors"] .wiz-cols-anchors .wiz-col { display: flex; flex-direction: column; }
+body[data-pd-tab="anchors"] .wiz-cols-anchors .anchor-hero { flex: 1; aspect-ratio: auto;
+  min-height: 210px; }
+@media (max-width: 980px) {
+  body[data-pd-tab="anchors"] .wiz-cols-anchors { grid-template-columns: 1fr;
+    grid-template-areas: "lm" "wt" "ci" "lb" "br" "pa"; }
+}
+/* Cast is the cast screen, under the same tab bar. */
+body[data-pd-tab][data-cast="1"] .wiz-head.pd-head { display: block; }
+body[data-pd-tab] #cast-screen [data-f=cast-back] { display: none; }
+
+/* ---- Overview */
+.pd-logline { font-size: var(--t-body); color: var(--ink); max-width: 980px;
+  line-height: 1.45; margin: 0 0 14px; }
+.pd-bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.pd-span-12 { grid-column: span 12; }
+.pd-span-8 { grid-column: span 8; }
+.pd-span-6 { grid-column: span 6; }
+.pd-span-4 { grid-column: span 4; }
+.pd-stack { display: grid; gap: 14px; align-content: start; }
+.pd-panel { display: flex; flex-direction: column; min-width: 0;
+  background: var(--bg); border: 1px solid var(--line); }
+/* The header bar is a hit target: it opens the category's tab. */
+.pd-panel-head { display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line);
+  background: none; color: var(--ink); cursor: pointer; text-align: left; }
+.pd-panel-head:hover { background: var(--panel); }
+.pd-panel-name { font-family: var(--sans); font-size: var(--t-body); font-weight: 600; }
+.pd-count { font-family: var(--mono); font-size: var(--t-mark); color: var(--ink-faint);
+  letter-spacing: .06em; }
+.pd-open { margin-left: auto; font-size: var(--t-body); color: var(--ink-dim); }
+.pd-panel-body { padding: 12px; flex: 1; min-height: 0; }
+.pd-none { margin: 4px; font-size: var(--t-mark); color: var(--ink-faint); letter-spacing: .1em; }
+
+/* A picture tile: the image, its name on the canon bottom scrim. */
+.pd-tile { position: relative; display: block; width: 100%; padding: 0; overflow: hidden;
+  border: 1px solid var(--line-soft); background: var(--field) center / cover no-repeat;
+  cursor: pointer; text-align: left; }
+.pd-tile:hover { border-color: var(--line-bright); }
+.pd-tile.none { background: repeating-linear-gradient(135deg,
+  var(--field) 0 6px, var(--bg) 6px 12px); }
+.pd-scrim { position: absolute; left: 0; right: 0; bottom: 0; display: flex;
+  flex-direction: column; gap: 3px; padding: 26px 12px 10px;
+  background: linear-gradient(to top, rgba(8, 9, 10, .93), rgba(8, 9, 10, 0)); }
+.pd-kick { font-family: var(--mono); font-size: var(--t-mark); color: var(--ink-dim);
+  letter-spacing: .1em; margin: 0; }
+.pd-name { font-family: var(--sans); font-size: var(--t-body); font-weight: 600; color: var(--ink); }
+.pd-n { position: absolute; right: 10px; bottom: 10px; font-size: var(--t-mark);
+  color: var(--ink-dim); }
+
+.pd-anchors { display: grid; grid-template-columns: 2fr 1fr 1fr .75fr; gap: 10px; height: 290px; }
+.pd-anchors .pd-tile { height: 100%; }
+.pd-pal { display: flex; flex-direction: column; background: var(--field); }
+.pd-pal-strip { flex: 1; display: flex; flex-direction: column; }
+.pd-pal-strip i { flex: 1; }
+.pd-pal-strip i.none { background: repeating-linear-gradient(135deg,
+  var(--field) 0 6px, var(--bg) 6px 12px); }
+.pd-pal .pd-scrim { position: static; background: var(--field); padding: 10px 12px; }
+.pd-langs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 10px; height: 270px; }
+.pd-langs .pd-tile { height: 100%; }
+.pd-envs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 130px; gap: 10px; }
+.pd-envs .pd-tile { height: 100%; }
+.pd-cast { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pd-face { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0;
+  background: none; cursor: pointer; text-align: left; color: var(--ink); }
+/* Crop from the bottom: the head is always in frame. */
+.pd-face-shot { display: block; width: 100%; aspect-ratio: 1 / 1.25;
+  border: 1px solid var(--line-soft); background: var(--field) center top / cover no-repeat; }
+.pd-face:hover .pd-face-shot { border-color: var(--line-bright); }
+.pd-face-shot.none { background: repeating-linear-gradient(135deg,
+  var(--field) 0 6px, var(--bg) 6px 12px); }
+.pd-face-name { font-size: var(--t-body); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pd-chip { font-family: var(--sans); font-size: var(--t-body); color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line); padding: 7px 11px; cursor: pointer; }
+.pd-chip:hover { border-color: var(--line-bright); }
+.pd-acts { display: grid; gap: 8px; }
+.pd-act { display: grid; grid-template-columns: 80px 1fr 28px; align-items: center; gap: 12px;
+  padding: 0; border: 0; background: none; color: var(--ink-dim); cursor: pointer;
+  font-size: var(--t-body); text-align: left; }
+.pd-act .mono { font-size: var(--t-mark); text-align: right; color: var(--ink-faint); }
+.pd-bar { height: 6px; background: var(--panel2); }
+.pd-bar i { display: block; height: 100%; background: var(--line-strong); }
+
+/* ---- the World tab: languages 3-up, environments 2-up, every name on its
+   picture's scrim with its count and one line */
+body[data-pd-tab="world"] .lang-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+body[data-pd-tab="world"] .lang-card { position: relative; width: auto; }
+body[data-pd-tab="world"] .lang-card .lang-shot { aspect-ratio: 1.586; }
+body[data-pd-tab="world"] .lang-card .lang-body { position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; gap: 3px; padding: 26px 12px 10px; font-weight: 600;
+  background: linear-gradient(to top, rgba(8, 9, 10, .93), rgba(8, 9, 10, 0)); }
+body[data-pd-tab="world"] .lang-cards > .chip { grid-column: 1 / -1; justify-self: start; }
+/* The section is an .fgroup, whose caps and tracking suit a label and
+   not a name or a sentence. */
+body[data-pd-tab="world"] .lang-card .lang-body { font-family: var(--sans);
+  text-transform: none; letter-spacing: normal; font-size: var(--t-body); color: var(--ink); }
+/* Bible: the grouped index and one section, as the plan draws it; the
+   document's own title is not part of that view. */
+body[data-pd-tab="bible"] .bible-doc .bd-title { display: none; }
+.lang-line { display: none; font-weight: 400; color: var(--ink-dim); line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-pd-tab="world"] .lang-line { display: block; }
+body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.env-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.env-name { font-family: var(--sans); font-weight: 600; color: var(--ink); }
+.env-card .env-desc { -webkit-line-clamp: 1; }
+@media (max-width: 760px) {
+  body[data-pd-tab="world"] .lang-cards, body[data-pd-tab="world"] .env-cards { grid-template-columns: 1fr; }
+}
+
+/* ---- item pages */
+/* .wiz-v3 h2 is the old Courier step heading; the item's name is a title. */
+.wiz-v3 .pd-item .pd-item-name { font-family: var(--sans); font-size: var(--t-head);
+  text-transform: none; letter-spacing: 0; }
+.pd-crumb .text-act { font-family: var(--sans); font-size: var(--t-body);
+  letter-spacing: 0; text-transform: none; color: var(--ink-dim); }
+.pd-crumb { display: flex; align-items: baseline; gap: 8px; margin: 0 0 14px;
+  font-size: var(--t-body); color: var(--ink-dim); }
+.pd-crumb b { color: var(--ink); font-weight: 600; }
+.pd-crumb-sep { color: var(--ink-faint); }
+.pd-item-grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 12px; }
+.pd-item-pic { aspect-ratio: 1.586; border: 1px solid var(--line-soft);
+  background: var(--field) center / cover no-repeat; cursor: zoom-in; }
+.pd-item-pic.none { cursor: default; background: repeating-linear-gradient(135deg,
+  var(--field) 0 6px, var(--bg) 6px 12px); }
+.pd-item-panel { display: flex; flex-direction: column; gap: 8px; padding: 18px 22px;
+  background: var(--bg); border: 1px solid var(--line); }
+.pd-item-name { font-family: var(--sans); font-size: var(--t-head); font-weight: 600;
+  color: var(--ink); margin: 0; text-transform: none; letter-spacing: 0; }
+.pd-item-line { font-size: var(--t-body); color: var(--ink); margin: 0; line-height: 1.45; }
+.pd-locs { list-style: none; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line);
+  display: grid; gap: 6px; font-size: var(--t-mark); color: var(--ink); }
+.pd-item-acts { margin-top: auto; padding-top: 12px; }
+.pd-strip { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; }
+.pd-strip-tile { flex: none; width: 122px; aspect-ratio: 1.586; padding: 0; cursor: pointer;
+  border: 1px solid var(--line-soft); background: var(--field) center / cover no-repeat; }
+.pd-strip-tile.none { background: repeating-linear-gradient(135deg,
+  var(--field) 0 6px, var(--bg) 6px 12px); }
+/* Selection owns an outline; the current sibling is the page's subject. */
+.pd-strip-tile.on { border-color: var(--accent); }
+.pd-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pd-pick-tile { aspect-ratio: 1.586; }
+.pd-pick-tile.on { border: 2px solid var(--accent); }
+.pd-inuse { position: absolute; top: 8px; right: 10px; font-size: var(--t-mark);
+  color: var(--accent); letter-spacing: .1em; }
+
+@media (max-width: 1100px) {
+  .pd-span-6, .pd-span-8, .pd-span-4 { grid-column: span 12; }
+  .pd-anchors { grid-template-columns: 1fr 1fr; height: auto; grid-auto-rows: 200px; }
+  .pd-item-grid { grid-template-columns: 1fr; }
+  .pd-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .pd-langs { grid-auto-flow: row; grid-auto-columns: auto; height: auto; grid-auto-rows: 180px; }
+  .pd-envs { grid-template-columns: 1fr; }
+  .pd-pick { grid-template-columns: 1fr; }
+  .pd-tab { padding: 12px 14px; }
 }

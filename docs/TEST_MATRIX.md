@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2922 tests** across 145 files.
+**2944 tests** across 146 files.
 
 
-## Product app — 2689 tests in 127 files
+## Product app — 2711 tests in 128 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -103,6 +103,7 @@ temp home and external services are faked.
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
 | `test_probe_pair_and_limit.py` | 24 | C6 and C9 — two small rules, both about not being fooled. |
+| `test_production_design_r4.py` | 23 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 24 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
 | `test_prompt_composition.py` | 10 | R1.5 — what a compiled prompt is actually made of. |
 | `test_prompt_download.py` | 5 | The compiled-prompt download (user 2026-08-06). |
@@ -128,7 +129,7 @@ temp home and external services are faked.
 | `test_sheet.py` | 70 | The sheet grammar (SHEET_SYSTEM_PLAN §12 + tech spec §7, amended by the Lookbook rollback 2026-08-12): the size ladder with the R1 elastic/fixed rulin |
 | `test_stage_one_needs_no_engine.py` | 31 | Uploading a screenplay costs nothing, so it does not wait for a key. |
 | `test_stamp_reports_what_was_sent.py` | 11 | A take's framing badge must describe the text that was SENT. |
-| `test_step_numbers.py` | 9 | Copy that names a wizard step names the right one. |
+| `test_step_numbers.py` | 8 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 60 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
 | `test_step_sequence_03.py` | 26 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
 | `test_storage_guard.py` | 14 | Disk space is a gate, not a 502 (user 2026-08-07). |

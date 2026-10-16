@@ -154,10 +154,19 @@
     <!-- PRODUCTION_DESIGN_V3 D1/D2 — a step states what it does to the
          movie, never what it is. The header strip carries the page's one
          sentence, the screenplay fact, and the six-step rail. -->
-    <div class="panel wiz-head">
-      <h1 class="wiz-stage-title">Production design</h1>
-      <div class="step-rail" id="wiz-rail"></div>
+    <!-- R4 (PRODUCTION_DESIGN_R4_BENTO 2026-10-16): the title, its `?`,
+         and the tab bar — the page's only navigation. Each tab shows the
+         parts of the stage below that belong to it (body[data-pd-tab]);
+         Overview and the item pages are drawn by app.js. -->
+    <div class="wiz-head pd-head">
+      <div class="pd-title-row">
+        <h1 class="wiz-stage-title">Production design</h1>
+        <button type="button" class="q-help pd-help" data-help="pd" aria-label="What is on this page?">?</button>
+      </div>
+      <nav class="pd-tabs" id="pd-tabs" role="tablist" aria-label="Production design"></nav>
     </div>
+    <div class="pd-overview" id="pd-overview"></div>
+    <div class="pd-item" id="pd-item"></div>
 
     <!-- The look interview LEADS (user 2026-08-07): what the director
          wants it to feel like is stated before the machine reads anything.
@@ -379,7 +388,7 @@
     <div class="panel step" data-step="5">
       <h2>Test your model</h2>
       <div class="row" style="margin-top:0">
-        <div class="fgroup" style="flex:1;max-width:460px" title="The screenplay location every engine renders. The list is your own screenplay's locations, read when Step 2 built the design plan. Left blank, a generic fallback scene is used."><span class="f-label">Sample location</span>
+        <div class="fgroup" style="flex:1;max-width:460px" title="The screenplay location every engine renders. The list is your own screenplay's locations, read when the design plan was built (World tab). Left blank, a generic fallback scene is used."><span class="f-label">Sample location</span>
           <select id="wiz-sample-pick"></select>
           <input type="text" id="wiz-sample-loc" class="hidden" placeholder="type a location…">
         </div>
@@ -712,7 +721,7 @@
         <p>This app builds <b>canon-locked art direction boards</b>. The chain is:</p>
         <p class="chain">Screenplay → Cast &amp; anchors (REFERENCE) → Specification → Approve &amp; lock → Generate panels → Approve panels → Assemble 4K board → Approve board → Promote to reference</p>
         <h3>1 — Load your sources (01 Screenplay / Reference)</h3>
-        <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film in Production Design step 3 to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to make it a canon anchor; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
+        <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film on Production Design → Cast to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to make it a canon anchor; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
         <h3>2 — Write or auto-fill a breakdown (03 Breakdowns)</h3>
         <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or approved canon). Run the breakdown to have the AI read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown with a content hash.</p>
         <h3>3 — Generate and judge takes (04 Panels)</h3>

@@ -2072,6 +2072,9 @@ async function showView(name, { push = true } = {}) {
      router owes it. `renderWizard` re-sets it when it is arriving AT a
      subject, which runs after this. */
   delete document.body.dataset.cast;
+  // R4: the tab and item flags belong to Production Design alone.
+  delete document.body.dataset.pdTab;
+  delete document.body.dataset.pdItem;
   activeView = name;
   uiSet("view", name);
   syncUrl(push);
@@ -5442,43 +5445,10 @@ async function renderWizard() {
     await paletteOrigin();
   }
 
-  // D2 (PRODUCTION_DESIGN_V3) — the six-step rail: numbered chips in the
-  // header strip; done numbers go --ok (same truth as the step badges),
-  // the current chip is bordered; clicking scrolls with the band offset.
-  // Anchors lead (user 2026-08-16, dissolving the interview): the
-  // director states the look before the machine reads anything, and the
-  // anchor cards ARE that statement now — a picture, words, or both. The
-  // separate interview asked the same four questions a second time.
-  const RAIL = [[1, "ANCHORS"], [2, "DESIGN PLAN"], [3, "CAST"],
-                [4, "BIBLE"], [5, "TEST"]];
-  const rail = $("#wiz-rail");
-  rail.innerHTML = RAIL.map(([n, l]) =>
-    `<button class="rail-chip" data-goto-step="${n}"><span class="rail-num">${n}</span> ${esc(l)}</button>`).join("");
-  const railCurrent = () => {
-    let cur = 1;
-    for (const [n] of RAIL) {
-      const el = $(`.panel.step[data-step="${n}"]`);
-      if (el && el.getBoundingClientRect().top <= stickyBottom() + 20) cur = n;
-    }
-    // The last step cannot scroll up to the band — the page ends first.
-    if (Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight - 2)
-      cur = RAIL[RAIL.length - 1][0];
-    $$(".rail-chip", rail).forEach(c =>
-      c.classList.toggle("current", +c.dataset.gotoStep === cur));
-  };
-  rail.onclick = e => {
-    const chip = e.target.closest(".rail-chip");
-    if (!chip) return;
-    const el = $(`.panel.step[data-step="${chip.dataset.gotoStep}"]`);
-    if (el) scrollUnderBand(el);
-  };
-  const onRailScroll = () => {
-    if (!rail.isConnected)
-      return window.removeEventListener("scroll", onRailScroll);
-    railCurrent();
-  };
-  window.addEventListener("scroll", onRailScroll, { passive: true });
-  railCurrent();
+  // R4 (2026-10-16): the step rail is gone — the tab bar at the end of
+  // this function is the page's navigation. The anchor pickers register
+  // here so the anchor's own page picks through the same path.
+  const anchorPickers = {};
 
   // ---- Step 6: the model test (after the production design is set) ----
   // Every engine renders the same screenplay location; suggestions come from
@@ -6011,6 +5981,8 @@ async function renderWizard() {
         // one the off-page button opens, so there is still one path.
         hero.onclick = () => {
           if (role === "COLOR_PALETTE") return openPaletteModal();
+          // R4: an anchor's picture opens its picker page.
+          if (anchorPickers[role]) return pdAnchorOpen(role);
           const btn = $(".pick-btn", col) || $("[data-f=addbtn]", col);
           if (btn) btn.click();
         };
@@ -6184,6 +6156,9 @@ async function renderWizard() {
     window.scrollTo({ top: 0 });
   };
   const closeCast = () => {
+    // R4: under the tab bar the cast screen IS the Cast tab; leaving it
+    // goes to the Overview, not to a stage that no longer exists.
+    if (document.body.dataset.pdTab) return pdOpen("overview");
     delete document.body.dataset.cast;
     castOpen = null;
     renderCastRow();
@@ -7536,10 +7511,15 @@ async function renderWizard() {
       } else {
         body.textContent = w.name || "(unnamed)";
       }
+      // R4: the one-line description rides the scrim with the name.
+      if (w.description) body.insertAdjacentHTML("beforeend",
+        `<span class="lang-line">${esc(w.description)}</span>`);
       chip.title = `${w.description || ""}\nClick to ${open ? "collapse" : "expand"}.`;
       chip.onclick = e => {
         if (e.target.closest(".prop-act")) return;
-        open ? expandedWorlds.delete(i) : expandedWorlds.add(i);
+        // R4: the picture opens the language's page; Edit there expands it.
+        if (!open) return pdOpen("world", { kind: "lang", i, name: w.name || "" });
+        expandedWorlds.delete(i);
         renderWorlds();
       };
       tagHost.append(chip);
@@ -7815,6 +7795,9 @@ async function renderWizard() {
          Everything else — the locations, the rules, the larger picture —
          is the environment room the click opens. */
       const grid = $(".env-cards", envHost);
+      pdEnvEdit = i => openEnvModal(envs[i], i, patchEnvs,
+        (wizLangPrev.environments || []).find(l =>
+          l.name.toLowerCase() === String(envs[i]?.name || "").trim().toLowerCase()));
       if (grid) envs.forEach((env, i) => {
         const proposed = env.status === "PROPOSED";
         const ep = (wizLangPrev.environments || []).find(l =>
@@ -7831,13 +7814,13 @@ async function renderWizard() {
         card.innerHTML = `
           <span class="ah-shot${ep?.url ? "" : " none"}"${ep?.url
             ? ` style="background-image:url('${esc(ep.url)}')"` : ""}></span>
-          <span class="ah-role mono">${esc(env.name || "(unnamed)")}</span>
           ${state ? `<span class="ah-state mono${state[1]}">${state[0]}</span>` : ""}
           <span class="ah-scrim">
+            <span class="env-head"><span class="ah-name env-name">${esc(env.name || "(unnamed)")}</span>
+              <span class="env-count mono">${locs.length} LOCATION${locs.length === 1 ? "" : "S"}</span></span>
             <span class="ah-line env-desc">${esc(env.notes || "No description yet")}</span>
-            <span class="env-count mono">${locs.length} LOCATION${locs.length === 1 ? "" : "S"}</span>
           </span>`;
-        card.onclick = () => openEnvModal(env, i, patchEnvs, ep);
+        card.onclick = () => pdOpen("world", { kind: "env", i, name: env.name || "" });
         grid.append(card);
       });
       $("[data-f=env-add]", envHost).onclick = () => {
@@ -8565,9 +8548,6 @@ async function renderWizard() {
       $(".step-badge", h)?.remove();
       h.insertAdjacentHTML("beforeend",
         ` <span class="badge ${cls} step-badge">${esc(text)}</span>`);
-      // D2 — the rail's done mark is the badge's truth, never its own.
-      $(`#wiz-rail .rail-chip[data-goto-step="${n}"]`)
-        ?.classList.toggle("done", cls === "APPROVED");
     };
     try {
       const [refs, subjects, samples, bible] = await Promise.all([
@@ -8846,18 +8826,18 @@ async function renderWizard() {
       else if (styles === CINEMA_STYLES) await loadCinemaStyles();
     };
     load().then(sync);
+    const apply = v => {
+      field.value = v; sync();
+      saveInterview(); wizardStepBadges(); syncAnchorBadges();
+      // The other door. Without this the proposal kept covering the
+      // card the pick had just changed.
+      if (opts.uploadRole) anchorAnswered(opts.uploadRole);
+    };
+    // R4: the anchor's own page picks through this same path.
+    if (opts.uploadRole) anchorPickers[opts.uploadRole] = { styles, field, load, apply, title: opts.title };
     btn.onclick = async () => {
       await load();
-      openStylePicker({
-      ...opts, styles, current: field.value.trim(),
-      onPick: v => {
-        field.value = v; sync();
-        saveInterview(); wizardStepBadges(); syncAnchorBadges();
-        // The other door. Without this the proposal kept covering the
-        // card the pick had just changed.
-        if (opts.uploadRole) anchorAnswered(opts.uploadRole);
-      },
-      });
+      openStylePicker({ ...opts, styles, current: field.value.trim(), onPick: apply });
     };
     return sync;
   };
@@ -8941,7 +8921,291 @@ async function renderWizard() {
       return true;
     } catch (err) { toast(err.message, true); return false; }
   };
+
+  /* ---------------------------------------------------------------- R4
+     PRODUCTION_DESIGN_R4_BENTO (2026-10-16). The page opens on Overview:
+     every picture in the project, grouped by category, each group a named
+     panel. Two ways into any group, always: the tabs, and the pictures.
+
+     A tab SHOWS the parts of the stage that belong to it
+     (body[data-pd-tab], styles.css), so every control keeps its one
+     implementation. Overview and the item pages are drawn here, from the
+     same state the stage paints — the anchors are read off their own
+     painted cards rather than resolved a second way. */
+  const PD_TABS = [["overview", "Overview"], ["anchors", "Style anchors"],
+                   ["world", "World"], ["cast", "Cast"], ["bible", "Bible"],
+                   ["locations", "Locations"]];
+  const PD_LABEL = Object.fromEntries(PD_TABS);
+  const ANCHOR_KICK = { WORLD_TEXTURE: "WORLD TEXTURE",
+                        CINEMATOGRAPHY_STYLE: "CINEMATOGRAPHY",
+                        BOARD_RENDERING_STYLE: "BOARD RENDERING",
+                        COLOR_PALETTE: "PALETTE" };
+  const pd = { tab: "overview", item: null, subjects: [], refs: [] };
+  const PD_CAST_ROW = 8;   // "one row of portraits"; the count names the rest
+  if (PD_LABEL[uiGet("pdTab", "")]) pd.tab = uiGet("pdTab", "");
+
+  // Style anchors are one category everywhere: the palette column lives in
+  // the Bible's rail, so it travels into the anchors' row (a node move —
+  // its listeners come with it).
+  const palCol = $('.wiz-col[data-role="COLOR_PALETTE"]');
+  const anchorRow = $('.panel.step[data-step="1"] .wiz-cols-anchors');
+  if (palCol && anchorRow && !anchorRow.contains(palCol)) anchorRow.append(palCol);
+
+  const pdLoad = async () => {
+    [pd.subjects, pd.refs] = await Promise.all([
+      api("/api/subjects").catch(() => []),
+      api("/api/references").catch(() => []),
+    ]);
+    if (wizCov === undefined) {
+      try { wizCov = await api("/api/screenplay/locations"); } catch { wizCov = null; }
+    }
+  };
+  const pdLangs = () => (getAnalysis()?.design_worlds || []).map((w, i) => {
+    const name = String(w.name || "").trim();
+    const prev = (wizLangPrev.languages || []).find(l => l.name.toLowerCase() === name.toLowerCase());
+    return { kind: "lang", i, name, line: w.description || "",
+             pic: wizLangArt[name.toUpperCase()] || prev?.url || "" };
+  }).filter(o => o.name);
+  const pdEnvs = () => (getAnalysis()?.environments || []).map((e, i) => {
+    const name = String(e.name || "").trim();
+    const prev = (wizLangPrev.environments || []).find(l => l.name.toLowerCase() === name.toLowerCase());
+    return { kind: "env", i, name, line: e.notes || "", locs: e.locations || [],
+             pic: prev?.url || "" };
+  }).filter(o => o.name);
+  const pdCast = () => pd.subjects.map(s => ({
+    kind: "char", id: s.id, name: s.name, line: s.subtitle || "",
+    shot: castShot(castRefsOf(s, pd.refs)[0]) }));
+  const pdAnchor = role => {
+    const col = $(`.wiz-col[data-role="${role}"]`);
+    const hero = col && $("[data-f=hero]", col);
+    const bg = hero ? $("[data-f=hero-shot]", hero)?.style.backgroundImage || "" : "";
+    const name = (hero && $("[data-f=hero-name]", hero)?.textContent.trim()) || "Not set";
+    const hexes = col ? [...new Set($$("[data-hex]", col).map(e => e.dataset.hex).filter(Boolean))] : [];
+    // url("…") would end the style="…" attribute it is written into (the
+    // castShot fault of 2026-09-12): single quotes, always.
+    return { role, kick: ANCHOR_KICK[role], name, hexes,
+             shot: bg ? `background-image:${bg.replace(/"/g, "'")}` : "" };
+  };
+  const pdBible = () => {
+    const text = $("#style-bible")?.value || bibleDocArgs?.[0] || "";
+    const secs = text.trim() ? bibleModel(text).secs : [];
+    const groups = BIBLE_GROUPS.filter(([k]) => secs.some(x => x.group === k)).map(([, l]) => l);
+    return { n: secs.length, groups };
+  };
+  const pdActs = () => {
+    const locs = wizCov?.available ? wizCov.locations : [];
+    return (wizCov?.acts || []).map(a => ({
+      label: `Act ${a.roman}`, n: locs.filter(g => g.act === a.n).length }));
+  };
+  const pdCounts = () => ({
+    anchors: 4, world: pdLangs().length + pdEnvs().length, cast: pd.subjects.length,
+    bible: pdBible().n, locations: wizCov?.available ? wizCov.locations.length : 0,
+  });
+
+  const pdTile = (o, attrs, tail = "") => `<button type="button" class="pd-tile${
+      o.shot || o.pic ? "" : " none"}" ${attrs} style="${o.shot ? o.shot
+      : o.pic ? `background-image:url('${esc(o.pic)}')` : ""}">
+      <span class="pd-scrim">${o.kick ? `<span class="pd-kick mono">${esc(o.kick)}</span>` : ""}
+        <span class="pd-name">${esc(o.name)}</span>${tail}</span></button>`;
+  const pdPanel = (tab, title, count, body, cls) => `
+    <section class="pd-panel ${cls}">
+      <button type="button" class="pd-panel-head" data-pd-go="${tab}">
+        <span class="pd-panel-name">${esc(title)}</span>
+        <span class="pd-count mono">${count}</span>
+        <span class="pd-open">Open &rarr;</span>
+      </button>
+      <div class="pd-panel-body">${body}</div>
+    </section>`;
+
+  const pdTabsPaint = () => {
+    const host = $("#pd-tabs");
+    if (!host) return;
+    const c = pdCounts();
+    host.innerHTML = PD_TABS.map(([k, l]) => `<button type="button" role="tab"
+        class="pd-tab${k === pd.tab ? " on" : ""}" aria-selected="${k === pd.tab}"
+        data-pd-go="${k}">${esc(l)}${k === "overview" ? ""
+          : `<span class="pd-tab-n mono">${c[k]}</span>`}</button>`).join("");
+  };
+
+  const pdOverviewPaint = () => {
+    const host = $("#pd-overview");
+    if (!host || pd.tab !== "overview" || pd.item) return;
+    const a = getAnalysis() || {};
+    const anchors = ["WORLD_TEXTURE", "CINEMATOGRAPHY_STYLE", "BOARD_RENDERING_STYLE"].map(pdAnchor);
+    const pal = pdAnchor("COLOR_PALETTE");
+    const langs = pdLangs(), envs = pdEnvs(), cast = pdCast(), bib = pdBible(), acts = pdActs();
+    const most = Math.max(1, ...acts.map(x => x.n));
+    const none = `<p class="pd-none mono">NONE YET</p>`;
+    host.innerHTML = `
+      ${a.logline ? `<p class="pd-logline">${esc(a.logline)}</p>` : ""}
+      <div class="pd-bento">
+        ${pdPanel("anchors", "Style anchors", 4, `<div class="pd-anchors">
+          ${anchors.map(o => pdTile(o, `data-pd-anchor="${o.role}"`)).join("")}
+          <button type="button" class="pd-tile pd-pal" data-pd-anchor="COLOR_PALETTE">
+            <span class="pd-pal-strip">${pal.hexes.length
+              ? pal.hexes.slice(0, 6).map(h => `<i style="background:${esc(h)}"></i>`).join("")
+              : `<i class="none"></i>`}</span>
+            <span class="pd-scrim"><span class="pd-kick mono">PALETTE</span>
+              <span class="pd-name">${esc(pal.name)}</span></span></button>
+        </div>`, "pd-span-12")}
+        ${pdPanel("world", "Design languages", langs.length, langs.length
+          ? `<div class="pd-langs">${langs.map(o => pdTile(o, `data-pd-lang="${o.i}"`)).join("")}</div>`
+          : none, "pd-span-6")}
+        ${pdPanel("world", "Environments", envs.length, envs.length
+          ? `<div class="pd-envs">${envs.map(o => pdTile(o, `data-pd-env="${o.i}"`,
+              `<span class="pd-n mono">${o.locs.length}</span>`)).join("")}</div>`
+          : none, "pd-span-6")}
+        ${pdPanel("cast", "Cast", cast.length, cast.length
+          ? `<div class="pd-cast">${cast.slice(0, PD_CAST_ROW).map(o => `<button type="button" class="pd-face" data-pd-char="${esc(o.id)}">
+              <span class="pd-face-shot${o.shot ? "" : " none"}" style="${o.shot}"></span>
+              <span class="pd-face-name">${esc(o.name)}</span></button>`).join("")}</div>`
+          : none, "pd-span-8")}
+        <div class="pd-stack pd-span-4">
+          ${pdPanel("bible", "Art Direction Bible", `${bib.n} SECTION${bib.n === 1 ? "" : "S"}`,
+            bib.groups.length ? `<div class="pd-chips">${bib.groups.map(g =>
+              `<button type="button" class="pd-chip" data-pd-go="bible">${esc(g)}</button>`).join("")}</div>`
+            : none, "")}
+          ${pdPanel("locations", "Locations", pdCounts().locations, acts.length
+            ? `<div class="pd-acts">${acts.map(x => `<button type="button" class="pd-act" data-pd-go="locations">
+                <span>${esc(x.label)}</span><span class="pd-bar"><i style="width:${Math.round(100 * x.n / most)}%"></i></span>
+                <span class="mono">${x.n}</span></button>`).join("")}</div>`
+            : none, "")}
+        </div>
+      </div>`;
+  };
+
+  /* An item's own page: a page, not a modal. The tab bar stays and still
+     works; a breadcrumb goes back; a filmstrip steps through siblings. */
+  const pdItemPaint = async () => {
+    const host = $("#pd-item"), it = pd.item;
+    if (!host || !it || it.kind === "char") return;
+    const crumb = name => `<p class="pd-crumb">
+        <button type="button" class="text-act" data-pd-go="${pd.tab}">&larr; ${esc(PD_LABEL[pd.tab])}</button>
+        <span class="pd-crumb-sep">/</span> <b>${esc(name)}</b></p>`;
+    if (it.kind === "anchor") {
+      const p = anchorPickers[it.role];
+      if (!p) return pdGo("anchors");
+      await p.load();
+      const cur = styleFor(p.styles, p.field.value.trim());
+      host.innerHTML = crumb(p.title || ANCHOR_KICK[it.role]) + `<div class="pd-pick">${
+        p.styles.map((st, k) => {
+          const art = styleArt(st);
+          return `<button type="button" class="pd-tile pd-pick-tile${st === cur ? " on" : ""}${
+              art ? "" : " none"}" data-k="${k}"${art ? ` style="background-image:url('${esc(art.src)}')"` : ""}>
+            ${st === cur ? `<span class="pd-inuse mono">IN USE</span>` : ""}
+            <span class="pd-scrim"><span class="pd-name">${esc(st.name)}</span></span></button>`;
+        }).join("")}</div>`;
+      $$("[data-k]", host).forEach(b => b.onclick = () => {
+        const st = p.styles[+b.dataset.k];
+        if (st === cur) return;
+        p.apply(st.value);
+        toast("Anchor changed");
+        pdItemPaint();
+      });
+      return;
+    }
+    const list = it.kind === "env" ? pdEnvs() : pdLangs();
+    const o = list.find(x => x.i === it.i);
+    if (!o) return pdGo(pd.tab);
+    host.innerHTML = crumb(o.name) + `
+      <div class="pd-item-grid">
+        <div class="pd-item-pic${o.pic ? "" : " none"}" data-f="pic"${o.pic
+          ? ` style="background-image:url('${esc(o.pic)}')"` : ""}></div>
+        <div class="pd-item-panel">
+          <p class="pd-kick mono">${it.kind === "env" ? "ENVIRONMENT" : "DESIGN LANGUAGE"}</p>
+          <h2 class="pd-item-name">${esc(o.name)}</h2>
+          ${o.line ? `<p class="pd-item-line">${esc(o.line)}</p>` : ""}
+          ${it.kind === "env" ? `<p class="pd-count mono">${o.locs.length} LOCATION${o.locs.length === 1 ? "" : "S"}</p>
+            <ul class="pd-locs mono">${o.locs.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+          <div class="pd-item-acts"><button type="button" class="ghost" data-f="edit">Edit</button></div>
+        </div>
+      </div>
+      <div class="pd-strip">${list.map(x => `<button type="button" class="pd-strip-tile${
+          x.i === o.i ? " on" : ""}${x.pic ? "" : " none"}" data-i="${x.i}" title="${esc(x.name)}"${
+          x.pic ? ` style="background-image:url('${esc(x.pic)}')"` : ""}></button>`).join("")}</div>`;
+    if (o.pic) $("[data-f=pic]", host).onclick = () =>
+      openLightbox([{ src: o.pic, caption: o.name }], 0);
+    $("[data-f=edit]", host).onclick = () => {
+      if (it.kind === "env") return pdEnvEdit?.(o.i);
+      expandedWorlds.add(o.i);
+      pdGo("world");
+      renderWorlds();
+      $$("#wiz-worlds .panel-card").at(-1)?.scrollIntoView({ block: "center" });
+    };
+    $$("[data-i]", $(".pd-strip", host)).forEach(b => b.onclick = () => {
+      const x = list.find(y => y.i === +b.dataset.i);
+      pd.item = { kind: it.kind, i: x.i, name: x.name };
+      pdItemPaint();
+    });
+  };
+
+  const pdGo = (tab, item = null) => {
+    pd.tab = PD_LABEL[tab] ? tab : "overview";
+    pd.item = item;
+    uiSet("pdTab", pd.tab);
+    document.body.dataset.pdTab = pd.tab;
+    if (item && item.kind !== "char") document.body.dataset.pdItem = item.kind;
+    else delete document.body.dataset.pdItem;
+    // Cast is the cast screen: its roster is the tab, its detail is the
+    // character page.
+    if (pd.tab === "cast") {
+      document.body.dataset.cast = "1";
+      castOpen = item?.kind === "char" ? item.id : null;
+      renderCastScreen();
+    } else if (document.body.dataset.cast) {
+      delete document.body.dataset.cast;
+      castOpen = null;
+    }
+    pdTabsPaint();
+    $("#pd-item").innerHTML = "";
+    if (pd.item) pdItemPaint();
+    pdOverviewPaint();
+    window.scrollTo({ top: 0 });
+  };
+  pdOpen = pdGo;
+
+  // One delegated door for every way in: tabs, panel headers, chips,
+  // breadcrumbs, and the pictures themselves.
+  $(".wiz-v3").addEventListener("click", e => {
+    const t = e.target.closest("[data-pd-go], [data-pd-anchor], [data-pd-lang], [data-pd-env], [data-pd-char]");
+    if (!t || !t.closest("#pd-tabs, #pd-overview, #pd-item")) return;
+    if (t.dataset.pdGo) return pdGo(t.dataset.pdGo);
+    if (t.dataset.pdAnchor) return pdAnchorOpen(t.dataset.pdAnchor);
+    if (t.dataset.pdLang) {
+      const o = pdLangs().find(x => x.i === +t.dataset.pdLang);
+      return pdGo("world", { kind: "lang", i: o.i, name: o.name });
+    }
+    if (t.dataset.pdEnv) {
+      const o = pdEnvs().find(x => x.i === +t.dataset.pdEnv);
+      return pdGo("world", { kind: "env", i: o.i, name: o.name });
+    }
+    if (t.dataset.pdChar) return pdGo("cast", { kind: "char", id: t.dataset.pdChar });
+  });
+
+  // The stage keeps painting after this (refs, thumbnails, the Bible);
+  // the counts and the Overview follow it rather than guessing when.
+  let pdTimer = null;
+  const pdRefresh = () => {
+    clearTimeout(pdTimer);
+    pdTimer = setTimeout(() => { pdTabsPaint(); pdOverviewPaint(); }, 150);
+  };
+  const pdWatch = new MutationObserver(pdRefresh);
+  $$(".wiz-v3 > .panel.step, #cast-screen").forEach(el =>
+    pdWatch.observe(el, { childList: true, subtree: true, attributes: true,
+                          attributeFilter: ["style"] }));
+  bindHelpButtons($(".pd-head"), WIZ_HELP);
+  await pdLoad();
+  pdGo(pd.tab);
 }
+
+// R4 — set by renderWizard while the stage is up; callers elsewhere in the
+// stage (an anchor card, a language card, an environment card) go through
+// these rather than opening their old modal or expanding in place.
+let pdOpen = () => {};
+let pdEnvEdit = null;
+const pdAnchorOpen = role => role === "COLOR_PALETTE"
+  ? $('.wiz-col[data-role="COLOR_PALETTE"] [data-f=hero]')?.click()
+  : pdOpen("anchors", { kind: "anchor", role, name: role });
 
 /* ------------------------------------------------------------- references */
 
@@ -9952,6 +10216,8 @@ async function setRefStatus(id, status, reason = "") {
 /* ------------------------------------------------------------------ specs */
 
 const WIZ_HELP = {
+  pd: "Every picture in the project, grouped. Use the tabs, or click a "
+    + "picture to open it.",
   // User 2026-08-16: "'Each becomes a bible section' — who cares. What
   // does it affect in panel generation?" So both answer that, from what
   // the code actually does: bible.render_context() selects these

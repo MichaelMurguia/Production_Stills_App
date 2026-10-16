@@ -67,9 +67,10 @@ class TheInterviewIsGone(unittest.TestCase):
         # and the rail. The rail states the five steps; a sentence saying
         # there are five was the restatement.
         self.assertIn("Production design", HTML)
-        i = JS.index("const RAIL = [")
-        seg = JS[i:i + 200]
-        self.assertIn('[1, "ANCHORS"]', seg)
+        # R4 (2026-10-16): the tabs replaced the rail; anchors still lead.
+        i = JS.index("const PD_TABS = [")
+        seg = JS[i:i + 300]
+        self.assertIn('["anchors", "Style anchors"]', seg)
         self.assertNotIn("Interview", seg)
 
     def test_the_camera_card_no_longer_sits_here_because_it_no_longer_exists(self):

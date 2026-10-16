@@ -360,9 +360,9 @@ class AJumpLandsBelowTheBand(unittest.TestCase):
         self.assertIn('$("nav#nav")?.getBoundingClientRect().bottom', JS[i:i + 200])
         self.assertIn("stickyBottom() - 12", JS)
 
-    def test_the_rail_and_its_highlight_use_it(self):
+    def test_the_in_page_jumps_use_it(self):
+        # The step rail went with R4 (2026-10-16); the other jumps stay.
         self.assertIn("if (el) scrollUnderBand(el);", JS)
-        self.assertIn("top <= stickyBottom() + 20", JS)
         self.assertNotIn("top <= 140", JS)
 
 

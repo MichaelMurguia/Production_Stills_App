@@ -386,12 +386,12 @@ class EitherDoorEndsTheProposal(unittest.TestCase):
 
     def test_the_catalogue_pick_uses_it_too(self):
         """The door that did not, and the whole of this bug."""
-        i = JS.index("      onPick: v => {")
+        i = JS.index("    const apply = v => {")
         seg = JS[i:i + 600]
         self.assertIn("if (opts.uploadRole) anchorAnswered(opts.uploadRole);", seg)
 
     def test_a_pick_still_saves_and_repaints_as_it_did(self):
-        i = JS.index("      onPick: v => {")
+        i = JS.index("    const apply = v => {")
         seg = JS[i:i + 600]
         for kept in ("field.value = v; sync();", "saveInterview()",
                      "wizardStepBadges()", "syncAnchorBadges()"):

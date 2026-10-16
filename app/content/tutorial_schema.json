@@ -175,8 +175,8 @@
     { "name": "screenplay.coverage", "selector": "#dash-locations",
       "label": "Stage 01 — what the script gave us" },
 
-    { "name": "wizard.rail", "selector": "#wiz-rail",
-      "label": "Stage 02 — the step rail" },
+    { "name": "wizard.rail", "selector": "#pd-tabs",
+      "label": "Stage 02 — the tabs" },
     { "name": "wizard.scan", "selector": "#wiz-analyze",
       "label": "Stage 02 — Run the Scene Scan" },
     { "name": "wizard.cast", "selector": "#wiz-subj-grid",

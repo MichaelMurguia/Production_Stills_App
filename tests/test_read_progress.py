@@ -453,7 +453,9 @@ class TheModelPhaseClaimsNothing(unittest.TestCase):
         self.assertIn("if (theRead.on) theRead.mount();", self.js)
 
     def test_exactly_one_amber_in_the_panel(self):
-        block = self.css.split(".rd {")[1]
+        # Bounded by the next UNCANONIZED block (it ran to the end of the
+        # file, which held only while this was the last block).
+        block = self.css.split(".rd {")[1].split("/* UNCANONIZED")[0]
         accents = [ln for ln in block.splitlines()
                    if "--accent" in ln and not ln.strip().startswith(("*", "/*"))]
         self.assertEqual(
@@ -462,7 +464,7 @@ class TheModelPhaseClaimsNothing(unittest.TestCase):
         self.assertIn(".rd-row.now .rd-bar i", accents[0])
 
     def test_the_panel_invents_no_colours(self):
-        block = self.css.split(".rd {")[1]
+        block = self.css.split(".rd {")[1].split("/* UNCANONIZED")[0]
         self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b", block), [])
 
 
