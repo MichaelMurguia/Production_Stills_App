@@ -182,8 +182,15 @@ def status() -> dict:
             "environments": [state(e, "environment") for e in _items("environment")]}
 
 
-def due(kind: str) -> list[str]:
-    return [st["name"] for st in (state(i, kind) for i in _items(kind)) if st["due"]]
+def due(kind: str, outdated: bool = False) -> list[str]:
+    """The cards to render now. `outdated` adds those whose basis moved —
+    a re-run of Production Design after the director changed something."""
+    out = []
+    for st in (state(i, kind) for i in _items(kind)):
+        if st["due"] or (outdated and st["state"] == "outdated"
+                         and st["next_basis"] and not st["rendering"]):
+            out.append(st["name"])
+    return out
 
 
 def render(name: str, kind: str = "language") -> dict:

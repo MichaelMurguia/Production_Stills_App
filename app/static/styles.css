@@ -5650,3 +5650,10 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
    under the time, same voice. */
 .read-period .rp-place { display: block; margin-top: 2px; }
 .read-period .rp-place:empty { display: none; }
+
+/* UNCANONIZED — 2026-10-17 — Run / Re-run production design. The button
+   sits in the title row, before the `?`; a build that did not finish
+   says why beneath the row. */
+.pd-run { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.pd-run .mini { color: var(--ink-dim); }
+.pd-run-why { color: var(--ink-dim); margin: 0 0 8px; max-width: 70ch; }

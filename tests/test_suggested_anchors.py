@@ -57,11 +57,13 @@ class ItAsksForOneFromEachCatalogue(unittest.TestCase):
         self.assertIn("may not invent an option that is not listed", self.instr())
 
     def test_the_three_are_stated_to_be_independent(self):
-        """A rendering style says nothing about the film; letting one
-        drag the other two is how three decisions become one."""
+        """Letting one drag the other two is how three decisions become
+        one. The rendering style is chosen from the Tone and Type
+        (2026-10-17), not from the other two anchors."""
         t = self.instr()
         self.assertIn("The three are independent", t)
-        self.assertIn("Do not\nlet one drag the other two", t)
+        self.assertIn("Do not let one\ndrag the other two", t)
+        self.assertIn("Choose the rendering style from the TYPE and\nTONE", t)
 
     def test_a_reason_must_name_this_screenplay(self):
         """A reason that fits any film is not a reason — it is the thing
@@ -72,7 +74,7 @@ class ItAsksForOneFromEachCatalogue(unittest.TestCase):
         """Never the upload. A PDF bills per page on every run."""
         src = (ROOT / "app/wizard.py").read_text(encoding="utf-8")
         i = src.index("def suggest_anchors(")
-        seg = src[i:i + 1800]
+        seg = src[i:i + 2600]
         self.assertIn("store.screenplay_text_cached()", seg)
         self.assertIn("autofill._draft(\n        provider, None, None,", seg)
 
@@ -346,8 +348,9 @@ class AcceptingOneDoesNotDiscardTheRest(unittest.TestCase):
         screenplay's sha."""
         src = (ROOT / "app/wizard.py").read_text(encoding="utf-8")
         i = src.index("def suggest_anchors(")
-        seg = src[i:i + 2200]
-        self.assertIn('if not force and sha and cache.get("sha256") == sha:', seg)
+        seg = src[i:i + 2600]
+        self.assertIn('if (not force and sha and cache.get("sha256") == sha', seg)
+        self.assertIn('and (cache.get("stated") or {}) == stated):', seg)
         self.assertIn('return {**cache["result"], "cached": True}', seg)
 
     def test_the_reason_is_recorded_where_the_guard_was(self):

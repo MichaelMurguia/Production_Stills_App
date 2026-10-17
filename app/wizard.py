@@ -137,6 +137,11 @@ def merge_analysis(prior: dict, fresh: dict) -> dict:
         out["period"] = prior["period"]
     if _no_period(out.get("place")) and not _no_period(prior.get("place")):
         out["place"] = prior["place"]
+    # Tone and Type come from the second read, not this one, so a re-run
+    # of this read never carries them and must not drop them.
+    for k in PROFILE_FIELDS:
+        if not str(out.get(k, "") or "").strip() and prior.get(k):
+            out[k] = prior[k]
     for field in ("design_worlds", "environments"):
         if field not in fresh and field not in prior:
             continue
@@ -237,8 +242,27 @@ def faction_self_check(analysis: dict, provider: str = "gemini") -> list[dict]:
 SUGGEST_LIBS = ("texture", "cinematography", "rendering")
 
 
-def _suggest_instructions(text: str) -> str:
+def _stated_profile() -> dict:
+    """The director's own Tone and Type, where they have changed the
+    read's (2026-10-17). Empty fields are the read's to fill."""
+    iv = store.interview_answers()
+    return {k: str(iv.get(k, "")).strip() for k in PROFILE_FIELDS}
+
+
+# Tone and Type (user 2026-10-17): the second read states what kind of
+# film this is and how it feels, and the board rendering style is chosen
+# from them. They feed that one anchor and nothing else.
+PROFILE_FIELDS = ("film_type", "tone")
+
+
+def _suggest_instructions(text: str, stated: dict | None = None) -> str:
     from . import style_docs
+    stated = stated or {}
+    given = [f"  {label}: {stated[k]}" for k, label in
+             (("film_type", "TYPE"), ("tone", "TONE")) if stated.get(k)]
+    given_block = (NL + "The director has stated these. Use them exactly as "
+                   "written and return them unchanged:" + NL + NL.join(given)
+                   + NL) if given else ""
     menus = []
     for lib in SUGGEST_LIBS:
         rows = style_docs.styles(lib)
@@ -253,6 +277,13 @@ own documents and you may not invent an option that is not listed.
 
 {chr(10).join(menus)}
 
+First, say what kind of film this is and how it feels:
+  TYPE - what the finished film is (live action, animated, or mixed), its
+         format and genre, and who it is for. e.g. "Live-action feature.
+         War drama. Adult audience."
+  TONE - two to four words for how it feels, each from something the
+         screenplay shows. e.g. "Bleak, intimate, slow-burning."
+{given_block}
 How to choose, in this order:
   1. What is this film ABOUT — not its genre, its subject. A film about
      scarcity and repair is a different world texture from one about a place
@@ -264,14 +295,18 @@ How to choose, in this order:
 
 The three are independent. World texture is the world's condition; the
 cinematography grammar is how the camera tells the story; the rendering style
-is how the BOARDS are painted and says nothing about the film itself. Do not
-let one drag the other two after it.
+is how the BOARDS are painted. Choose the rendering style from the TYPE and
+TONE: what the finished film will be and how it feels - an animated family
+film and a live-action war drama are boarded differently. Do not let one
+drag the other two after it.
 
 Return ONLY a JSON object with exactly this shape:
 {{
+  "film_type":     "the TYPE, one short line",
+  "tone":          "the TONE, two to four words",
   "texture":       {{"key": "one key from the world texture list", "why": "one sentence, grounded in something the screenplay actually shows"}},
   "cinematography":{{"key": "one key from the cinematography list", "why": "one sentence"}},
-  "rendering":     {{"key": "one key from the rendering list", "why": "one sentence"}}
+  "rendering":     {{"key": "one key from the rendering list", "why": "one sentence naming the TYPE or TONE that chose it"}}
 }}
 
 Every `why` must name something in THIS screenplay. A reason that would fit any
@@ -313,13 +348,18 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
     # have. A new draft has a new hash and is read again; `force` is the
     # user asking for another opinion on the same one.
     sha = str((store.load_app_state().get("screenplay") or {}).get("sha256", ""))
+    # The director's Tone and Type are part of the question: a change to
+    # either is a different question, so it is asked again.
+    stated = _stated_profile()
     cache = store._read_json(_proposal_cache_path(), {}) or {}
-    if not force and sha and cache.get("sha256") == sha:
+    if (not force and sha and cache.get("sha256") == sha
+            and (cache.get("stated") or {}) == stated):
+        _keep_profile(cache["result"])
         return {**cache["result"], "cached": True}
     if provider == "mock":
         return {"proposals": {}, "model": "mock"}
     result, model = autofill._draft(
-        provider, None, None, _suggest_instructions(text))
+        provider, None, None, _suggest_instructions(text, stated))
     out = {}
     for field, lib in (("texture", "texture"),
                        ("cinematography", "cinematography"),
@@ -338,11 +378,28 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
         out[field] = {"key": st["key"], "name": st["name"],
                       "subtitle": st["subtitle"], "value": st["value"],
                       "why": why[:400]}
-    result = {"proposals": out, "model": model}
+    result = {"proposals": out, "model": model,
+              **{k: " ".join(str(result.get(k, "") or "").split())[:200]
+                 for k in PROFILE_FIELDS}}
     if sha:
         store._atomic_write_json(_proposal_cache_path(),
-                                 {"sha256": sha, "result": result})
+                                 {"sha256": sha, "stated": stated, "result": result})
+    _keep_profile(result)
     return {**result, "cached": False}
+
+
+def _keep_profile(result: dict) -> None:
+    """The read's Tone and Type, kept on the analysis beside its Time and
+    Place so Production Design can show them and the director can change
+    them. The director's own words live in the interview and win."""
+    a = store.load_wizard_analysis()
+    if not a:
+        return
+    got = {k: str(result.get(k, "")).strip() for k in PROFILE_FIELDS}
+    got = {k: v for k, v in got.items() if v and a.get(k) != v}
+    if got:
+        a.update(got)
+        store.save_wizard_analysis(a)
 
 
 # R2 — does the Bible agree with itself? (2026-08-25)

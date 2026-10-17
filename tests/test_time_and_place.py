@@ -112,8 +112,10 @@ class TheDialogComesFirst(unittest.TestCase):
     def test_every_door_that_starts_the_build_asks(self):
         i = JS.index('form.addEventListener("submit", async e => {')
         self.assertIn("if (!(await askTimePlace())) return;", JS[i:i + 600])
-        i = JS.index('$("[data-f=world-go]", offer).onclick')
-        self.assertIn("if (!(await askTimePlace())) return;", JS[i:i + 200])
+        # The header's Run asks at the first run; a Re-run does not
+        # (2026-10-17 — they are on their card by then).
+        i = JS.index('const go = $("[data-f=world-go]", pdRun);')
+        self.assertIn("if (!ran && !(await askTimePlace())) return;", JS[i:i + 400])
 
     def test_both_are_required_and_prefilled(self):
         i = JS.index("async function askTimePlace() {")

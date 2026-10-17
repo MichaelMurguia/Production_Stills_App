@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2986 tests** across 149 files.
+**3000 tests** across 150 files.
 
 
-## Product app — 2753 tests in 131 files
+## Product app — 2767 tests in 132 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -155,6 +155,7 @@ temp home and external services are faked.
 | `test_the_release_review_findings.py` | 49 | Eight defects found reviewing the 2026.08.05.90 batch, and their fixes. |
 | `test_time_and_place.py` | 11 | Time and Place are stated before anything is rendered. |
 | `test_token_economy.py` | 12 | What a model call costs, and what happens when it runs out. |
+| `test_tone_type_and_rerun.py` | 14 | Tone and Type choose the board rendering style; Production Design re-runs. |
 | `test_tutorial_does_not_poll.py` | 9 | An idle tab must not talk to the server. |
 | `test_tutorials.py` | 42 | The tutorial system: content, vocabulary, and the two places it can rot. |
 | `test_vocabulary.py` | 5 | One act, one name. |

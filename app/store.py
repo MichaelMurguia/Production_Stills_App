@@ -1080,7 +1080,7 @@ def spec_lock_hash(spec_id: str) -> str:
 # `period` and `place` are the director's Time and Place (2026-10-16): asked
 # at the click that starts the world build, and every render carries them.
 INTERVIEW_FIELDS = ("texture", "palette", "light", "medium", "never", "notes",
-                    "period", "place")
+                    "period", "place", "film_type", "tone")
 
 
 def interview_answers() -> dict:

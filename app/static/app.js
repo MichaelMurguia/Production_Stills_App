@@ -5044,33 +5044,43 @@ async function renderWizard() {
   stopWorldPoll();
   worldBuild.t0 = 0;
   useTemplate("tpl-wizard");
-  // Offered when this draft was never built, and again when its build
-  // finished with steps that failed — the re-run redoes only what is
-  // missing, and the first failure is quoted so the cause is on screen.
-  const incomplete = ws && ws.state === "incomplete" && ws.consented;
-  if (ws && ws.needed && (!ws.consented || incomplete)) {
-    const offer = document.createElement("div");
-    offer.className = "panel world-offer";
+  /* Run production design, then Re-run (user 2026-10-17: "the user may
+     change things on the production design page and re-run it until they
+     are happy - then they will get into Breakdowns"). One button at the
+     top of the page. Before the first run it is the page's primary
+     action; after, it is there to use again and goes quiet. A re-run keeps
+     every change and redraws what those changes left out of date. A build
+     that did not finish says why beneath it. */
+  const pdRun = $("#pd-run");
+  if (pdRun && ws) {
+    const ran = !!ws.ran;
+    const incomplete = ws.state === "incomplete" && ws.consented;
     const why = incomplete
       ? (ws.steps || []).filter(st => st.state === "failed")
           .map(st => `${st.label}: ${st.detail}`)[0] || ""
       : "";
-    offer.innerHTML = `
-      <div class="wo-text">
-        <h3>${incomplete ? "The world build did not finish" : "Process World Visualization"}</h3>
-        ${incomplete
-          ? `<p class="mini">${esc(ws.message || "")} — ${esc(why)}</p>`
-          : `<p class="mini">${WORLD_CONSENT}</p>`}
-      </div>
-      <button class="primary" data-f="world-go">${incomplete ? "Run it again" : "Process World Visualization"}</button>`;
-    $("[data-f=world-go]", offer).onclick = async () => {
-      if (!(await askTimePlace())) return;
+    pdRun.innerHTML = ws.has_read
+      ? `${ran ? "" : `<span class="mini world-consent">${WORLD_CONSENT}</span>`}
+         <button type="button" class="${ran ? "" : "primary"}" data-f="world-go">${
+           ran ? "Re-run production design" : "Run production design"}</button>`
+      : `<button type="button" disabled>Run production design</button>
+         <span class="mini mono">NEEDS THE SCREENPLAY READ ·
+           <button type="button" class="text-act" data-f="pd-run-gate">Screenplay ↗</button></span>`;
+    $("#pd-run-why")?.remove();
+    if (why) $(".pd-head")?.insertAdjacentHTML("beforeend",
+      `<p class="mini pd-run-why" id="pd-run-why">${esc(ws.message || "")} — ${esc(why)}</p>`);
+    const gate = $("[data-f=pd-run-gate]", pdRun);
+    if (gate) gate.onclick = () => showView("screenplay");
+    const go = $("[data-f=world-go]", pdRun);
+    if (go) go.onclick = async () => {
+      // Time and Place are asked at the first run (2026-10-16); after it
+      // they live on their card and a re-run does not ask again.
+      if (!ran && !(await askTimePlace())) return;
       try {
-        await api("/api/world/build", { method: "POST" });
+        await api("/api/world/build", { method: "POST", json: { rerun: ran } });
         renderWizard();
       } catch (err) { toast(err.message, true); }
     };
-    $("#main .view")?.prepend(offer);
   }
   const state = await api("/api/state");
 
@@ -7428,6 +7438,16 @@ async function renderWizard() {
                is unset, the consequence — neither of which is about
                anyone's film. -->
         </div>
+        <!-- Tone and Type (user 2026-10-17): the second read states them
+             and the board rendering style is chosen from them. Changeable,
+             never asked for at Generate. -->
+        <div class="read-period read-tone">
+          <span class="read-log-kicker">TONE AND TYPE</span>
+          <p><span class="rp-val mono">${esc(wizIV.film_type || analysis.film_type || "NOT READ YET")}</span>
+             <span class="rp-val mono rp-place">${esc(wizIV.tone || analysis.tone || "")}</span>
+             <button type="button" class="text-act" data-f="edit-tone">${
+               (wizIV.film_type || analysis.film_type || wizIV.tone || analysis.tone) ? "Edit" : "State it"}</button></p>
+        </div>
         <div class="read-tiles">${tiles}</div>
       </div>
       <div class="fgroup" id="wiz-langs-sec" style="margin-top:16px">
@@ -7473,6 +7493,22 @@ async function renderWizard() {
     // without paying for another read.
     // The same dialog the build asks with (2026-10-16): one place the
     // director's Time and Place are stated and changed.
+    const toneBtn = $("[data-f=edit-tone]", host);
+    if (toneBtn) toneBtn.onclick = async () => {
+      const v = await modal({ title: "Tone and type", confirmLabel: "Save", fields: [
+        { name: "film_type", label: "Type", value: wizIV.film_type || analysis.film_type || "",
+          hint: '"Live-action war drama", or "Animated family feature"' },
+        { name: "tone", label: "Tone", value: wizIV.tone || analysis.tone || "",
+          hint: '"Bleak, intimate", or "Warm and funny"' },
+      ] });
+      if (v === null) return;
+      try {
+        wizIV = await api("/api/wizard/interview", { method: "PUT",
+          json: { film_type: v.film_type, tone: v.tone } });
+        toast("Tone and type saved");
+        renderWorlds();
+      } catch (err) { toast(`Not saved — ${err.message}`, true); }
+    };
     const periodBtn = $("[data-f=edit-period]", host);
     if (periodBtn) periodBtn.onclick = async () => {
       if (!(await askTimePlace())) return;

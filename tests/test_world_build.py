@@ -309,10 +309,10 @@ class Consent(unittest.TestCase):
 
     def test_the_button_names_the_cost_of_the_click(self):
         js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        # Two upload forms, plus the stage's offer (whose label becomes
-        # "Run it again" when a build did not finish).
+        # Two upload forms, plus the stage's own button (2026-10-17: Run
+        # production design, then Re-run production design).
         self.assertEqual(js.count(">Process World Visualization</button>"), 2)
-        self.assertIn('"Run it again" : "Process World Visualization"}</button>', js)
+        self.assertIn('ran ? "Re-run production design" : "Run production design"}</button>', js)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. The consent line is
         # the short label the user asked for; the explanation went.
         self.assertIn('const WORLD_CONSENT = "Can take up to an hour";', js)
@@ -346,7 +346,7 @@ class TheScreen(unittest.TestCase):
         i = self.JS.index("async function renderWizard() {")
         head = self.JS[i:i + 3200]
         self.assertIn('ws.state === "incomplete" && ws.consented', head)
-        self.assertIn("Run it again", head)
+        self.assertIn("Re-run production design", head)
         self.assertIn('filter(st => st.state === "failed")', head)
 
     def test_an_environment_thumbnail_opens_larger(self):

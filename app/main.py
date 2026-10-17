@@ -2875,11 +2875,12 @@ def api_world_status() -> dict:
 
 
 @app.post("/api/world/build")
-def api_world_build() -> dict:
+def api_world_build(body: dict = Body(default={})) -> dict:
     """Start the world build if this draft has a read that was never
-    built. Idempotent — the screen calls it on arrival."""
+    built. Idempotent — the screen calls it on arrival. `{"rerun": true}`
+    is the Re-run production design button: it runs again on purpose."""
     from . import world_build
-    return world_build.start()
+    return world_build.start(rerun=bool((body or {}).get("rerun")))
 
 
 # One question per anchor, plus the three no anchor can hold (user ruling

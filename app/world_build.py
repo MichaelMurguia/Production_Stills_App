@@ -101,14 +101,22 @@ def status() -> dict:
     # button existed is offered the build instead (arriving is not consent).
     rec["consented"] = bool(rec.get("sha")) and rec.get("sha") == _sha()
     rec["time_place"] = time_place_stated()
+    rec["has_read"] = has_read()
+    # Whether Production Design has run at all here, finished or not —
+    # the header's button then reads Re-run.
+    rec["ran"] = bool(rec.get("runs")) or bool(rec.get("finished_at"))
     return rec
+
+
+def has_read() -> bool:
+    a = store.load_wizard_analysis() or {}
+    return bool(a.get("design_worlds") or a.get("environments") or a.get("subjects"))
 
 
 def needed() -> bool:
     """A build is due when there is a read of the current draft that has
     not been built yet."""
-    a = store.load_wizard_analysis() or {}
-    if not (a.get("design_worlds") or a.get("environments") or a.get("subjects")):
+    if not has_read():
         return False
     sha = _sha()
     return bool(sha) and _read().get("built_for") != sha
@@ -122,18 +130,26 @@ def time_place_stated() -> bool:
     return bool(str(a.get("period", "")).strip() and str(a.get("place", "")).strip())
 
 
-def start() -> dict:
+def start(rerun: bool = False) -> dict:
     """Start the build for the active production if it is due and not
     already running. Idempotent: asking twice never builds twice. Never
-    without the director's Time and Place."""
+    without the director's Time and Place.
+
+    `rerun` is the director asking for it again (user 2026-10-17: "the
+    user may change things on the production design page and re-run it
+    until they are happy"). It runs whether or not this draft was built,
+    keeps everything they changed, fills whatever is missing, and
+    re-renders the thumbnails their changes left out of date."""
     slug = paths.ACTIVE_PROJECT
     with _lock:   # status() takes this lock too, so it is read after
         t = _running.get(slug)
-        if not (t and t.is_alive()) and needed() and time_place_stated():
+        due = needed() or (rerun and has_read())
+        if not (t and t.is_alive()) and due and time_place_stated():
             t = threading.Thread(target=_run, args=(slug, _sha()), daemon=True,
                                  name=f"world-build-{slug or 'default'}")
             _running[slug] = t
-            _save(_fresh(_sha()))
+            _save({**_fresh(_sha()), "rerun": bool(rerun),
+                   "runs": int(_read().get("runs") or 0)})
             t.start()
     return status()
 
@@ -203,6 +219,7 @@ def _run(slug: str, sha: str) -> None:
         run.guard()
         with run.mutex:
             failed = [s for s in run.rec["steps"] if s["state"] == "failed"]
+            run.rec["runs"] = int(run.rec.get("runs") or 0) + 1
             if failed:
                 # Not marked built: the draft stays due, and running it
                 # again redoes only what is missing (every step skips work
@@ -355,17 +372,23 @@ def _render_many(run: _Run, key: str, names: list, fn) -> str:
     return f"{done} rendered" + (f", {len(failed)} failed" if failed else "")
 
 
+def _outdated(run: _Run) -> bool:
+    """A re-run also redraws what the director's changes left out of date;
+    a first build only fills what is missing."""
+    return bool(run.rec.get("rerun"))
+
+
 def _step_languages(run: _Run) -> str:
     if not bible.load_text().strip():
         return "waits for the Bible"
-    return _render_many(run, "languages", language_previews.due("language"),
+    return _render_many(run, "languages", language_previews.due("language", _outdated(run)),
                         lambda n: language_previews.render(n, "language"))
 
 
 def _step_environments(run: _Run) -> str:
     if not bible.load_text().strip():
         return "waits for the Bible"
-    return _render_many(run, "environments", language_previews.due("environment"),
+    return _render_many(run, "environments", language_previews.due("environment", _outdated(run)),
                         lambda n: language_previews.render(n, "environment"))
 
 
