@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -2872,6 +2873,39 @@ def api_world_status() -> dict:
     one-line message for the Visualizing World screen."""
     from . import world_build
     return world_build.status()
+
+
+@app.get("/api/anchor-plates")
+def api_anchor_plates() -> dict:
+    """The production's own anchor examples, drawn from the story
+    (2026-10-17): {plates: {style key: url}, moments: {library: words}}."""
+    from . import anchor_plates
+    return {"plates": anchor_plates.manifest(), "moments": anchor_plates.moment_words()}
+
+
+@app.get("/api/anchor-plates/{lib}/{name}")
+def api_anchor_plate_file(lib: str, name: str):
+    from . import anchor_plates
+    if lib not in anchor_plates.LIBS or not re.fullmatch(r"[a-z0-9-]+\.png", name):
+        raise HTTPException(404, "no such example")
+    f = anchor_plates._dir(lib) / name
+    if not f.exists():
+        raise HTTPException(404, "no such example")
+    return FileResponse(f)
+
+
+@app.post("/api/anchor-plates/render")
+async def api_anchor_plates_render(body: dict = Body(default={})) -> dict:
+    """Draw one library's examples again from its story moment — the
+    picker page's own door (the user can change everything)."""
+    from . import anchor_plates
+    lib = str((body or {}).get("library", ""))
+    try:
+        return await run_in_threadpool(anchor_plates.render, lib, "", False)
+    except KeyError:
+        raise HTTPException(404, f"unknown library: {lib}")
+    except generate.GenerationError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/world/build")

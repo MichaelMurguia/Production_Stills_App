@@ -5687,3 +5687,8 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
 .pd-pal-row { width: 100%; border: 1px solid var(--line); margin: 0 0 10px; padding: 0;
   cursor: pointer; text-align: left; }
 .pd-pal-row .pd-pal-strip { flex-direction: row; height: 34px; flex: none; }
+
+/* UNCANONIZED — 2026-10-17 — the story moment above an anchor picker's
+   examples, with its redo. */
+.pd-moment { display: grid; gap: 6px; justify-items: start; margin: 0 0 14px; max-width: 980px; }
+.pd-moment .pd-kick { margin: 0; }

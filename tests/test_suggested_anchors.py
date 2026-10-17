@@ -350,7 +350,8 @@ class AcceptingOneDoesNotDiscardTheRest(unittest.TestCase):
         i = src.index("def suggest_anchors(")
         seg = src[i:i + 2600]
         self.assertIn('if (not force and sha and cache.get("sha256") == sha', seg)
-        self.assertIn('and (cache.get("stated") or {}) == stated):', seg)
+        self.assertIn('and (cache.get("stated") or {}) == stated', seg)
+        self.assertIn('and "showcase" in (cache.get("result") or {})):', seg)
         self.assertIn('return {**cache["result"], "cached": True}', seg)
 
     def test_the_reason_is_recorded_where_the_guard_was(self):

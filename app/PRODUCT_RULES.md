@@ -111,6 +111,15 @@ the top modal before it leaves the page.
 
 Enforced by: `app/static/app.js::function modalsFollowUrl`, `app/static/app.js::function pdRoutePath`
 
+## 13. The style anchors show the story
+
+Each anchor's examples are one moment from this screenplay drawn under
+every style in that library, the production's own choice first and the
+rest held to it so only the style changes. The app's template plates are
+the fallback, and every library can be drawn again.
+
+Enforced by: `app/anchor_plates.py::def render`, `app/world_build.py::def _step_examples`, `app/static/app.js::return own ? [own, ...shots] : shots;`
+
 ---
 
 ## The dev key-guard

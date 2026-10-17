@@ -137,7 +137,8 @@ class Build(unittest.TestCase):
     def test_the_whole_stage_fills_in_order(self):
         st = self.build()
         self.assertEqual(st["state"], "done")
-        self.assertEqual([s["state"] for s in st["steps"]], ["done"] * 7)
+        # Eight since 2026-10-17: the story-drawn anchor examples come last.
+        self.assertEqual([s["state"] for s in st["steps"]], ["done"] * 8)
         self.assertEqual(self.order.index("anchors"), 0)
         first_render = self.order.index("render")
         self.assertLess(self.order.index("bible"), first_render,

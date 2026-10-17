@@ -54,6 +54,8 @@ SERVER_TO_SERVER = {
         "URL returned by POST /api/connectors/preview and rendered as an <img>",
     # Same shape: language_previews.state() returns this URL as `url`, and
     # the design-language card paints it as its background image.
+    "/api/anchor-plates/{lib}/{name}":
+        "the URLs come back from GET /api/anchor-plates (anchor_plates.manifest)",
     "/api/design-languages/previews/{slug}.png":
         "URL returned by GET /api/design-languages/previews, painted on the card",
 }

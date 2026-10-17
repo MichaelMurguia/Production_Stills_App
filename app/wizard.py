@@ -306,8 +306,24 @@ Return ONLY a JSON object with exactly this shape:
   "tone":          "the TONE, two to four words",
   "texture":       {{"key": "one key from the world texture list", "why": "one sentence, grounded in something the screenplay actually shows"}},
   "cinematography":{{"key": "one key from the cinematography list", "why": "one sentence"}},
-  "rendering":     {{"key": "one key from the rendering list", "why": "one sentence naming the TYPE or TONE that chose it"}}
+  "rendering":     {{"key": "one key from the rendering list", "why": "one sentence naming the TYPE or TONE that chose it"}},
+  "showcase": {{
+    "texture":        {{"moment": "...", "location": "...", "characters": ["..."]}},
+    "cinematography": {{"moment": "...", "location": "...", "characters": ["..."]}},
+    "rendering":      {{"moment": "...", "location": "...", "characters": ["..."]}}
+  }}
 }}
+
+SHOWCASE - for each of the three, pick ONE moment from this screenplay that
+would show that choice best, so every option in its catalogue can be drawn
+as the same moment and compared:
+  texture        - a place with surfaces, machines and objects in frame.
+  cinematography - a moment with people, action and staging.
+  rendering      - a character in their world.
+"moment" is one or two plain sentences of what is in the frame, from the
+screenplay. "location" is copied verbatim from the screenplay's scene
+headings. "characters" are names exactly as the screenplay uses them, at
+most three, or an empty list.
 
 Every `why` must name something in THIS screenplay. A reason that would fit any
 film is not a reason.
@@ -352,8 +368,11 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
     # either is a different question, so it is asked again.
     stated = _stated_profile()
     cache = store._read_json(_proposal_cache_path(), {}) or {}
+    # A cache written before the showcase moments existed (2026-10-17) is
+    # asked again once: the anchor examples need them.
     if (not force and sha and cache.get("sha256") == sha
-            and (cache.get("stated") or {}) == stated):
+            and (cache.get("stated") or {}) == stated
+            and "showcase" in (cache.get("result") or {})):
         _keep_profile(cache["result"])
         return {**cache["result"], "cached": True}
     if provider == "mock":
@@ -378,7 +397,16 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
         out[field] = {"key": st["key"], "name": st["name"],
                       "subtitle": st["subtitle"], "value": st["value"],
                       "why": why[:400]}
-    result = {"proposals": out, "model": model,
+    show = {}
+    for lib in ("texture", "cinematography", "rendering"):
+        row = (result.get("showcase") or {}).get(lib)
+        if isinstance(row, dict) and str(row.get("moment", "")).strip():
+            show[lib] = {"moment": " ".join(str(row["moment"]).split())[:400],
+                         "location": " ".join(str(row.get("location", "")).split())[:120],
+                         "characters": [" ".join(str(c).split())[:60]
+                                        for c in (row.get("characters") or [])
+                                        if str(c).strip()][:3]}
+    result = {"proposals": out, "model": model, "showcase": show,
               **{k: " ".join(str(result.get(k, "") or "").split())[:200]
                  for k in PROFILE_FIELDS}}
     if sha:

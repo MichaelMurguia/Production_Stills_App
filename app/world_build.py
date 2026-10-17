@@ -40,7 +40,8 @@ import json
 import threading
 import traceback
 
-from . import (bible, casting, generate, language_previews, paths, store, wizard)
+from . import (anchor_plates, bible, casting, generate, language_previews, paths,
+               store, wizard)
 
 WORKERS = 3   # images rendered at once
 
@@ -52,6 +53,7 @@ STEPS = [
     ("languages", "Rendering design languages"),
     ("environments", "Rendering environments"),
     ("cast", "Rendering the cast"),
+    ("examples", "Rendering style anchor examples from the story"),
 ]
 
 _lock = threading.Lock()
@@ -441,3 +443,34 @@ def _step_cast(run: _Run) -> str:
     eng = generate.image_engine()
     return _render_many(run, "cast", todo, lambda sid: generate.subject_portrait(
         sid, eng, size=generate.thumb_size(eng), quality="medium"))
+
+
+def _step_examples(run: _Run) -> str:
+    """Every style in the three anchor libraries, drawn as one moment
+    from the story (user 2026-10-17). After the cast, so the people in
+    the moment are cast and have a likeness to carry."""
+    if not bible.load_text().strip():
+        return "waits for the Bible"
+    if not generate.image_engine():
+        raise RuntimeError("no image model connected")
+    run.guard()
+    wizard.suggest_anchors(generate.narrative_default())   # cached per draft
+    due = anchor_plates.due()
+    if not due:
+        return "already drawn" if anchor_plates.moments() else "no story moments"
+    _render_gate(run)
+    done, failed = 0, []
+    for i, lib in enumerate(due):
+        run.guard()
+        run.step("examples", "now", f"{lib} ({i + 1} of {len(due)})")
+        try:
+            r = anchor_plates.render(lib)
+            done += r["rendered"]
+            failed += r["failed"]
+        except Exception as e:
+            failed.append(f"{lib}: {e}"[:300])
+    with run.mutex:
+        run.rec["errors"] += [{"step": "examples", "error": x} for x in failed]
+    if failed and not done:
+        raise RuntimeError(failed[0])
+    return f"{done} drawn" + (f", {len(failed)} failed" if failed else "")

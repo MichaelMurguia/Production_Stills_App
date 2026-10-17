@@ -5146,6 +5146,7 @@ async function pollWorldBuild() {
 }
 
 async function renderWizard() {
+  await loadProdPlates();
   let ws = await api("/api/world/status").catch(() => null);
   // A build this draft already consented to, stopped by a restart, picks
   // up where it left off. A draft never built is OFFERED the build below;
@@ -9354,7 +9355,16 @@ async function renderWizard() {
       if (!p) return pdGo("anchors");
       await p.load();
       const cur = styleFor(p.styles, p.field.value.trim());
-      host.innerHTML = crumb(p.title || ANCHOR_KICK[it.role]) + `<div class="pd-pick">${
+      // The story moment every example on this page draws, and the door
+      // to draw them again (the user can change everything).
+      const lib = { WORLD_TEXTURE: "texture", CINEMATOGRAPHY_STYLE: "cinematography",
+                    BOARD_RENDERING_STYLE: "rendering" }[it.role];
+      const moment = PROD_PLATES.moments?.[lib] || "";
+      host.innerHTML = crumb(p.title || ANCHOR_KICK[it.role]) + (lib ? `<div class="pd-moment">
+          <p class="pd-kick mono">${moment ? "DRAWN FROM THE STORY" : "TEMPLATE EXAMPLES"}</p>
+          ${moment ? `<p class="pd-item-line">${esc(moment)}</p>` : ""}
+          <button type="button" class="ghost" data-f="redraw">${moment ? "Draw these again" : "Draw these from the story"}</button>
+        </div>` : "") + `<div class="pd-pick">${
         p.styles.map((st, k) => {
           const art = styleArt(st);
           // What each style IS, under its picture (user 2026-10-17: "There
@@ -9368,6 +9378,19 @@ async function renderWizard() {
             ${st.subtitle ? `<p class="pd-pick-sub mono">${esc(st.subtitle)}</p>` : ""}
             ${desc ? `<p class="pd-pick-desc">${esc(desc)}</p>` : ""}</div>`;
         }).join("")}</div>`;
+      const redraw = $("[data-f=redraw]", host);
+      if (redraw) redraw.onclick = async () => {
+        redraw.disabled = true; redraw.textContent = "Drawing";
+        try {
+          await api("/api/anchor-plates/render", { method: "POST", json: { library: lib } });
+          await loadProdPlates();
+          toast("Examples drawn");
+          pdItemPaint();
+        } catch (err) {
+          toast(err.message, true);
+          redraw.disabled = false; redraw.textContent = moment ? "Draw these again" : "Draw these from the story";
+        }
+      };
       $$("[data-k]", host).forEach(b => b.onclick = () => {
         const st = p.styles[+b.dataset.k];
         if (st === cur) return;
@@ -13017,8 +13040,20 @@ const plateKey = st => st.docKey || st.key;
 
 function plateShots(key) {
   const m = (PLATE_SHOTS && !PLATE_SHOTS.then) ? PLATE_SHOTS[key] : null;
-  if (!m) return [];
-  return (Array.isArray(m) ? m : [m]).map(f => `/style-plates/${f}`);
+  const shots = m ? (Array.isArray(m) ? m : [m]).map(f => `/style-plates/${f}`) : [];
+  // This production's own example, drawn from its story (2026-10-17),
+  // leads; the app's template frames follow as the fallback.
+  const own = PROD_PLATES.plates?.[key];
+  return own ? [own, ...shots] : shots;
+}
+
+/* Style anchor examples drawn from this production's story — one moment
+   per anchor, every style applied to it (anchor_plates.py). Loaded with
+   Production Design and again after a build or a redo. */
+let PROD_PLATES = { plates: {}, moments: {} };
+async function loadProdPlates() {
+  try { PROD_PLATES = await api("/api/anchor-plates"); }
+  catch { PROD_PLATES = { plates: {}, moments: {} }; }
 }
 
 function openStylePicker({ title, definition, sets = "", not_ = "", styles, current, onPick,
