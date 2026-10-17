@@ -113,6 +113,18 @@ HOLD = ("LOCKED REFERENCE\n"
         "place, the same people, the same moment, the same framing and the same light "
         "where the style allows. Change ONLY the {axis}.")
 
+# Cinematography IS the framing, the lens, the staging and the light, so
+# holding those made eight grammars draw one picture (the first Asteroid
+# City run, 2026-10-17: six of eight near-identical). The story stays; the
+# camera is free.
+HOLD_CAMERA = ("LOCKED REFERENCE\n"
+               "The attached frame shows this comparison's place, people and moment. "
+               "Keep exactly those: the same location, the same people in the same "
+               "costumes, the same event. Everything the camera decides is yours to "
+               "change, as the cinematography below directs: where the camera stands, "
+               "the lens, the framing, the staging, the depth and the light. Do NOT "
+               "copy the reference's framing or composition.")
+
 
 def _inputs(lib: str, m: dict) -> tuple[str, list[dict]]:
     from . import casting
@@ -199,7 +211,8 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         text = prompt + "\n\n" + _style_block(lib, st)
         extra = []
         if held and held.exists():
-            text = HOLD.format(axis=axis) + "\n\n" + text
+            hold = HOLD_CAMERA if lib == "cinematography" else HOLD.format(axis=axis)
+            text = hold + "\n\n" + text
             extra = [held]
         generate._require_prompt_fits(provider, text)
         generate.render_to(provider, text, generate._reference_image_paths(refs) + extra,

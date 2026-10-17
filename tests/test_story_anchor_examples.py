@@ -133,6 +133,19 @@ class EveryStyleDrawsTheSameMoment(_Home):
         self.seed_moments({**MOMENT, "moment": "A different scene."})
         self.assertEqual(anchor_plates.due(), ["texture"], "a new moment draws again")
 
+    def test_cinematography_holds_the_story_but_frees_the_camera(self):
+        """First Asteroid City run: holding the framing made six of eight
+        grammars one picture."""
+        store._atomic_write_json(wizard._proposal_cache_path(), {
+            "sha256": SHA, "stated": {"film_type": "", "tone": ""},
+            "result": {"proposals": {}, "showcase": {"cinematography": MOMENT}}})
+        anchor_plates.render("cinematography", "mock")
+        held = [c["prompt"] for c in self.calls[1:]]
+        self.assertTrue(held)
+        for p in held:
+            self.assertIn("Do NOT copy the reference's framing or composition", p)
+            self.assertNotIn("the same framing and the same light", p)
+
     def test_no_moment_is_a_stated_refusal(self):
         with self.assertRaises(generate.GenerationError):
             anchor_plates.render("rendering", "mock")
