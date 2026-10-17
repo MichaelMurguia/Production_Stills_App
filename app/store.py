@@ -628,7 +628,7 @@ def update_subject(sid: str, fields: dict) -> dict:
         raise KeyError(sid)
     # design_language: which Bible design language this subject belongs to
     # (2026-10-16). Set by the user; "" means "work it out from its words".
-    for k in ("subtitle", "name", "description", "design_language"):
+    for k in ("subtitle", "name", "description", "design_language", "read_language"):
         if k in fields:
             rec[k] = str(fields[k]).strip()
     if "traits" in fields:

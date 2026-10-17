@@ -5535,6 +5535,21 @@ async function renderWizard() {
   locInput.oninput = remember;
   const sampleSubject = () =>
     (locPick.value === OTHER ? locInput.value : locPick.value).trim();
+  // The scene's character: one of the generated cast, those with a
+  // picture first (their picture rides as the likeness).
+  const castPick = $("#wiz-sample-cast");
+  const fillSampleCast = async () => {
+    const subs = (await api("/api/subjects").catch(() => []))
+      .filter(x => x.kind === "CHARACTER")
+      .sort((x, y) => (y.ref_ids?.length ? 1 : 0) - (x.ref_ids?.length ? 1 : 0));
+    const want = localStorage.getItem("wizardSampleCast") || "";
+    castPick.innerHTML = subs.length
+      ? subs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.ref_ids?.length ? "" : " (no picture)"}</option>`).join("")
+      : `<option value="">NO CAST YET</option>`;
+    if (subs.some(x => x.id === want)) castPick.value = want;
+  };
+  castPick.onchange = () => localStorage.setItem("wizardSampleCast", castPick.value);
+  fillSampleCast();
 
   const renderSamples = async () => {
     const [samples, s] = await Promise.all([api("/api/wizard/samples"), api("/api/settings")]);
@@ -5654,12 +5669,15 @@ async function renderWizard() {
         : "No API key saved", true);
     }
     const subject = sampleSubject();
+    const character = castPick.value;
+    if (!character) { btn.disabled = false; return toast("No cast yet", true); }
+    const who = castPick.selectedOptions[0]?.textContent.replace(" (no picture)", "") || "";
     const busy = startBusy($("#wiz-samples-busy"),
-      `Rendering ${subject || "the fallback test scene"} with ${avail.length} engine(s)…`);
+      `Rendering ${who} in ${subject || "their world"}`);
     try {
       for (const p of avail) {
-        busy.label(`Rendering ${subject || "the fallback test scene"} with ${p}…`);
-        try { await api(`/api/wizard/samples/${p}`, { method: "POST", json: { subject } }); }
+        busy.label(`Rendering ${who} in ${subject || "their world"} with ${p}`);
+        try { await api(`/api/wizard/samples/${p}`, { method: "POST", json: { subject, character } }); }
         catch (err) { toast(`${p}: ${err.message}`, true); }
         renderSamples();
       }
@@ -8221,7 +8239,7 @@ async function renderWizard() {
      are the `###` entries under `## Environments`, and a design language
      is a `##` the read named. The renderer reads; saving a section is
      bibleSaveSection's job, below, through the one Bible save. */
-  const BIBLE_LOOK = ["Overall Visual Identity", "Rendering Language",
+  const BIBLE_LOOK = ["Time and Place", "Overall Visual Identity", "Rendering Language",
                       "Lighting Language", "Character Presentation"];
   const BIBLE_GROUPS = [["look", "THE LOOK"], ["languages", "DESIGN LANGUAGES"],
                         ["environments", "ENVIRONMENTS"], ["reference", "REFERENCE"]];

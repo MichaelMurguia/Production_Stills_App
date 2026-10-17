@@ -32,7 +32,8 @@ ANALYZE_SCHEMA_NOTE = """Return ONLY a JSON object with exactly this shape:
      "subtitle": "2-4 punchy role epithets separated by periods, e.g. BUILDER. PROTECTOR. FATHER.",
      "description": "One or two sentences on what this subject LOOKS like, from what the screenplay shows - the sentence an art department would hand an illustrator. Physical, not biographical. Say nothing the draft does not support.",
      "traits": ["terse production-note fragments, e.g.", "40s. Lean. Hard-edged.",
-                "Former pilot.", "Carries a rifle.", "Lives simply."]}
+                "Former pilot.", "Carries a rifle.", "Lives simply."],
+     "design_language": "the ONE design language this subject belongs to, copied VERBATIM from design_worlds above - the faction, culture or technology family the screenplay places it in. Empty string if the screenplay does not place it in one."}
   ],
   "environments": [
     {"name": "UPPERCASE biome/world name, e.g. FOREST, DESERT, ORBITAL / STATION",

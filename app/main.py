@@ -2741,7 +2741,7 @@ def api_sample_image(provider: str, run: str = "a"):
 async def api_generate_sample(provider: str, body: dict = Body(default={})) -> dict:
     try:
         return await run_in_threadpool(
-            generate.sample_probe, provider, body.get("subject"))
+            generate.sample_probe, provider, body.get("subject"), body.get("character"))
     except generate.GenerationError as e:
         raise HTTPException(422, str(e))
     except Exception as e:

@@ -85,6 +85,9 @@ class MediumGuardTests(unittest.TestCase):
         client.post(f"/api/references/{r.json()['id']}/status",
                     json={"status": "APPROVED"})
 
+        # The test is a scene with one of the cast (2026-10-16).
+        client.post("/api/subjects", json={"name": "Maren", "kind": "CHARACTER",
+                                          "subtitle": "Pilot", "traits": ["Flight jacket"]})
         captured = {}
         real = generate.mockflow.render
 
@@ -97,8 +100,9 @@ class MediumGuardTests(unittest.TestCase):
         r = client.post("/api/wizard/samples/mock", json={"subject": "CRASH SITE"})
         self.assertEqual(r.status_code, 200, r.text)
         p = captured["prompt"]
-        self.assertIn("ONE PANEL OF A PRODUCTION DESIGN BOARD", p)
-        self.assertIn("NEVER a photograph or a film still", p)
+        # the panel pipeline's own compile now: its board line and its guard
+        self.assertIn("This is one panel of a production board", p)
+        self.assertIn("Maren", p)
         self.assertIn(GUARD, p)
         self.assertNotIn("as it would appear in the film", p,
                          "the photoreal invitation must stay dead")

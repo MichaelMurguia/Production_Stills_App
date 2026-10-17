@@ -1,14 +1,16 @@
-"""Every design-language card gets a thumbnail before any panel exists.
+"""Every design-language card gets a thumbnail — rendered by the pipeline.
 
-User, 2026-10-04, looking at seven cards that each said "Examples will
-appear here from your panels": "This section needs to auto generate images
-once an art direction bible is created. Before that, it should make
-thumbnail renderings based on 'Best Guess'."
+User, 2026-10-04: thumbnails for every design language before any panel
+exists. User, 2026-10-16, replacing the "best guess" half of that: "If
+these images in this first pass do not represent the product's rendering
+pipeline, they are useless. Redo this flow so that the images generated use
+our final pipeline and real art bible."
 
-What these tests hold, because the feature spends without being asked:
-- a thumbnail is DUE only when missing, or once when the Bible now exists
-  and the thumbnail is still a guess — never on a Bible edit;
-- nothing renders from a name alone;
+What these tests hold:
+- nothing renders before the real Bible covers the card;
+- a thumbnail is the panel pipeline's own compile (compile_panel_prompt
+  over a look-development panel), not a prompt of its own;
+- a Bible edit is stated, never spent; a legacy guess is redone once;
 - a failed render leaves the last good thumbnail standing;
 - one language never renders twice at once;
 - a thumbnail is never a reference, so it can never ride into a panel.
@@ -79,45 +81,49 @@ class Thumbnails(unittest.TestCase):
     def by_name(self):
         return {l["name"]: l for l in lp.status()["languages"]}
 
-    # -- before the Bible: best guess ---------------------------------------
+    # -- before the Bible: nothing ------------------------------------------
 
-    def test_before_the_bible_every_described_language_is_due_as_a_guess(self):
+    def test_before_the_bible_nothing_is_due_or_renderable(self):
         s = self.by_name()
-        self.assertTrue(s["Terran Concord"]["due"])
-        self.assertEqual(s["Terran Concord"]["next_basis"], "guess")
-        self.assertTrue(s["Northern Coast"]["due"], "proposed languages get one too")
+        self.assertFalse(s["Terran Concord"]["due"])
+        self.assertEqual(s["Terran Concord"]["next_basis"], "")
+        with self.assertRaises(lp.PreviewError):
+            lp.render("Terran Concord")
+        self.assertEqual(self.calls, [])
 
     def test_a_name_alone_is_never_rendered(self):
+        bible.save_text(BIBLE)
         self.assertFalse(self.by_name()["Nameless"]["due"])
         with self.assertRaises(lp.PreviewError):
             lp.render("Nameless")
         self.assertEqual(self.calls, [])
 
-    def test_a_guess_renders_from_the_read_and_the_anchors_at_thumbnail_size(self):
+    # -- once the Bible covers it: the pipeline ------------------------------
+
+    def test_it_is_the_panel_pipelines_own_compile(self):
+        bible.save_text(BIBLE)
+        self.assertTrue(self.by_name()["Terran Concord"]["due"])
         st = lp.render("Terran Concord")
-        self.assertEqual((st["state"], st["basis"], st["due"]), ("current", "guess", False))
+        self.assertEqual((st["state"], st["basis"], st["due"]), ("current", "bible", False))
         call = self.calls[-1]
-        # Small first (user 2026-10-04) — the smallest size OpenAI accepts
-        # (1K; it refused the 512² budget on the first real build) at
-        # medium quality, shaped to the card.
-        self.assertEqual((call["size"], call["aspect"], call["quality"]),
-                         ("1K", "3:2", "medium"))
-        self.assertIn("Polished imperial stone and brass", call["prompt"])
-        self.assertIn("RENDERING STYLE: Production Painting", call["prompt"])
-        self.assertIn("No text, lettering", call["prompt"])
+        self.assertEqual((call["size"], call["aspect"], call["quality"]), ("1K", "3:2", "medium"))
+        p = call["prompt"]
+        # compile_panel_prompt's own heads — not a look-alike prompt
+        for head in ("PRODUCTION RENDER — SINGLE PANEL", "MODE: LOOK DEVELOPMENT",
+                     "NON-NEGOTIABLE SOURCE RULES", "PANEL PURPOSE", "VISUAL STYLE",
+                     "FORBIDDEN CONTENT", "FINAL INSTRUCTION"):
+            self.assertIn(head, p, head)
+        self.assertIn("Mirrored aisles, gold leaf", p, "its own Bible section rides")
         self.assertTrue(lp.image_path(st["slug"]).exists())
 
-    # -- once the Bible exists ---------------------------------------------
-
-    def test_the_bible_upgrades_a_guess_once(self):
-        lp.render("Terran Concord")
+    def test_a_legacy_guess_is_redone_once(self):
         bible.save_text(BIBLE)
-        s = self.by_name()["Terran Concord"]
-        self.assertTrue(s["due"], "a guess is re-rendered once the Bible exists")
-        self.assertEqual(s["next_basis"], "bible")
-        st = lp.render("Terran Concord")
-        self.assertEqual((st["basis"], st["due"]), ("bible", False))
-        self.assertIn("Mirrored aisles, gold leaf", self.calls[-1]["prompt"])
+        lp.render("Terran Concord")
+        rec_p = lp._record_path("terran-concord")
+        rec = json.loads(rec_p.read_text(encoding="utf-8"))
+        rec["basis"] = "guess"
+        rec_p.write_text(json.dumps(rec), encoding="utf-8")
+        self.assertTrue(self.by_name()["Terran Concord"]["due"])
 
     def test_a_bible_edit_is_stated_never_spent(self):
         bible.save_text(BIBLE)
@@ -129,15 +135,17 @@ class Thumbnails(unittest.TestCase):
         self.assertFalse(s["due"], "editing the Bible must not bill a render by itself")
         self.assertEqual(len(self.calls), n)
 
-    def test_a_language_the_bible_does_not_cover_stays_a_guess(self):
+    def test_a_language_the_bible_does_not_cover_waits(self):
         bible.save_text(BIBLE)
-        lp.render("Northern Coast")
         s = self.by_name()["Northern Coast"]
-        self.assertEqual((s["basis"], s["next_basis"], s["due"]), ("guess", "guess", False))
+        self.assertEqual((s["next_basis"], s["due"]), ("", False))
+        with self.assertRaises(lp.PreviewError):
+            lp.render("Northern Coast")
 
     # -- failure, concurrency, isolation ------------------------------------
 
     def test_a_failed_render_keeps_the_last_good_thumbnail(self):
+        bible.save_text(BIBLE)
         lp.render("Terran Concord")
         img = lp.image_path("terran-concord")
         before = img.read_bytes()
@@ -156,6 +164,7 @@ class Thumbnails(unittest.TestCase):
             release.wait(5)
             Path(out).write_bytes(PNG)
         self.render_to.side_effect = slow
+        bible.save_text(BIBLE)
         t = threading.Thread(target=lp.render, args=("Terran Concord",))
         t.start()
         gate.wait(5)
@@ -173,6 +182,7 @@ class Thumbnails(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_a_thumbnail_is_never_a_reference(self):
+        bible.save_text(BIBLE)
         lp.render("Terran Concord")
         self.assertEqual(store.list_references(), [],
                          "a reference could ride into a panel; a thumbnail must not")
@@ -184,6 +194,7 @@ class TheRoutes(unittest.TestCase):
         self.addCleanup(_restore_home)
         paths.ensure_dirs()
         store.save_wizard_analysis({"design_worlds": WORLDS[:1]})
+        bible.save_text(BIBLE)
         self.client = TestClient(appmain.app)
 
     def test_status_render_and_image(self):
@@ -252,7 +263,9 @@ class OneDispatch(unittest.TestCase):
         i = src.index("def generate_panel(")
         self.assertIn("notes = render_to(provider,", src[i:])
         lp_src = (ROOT / "app/language_previews.py").read_text(encoding="utf-8")
-        self.assertIn("generate.render_to(provider,", lp_src)
+        self.assertIn("generate.lookdev_render(provider,", lp_src)
+        i = src.index("def lookdev_render(")
+        self.assertIn("return render_to(provider, prompt,", src[i:i + 900])
 
 
 if __name__ == "__main__":

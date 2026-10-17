@@ -175,9 +175,11 @@ class TheProductionSaysWhenItIsSet(unittest.TestCase):
             self.assertEqual(generate.production_period(), "")
 
     def test_the_prompt_forbids_other_eras_when_one_is_stated(self):
-        self.assertIn("This production is set in", self.GEN)
-        self.assertIn("Technology from", self.GEN)
-        self.assertIn("another era is forbidden", self.GEN)
+        # 2026-10-16: the rule is the Bible's TIME AND PLACE section now.
+        from app import bible
+        body = bible.time_place_section({"period": "the 1940s", "place": ""})
+        self.assertIn("the 1940s", body)
+        self.assertIn("Technology from another era is forbidden", body)
 
     def test_it_can_be_stated_by_hand(self):
         """A production that predates the field must not have to pay for

@@ -206,7 +206,7 @@ class Build(unittest.TestCase):
 
         def flaky(provider, prompt, refs, size, aspect, out, **kw):
             calls["n"] += 1
-            if "ENVIRONMENT STUDY" in prompt:
+            if "Establishing view of the NORTHERN COAST environment" in prompt:
                 raise generate.GenerationError("refused")
             Path(out).write_bytes(PNG)
         generate.render_to.side_effect = flaky
@@ -231,13 +231,16 @@ class Build(unittest.TestCase):
         self.assertEqual(wb.status()["state"], "incomplete")
         self.assertTrue(wb.needed())
 
-    def test_a_failed_bible_still_leaves_best_guess_thumbnails(self):
+    def test_a_failed_bible_renders_nothing(self):
+        """No picture before the real Bible (2026-10-16): a first pass that
+        is not the product's pipeline tells the director nothing."""
         wizard.draft_bible.side_effect = RuntimeError("model refused")
         st = self.build()
         steps = {s["key"]: s for s in st["steps"]}
         self.assertEqual(steps["bible"]["state"], "failed")
-        self.assertEqual(steps["languages"]["state"], "done")
-        self.assertEqual(lp.status()["languages"][0]["basis"], "guess")
+        self.assertEqual(steps["languages"]["detail"], "waits for the Bible")
+        self.assertEqual(steps["environments"]["detail"], "waits for the Bible")
+        self.assertEqual(self.renders, [])
         self.assertEqual(self.portraits, [], "portraits wait for a Bible")
         self.assertTrue(st["errors"])
 

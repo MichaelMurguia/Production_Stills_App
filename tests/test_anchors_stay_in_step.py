@@ -388,9 +388,13 @@ class TheProbeRefusesAContradiction(unittest.TestCase):
         # 2026-08-25) and a fixed window silently stopped covering the
         # thing it was asserting about.
         seg = src[i:src.index("def list_samples(", i)]
-        self.assertIn("bible.anchor_conflicts()", seg)
-        # before the render is dispatched, not after
-        self.assertLess(seg.index("anchor_conflicts"), seg.index("_samples_dir"))
+        # Since 2026-10-16 the probe renders through lookdev_render, the
+        # look-dev door into the pipeline; the guard sits there, before
+        # the dispatch.
+        self.assertIn("lookdev_render(provider,", seg)
+        j = src.index("def lookdev_render(")
+        lr = src[j:src.index(chr(10) + "def ", j + 10)]
+        self.assertLess(lr.index("bible.anchor_conflicts()"), lr.index("render_to("))
 
 
 class TheReconciliationRunsRatherThanAsks(unittest.TestCase):

@@ -8,12 +8,10 @@ thumbnail renderings based on 'Best Guess'." Later the same day: "be
 economical with image generation by rendering only small thumbnails at
 first", and environments joined languages.
 
-Each card has ONE thumbnail, rendered from one of two bases:
-
-- BEST GUESS, when the Bible doesn't cover it yet — what the screenplay
-  read said, under the production's style anchors and period.
-- FROM THE BIBLE, once the Bible covers it — its own Bible entry under the
-  Bible's global sections.
+Each card has ONE thumbnail, rendered through the panel pipeline itself
+(generate.lookdev_inputs) under the real Art Direction Bible, once the
+Bible covers it (2026-10-16: the "best guess" renders before the Bible
+were not the product's pipeline, so they told the director nothing).
 
 What spends, and when, is decided HERE and nowhere else (one rule). A
 thumbnail is DUE when it is missing, or when the Bible now covers it and
@@ -81,95 +79,53 @@ def _items(kind: str) -> list[dict]:
     return out
 
 
-def _bible_entry(name: str, kind: str, text: str) -> str:
-    """The Bible's own words for this card, under its global sections, or
-    "" when the Bible has no entry for it."""
+def _lookdev(item: dict, kind: str) -> tuple[str, list[dict]]:
+    """The panel the pipeline would render for this card, as (prompt, refs).
+
+    A design language is a look-development panel under its own Bible
+    section; an environment is an establishing panel at one of its own
+    locations under its Bible entry. Same compile, same references, same
+    everything as a breakdown panel (2026-10-16)."""
+    name = str(item.get("name", "")).strip()
+    if kind == "language":
+        return generate.lookdev_inputs(
+            look_id=f"LOOKDEV-{slug(name, kind).upper()}", subject=f"{name} — design language",
+            purpose=(f"Look development for the {name} design language: "
+                     + KINDS[kind]["brief"][0].lower() + KINDS[kind]["brief"][1:]),
+            design_languages=[name])
+    locs = [str(x).strip() for x in (item.get("locations") or []) if str(x).strip()]
+    return generate.lookdev_inputs(
+        look_id=f"LOOKDEV-{slug(name, kind).upper()}", subject=f"{name} — environment",
+        purpose=f"Establishing view of the {name} environment. " + KINDS[kind]["brief"],
+        environments=[name], location=locs[0] if locs else "", board_type="LOCATION")
+
+
+def _bible_covers(name: str, kind: str, text: str) -> bool:
     sections = bible.parse_sections(text)
     if kind == "language":
         key = next((k for k in sections if k.casefold() == name.casefold()), None)
-        if not key or not sections[key].strip():
-            return ""
-        return bible.render_context("", design_languages=[key], scene_lessons=[])
+        return bool(key and sections[key].strip())
     envs = bible.parse_sections(sections.get(bible.ENVIRONMENTS_SECTION, ""), level=3)
     key = next((k for k in envs if k.casefold() == name.casefold()), None)
-    if not key or not envs[key].strip():
-        return ""
-    base = bible.render_context("", design_languages=[], scene_lessons=[])
-    return (base + "\n\n" if base else "") + f"ENVIRONMENT — {key}\n{envs[key].strip()}"
-
-
-def _anchors() -> str:
-    a = store.interview_answers()
-    rows = [(label, " ".join(str(a.get(k, "")).split()))
-            for k, label in (("texture", "WORLD TEXTURE"),
-                             ("light", "CINEMATOGRAPHY"),
-                             ("medium", "RENDERING STYLE"))]
-    return "\n".join(f"{label}: {v}" for label, v in rows if v)
+    return bool(key and envs[key].strip())
 
 
 def basis(item: dict, kind: str = "language") -> dict:
     """What this card's thumbnail is rendered FROM, right now.
 
-    `kind` is "bible", "guess", or "" when there is nothing to render from
-    — a name alone would be the engine's invention, not this production's.
-    `key` changes exactly when the picture should."""
+    Only the real Bible (2026-10-16 — "best guess" renders before it are
+    gone: they were not the pipeline). `kind` is "bible", or "" when the
+    Bible does not cover this card yet. `key` is the compiled panel and
+    its references: it changes exactly when the picture would."""
     name = str(item.get("name", "")).strip()
     text = bible.load_text()
-    src = _bible_entry(name, kind, text) if text.strip() else ""
-    which = "bible" if src else "guess"
-    if which == "guess":
-        words = " ".join(str(item.get(KINDS[kind]["words"], "")).split())
-        if not words:
-            return {"kind": "", "key": "", "source": ""}
-        kws = [str(k).strip() for k in (item.get("keywords") or []) if str(k).strip()]
-        locs = [str(x).strip() for x in (item.get("locations") or []) if str(x).strip()]
-        src = words
-        if kws:
-            src += "\nKeywords: " + ", ".join(kws)
-        if locs:
-            src += "\nLocations: " + "; ".join(locs[:8])
-        if _anchors():
-            src += "\n" + _anchors()
-    period = generate.production_period()
-    # What rides the render as IMAGES: the approved style anchors and the
-    # palette (2026-10-16). The build never approves a palette, so its
-    # thumbnails render without one; approving it later changes this key,
-    # and the card says BIBLE CHANGED and offers the re-render.
-    langs = [name] if kind == "language" else []
-    rides = sorted(r["id"] for r in store.auto_style_references(langs))
+    if not (name and text.strip() and _bible_covers(name, kind, text)):
+        return {"kind": "", "key": "", "prompt": "", "refs": []}
+    prompt, refs = _lookdev(item, kind)
     key = hashlib.sha256(json.dumps(
-        {"kind": which, "card": kind, "name": name, "source": src, "period": period,
-         "place": generate.production_place(), "rides": rides},
+        {"prompt": prompt, "refs": [r.get("id", "palette-plate") for r in refs]},
         sort_keys=True).encode("utf-8")).hexdigest()
-    return {"kind": which, "key": key, "source": src}
-
-
-def _prompt(item: dict, b: dict, kind: str) -> str:
-    name = str(item.get("name", "")).strip()
-    project = paths._project_name(paths._project_base(paths.ACTIVE_PROJECT),
-                                  "this production")
-    lead = ("A first impression from the screenplay, before the Art Direction "
-            "Bible covers it. Stay inside what the description supports."
-            if b["kind"] == "guess" else
-            "Render it exactly as the Art Direction Bible below describes it.")
-    parts = [
-        f"{KINDS[kind]['label']} — {name.upper()} — {project}",
-        "",
-        KINDS[kind]["brief"] + " A look-development thumbnail for a film's "
-        "art department, not a story moment.",
-        lead,
-        "",
-        "WHAT THE SCREENPLAY SAYS" if b["kind"] == "guess" else "ART DIRECTION",
-        b["source"],
-    ]
-    period = generate.production_period()
-    if period:
-        parts += ["", f"PERIOD: {period}. Nothing in frame may postdate it."]
-    place = generate.production_place()
-    if place:
-        parts += ["", f"PLACE: {place}. No real country's flags or markings it does not name."]
-    parts += ["", "No text, lettering, labels, logos or borders anywhere in the image."]
-    return "\n".join(parts)
+    return {"kind": "bible", "key": key, "prompt": prompt, "refs": refs}
 
 
 def _record_path(s: str, base: Path | None = None) -> Path:
@@ -201,8 +157,7 @@ def state(item: dict, kind: str = "language", b: dict | None = None) -> dict:
         st = "current"
     else:
         st = "outdated"
-    due = bool(b["kind"]) and (
-        st == "missing" or (b["kind"] == "bible" and rec.get("basis") == "guess"))
+    due = bool(b["kind"]) and (st == "missing" or rec.get("basis") == "guess")
     with _busy_lock:
         busy = s in _busy
     return {
@@ -243,8 +198,8 @@ def render(name: str, kind: str = "language") -> dict:
     b = basis(item, kind)
     if not b["kind"]:
         raise PreviewError(
-            f"{item['name']} has no description and no Bible entry yet — "
-            "a thumbnail from a name alone would be invented, not read.")
+            f"The Art Direction Bible does not cover {item['name']} yet — "
+            "every picture renders from the Bible.")
     provider = engine()
     if not provider:
         raise PreviewError("Connect an image model to render thumbnails — "
@@ -259,13 +214,7 @@ def render(name: str, kind: str = "language") -> dict:
     base = _dir()
     size = generate.thumb_size(provider)
     try:
-        prompt = _prompt(item, b, kind)
-        generate._require_prompt_fits(provider, prompt)
-        langs = [item["name"]] if kind == "language" else []
-        refs = store.auto_style_references(langs)
-        from . import palette_plate
-        refs = palette_plate.collapse(refs)[:generate.MAX_REFERENCE_IMAGES]
-        ref_paths = generate._reference_image_paths(refs)
+        prompt, refs = b["prompt"], b["refs"]
         base.mkdir(parents=True, exist_ok=True)
         # A private temp file per render, moved into place only once the
         # picture exists: two renders can never share, or delete, one
@@ -275,8 +224,7 @@ def render(name: str, kind: str = "language") -> dict:
         os.close(fd)
         tmp_p = Path(tmp)
         try:
-            generate.render_to(provider, prompt, ref_paths, size, ASPECT, tmp_p,
-                               quality=QUALITY)
+            generate.lookdev_render(provider, prompt, refs, tmp_p, size, ASPECT, QUALITY)
             if not tmp_p.exists() or tmp_p.stat().st_size == 0:
                 raise PreviewError(f"{provider} returned no image.")
             os.replace(tmp_p, image_path(s, base))

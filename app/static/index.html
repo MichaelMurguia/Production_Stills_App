@@ -388,11 +388,16 @@
     <div class="panel step" data-step="5">
       <h2>Test your model</h2>
       <div class="row" style="margin-top:0">
-        <div class="fgroup" style="flex:1;max-width:460px" title="The screenplay location every engine renders. The list is your own screenplay's locations, read when the design plan was built (World tab). Left blank, a generic fallback scene is used."><span class="f-label">Sample location</span>
+        <div class="fgroup" style="flex:1;max-width:460px" title="Where the scene is set. Your screenplay's own locations."><span class="f-label">Sample location</span>
           <select id="wiz-sample-pick"></select>
           <input type="text" id="wiz-sample-loc" class="hidden" placeholder="type a location…">
         </div>
-        <div class="gen-actions"><button class="primary" id="wiz-samples-go" title="Sends the identical brief (your Bible + style anchors + the chosen screenplay location) to every engine you have a key for — TWO 1K renders each, so run-to-run variance is visible before you read a difference into it.">Generate a sample from every model</button></div>
+        <!-- The test is a SCENE with one of the generated cast (2026-10-16),
+             rendered the way a panel is. -->
+        <div class="fgroup" style="flex:1;max-width:360px"><span class="f-label">Character</span>
+          <select id="wiz-sample-cast"></select>
+        </div>
+        <div class="gen-actions"><button class="primary" id="wiz-samples-go" title="The chosen character in the chosen location, rendered the way a panel is, on every engine you have a key for. Two renders each.">Generate a sample from every model</button></div>
       </div>
       <div id="wiz-samples-busy"></div>
       <div class="wiz-cols" id="wiz-samples" style="margin-top:12px"></div>

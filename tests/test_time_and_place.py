@@ -93,14 +93,15 @@ class TheBuildWaitsForThem(_Home):
 
 
 class EveryPromptCarriesThePlace(unittest.TestCase):
-    def test_panels_portraits_and_thumbnails(self):
+    def test_it_reaches_every_render_through_the_bible(self):
+        """2026-10-16: one source. The Bible's TIME AND PLACE section is a
+        global section, so render_context carries it into panels,
+        portraits and thumbnails; no code adds a second copy."""
+        from app import bible
+        self.assertEqual(bible.GLOBAL_SECTIONS[0], "Time and Place")
         gen = (ROOT / "app/generate.py").read_text(encoding="utf-8")
-        lp = (ROOT / "app/language_previews.py").read_text(encoding="utf-8")
-        self.assertIn("place = production_place()", gen[gen.index("def compile_panel_prompt("):])
-        i = gen.index("def subject_portrait(")
-        self.assertIn("place = production_place()", gen[i:i + 6000])
-        self.assertIn("place = generate.production_place()", lp)
-        self.assertIn('"place": generate.production_place()', lp, "a new place makes thumbnails outdated")
+        self.assertNotIn("place = production_place()", gen)
+        self.assertNotIn('"PERIOD",', gen)
 
     def test_the_read_is_asked_when_the_main_action_is(self):
         w = (ROOT / "app/wizard.py").read_text(encoding="utf-8")

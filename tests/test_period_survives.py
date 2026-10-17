@@ -109,25 +109,30 @@ class ItReachesTheRender(unittest.TestCase):
              "required_objects": ["an aircraft in the sky"]}
 
     def compile(self, period):
-        from app import bible, store
-        was_a, was_b = store.load_wizard_analysis, bible.load_text
+        """Since 2026-10-16 the period reaches a render THROUGH the Bible —
+        its TIME AND PLACE section, transcribed from the director's answer
+        — not as a line the code adds beside it."""
+        from app import bible
+        was = bible.load_text
+        section = bible.time_place_section({"period": period, "place": ""})
+        body = ("# B\n\n" + (f"## Time and Place\n{section}\n\n" if section else "")
+                + "## Rendering Language\n\nPhotoreal.\n")
         try:
-            store.load_wizard_analysis = lambda: {"period": period}
-            bible.load_text = lambda: "# B\n\n## Rendering Language\n\nPhotoreal.\n"
+            bible.load_text = lambda: body
             return generate.compile_panel_prompt(self.SPEC, self.PANEL, [])
         finally:
-            store.load_wizard_analysis, bible.load_text = was_a, was_b
+            bible.load_text = was
 
     def test_a_stated_period_becomes_a_prompt_block(self):
         out = self.compile(STATED)
-        self.assertIn("PERIOD", out)
+        self.assertIn("TIME AND PLACE", out)
         self.assertIn(STATED, out)
-        self.assertIn("anachronism is a canon violation", out)
+        self.assertIn("Technology from another era is forbidden", out)
 
     def test_an_unstated_period_injects_nothing(self):
         """Inventing an era would be exactly the fabrication the
         constraint exists to prevent."""
-        self.assertNotIn("\nPERIOD\n", self.compile("UNSTATED"))
+        self.assertNotIn("TIME AND PLACE", self.compile(""))
 
 
 if __name__ == "__main__":

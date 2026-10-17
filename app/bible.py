@@ -27,7 +27,13 @@ import re
 
 from . import paths
 
+# Time and Place lead (2026-10-16): the director's answers, transcribed
+# by sync_from_anchors, so every render reaches them THROUGH the Bible —
+# not as a line the code adds beside it.
+TIME_PLACE_SECTION = "Time and Place"
+
 GLOBAL_SECTIONS = [
+    TIME_PLACE_SECTION,
     "Overall Visual Identity",
     "Rendering Language",
     "Lighting Language",
@@ -631,6 +637,45 @@ def _drop_stated_bullet(text: str, anchor: str) -> str:
     return NEWLINE.join(out).rstrip() + NEWLINE
 
 
+def time_place_section(answers: dict | None = None) -> str:
+    """The section's body, written from the director's Time and Place.
+    "" when neither is stated — nothing is invented to fill it."""
+    from . import store
+    a = answers if answers is not None else store.interview_answers()
+    t = " ".join(str(a.get("period", "")).split()).rstrip(". ")
+    p = " ".join(str(a.get("place", "")).split()).rstrip(". ")
+    if not (t or p):
+        return ""
+    lines = []
+    if t:
+        lines += [f"- **Time:** {t}. Every object, garment, vehicle, weapon, structure "
+                  "and machine belongs to this time. Technology from another era is "
+                  "forbidden even where it would look natural."]
+    if p:
+        lines += [f"- **Place:** {p}. Architecture, insignia, uniforms, vehicles and "
+                  "machinery belong to this place. No real country's flags, roundels or "
+                  "markings the place does not name."]
+    return NEWLINE.join(lines)
+
+
+def _stamp_time_place(text: str, body: str) -> str:
+    """Write the section's body, inserting the section after the first `#`
+    title (and Status, if present) when the Bible does not have one."""
+    marker = "## " + TIME_PLACE_SECTION
+    if any(ln.strip() == marker for ln in text.splitlines()):
+        return replace_section(text, TIME_PLACE_SECTION, body)
+    lines = text.splitlines()
+    at = 0
+    for i, ln in enumerate(lines):
+        if ln.startswith("## ") and ln.strip() != "## Status":
+            at = i
+            break
+    else:
+        at = len(lines)
+    block = [marker, body, ""]
+    return NEWLINE.join(lines[:at] + block + lines[at:]).rstrip() + NEWLINE
+
+
 def sync_from_anchors(answers: dict = None) -> list[dict]:
     """Bring the bible back onto the anchors, where that can be done
     deterministically. It runs — it is not offered (migration ruling).
@@ -659,6 +704,15 @@ def sync_from_anchors(answers: dict = None) -> list[dict]:
     if not text.strip():
         return []
     done = []
+    # Time and Place: a transcription of the director's answers, like
+    # Rendering Language is of the medium anchor. Changed in the dialog,
+    # never hand-edited here.
+    tp = time_place_section()
+    cur = parse_sections(text).get(TIME_PLACE_SECTION, "")
+    if tp and cur.strip() != tp.strip():
+        text = _stamp_time_place(text, tp)
+        done.append({"anchor": "time_place", "section": TIME_PLACE_SECTION,
+                     "stated": cur[:80], "chosen": tp[:80], "kind": "stamped"})
     for d in anchor_drift(text):
         if d["anchor"] == "medium":
             # Derived, so it is rewritten whether the STYLE changed or the

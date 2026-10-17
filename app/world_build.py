@@ -356,11 +356,15 @@ def _render_many(run: _Run, key: str, names: list, fn) -> str:
 
 
 def _step_languages(run: _Run) -> str:
+    if not bible.load_text().strip():
+        return "waits for the Bible"
     return _render_many(run, "languages", language_previews.due("language"),
                         lambda n: language_previews.render(n, "language"))
 
 
 def _step_environments(run: _Run) -> str:
+    if not bible.load_text().strip():
+        return "waits for the Bible"
     return _render_many(run, "environments", language_previews.due("environment"),
                         lambda n: language_previews.render(n, "environment"))
 
@@ -390,6 +394,12 @@ def _step_cast(run: _Run) -> str:
             if str(subj.get("description", "")).strip():
                 rec = store.update_subject(rec["id"],
                                            {"description": str(subj["description"])})
+        # The read's design-language assignment, kept apart from the user's
+        # own choice (`design_language`), which always wins.
+        said = str(subj.get("design_language", "")).strip()
+        if said and said != rec.get("read_language"):
+            run.guard()
+            rec = store.update_subject(rec["id"], {"read_language": said})
         if not rec.get("ref_ids") and (rec.get("description") or rec.get("traits")):
             todo.append(rec["id"])
     eng = generate.image_engine()

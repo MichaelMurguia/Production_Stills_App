@@ -1481,32 +1481,10 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
         "characters, props, or action. Omit unspecified content rather than filling space.",
         "",
     ]
-    # PERIOD — the production says WHEN, once, and every render carries it
-    # (first user test, 2026-08-23). His screenplay is set 241 years ahead
-    # and no panel ever said so in its own content: the era lived in the
-    # bible's prose and in a logline no prompt reads, so nothing contradicted
-    # a WW2 aircraft on a salt pan. This is the cheap backstop that would
-    # have caught it even with the name collision unfixed.
-    period = production_period()
-    if period:
-        lines += [
-            "PERIOD",
-            f"This production is set in {period}. Every object, garment, vehicle, "
-            "weapon, structure and machine must belong to that period, or be "
-            "explicitly described by this panel's own content. Technology from "
-            "another era is forbidden even where it would look natural — an "
-            "anachronism is a canon violation, not a style choice.",
-            "",
-        ]
-    place = production_place()
-    if place:
-        lines += [
-            "PLACE",
-            f"This production is set in {place}. Architecture, insignia, uniforms, "
-            "vehicles and machinery must belong to that place. Never add a real "
-            "country's flags, roundels or markings the place does not name.",
-            "",
-        ]
+    # Time and Place are NOT added here (2026-10-16). They are the Bible's
+    # own TIME AND PLACE section, transcribed from the director's answers,
+    # and reach this prompt through _style_context like every other global
+    # section. A second copy written by code was a second source of truth.
     # The director's corrections lead (user 2026-08-08): a rejection reason
     # is a PRIMARY rule for the next take, not a footnote. It used to ride
     # ~80% of the way into the prompt, after the forbidden list — in a
@@ -1906,7 +1884,7 @@ def _subject_manifest(spec: dict, panel: dict) -> list[dict]:
 # into its neighbour: a breakdown that quietly attributes bytes to the
 # wrong owner is worse than one that admits a gap.
 _BLOCK_HEADS = (
-    "NON-NEGOTIABLE SOURCE RULES", "PERIOD", "SETTING", "THE SCENE",
+    "NON-NEGOTIABLE SOURCE RULES", "TIME AND PLACE", "SETTING", "THE SCENE",
     "PANEL PURPOSE", "CAMERA", "CINEMATOGRAPHY GRAMMAR", "DETAIL BUDGET",
     "DIRECTOR'S CORRECTIONS", "VISUAL STYLE", "OVERALL VISUAL IDENTITY",
     "RENDERING LANGUAGE", "LIGHTING LANGUAGE", "COMPOSITION RULES",
@@ -2548,78 +2526,91 @@ def _render_openai_chat(prompt: str, ref_paths: list[Path],
 
 # ------------------------------------------------------------- sample probes
 
-SAMPLE_PROBE_SUBJECT = (
-    "A small, weathered workshop interior at dusk: a workbench with well-used "
-    "tools, warm lantern light, a single figure working with their back "
-    "half-turned. Quiet, lived-in, maintained.")
-
-
 def _samples_dir() -> Path:
     d = paths.DATA / "samples"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
-def sample_probe(provider: str, subject: str | None = None) -> dict:
-    """One identical brief per engine, so the default model is chosen by
-    looking at renders, not by guessing. The brief is a location from the
-    screenplay (picked in the wizard) rendered under the saved Art Direction
-    Bible and the approved style anchors — the same conditions real panel
-    generations run under. Without a location, a generic scene is used."""
+def _scene_places() -> dict:
+    """{scene number: its location, INT/EXT and time of day}, numbered the
+    way subject_evidence numbers scenes — by heading, in screenplay order."""
+    from . import insights
+    cov = insights.locations()
+    heads = sorted(((s["line"], g["location"], g.get("int_ext", ""), s["heading"])
+                    for g in (cov.get("locations") or []) for s in g.get("scene_list") or []),
+                   key=lambda x: x[0])
+    out, last = {}, ""
+    for n, (_line, loc, ie, heading) in enumerate(heads, 1):
+        parts = [p.strip() for p in re.split(r"\s[—-]\s", heading) if p.strip()]
+        tod = parts[-1] if len(parts) >= 2 else ""
+        # CONTINUOUS / LATER are the screenplay saying "the time we were
+        # already in", so they inherit it rather than reach the render.
+        if tod.upper() in ("CONTINUOUS", "LATER", "MOMENTS LATER", "SAME", "SAME TIME"):
+            tod = last
+        last = tod or last
+        out[n] = {"location": loc, "int_ext": ie, "time_of_day": tod}
+    return out
+
+
+def _test_cast(character: str | None) -> dict:
+    """The cast member the model test puts in its scene: the one asked
+    for, else the first character with a picture, else the first
+    character. The test is a scene WITH a character from the generated
+    cast (user 2026-10-16), so no cast is a stated refusal."""
+    subs = store.list_subjects()
+    if character:
+        s = next((x for x in subs if x["id"] == character), None)
+        if s is None:
+            raise GenerationError(f"unknown cast member: {character}")
+        return s
+    chars = [x for x in subs if x.get("kind") == "CHARACTER"]
+    s = next((x for x in chars if x.get("ref_ids")), None) or (chars[0] if chars else None)
+    if s is None:
+        raise GenerationError("Cast the film first — the test is a scene with one of "
+                              "the cast, rendered the way a panel is.")
+    return s
+
+
+def sample_probe(provider: str, subject: str | None = None,
+                 character: str | None = None) -> dict:
+    """The model test: one SCENE, a member of the generated cast in a
+    location from the screenplay, rendered through the panel pipeline
+    itself (2026-10-16) — the same compile, Bible, anchors, palette plate,
+    grammar and references a breakdown panel gets, with the character's
+    own picture attached as their likeness. It used to be a location alone
+    from a prompt of its own, which proved nothing about the product."""
     if provider not in all_providers():
         raise GenerationError(f"provider must be one of {sorted(all_providers())}")
-    subject = (subject or "").strip()
-    style_refs = store.auto_style_references()
-    ref_paths = _reference_image_paths(style_refs)
-    language = bible.render_context("") or load_style_bible().strip()
-    if not language:
-        raise GenerationError("no rendering language — save the Art "
-                              "Direction Bible before running a style probe")
-    # The probe's ENTIRE brief is the bible, so a bible that contradicts the
-    # rendering-style anchor spends a render proving the contradiction —
-    # which is what happened on 2026-08-22 (Photo Real anchor, Production
-    # Painting bible, an oil painting back). Normally reconciled before it
-    # gets here; this refuses the case that could not be.
-    clash = bible.anchor_conflicts()
-    if clash:
-        raise GenerationError(
-            "; ".join(clash) + ". Re-draft the Bible, or set the anchor back "
-            "— the sample renders FROM the Bible, so it would come back "
-            "stating the older answer.")
-    parts = [
-        "STYLE SAMPLE PROBE — engine selection test",
-        "",
-        "Render ONE image demonstrating how you interpret this project's locked "
-        "art direction.",
-        "",
-        language,
-        "",
-        "SUBJECT",
-        (f"A location from this screenplay: {subject}.\n"
-         "Render this location as ONE PANEL OF A PRODUCTION DESIGN BOARD — "
-         "concept artwork in the rendering medium the art direction above "
-         "locks, NEVER a photograph or a film still. The place itself, "
-         "composed and lit per the art direction. Show only content the art "
-         "direction and the location's name support; invent nothing else.")
-        if subject else SAMPLE_PROBE_SUBJECT,
-    ]
-    if style_refs:
-        parts += ["", "APPROVED REFERENCE ROLES",
-                  "Each attached reference image controls ONLY its assigned scope. "
-                  "Match it closely within that scope; it controls nothing else."]
-        parts += _reference_role_lines(style_refs)
-    # Board-medium enforcement (user-hit 2026-08-06: a bake-off sample came
-    # back photo-real past an attached board-rendering anchor). When the
-    # board anchor rides, the medium is restated as non-negotiable AFTER
-    # the roles — the last thing an engine reads about finish.
-    if any(store.role_head(r["role"]) == "BOARD_RENDERING_STYLE" for r in style_refs):
-        parts += ["",
-                  "THE MEDIUM IS NOT NEGOTIABLE: the finished image must read "
-                  "as the attached BOARD_RENDERING_STYLE reference's medium — "
-                  "its brushwork, finish and surface — applied to this "
-                  "subject. A photographic result is a failed render."]
-    parts += ["", "Render a single full-bleed image. No text, labels, or borders."]
-    prompt = "\n".join(parts)
+    from . import insights
+    subj = _test_cast(character)
+    a = store.load_wizard_analysis() or {}
+    # The scene is the screenplay's own: a line that puts this character
+    # somewhere, staged where that line happens. A chosen location picks
+    # the character's line in that location when there is one.
+    places = _scene_places()
+    quotes = [q for q in (insights.subject_evidence(subj["name"]).get("quotes") or [])
+              if q.get("scene") in places]
+    want = (subject or "").strip()
+    q = next((x for x in quotes if places[x["scene"]]["location"] == want), None)         if want else None
+    q = q or (quotes[0] if quotes and not want else None)
+    where = places[q["scene"]] if q else {}
+    location = want or where.get("location") or next(
+        (str(x) for x in (a.get("key_locations") or []) if str(x).strip()), "")
+    env = next((str(e.get("name", "")) for e in a.get("environments") or []
+                if location and location in (e.get("locations") or [])), "")
+    refs = [store.get_reference(r) for r in subj.get("ref_ids") or []]
+    refs = [r for r in refs if r and r.get("status") != "REJECTED"][-1:]
+    prompt, style_refs = lookdev_inputs(
+        look_id="MODEL-TEST", subject=f"{subj['name']} in {location or 'their world'}",
+        purpose=(f"{subj['name']} in {location or 'a place from the screenplay'}: a "
+                 "moment that shows this character in this place, exactly as the "
+                 "screenplay and the canon describe them."),
+        required=[subj["name"]], design_languages=subject_languages(subj),
+        environments=[env] if env else [], location=location,
+        int_ext=where.get("int_ext", ""), time_of_day=where.get("time_of_day", ""),
+        scene=q["line"] if q else "", subject_refs=refs)
+
     # C6 — TWO renders, not one.
     #
     # Run-to-run variance is large enough that one take proves nothing.
@@ -2634,14 +2625,7 @@ def sample_probe(provider: str, subject: str | None = None) -> dict:
     # between identical runs was never established, because nothing ever
     # rendered the same thing twice.
     def _one(out: Path) -> str:
-        if provider == "mock":
-            return mockflow.render(prompt, ref_paths, "1K", "16:9", out)
-        if provider == "openai-chat":
-            return _render_openai_chat(prompt, ref_paths, "1K", "16:9", out,
-                                       verbatim=True)
-        if provider == "openai":
-            return _render_openai(prompt, ref_paths, "1K", "16:9", out)
-        return _render_gemini(prompt, ref_paths, "1K", "16:9", out)
+        return lookdev_render(provider, prompt, style_refs, out, "1K", "16:9")
 
     out = _samples_dir() / f"{provider}.png"
     out_b = _samples_dir() / f"{provider}-b.png"
@@ -2657,8 +2641,10 @@ def sample_probe(provider: str, subject: str | None = None) -> dict:
         notes_b, pair = f"second run failed: {e}"[:300], False
     meta = {"provider": provider, "model": all_providers()[provider]["model"],
             "label": all_providers()[provider]["label"],
-            "subject": subject or None,
-            "style_anchors": [r["id"] for r in style_refs],
+            "subject": location or None,
+            "character": {"id": subj["id"], "name": subj["name"]},
+            "style_anchors": [r.get("id", "palette-plate") for r in style_refs],
+            "prompt": prompt,
             "notes": notes[:500], "notes_b": notes_b[:300], "pair": pair,
             "created_at": store.utcnow()}
     store._atomic_write_json(_samples_dir() / f"{provider}.json", meta)
@@ -2687,7 +2673,8 @@ _LIBRARY_WRITE = _threading.Lock()
 def subject_languages(subj: dict) -> list[str]:
     """The Bible design language(s) a subject renders under.
 
-    The user's choice wins (`design_language`). Otherwise the ONE language
+    The user's choice wins (`design_language`), then the read's
+    assignment (`read_language`). Otherwise the ONE language
     whose keywords its own words name most — and none when they name none
     or two tie, never the first language by default: a global look is a
     truer guess than another faction's."""
@@ -2696,6 +2683,16 @@ def subject_languages(subj: dict) -> list[str]:
     if chosen:
         hit = next((n for n in names if n.casefold() == chosen.casefold()), None)
         return [hit] if hit else []
+    # The read's own assignment next: a model reading the screenplay says
+    # which design language each subject belongs to (2026-10-16). Matching
+    # the screenplay's quoted lines instead was tried and mislabelled a
+    # coalition colonel as the descendants, because her scenes talk about
+    # them — a wrong faction is worse than the general look.
+    read = str(subj.get("read_language", "")).strip()
+    if read:
+        hit = next((n for n in names if n.casefold() == read.casefold()), None)
+        if hit:
+            return [hit]
     hay = " ".join([str(subj.get("name", "")), str(subj.get("subtitle", "")),
                     str(subj.get("description", "")),
                     *[str(t) for t in subj.get("traits") or []]])
@@ -2779,12 +2776,7 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     if traits:
         parts += ["", "EVERY ONE OF THESE MUST BE TRUE AND VISIBLE:"]
         parts += [f"- {t}" for t in traits]
-    period = production_period()
-    if period:
-        parts += ["", f"PERIOD: {period}. Nothing in frame may postdate it."]
-    place = production_place()
-    if place:
-        parts += ["", f"PLACE: {place}. No real country's flags or markings it does not name."]
+    # Time and Place ride in `language` — the Bible's TIME AND PLACE section.
     parts += ["", "Show only what the words above support. Invent no clothing, "
                   "marking, era or equipment they do not state."]
     if kind == "CHARACTER":
@@ -3248,6 +3240,69 @@ def render_to(provider: str, prompt: str, ref_paths: list[Path],
         return _render_openai(prompt, ref_paths, image_size, aspect_ratio, out,
                               **({"quality": quality} if quality else {}))
     return _render_gemini(prompt, ref_paths, image_size, aspect_ratio, out)
+
+
+# ------------------------------------------------- the pipeline, for look-dev
+
+# Every picture the world build and the model test make goes through the
+# panel pipeline ITSELF (user 2026-10-16: "If these images in this first
+# pass do not represent the product's rendering pipeline, they are
+# useless."). Not a prompt that resembles a panel's: the same
+# compile_panel_prompt, the same Bible selection, anchors, palette plate,
+# cinematography grammar, camera defaults, answered design decisions and
+# project rules — over a panel built from what the screenplay read says.
+# No Bible, no picture: a first pass rendered before the real Bible would
+# show a pipeline the product does not have.
+
+def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
+                   required: list | None = None, design_languages: list | None = None,
+                   environments: list | None = None, location: str = "",
+                   int_ext: str = "", time_of_day: str = "", scene: str = "",
+                   board_type: str = "SCENE",
+                   subject_refs: list | None = None) -> tuple[str, list[dict]]:
+    """The prompt and references a real panel with this content would get."""
+    if not bible.load_text().strip():
+        raise GenerationError("Write the Art Direction Bible first — every picture "
+                              "renders from it.")
+    langs = [str(x) for x in (design_languages or []) if str(x).strip()]
+    envs = [str(x) for x in (environments or []) if str(x).strip()]
+    a = store.load_wizard_analysis() or {}
+    answered = {q: str((a.get("question_answers") or {}).get(q, {}).get("answer", "")).strip()
+                for q in (a.get("unresolved") or [])}
+    medium = bible.stated_style("medium")
+    spec = {
+        "specification_id": look_id, "mode": "LOOK DEVELOPMENT", "subject": subject,
+        "board_type": board_type,
+        "setting": {"int_ext": int_ext, "location": location,
+                    "time_of_day": time_of_day, "atmosphere": ""},
+        "scene": scene, "design_languages": langs, "scene_lessons": [],
+        "environments": envs, "forbidden_elements": [],
+        "question_answers": {q: x for q, x in answered.items() if x},
+        "render_intent": (f"{medium}, exactly as the Rendering Language above locks it."
+                          if medium else "Exactly as the Rendering Language above locks it."),
+    }
+    panel = {"id": "P01", "purpose": purpose, "composition_role": "hero",
+             "required_objects": [str(x) for x in (required or [])],
+             "forbidden_objects": [], "design_languages": langs,
+             "environment": envs[0] if envs else ""}
+    refs = list(subject_refs or [])
+    have = {r["id"] for r in refs}
+    refs += [r for r in store.auto_style_references(langs) if r["id"] not in have]
+    refs = palette_plate.collapse(refs)[:MAX_REFERENCE_IMAGES]
+    return compile_panel_prompt(spec, panel, refs), refs
+
+
+def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
+                   size: str = "1K", aspect: str = "16:9", quality: str = "") -> str:
+    """Render a look-dev panel exactly as a panel is rendered."""
+    clash = bible.anchor_conflicts()
+    if clash:
+        raise GenerationError("; ".join(clash) + ". Re-draft the Bible, or set the "
+                              "anchor back — every picture renders FROM the Bible.")
+    _require_room("this picture")
+    _require_prompt_fits(provider, prompt)
+    return render_to(provider, prompt, _reference_image_paths(refs), size, aspect,
+                     out, quality=quality) or ""
 
 
 def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
