@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2959 tests** across 147 files.
+**2969 tests** across 148 files.
 
 
-## Product app — 2726 tests in 129 files
+## Product app — 2736 tests in 130 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -152,6 +152,7 @@ temp home and external services are faked.
 | `test_the_pdf_never_reaches_a_model.py` | 12 | The raw upload is for the user to read. |
 | `test_the_read_is_paced_and_the_logline_leads.py` | 26 | The read stops pretending to take a minute, and the logline leads. |
 | `test_the_release_review_findings.py` | 49 | Eight defects found reviewing the 2026.08.05.90 batch, and their fixes. |
+| `test_time_and_place.py` | 10 | Time and Place are stated before anything is rendered. |
 | `test_token_economy.py` | 12 | What a model call costs, and what happens when it runs out. |
 | `test_tutorial_does_not_poll.py` | 9 | An idle tab must not talk to the server. |
 | `test_tutorials.py` | 42 | The tutorial system: content, vocabulary, and the two places it can rot. |

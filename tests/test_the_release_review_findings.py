@@ -422,7 +422,9 @@ class AReRunKeepsWhatWasTypedByHand(unittest.TestCase):
 
     def test_the_page_marks_both_edits(self):
         self.assertIn('markHandEdited(a, "acts");', JS)
-        self.assertIn('markHandEdited(a, "period", !!a.period);', JS)
+        # The period moved to the director's Time and Place (2026-10-16),
+        # which no read overwrites; the card edits it there.
+        self.assertIn("if (!(await askTimePlace())) return;", JS)
 
     def test_naming_the_acts_clears_the_mark(self):
         src = (ROOT / "app/wizard.py").read_text(encoding="utf-8")

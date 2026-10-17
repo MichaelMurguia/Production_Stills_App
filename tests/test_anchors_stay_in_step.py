@@ -401,7 +401,7 @@ class TheReconciliationRunsRatherThanAsks(unittest.TestCase):
 
     def test_the_interview_save_reconciles(self):
         i = self.SRC.index("async def api_save_interview")
-        self.assertIn("bible.sync_from_anchors()", self.SRC[i:i + 900])
+        self.assertIn("bible.sync_from_anchors()", self.SRC[i:i + 1500])
 
     def test_boot_reconciles_every_production(self):
         i = self.SRC.index("def _resync_bible_anchors")

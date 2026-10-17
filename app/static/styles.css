@@ -5645,3 +5645,8 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
   .pd-pick { grid-template-columns: 1fr; }
   .pd-tab { padding: 12px 14px; }
 }
+
+/* UNCANONIZED — 2026-10-16 — Time and Place on one card: the place sits
+   under the time, same voice. */
+.read-period .rp-place { display: block; margin-top: 2px; }
+.read-period .rp-place:empty { display: none; }

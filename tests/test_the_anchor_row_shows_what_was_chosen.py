@@ -388,7 +388,7 @@ class ThePeriodSaysWhatTheReadFound(unittest.TestCase):
     was missing was the card saying so when the read came back empty."""
 
     def seg(self):
-        i = JS.index('<span class="read-log-kicker">PERIOD</span>')
+        i = JS.index('<span class="read-log-kicker">TIME AND PLACE</span>')
         return JS[i:JS.index("read-tiles", i)]
 
     def test_the_development_note_is_gone(self):
@@ -411,13 +411,14 @@ class ThePeriodSaysWhatTheReadFound(unittest.TestCase):
         fix a period, and that string is truthy — so the card offered
         "Edit" and claimed every render was held to it."""
         s = self.seg()
-        self.assertIn('wizNoPeriod(analysis.period) ? "State it" : "Edit"', s)
-        self.assertIn("wizNoPeriod(analysis.period)", s)
+        self.assertIn('wizNoPeriod(wizIV.period || analysis.period) ? "State it" : "Edit"', s)
+        self.assertIn("wizNoPeriod(analysis.place)", s)   # the place, too (2026-10-16)
         self.assertNotIn('analysis.period ? "Edit"', s)
 
     def test_the_read_still_asks_the_screenplay_for_it(self):
         w = (ROOT / "app/wizard.py").read_text(encoding="utf-8")
-        self.assertIn('"period": "WHEN this story is set', w)
+        self.assertIn('"period": "WHEN the story' + "'" + 's main action takes place', w)
+        self.assertIn('"place": "WHERE the main action takes place', w)
         self.assertIn("Say UNSTATED if the screenplay genuinely does not fix a period", w)
 
     def test_a_hand_set_period_survives_a_re_read(self):

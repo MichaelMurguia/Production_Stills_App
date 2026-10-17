@@ -139,7 +139,8 @@ def basis(item: dict, kind: str = "language") -> dict:
     rides = sorted(r["id"] for r in store.auto_style_references(langs))
     key = hashlib.sha256(json.dumps(
         {"kind": which, "card": kind, "name": name, "source": src, "period": period,
-         "rides": rides}, sort_keys=True).encode("utf-8")).hexdigest()
+         "place": generate.production_place(), "rides": rides},
+        sort_keys=True).encode("utf-8")).hexdigest()
     return {"kind": which, "key": key, "source": src}
 
 
@@ -164,6 +165,9 @@ def _prompt(item: dict, b: dict, kind: str) -> str:
     period = generate.production_period()
     if period:
         parts += ["", f"PERIOD: {period}. Nothing in frame may postdate it."]
+    place = generate.production_place()
+    if place:
+        parts += ["", f"PLACE: {place}. No real country's flags or markings it does not name."]
     parts += ["", "No text, lettering, labels, logos or borders anywhere in the image."]
     return "\n".join(parts)
 

@@ -183,7 +183,8 @@ class TheProductionSaysWhenItIsSet(unittest.TestCase):
         """A production that predates the field must not have to pay for
         another screenplay read to say when it is set."""
         self.assertIn('data-f="edit-period"', self.JS)
-        self.assertIn("When is this production set?", self.JS)
+        # 2026-10-16: the card's Edit is the build's Time and Place dialog.
+        self.assertIn('title: "Time and place"', self.JS)
 
 
 class APanelGetsItsOwnFactionsPalette(unittest.TestCase):

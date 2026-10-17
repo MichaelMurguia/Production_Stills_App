@@ -106,8 +106,11 @@ class TheInterviewIsGone(unittest.TestCase):
 
 class TheValueStillReachesTheBible(unittest.TestCase):
     def test_the_server_persists_one_key_per_anchor(self):
-        i = MAIN.index("_INTERVIEW_FIELDS = (")
-        seg = MAIN[i:i + 200]
+        # One list since 2026-10-16, in store.py; main.py points at it.
+        self.assertIn("_INTERVIEW_FIELDS = store.INTERVIEW_FIELDS", MAIN)
+        STORE = (Path(__file__).resolve().parents[1] / "app/store.py").read_text(encoding="utf-8")
+        i = STORE.index("INTERVIEW_FIELDS = (")
+        seg = STORE[i:i + 200]
         for k in ("texture", "palette", "light", "medium", "never", "notes"):
             self.assertIn(f'"{k}"', seg)
         self.assertNotIn('"touchstones"', seg, "retired, and folded forward")

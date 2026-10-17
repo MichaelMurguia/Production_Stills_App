@@ -1431,25 +1431,34 @@ def subjects_for_object(obj: str, subjects: list[dict]) -> list[dict]:
     return out
 
 
-def production_period() -> str:
-    """WHEN this production is set, as a renderable constraint.
+def _stated(field: str) -> str:
+    """The director's Time or Place first, then the read's guess.
 
-    Extracted by the screenplay scan and correctable by hand — a production
-    that predates the field can simply state it. Empty means UNSTATED, and
-    an unstated period injects NOTHING: inventing an era would be exactly
-    the class of fabrication this constraint exists to prevent."""
+    The director states both at the click that starts the world build
+    (2026-10-16 — the "US airplane" renders: the read set the period to the
+    era the visitors come FROM, and no place at all, so the engine filled
+    in modern American jets). An unstated value injects NOTHING: inventing
+    an era or a country is the fabrication this exists to prevent."""
+    from .wizard import _no_period  # late — wizard imports generate
+    said = str(store.interview_answers().get(field, "") or "").strip()
+    if not _no_period(said):
+        return said
     try:
         a = store.load_wizard_analysis() or {}
     except Exception:
         return ""
-    # One list of what "nobody has said" looks like, shared with the
-    # re-scan merge that must not overwrite a stated period with one. Two
-    # copies would drift, and the drift would be silent: a value this
-    # treats as absent and the merge treats as an answer is a period that
-    # vanishes from prompts while the screen still shows it.
-    from .wizard import _no_period  # late — wizard imports generate
-    p = str(a.get("period", "") or "").strip()
+    p = str(a.get(field, "") or "").strip()
     return "" if _no_period(p) else p
+
+
+def production_place() -> str:
+    """WHERE this production is set, as a renderable constraint."""
+    return _stated("place")
+
+
+def production_period() -> str:
+    """WHEN this production is set, as a renderable constraint."""
+    return _stated("period")
 
 
 def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
@@ -1487,6 +1496,15 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
             "explicitly described by this panel's own content. Technology from "
             "another era is forbidden even where it would look natural — an "
             "anachronism is a canon violation, not a style choice.",
+            "",
+        ]
+    place = production_place()
+    if place:
+        lines += [
+            "PLACE",
+            f"This production is set in {place}. Architecture, insignia, uniforms, "
+            "vehicles and machinery must belong to that place. Never add a real "
+            "country's flags, roundels or markings the place does not name.",
             "",
         ]
     # The director's corrections lead (user 2026-08-08): a rejection reason
@@ -2764,6 +2782,9 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     period = production_period()
     if period:
         parts += ["", f"PERIOD: {period}. Nothing in frame may postdate it."]
+    place = production_place()
+    if place:
+        parts += ["", f"PLACE: {place}. No real country's flags or markings it does not name."]
     parts += ["", "Show only what the words above support. Invent no clothing, "
                   "marking, era or equipment they do not state."]
     if kind == "CHARACTER":

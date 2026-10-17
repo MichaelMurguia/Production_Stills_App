@@ -19,7 +19,8 @@ from . import autofill, generate, paths, store
 ANALYZE_SCHEMA_NOTE = """Return ONLY a JSON object with exactly this shape:
 {
   "logline": "one-sentence summary of the screenplay",
-  "period": "WHEN this story is set, as a renderable constraint and nothing more - e.g. 'the 1940s', '241 years in the future', 'present day', 'Bronze Age'. Say UNSTATED if the screenplay genuinely does not fix a period. This governs what technology, dress, and machinery may appear in every render.",
+  "period": "WHEN the story's main action takes place - where the camera is, not the era a visitor or a flashback comes from - as a renderable constraint and nothing more, e.g. 'the 1940s', 'an analogue war, roughly 1950s technology', 'present day', 'Bronze Age'. Say UNSTATED if the screenplay genuinely does not fix a period. This governs what technology, dress, and machinery may appear in every render.",
+  "place": "WHERE the main action takes place, as a renderable constraint - the world, region or culture, and whether it is real or invented, e.g. 'an invented coastal nation, no real-world countries, flags or insignia', '1940s Pacific theatre', 'rural Ohio'. Say UNSTATED if the screenplay does not fix one. This governs what architecture, insignia, uniforms and machinery may appear in every render.",
   "design_worlds": [
     {"name": "short name, e.g. a faction, culture, or technology family",
      "description": "1-2 sentences on what it is and what defines its look",
@@ -133,6 +134,8 @@ def merge_analysis(prior: dict, fresh: dict) -> dict:
     # to find something. Only a fresh read that names a real period wins.
     if _no_period(out.get("period")) and not _no_period(prior.get("period")):
         out["period"] = prior["period"]
+    if _no_period(out.get("place")) and not _no_period(prior.get("place")):
+        out["place"] = prior["place"]
     for field in ("design_worlds", "environments"):
         if field not in fresh and field not in prior:
             continue
@@ -616,6 +619,8 @@ answer conflicts with your own instinct, the answer wins.
 - COLOR_PALETTE in words (hue, value key, saturation): {answers.get('palette') or 'not specified — propose, mark PROPOSED'}
 - CINEMATOGRAPHY_STYLE in words (light behaviour, lens, framing): {answers.get('light') or 'not specified — propose, mark PROPOSED'}
 - BOARD_RENDERING_STYLE in words (medium and finish): {answers.get('medium') or 'not specified — propose, mark PROPOSED'}
+- TIME (when the main action happens): {answers.get('period') or 'not specified'}
+- PLACE (where it happens; real or invented): {answers.get('place') or 'not specified'}
 - It must NEVER look like: {answers.get('never') or 'not specified'}
 - Additional notes: {answers.get('notes') or 'none'}{style_depth(answers)}
 

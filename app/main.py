@@ -2890,8 +2890,7 @@ def api_world_build() -> dict:
 # `palette` predates the split and holds legacy "palette and light" text
 # from before it — it lands on the Color Palette card, which is where the
 # larger half of it always belonged.
-_INTERVIEW_FIELDS = ("texture", "palette", "light", "medium", "never",
-                     "notes")
+_INTERVIEW_FIELDS = store.INTERVIEW_FIELDS   # one list (it was two)
 
 
 def _fold_touchstones() -> None:
@@ -2956,7 +2955,11 @@ def api_get_interview() -> dict:
 
 @app.put("/api/wizard/interview")
 async def api_save_interview(body: dict) -> dict:
-    fields = {k: str(body.get(k, "")).strip() for k in _INTERVIEW_FIELDS}
+    # Only the fields SENT change (2026-10-16). It replaced the whole file,
+    # so the anchors' own save — which never sends Time and Place — would
+    # have wiped them.
+    fields = api_get_interview()
+    fields.update({k: str(body.get(k, "")).strip() for k in _INTERVIEW_FIELDS if k in body})
     paths.ensure_dirs()
     store._atomic_write_json(_interview_path(), fields)
     # Changing the rendering style rewrites the bible's Rendering Language

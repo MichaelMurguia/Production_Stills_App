@@ -3347,6 +3347,41 @@ async function startTheRead() {
   }
 }
 
+/* Time and Place, asked at the click that starts the world build
+   (user 2026-10-16: "Need to enter General Time and Place as soon as you
+   hit the generate button" — the "US airplane" renders came from a build
+   that knew neither). Pre-filled from what the director said, then from
+   the read's guess; both are required. Resolves true once saved. */
+async function askTimePlace() {
+  const [iv, a] = await Promise.all([
+    api("/api/wizard/interview").catch(() => ({})),
+    api("/api/wizard/analysis").catch(() => ({})),
+  ]);
+  const pick = k => {
+    const said = String(iv[k] || "").trim();
+    if (said) return said;
+    const g = String(a[k] || "").trim();
+    return wizNoPeriod(g) ? "" : g;
+  };
+  let period = pick("period"), place = pick("place");
+  for (;;) {
+    const v = await modal({ title: "Time and place", confirmLabel: "Continue", fields: [
+      { name: "period", label: "Time", value: period,
+        hint: '"200 years into the future", or "The 1930s", or "A long time ago in a galaxy far far..."' },
+      { name: "place", label: "Place", value: place,
+        hint: '"An invented country, no real flags", or "Rural Ohio", or "A Mars colony"' },
+    ] });
+    if (v === null) return false;
+    period = v.period; place = v.place;
+    if (period && place) break;
+    toast("Time and place are both needed", true);
+  }
+  try {
+    await api("/api/wizard/interview", { method: "PUT", json: { period, place } });
+    return true;
+  } catch (err) { toast(`Not saved — ${err.message}`, true); return false; }
+}
+
 function bindScreenplayUpload(form, cap = null) {
   // Gate readable as state: the verb stays disabled, with the condition
   // stated, until a file is actually chosen — and, since the user's
@@ -3404,6 +3439,8 @@ function bindScreenplayUpload(form, cap = null) {
     e.preventDefault();
     const file = $('input[type="file"]', form).files[0];
     if (!file) return;
+    // The upload starts the read and the world build: Time and Place first.
+    if (!(await askTimePlace())) return;
     submit.disabled = true;
     input.disabled = true;
     const mb = (file.size / 1048576).toFixed(2);
@@ -5019,6 +5056,7 @@ async function renderWizard() {
       </div>
       <button class="primary" data-f="world-go">${incomplete ? "Run it again" : "Process World Visualization"}</button>`;
     $("[data-f=world-go]", offer).onclick = async () => {
+      if (!(await askTimePlace())) return;
       try {
         await api("/api/world/build", { method: "POST" });
         renderWizard();
@@ -6036,11 +6074,13 @@ async function renderWizard() {
      upload, an approval — happened to redraw the row (user, 2026-08-30:
      "the anchors are not showing the correct preview images, which makes
      me wonder if they are properly selected at all"). They were. */
+  let wizIV = {};   // the director's saved answers, Time and Place among them
   const IV = { "#wiz-texture": "texture", "#wiz-palette": "palette",
                "#wiz-light": "light", "#wiz-medium": "medium",
                "#wiz-never": "never", "#wiz-notes": "notes" };
   try {
     const saved = await api("/api/wizard/interview");
+    wizIV = saved || {};
     for (const [sel, key] of Object.entries(IV))
       if ($(sel) && !$(sel).value) $(sel).value = saved[key] || "";
   } catch { /* first run — nothing saved yet */ }
@@ -7347,14 +7387,15 @@ async function renderWizard() {
     host.innerHTML = `
       <div class="read-strip">
         <div class="read-period">
-          <span class="read-log-kicker">PERIOD</span>
+          <span class="read-log-kicker">TIME AND PLACE</span>
           <!-- wizNoPeriod, not truthiness: the scan is TOLD to answer
                "UNSTATED" when the screenplay does not fix a period, and
                that string is truthy — so the card offered "Edit" and
                claimed every render was held to it (caught 2026-09-11). -->
-          <p><span class="rp-val mono">${esc(analysis.period || "UNSTATED")}</span>
+          <p><span class="rp-val mono">${esc(wizIV.period || analysis.period || "UNSTATED")}</span>
+             <span class="rp-val mono rp-place">${esc(wizIV.place || (wizNoPeriod(analysis.place) ? "" : analysis.place) || "")}</span>
              <button type="button" class="text-act" data-f="edit-period">${
-               wizNoPeriod(analysis.period) ? "State it" : "Edit"}</button></p>
+               wizNoPeriod(wizIV.period || analysis.period) ? "State it" : "Edit"}</button></p>
           <!-- The line here named a failure from ONE production's
                screenplay — a development note, not app copy (user,
                2026-09-11: "you can put text into the app based on
@@ -7406,25 +7447,14 @@ async function renderWizard() {
     // to it (first user test, 2026-08-23). Pre-filled by the scan; editable
     // by hand so a production that predates the field can simply say it,
     // without paying for another read.
+    // The same dialog the build asks with (2026-10-16): one place the
+    // director's Time and Place are stated and changed.
     const periodBtn = $("[data-f=edit-period]", host);
     if (periodBtn) periodBtn.onclick = async () => {
-      const v = await askText("When is this production set?", "Period", {
-        value: analysis.period || "",
-        placeholder: "e.g. 241 years in the future",
-        body: 'Period description. "200 years into the future", or "The 1930s", '
-            + 'or "A long time ago in a galaxy far far..."',  // user's copy, 2026-09-28
-        hint: "Leave empty to constrain nothing.",
-        confirmLabel: "Save period",
-      });
-      if (v === null) return;
-      const a = getAnalysis();
-      a.period = String(v).trim();
-      // Cleared means "let the read decide" again.
-      markHandEdited(a, "period", !!a.period);
-      if (await saveAnalysis(a)) {
-        toast(a.period ? `Period set — "${a.period}"` : "Period cleared");
-        renderWorlds();
-      }
+      if (!(await askTimePlace())) return;
+      wizIV = await api("/api/wizard/interview").catch(() => wizIV);
+      toast("Time and place saved");
+      renderWorlds();
     };
     bindHelpButtons(host, WIZ_HELP);
     const tagHost = $("#wiz-world-tags", host);

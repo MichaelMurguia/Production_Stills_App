@@ -100,6 +100,7 @@ def status() -> dict:
     # an interrupted build resume on arrival; a draft read before the
     # button existed is offered the build instead (arriving is not consent).
     rec["consented"] = bool(rec.get("sha")) and rec.get("sha") == _sha()
+    rec["time_place"] = time_place_stated()
     return rec
 
 
@@ -113,13 +114,22 @@ def needed() -> bool:
     return bool(sha) and _read().get("built_for") != sha
 
 
+def time_place_stated() -> bool:
+    """The director has said WHEN and WHERE (2026-10-16). Every picture
+    the build makes carries both, so it does not start without them: the
+    "US airplane" renders came from a build that had neither."""
+    a = store.interview_answers()
+    return bool(str(a.get("period", "")).strip() and str(a.get("place", "")).strip())
+
+
 def start() -> dict:
     """Start the build for the active production if it is due and not
-    already running. Idempotent: asking twice never builds twice."""
+    already running. Idempotent: asking twice never builds twice. Never
+    without the director's Time and Place."""
     slug = paths.ACTIVE_PROJECT
     with _lock:   # status() takes this lock too, so it is read after
         t = _running.get(slug)
-        if not (t and t.is_alive()) and needed():
+        if not (t and t.is_alive()) and needed() and time_place_stated():
             t = threading.Thread(target=_run, args=(slug, _sha()), daemon=True,
                                  name=f"world-build-{slug or 'default'}")
             _running[slug] = t
@@ -271,6 +281,9 @@ def _bible_answers() -> dict:
         "light": iv.get("light", ""), "medium": iv.get("medium", ""),
         "never": iv.get("never", ""),
         "notes": "\n".join(x for x in [iv.get("notes", ""), *qa] if x),
+        # The director's Time and Place: the Bible is written knowing when
+        # and where, not left to guess either.
+        "period": iv.get("period", ""), "place": iv.get("place", ""),
         "ref_ids": [r["id"] for r in store.auto_style_references()],
     }
 
