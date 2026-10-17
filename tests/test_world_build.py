@@ -168,11 +168,16 @@ class Build(unittest.TestCase):
                             for r in self.renders))
         self.assertTrue(any("Salt-bleached timber" in r["prompt"] for r in self.renders))
 
-    def test_characters_only_get_a_small_portrait(self):
+    def test_every_subject_gets_a_small_picture(self):
+        """User 2026-10-16: "let it generate all imagery" — vehicles and
+        props too, replacing "vehicles stay on demand"."""
         self.build()
         names = {s["id"]: s["name"] for s in store.list_subjects()}
-        self.assertEqual(sorted(names.values()), ["Maren"], "vehicles stay on demand")
-        self.assertEqual([names[p["sid"]] for p in self.portraits], ["Maren"])
+        self.assertEqual(sorted(names.values()), ["Maren", "The Kestrel"])
+        self.assertEqual(sorted(names[p["sid"]] for p in self.portraits),
+                         ["Maren", "The Kestrel"])
+        kinds = {s["name"]: s["kind"] for s in store.list_subjects()}
+        self.assertEqual(kinds["The Kestrel"], "VEHICLE")
         self.assertEqual((self.portraits[0]["size"], self.portraits[0]["quality"]),
                          ("1K", "medium"))
 

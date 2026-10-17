@@ -179,7 +179,7 @@ class EnvironmentsAreAGridOfCards(unittest.TestCase):
         s = self.seg()
         self.assertIn("background-image:url('${esc(ep.url)}')", s)
         self.assertNotIn('"FROM THE BIBLE"', s)
-        self.assertIn('["BIBLE CHANGED", ""]', s)
+        self.assertIn('["OUT OF DATE", ""]', s)  # the Bible or the palette changed (2026-10-16)
 
     def test_the_click_opens_the_room_with_locations_and_editing(self):
         # R4 (2026-10-16): the card opens the environment's PAGE; the room

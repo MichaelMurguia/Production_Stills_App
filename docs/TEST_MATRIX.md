@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2944 tests** across 146 files.
+**2959 tests** across 147 files.
 
 
-## Product app — 2711 tests in 128 files
+## Product app — 2726 tests in 129 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -35,6 +35,7 @@ temp home and external services are faked.
 | `test_a_read_names_the_draft_it_read.py` | 16 | A read names the draft it read, and a stage does not retract itself. |
 | `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 8 | Add a panel from the panels workbench (user 2026-08-09). |
+| `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
 | `test_anchor_consolidation.py` | 162 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 28 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |

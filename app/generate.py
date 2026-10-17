@@ -216,8 +216,8 @@ def engine_credentials() -> dict:
 
     gkey = s.get("gemini_api_key", "")
     okey = s.get("openai_api_key", "")
-    genv = os.environ.get("GEMINI_API_KEY", "").strip()
-    oenv = os.environ.get("OPENAI_API_KEY", "").strip()
+    genv = env_key("GEMINI_API_KEY")
+    oenv = env_key("OPENAI_API_KEY")
     gemini_src = "settings" if gkey else ("env" if genv else None)
     openai_src = "settings" if okey else ("env" if oenv else None)
 
@@ -514,6 +514,21 @@ def _map_secrets(settings: dict, fn) -> dict:
     return settings
 
 
+def env_key(name: str) -> str:
+    """A credential from the ENVIRONMENT, honouring the dev key-guard.
+
+    `_no_keys` blanked only STORED settings; every env read went straight
+    to os.environ, so a server started with SCREENBOARD_NO_KEYS=1 but
+    without dev.py (which also blanks the env vars) still found a shell's
+    OPENAI_API_KEY and sent real renders (found 2026-10-16: an unattended
+    world build reached OpenAI under the guard; the key was invalid, so
+    nothing was spent). One door for every env credential, and the guard
+    closes it."""
+    if os.environ.get("SCREENBOARD_NO_KEYS"):
+        return ""
+    return os.environ.get(name, "").strip()
+
+
 def _no_keys(settings: dict) -> dict:
     """Honour SCREENBOARD_NO_KEYS by blanking every stored credential.
 
@@ -628,8 +643,8 @@ def _client(timeout_ms: int = 300_000, key: str = ""):
     import os
     from google import genai
     key = (key or "").strip() or (load_settings().get("gemini_api_key", "").strip()
-           or os.environ.get("GEMINI_API_KEY", "").strip()
-           or os.environ.get("GOOGLE_API_KEY", "").strip())
+           or env_key("GEMINI_API_KEY")
+           or env_key("GOOGLE_API_KEY"))
     if not key:
         raise GenerationError(
             "No Gemini API key configured. Add it under Settings on the Dashboard.")
@@ -643,7 +658,7 @@ def _openai_client(timeout_s: float = 300.0, key: str = ""):
     import os
     from openai import OpenAI
     key = (key or "").strip() or (load_settings().get("openai_api_key", "").strip()
-           or os.environ.get("OPENAI_API_KEY", "").strip())
+           or env_key("OPENAI_API_KEY"))
     if not key:
         raise GenerationError(
             "No OpenAI API key configured. Add it under Settings on the Dashboard.")
@@ -2389,7 +2404,7 @@ def preferred_provider() -> str:
     # recommendation. Never a preselected broken option.
     import os
     if load_settings().get("openai_api_key", "").strip() or \
-            os.environ.get("OPENAI_API_KEY", "").strip():
+            env_key("OPENAI_API_KEY"):
         return "openai"
     return DEFAULT_PROVIDER
 
@@ -2651,6 +2666,32 @@ import threading as _threading
 _LIBRARY_WRITE = _threading.Lock()
 
 
+def subject_languages(subj: dict) -> list[str]:
+    """The Bible design language(s) a subject renders under.
+
+    The user's choice wins (`design_language`). Otherwise the ONE language
+    whose keywords its own words name most — and none when they name none
+    or two tie, never the first language by default: a global look is a
+    truer guess than another faction's."""
+    names = bible.design_language_names()
+    chosen = str(subj.get("design_language", "")).strip()
+    if chosen:
+        hit = next((n for n in names if n.casefold() == chosen.casefold()), None)
+        return [hit] if hit else []
+    hay = " ".join([str(subj.get("name", "")), str(subj.get("subtitle", "")),
+                    str(subj.get("description", "")),
+                    *[str(t) for t in subj.get("traits") or []]])
+    sections = bible.parse_sections(bible.load_text())
+    low = hay.lower()
+    hits = {n: sum(1 for k in bible._section_keywords(n, sections[n]) if k in low)
+            for n in names}
+    best = max(hits.values(), default=0)
+    top = [n for n, h in hits.items() if h == best]
+    # One language, the clear winner. Two factions' rules in one portrait
+    # is a muddle, so a tie is the global look until the user picks.
+    return top if best and len(top) == 1 else []
+
+
 def subject_portrait(sid: str, provider: str = "", size: str = "1K",
                      quality: str = "") -> dict:
     """Render one reference image FOR a subject, from its own words.
@@ -2673,7 +2714,13 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     if provider not in all_providers():
         raise GenerationError(f"provider must be one of {sorted(all_providers())}")
 
-    language = bible.render_context("") or load_style_bible().strip()
+    # Under the subject's OWN design language (2026-10-16). It asked for
+    # context with nothing to match on, and keyword inference on an empty
+    # string falls back to the first language — so every character was
+    # drawn in one faction's look.
+    langs = subject_languages(subj)
+    language = (bible.render_context("", design_languages=langs, scene_lessons=[])
+                or load_style_bible().strip())
     if not language:
         raise GenerationError(
             "no rendering language — save the Art Direction Bible before "
@@ -2696,7 +2743,7 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
             "production's — write who this is first.")
 
     kind = subj.get("kind", "CHARACTER")
-    style_refs = store.auto_style_references()
+    style_refs = store.auto_style_references(langs)
     parts = [
         f"REFERENCE PLATE — {kind} — {subj['name'].upper()}",
         "",
@@ -2768,7 +2815,7 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     # add_reference already defaults to PROVISIONAL — the change here is
     # the REMOVAL of the approve call that used to follow it.
     return {"subject": sid, "reference": ref["id"], "provider": provider,
-            "aspect_ratio": aspect, "status": ref["status"]}
+            "aspect_ratio": aspect, "status": ref["status"], "design_languages": langs}
 
 
 def list_samples() -> list[dict]:

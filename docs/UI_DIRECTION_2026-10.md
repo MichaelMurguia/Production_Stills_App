@@ -68,6 +68,8 @@ Changelog, entries dated 2026-10-04 to 2026-10-07).
 ## Limits
 
 15. **The foundations hold.**
+    - The user can change everything (2026-10-16): nothing generated is
+      final, and every generated thing has a visible way to change it.
     - The director approves.
     - Approved work never drifts.
     - A blocked control says why before it is pressed (now as a label and a

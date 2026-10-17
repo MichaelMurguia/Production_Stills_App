@@ -146,6 +146,15 @@ condition beside it, and link to where it gets resolved.
 Renders are never upscaled. If a panel is smaller than its slot, flag it and
 require regeneration.
 
+**The user can change everything** (foundational, ruled 2026-10-16: "We will
+provide the ability for a user to change EVERYTHING. That has to be a
+foundational principle."). The app may generate anything on its own — the
+world build fills Production Design without asking — but nothing it makes is
+final. Every picture, word, choice and assignment it produces has a visible
+way to be changed, redone or replaced by the user. Building a feature that
+generates something means building the way to change it in the same commit.
+A generated thing with no way to change it is a bug.
+
 ## Two speeds — read the mode before you ship
 
 `.claude/iteration.json` says whether we are iterating **locally** (fast,
@@ -178,7 +187,10 @@ The user decides when. If a push feels urgent, say so and wait.
 ## The dev key-guard — check this BEFORE diagnosing a credential
 
 `.\dev.bat` sets `SCREENBOARD_NO_KEYS=1`, and `generate._no_keys()` honours
-it by blanking every stored credential **for that process**. The file is
+it by blanking every stored credential **for that process**. Credentials in the
+**environment** go through `generate.env_key()`, which the same flag closes
+(2026-10-16: before that, a server started with the flag but without
+`dev.bat` still read a shell's `OPENAI_API_KEY` and sent real renders). The file is
 never touched. A dev loop that can spend money on a mis-click is not a dev
 loop, and `--keys` opts back in.
 

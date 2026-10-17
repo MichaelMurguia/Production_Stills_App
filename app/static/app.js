@@ -6398,6 +6398,15 @@ async function renderWizard() {
     <p class="cd-desc">${s.description ? esc(s.description)
       : s.subtitle ? esc(s.subtitle)
       : `<span class="cd-nodesc">NO DESCRIPTION</span>`}</p>
+    <!-- Which design language this subject renders under (2026-10-16).
+         Worked out from its words until the user picks one. -->
+    <label class="cd-lang"><span class="cd-kick">DESIGN LANGUAGE</span>
+      <select data-f="lang">
+        <option value="">From its description</option>
+        ${(getAnalysis()?.design_worlds || []).map(w => String(w.name || "").trim()).filter(Boolean)
+          .map(n => `<option value="${esc(n)}"${n.toLowerCase() === String(s.design_language || "").toLowerCase()
+            ? " selected" : ""}>${esc(n)}</option>`).join("")}
+      </select></label>
     ${ev.quotes.length ? `<p class="cd-kick cd-kick2">SCREENPLAY</p>
       <!-- A page ref needs the page sidecar, which only a PDF has. A
            draft uploaded as text is still located — by scene — rather
@@ -6507,6 +6516,14 @@ async function renderWizard() {
   const castWire = (s, host) => {
     $("[data-f=back]", host).onclick = () => { castOpen = null; renderCastScreen(); };
     $("[data-f=edit]", host).onclick = () => castEditWords(s);
+    const langSel = $("[data-f=lang]", host);
+    if (langSel) langSel.onchange = async () => {
+      try {
+        await api(`/api/subjects/${s.id}`, { method: "PUT", json: { design_language: langSel.value } });
+        s.design_language = langSel.value;
+        toast("Design language saved");
+      } catch (err) { toast(`Not saved — ${err.message}`, true); }
+    };
     const traits = $("[data-f=traits]", host);
     if (traits) traits.onclick = () => castEditTraits(s);
     const photo = $("[data-f=attach]", host);
@@ -6956,7 +6973,7 @@ async function renderWizard() {
           <div class="envm-side">
             ${ep?.url ? `<img class="envm-shot" data-f="env-zoom" src="${esc(ep.url)}"
                  alt="${esc(env.name || "")}" title="View larger">
-              <p class="envm-basis mono">${ep.state === "outdated" ? "BIBLE CHANGED"
+              <p class="envm-basis mono">${ep.state === "outdated" ? "OUT OF DATE"
                 : ep.basis === "bible" ? "FROM THE BIBLE" : "BEST GUESS"}${ep.state === "outdated"
                 ? ` <button type="button" class="text-act" data-f="env-rerender">Re-render</button>` : ""}</p>` : ""}
             <p class="envm-lab">LOCATIONS THAT INHERIT THIS — ${locs.length}</p>
@@ -7458,7 +7475,7 @@ async function renderWizard() {
         const label = prev.basis === "bible" ? "FROM THE BIBLE" : "BEST GUESS";
         const old = prev.state === "outdated";
         art.insertAdjacentHTML("beforeend",
-          `<span class="lang-basis mono">${old ? "BIBLE CHANGED" : label}`
+          `<span class="lang-basis mono">${old ? "OUT OF DATE" : label}`
           + (old ? ` <button type="button" class="text-act" data-f="rerender">Re-render</button>` : "")
           + `</span>`);
       } else if (!shot && langPreviews.failed[prev?.slug]) {
@@ -7804,7 +7821,7 @@ async function renderWizard() {
           l.name.toLowerCase() === String(env.name || "").trim().toLowerCase());
         const locs = env.locations || [];
         const state = proposed ? ["PROPOSED", " prop"]
-          : ep?.state === "outdated" ? ["BIBLE CHANGED", ""]
+          : ep?.state === "outdated" ? ["OUT OF DATE", ""]
           : ep?.url && ep.basis !== "bible" ? ["BEST GUESS", " set"] : null;
         const card = document.createElement("button");
         card.type = "button";
@@ -9117,7 +9134,10 @@ async function renderWizard() {
           ${o.line ? `<p class="pd-item-line">${esc(o.line)}</p>` : ""}
           ${it.kind === "env" ? `<p class="pd-count mono">${o.locs.length} LOCATION${o.locs.length === 1 ? "" : "S"}</p>
             <ul class="pd-locs mono">${o.locs.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
-          <div class="pd-item-acts"><button type="button" class="ghost" data-f="edit">Edit</button></div>
+          <div class="pd-item-acts">
+            <button type="button" class="ghost" data-f="edit">Edit</button>
+            <button type="button" class="ghost" data-f="regen">${o.pic ? "Regenerate" : "Generate"}</button>
+          </div>
         </div>
       </div>
       <div class="pd-strip">${list.map(x => `<button type="button" class="pd-strip-tile${
@@ -9131,6 +9151,24 @@ async function renderWizard() {
       pdGo("world");
       renderWorlds();
       $$("#wiz-worlds .panel-card").at(-1)?.scrollIntoView({ block: "center" });
+    };
+    // Change everything (user 2026-10-16): every picture can be redone.
+    // A language's approved PANEL is a real example and stays its picture;
+    // what this redoes is the thumbnail beneath it.
+    $("[data-f=regen]", host).onclick = async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true; btn.textContent = "Rendering";
+      try {
+        await api("/api/design-languages/previews/render", { method: "POST",
+          json: { name: o.name, kind: it.kind === "env" ? "environment" : "language" } });
+        await loadWizLangPrev();
+        renderWorlds();
+        toast("Picture rendered");
+        pdItemPaint();
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false; btn.textContent = o.pic ? "Regenerate" : "Generate";
+      }
     };
     $$("[data-i]", $(".pd-strip", host)).forEach(b => b.onclick = () => {
       const x = list.find(y => y.i === +b.dataset.i);

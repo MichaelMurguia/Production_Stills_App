@@ -12,8 +12,12 @@ then render the thumbnails." Rulings from the same conversation:
 - Proposed design languages and environments are CONFIRMED, so the Bible
   covers every one. (This replaces "confirming is the director's act",
   Gap 5 ruling §1, for the first build of a draft.)
-- Characters get a small portrait each, as a proposal awaiting the
-  director's verdict. Vehicles and props stay on demand.
+- Every subject gets a small picture, as a proposal awaiting the
+  director's verdict: characters, vehicles and props (user 2026-10-16:
+  "let it generate all imagery", replacing "vehicles and props stay on
+  demand"). The director can change every one of them.
+- The palette is proposed, never approved here (user 2026-10-16). The
+  pictures render without it; approving it later marks them outdated.
 - Every image is a small thumbnail first.
 
 The steps, in order, each reported as it runs:
@@ -47,7 +51,7 @@ STEPS = [
     ("colour", "Proposing palettes"),
     ("languages", "Rendering design languages"),
     ("environments", "Rendering environments"),
-    ("cast", "Rendering character portraits"),
+    ("cast", "Rendering the cast"),
 ]
 
 _lock = threading.Lock()
@@ -295,11 +299,31 @@ def _step_colour(run: _Run) -> str:
     return f"{n} swatches proposed, awaiting approval"
 
 
+def _render_gate(run: _Run) -> None:
+    """Asked once before any picture is spent. A Bible that contradicts a
+    style anchor would have every portrait refused one by one and every
+    thumbnail drawn under the contradiction (found 2026-10-16 on a real
+    production). Fixable drift is fixed first (anchor_conflicts syncs);
+    what remains is the director's call, said once, and the image steps
+    stop until it is settled — Run it again then picks up."""
+    if "gate" in run.rec:
+        if run.rec["gate"]:
+            raise RuntimeError(run.rec["gate"])
+        return
+    clash = bible.anchor_conflicts() if bible.load_text().strip() else []
+    with run.mutex:
+        run.rec["gate"] = ("; ".join(clash) + ". Re-draft the Bible or change "
+                           "the anchor, then run it again.") if clash else ""
+    if clash:
+        raise RuntimeError(run.rec["gate"])
+
+
 def _render_many(run: _Run, key: str, names: list, fn) -> str:
     if not names:
         return "nothing to render"
     if not generate.image_engine():
         raise RuntimeError("no image model connected")
+    _render_gate(run)
     done, failed = 0, []
     run.step(key, "now", f"0 of {len(names)}")
     with cf.ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -329,15 +353,18 @@ def _step_environments(run: _Run) -> str:
 
 
 def _step_cast(run: _Run) -> str:
-    """Characters only (user ruling). Each is cast from the read if it is
-    not yet, then given one small portrait that waits for a verdict."""
+    """Every subject the read found — characters, vehicles and props (user
+    2026-10-16, replacing "characters only"). Each is cast from the read if
+    it is not yet, then given one small picture at its own shape that waits
+    for a verdict."""
     if not bible.load_text().strip():
         return "waits for the Bible"
     a = store.load_wizard_analysis() or {}
     have = {s["name"].casefold(): s for s in store.list_subjects()}
     todo = []
     for subj in a.get("subjects") or []:
-        if str(subj.get("kind", "")).upper() != "CHARACTER":
+        kind = str(subj.get("kind", "")).upper()
+        if kind not in store.SUBJECT_KINDS:
             continue
         name = str(subj.get("name", "")).strip()
         if not name:
@@ -345,7 +372,7 @@ def _step_cast(run: _Run) -> str:
         rec = have.get(name.casefold())
         if rec is None:
             run.guard()
-            rec = store.add_subject(name, "CHARACTER", str(subj.get("subtitle", "")),
+            rec = store.add_subject(name, kind, str(subj.get("subtitle", "")),
                                     subj.get("traits") or [], "read")
             if str(subj.get("description", "")).strip():
                 rec = store.update_subject(rec["id"],

@@ -1267,8 +1267,8 @@ def api_get_settings() -> dict:
     s = generate.load_settings()
     gkey = s.get("gemini_api_key", "")
     okey = s.get("openai_api_key", "")
-    genv = os.environ.get("GEMINI_API_KEY", "").strip()
-    oenv = os.environ.get("OPENAI_API_KEY", "").strip()
+    genv = generate.env_key("GEMINI_API_KEY")
+    oenv = generate.env_key("OPENAI_API_KEY")
     # Which engines hold a credential is ONE question with one answer
     # (generate.engine_credentials, 2026-08-18) — it used to be computed
     # here, again for the header dots, and a fourth time in the client.

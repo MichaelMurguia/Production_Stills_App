@@ -5615,7 +5615,11 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
 .pd-item-line { font-size: var(--t-body); color: var(--ink); margin: 0; line-height: 1.45; }
 .pd-locs { list-style: none; margin: 4px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line);
   display: grid; gap: 6px; font-size: var(--t-mark); color: var(--ink); }
-.pd-item-acts { margin-top: auto; padding-top: 12px; }
+.pd-item-acts { margin-top: auto; padding-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+/* UNCANONIZED — 2026-10-16 — a subject's design language, on its page */
+.cd-lang { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; }
+.cd-lang .cd-kick { margin: 0; }
+.cd-lang select { max-width: 320px; }
 .pd-strip { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; }
 .pd-strip-tile { flex: none; width: 122px; aspect-ratio: 1.586; padding: 0; cursor: pointer;
   border: 1px solid var(--line-soft); background: var(--field) center / cover no-repeat; }

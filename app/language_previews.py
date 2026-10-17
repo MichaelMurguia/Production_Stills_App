@@ -131,9 +131,15 @@ def basis(item: dict, kind: str = "language") -> dict:
         if _anchors():
             src += "\n" + _anchors()
     period = generate.production_period()
+    # What rides the render as IMAGES: the approved style anchors and the
+    # palette (2026-10-16). The build never approves a palette, so its
+    # thumbnails render without one; approving it later changes this key,
+    # and the card says BIBLE CHANGED and offers the re-render.
+    langs = [name] if kind == "language" else []
+    rides = sorted(r["id"] for r in store.auto_style_references(langs))
     key = hashlib.sha256(json.dumps(
-        {"kind": which, "card": kind, "name": name, "source": src, "period": period},
-        sort_keys=True).encode("utf-8")).hexdigest()
+        {"kind": which, "card": kind, "name": name, "source": src, "period": period,
+         "rides": rides}, sort_keys=True).encode("utf-8")).hexdigest()
     return {"kind": which, "key": key, "source": src}
 
 
