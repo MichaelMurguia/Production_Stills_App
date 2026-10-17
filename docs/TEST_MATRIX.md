@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3000 tests** across 150 files.
+**3019 tests** across 151 files.
 
 
-## Product app — 2767 tests in 132 files
+## Product app — 2786 tests in 133 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -56,6 +56,7 @@ temp home and external services are faked.
 | `test_canon_2026_08_07.py` | 22 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
 | `test_cast_is_a_row_and_a_screen.py` | 21 | Step 03 is a row on the stage, and the cast is a screen. |
 | `test_cast_screen.py` | 18 | The cast screen — a roster, and a detail that is a screen. |
+| `test_casting_urls_and_plates.py` | 19 | Five reports from one session (user, 2026-10-17). |
 | `test_cinematography_grammar.py` | 39 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
 | `test_citation_is_verified.py` | 18 | No route may file SCRIPT_EXPLICIT for a line the screenplay does not contain. |
 | `test_composition.py` | 15 | Scene composition check (2026-08-13). |

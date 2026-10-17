@@ -40,19 +40,54 @@
     "cine-subjective-poetic-3.webp"
   ],
   "rend-3d-rendered-cartoon": [
-    "rend-3d-rendered-cartoon-1.webp"
+    "rend-3d-rendered-cartoon-1.webp",
+    "rend-3d-rendered-cartoon-2.webp",
+    "rend-3d-rendered-cartoon-3.webp"
+  ],
+  "rend-black-white-sketch": [
+    "rend-black-white-sketch-1.webp",
+    "rend-black-white-sketch-2.webp",
+    "rend-black-white-sketch-3.webp"
+  ],
+  "rend-gouache-watercolor": [
+    "rend-gouache-watercolor-1.webp",
+    "rend-gouache-watercolor-2.webp",
+    "rend-gouache-watercolor-3.webp"
   ],
   "rend-hand-drawn-cartoon": [
-    "rend-hand-drawn-cartoon-1.webp"
+    "rend-hand-drawn-cartoon-1.webp",
+    "rend-hand-drawn-cartoon-2.webp",
+    "rend-hand-drawn-cartoon-3.webp"
+  ],
+  "rend-industrial-design": [
+    "rend-industrial-design-1.webp",
+    "rend-industrial-design-2.webp",
+    "rend-industrial-design-3.webp"
   ],
   "rend-ink-wash": [
-    "rend-ink-wash-1.webp"
+    "rend-ink-wash-1.webp",
+    "rend-ink-wash-2.webp",
+    "rend-ink-wash-3.webp"
   ],
   "rend-photo-real": [
-    "rend-photo-real-1.webp"
+    "rend-photo-real-1.webp",
+    "rend-photo-real-2.webp",
+    "rend-photo-real-3.webp"
   ],
   "rend-production-painting": [
-    "rend-production-painting-1.webp"
+    "rend-production-painting-1.webp",
+    "rend-production-painting-2.webp",
+    "rend-production-painting-3.webp"
+  ],
+  "rend-rendered-illustration": [
+    "rend-rendered-illustration-1.webp",
+    "rend-rendered-illustration-2.webp",
+    "rend-rendered-illustration-3.webp"
+  ],
+  "rend-technical-blueprint": [
+    "rend-technical-blueprint-1.webp",
+    "rend-technical-blueprint-2.webp",
+    "rend-technical-blueprint-3.webp"
   ],
   "tex-decayed": [
     "tex-decayed-1.webp",

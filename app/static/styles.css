@@ -5657,3 +5657,28 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
 .pd-run { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .pd-run .mini { color: var(--ink-dim); }
 .pd-run-why { color: var(--ink-dim); margin: 0 0 8px; max-width: 70ch; }
+
+/* UNCANONIZED — 2026-10-17 — a modal's verbs stay in view. A long modal
+   (the palette's 32 swatches) scrolled Done below the fold and read as a
+   modal with no way out. The actions row sticks to the modal's bottom
+   edge, over the content, on the modal's own ground. */
+.modal > .modal-actions:last-child { position: sticky; bottom: -20px;
+  margin: 0 -22px -20px; padding: 12px 22px 20px;
+  background: var(--panel2); border-top: 1px solid var(--line); z-index: 3;
+  max-width: none; }
+.rs-modal > .sv-head .sv-x { margin-left: auto; }
+
+/* UNCANONIZED — 2026-10-17 — a style's words under its picture on the
+   anchor picker page: subtitle in Courier (it is the catalogue's tag),
+   description in Archivo. */
+.pd-pick-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pd-pick-sub { font-size: var(--t-mark); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-dim); margin: 2px 0 0; }
+.pd-pick-desc { font-size: var(--t-body); color: var(--ink); line-height: 1.45; margin: 0; }
+
+/* UNCANONIZED — 2026-10-17 — the character page's HERITAGE row: the value
+   in Archivo (it is casting words), its basis in Courier (a status). */
+.cd-heritage { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 12px 0 4px; }
+.cd-heritage .cd-kick { margin: 0; }
+.cd-her-val { color: var(--ink); }
+.cd-her-basis { font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); }

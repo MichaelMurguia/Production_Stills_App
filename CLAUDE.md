@@ -155,6 +155,16 @@ way to be changed, redone or replaced by the user. Building a feature that
 generates something means building the way to change it in the same commit.
 A generated thing with no way to change it is a bug.
 
+**Casting reflects the screenplay and the place** (ruled 2026-10-17: "You
+are literally making everyone a white person ... This needs to be from census
+data or other knowledge so race is represented realistically."). An image
+engine given no heritage draws white, so silence is not neutral. Every
+character carries a heritage: from the screenplay where it states or implies
+it, otherwise cast as the story's time and place is really made up — mostly
+its majority where it has one, never all one group unless the place truly is,
+never a quota. `app/casting.py` does it before any portrait; the user can
+change it. Any new path that renders a person must carry it.
+
 ## Two speeds — read the mode before you ship
 
 `.claude/iteration.json` says whether we are iterating **locally** (fast,

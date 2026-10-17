@@ -292,7 +292,9 @@ class ThePlatesAreTheUsersOwnRenders(unittest.TestCase):
     under each condition, so the five read as one comparison.
     """
 
-    PHOTOGRAPHED = {"cinematography": "cine-", "texture": "tex-"}
+    PHOTOGRAPHED = {"cinematography": "cine-", "texture": "tex-",
+                    # 2026-10-17: all ten under the three locked scenes.
+                    "rendering": "rend-"}
 
     def manifest(self):
         import json
@@ -347,17 +349,15 @@ class ThePlatesAreTheUsersOwnRenders(unittest.TestCase):
                     score, 10,
                     f"{key}: {files[i]} and {files[j]} are the same picture")
 
-    # Rendering is the PARTLY photographed library (2026-08-22): the user
-    # rendered five of the ten, one scene each — the same spaceport street
-    # in five media — so five cards show a frame and five still show their
-    # drawn diagram. Both halves have to keep working.
-    RENDERED = {"rend-production-painting", "rend-photo-real",
-                "rend-ink-wash", "rend-hand-drawn-cartoon",
-                "rend-3d-rendered-cartoon"}
-
-    def test_the_rendered_five_are_exactly_what_is_in_the_manifest(self):
+    # Rendering was PARTLY photographed (2026-08-22: five of ten, one
+    # scene each). Since 2026-10-17 every style is rendered under the three
+    # locked calibration scenes — the same hauler, driver and lake bed —
+    # by scripts/render_style_plates.py, so the ten read as one comparison.
+    def test_every_rendering_style_is_in_the_manifest(self):
+        from app import style_docs
         m = self.manifest()
-        self.assertEqual({k for k in m if k.startswith("rend-")}, self.RENDERED)
+        self.assertEqual({k for k in m if k.startswith("rend-")},
+                         {st["key"] for st in style_docs.styles("rendering")})
 
     def test_every_rendering_style_keeps_a_diagram_to_fall_back_to(self):
         """Half the library is still unrendered, and a card with neither a

@@ -1580,8 +1580,13 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
             if s["id"] in seen_subj:
                 continue
             seen_subj.add(s["id"])
+            # Heritage rides with the name (2026-10-17), so a panel casts
+            # the character the casting step did, not the engine's default.
+            from .casting import heritage as _heritage
+            her = _heritage(s) if s.get("kind") == "CHARACTER" else ""
             idents.append(f"- {s['name']} ({s['kind']}): "
-                          + " ".join([s.get("subtitle", "")] + s.get("traits", [])).strip())
+                          + " ".join([s.get("subtitle", "")] + s.get("traits", [])
+                                     + ([f"Heritage: {her}."] if her else [])).strip())
     if idents:
         # The heading used to assert "required content above INCLUDES these
         # canon subjects". It was not always true, and when it was false it
@@ -2580,6 +2585,7 @@ def sample_probe(provider: str, subject: str | None = None,
     grammar and references a breakdown panel gets, with the character's
     own picture attached as their likeness. It used to be a location alone
     from a prompt of its own, which proved nothing about the product."""
+    from . import casting
     if provider not in all_providers():
         raise GenerationError(f"provider must be one of {sorted(all_providers())}")
     from . import insights
@@ -2606,7 +2612,8 @@ def sample_probe(provider: str, subject: str | None = None,
         purpose=(f"{subj['name']} in {location or 'a place from the screenplay'}: a "
                  "moment that shows this character in this place, exactly as the "
                  "screenplay and the canon describe them."),
-        required=[subj["name"]], design_languages=subject_languages(subj),
+        required=[subj["name"] + (f" — {casting.heritage(subj)}" if casting.heritage(subj) else "")],
+        design_languages=subject_languages(subj),
         environments=[env] if env else [], location=location,
         int_ext=where.get("int_ext", ""), time_of_day=where.get("time_of_day", ""),
         scene=q["line"] if q else "", subject_refs=refs)
@@ -2773,12 +2780,30 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     ]
     if words:
         parts.append(" ".join(str(w).strip() for w in words))
+    # Heritage (user 2026-10-17): unstated, the engine casts everyone
+    # white. The casting step states it, from the screenplay or from the
+    # place it is set; the user can change it.
+    from .casting import heritage as _heritage
+    if kind == "CHARACTER" and _heritage(subj):
+        parts.append(f"Heritage: {_heritage(subj)}. Cast exactly this.")
     if traits:
         parts += ["", "EVERY ONE OF THESE MUST BE TRUE AND VISIBLE:"]
         parts += [f"- {t}" for t in traits]
     # Time and Place ride in `language` — the Bible's TIME AND PLACE section.
     parts += ["", "Show only what the words above support. Invent no clothing, "
                   "marking, era or equipment they do not state."]
+    # One look (user 2026-10-17). A screenplay describes a character as the
+    # script meets them — "first seen in a bathing-suit photograph ... as
+    # an actress backstage, she wears Elizabethan costume" — and the engine
+    # answered with half a swimsuit and half a gown on one body. Pick one.
+    parts += ["", "ONE LOOK",
+              "If the words above describe this subject at more than one "
+              "moment, in more than one costume, or in more than one "
+              "condition, show ONLY the first one described, complete and "
+              "whole. Never put parts of two costumes on one body, never "
+              "split the subject down the middle, never show two versions "
+              "side by side. A line above that belongs only to a look you are "
+              "not showing is left out, even under MUST BE TRUE."]
     if kind == "CHARACTER":
         parts += ["", "FRAMING", "Full body, head to foot, inside the frame with "
                       "room above and below. Neutral standing pose, facing "

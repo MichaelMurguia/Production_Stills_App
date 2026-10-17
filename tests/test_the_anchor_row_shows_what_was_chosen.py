@@ -106,13 +106,14 @@ class EveryStyleCanShowItself(unittest.TestCase):
                    if st["key"] not in shot and st["name"] not in drawn]
         self.assertEqual(missing, [], f"no picture at all: {missing}")
 
-    def test_five_renderings_rest_entirely_on_the_drawn_plate(self):
+    def test_no_rendering_rests_on_the_drawn_plate_any_more(self):
         """The reason the photograph-only hero showed nothing. Stated as a
-        number so that shooting frames for them is visible here."""
+        number so that shooting frames for them is visible here: five until
+        2026-10-17, when the rest were rendered."""
         shot = self.shot_keys()
         only_drawn = [st["key"] for st in self.styles("rendering")
                       if st["key"] not in shot]
-        self.assertEqual(len(only_drawn), 5, only_drawn)
+        self.assertEqual(len(only_drawn), 0, only_drawn)
 
 
 class TheHeroTakesTheDrawnPlate(unittest.TestCase):

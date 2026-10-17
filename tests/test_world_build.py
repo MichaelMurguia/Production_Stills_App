@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import (bible, generate, language_previews as lp, paths, store,  # noqa: E402
+from app import (bible, casting, generate, language_previews as lp, paths, store,  # noqa: E402
                  wizard, world_build as wb)
 import app.main as appmain  # noqa: E402
 from test_app_api import _redirect_home, _restore_home  # noqa: E402
@@ -101,6 +101,14 @@ class Build(unittest.TestCase):
             self.order.append("anchors")
             return PROPOSALS
 
+        def fake_cast(provider="", only_missing=True):
+            self.order.append("casting")
+            for s in store.list_subjects():
+                if s["kind"] == "CHARACTER":
+                    store.update_subject(s["id"], {"read_heritage": "Cast for the test",
+                                                   "heritage_basis": "setting"})
+            return {}
+
         def fake_portrait(sid, provider="", size="1K", quality=""):
             self.order.append("portrait")
             self.portraits.append({"sid": sid, "size": size, "quality": quality})
@@ -115,6 +123,8 @@ class Build(unittest.TestCase):
             mock.patch.object(wizard, "generate_swatches",
                               return_value={"groups": [{"swatches": [{}, {}]}]}),
             mock.patch.object(generate, "subject_portrait", side_effect=fake_portrait),
+            # Casting runs before any character is drawn (2026-10-17).
+            mock.patch.object(casting, "cast", side_effect=fake_cast),
         ]
         for p in patches:
             p.start()

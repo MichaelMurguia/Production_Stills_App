@@ -167,7 +167,7 @@ class TheIdentityBlockUsesIt(unittest.TestCase):
     def test_compile_goes_through_the_shared_matcher(self):
         src = (ROOT / "app/generate.py").read_text(encoding="utf-8")
         i = src.index('lines += ["", "SUBJECT IDENTITIES')
-        seg = src[max(0, i - 900):i]
+        seg = src[max(0, i - 1600):i]
         self.assertIn("subjects_for_object(str(obj), subjects)", seg)
         self.assertNotIn("(n in o or o in n)", seg,
                          "the narrow rule this replaced")

@@ -1246,13 +1246,17 @@ const lb = {
 function openLightbox(items, index = 0) {
   lb.items = items;
   lb.index = index;
+  const wasOpen = !$("#lightbox").classList.contains("hidden");
   $("#lightbox").classList.remove("hidden");
   lbShow();
+  if (!wasOpen) modalOpened($("#lightbox"), "image", () => {
+    $("#lightbox").classList.add("hidden"); lb.items = []; });
 }
 
 function closeLightbox() {
   $("#lightbox").classList.add("hidden");
   lb.items = [];
+  modalClosed($("#lightbox"));
 }
 
 // The lightbox opens at the md tier (a few hundred KB) for a fast fit-view and
@@ -2020,8 +2024,38 @@ function applyRoute(pathname) {
     if (sub === "arrange") uiSet("asm.room", sel);
     else if (sub) uiSet("openBoard", sub);
   }
+  // Every page has an address (user 2026-10-17): Production Design's tabs
+  // and item pages, and the settings tabs, ride in the path too.
+  if (view === "wizard") _pdRoute = pdRouteFrom(segs.slice(1));
+  if (view === "settings" && sel) uiSet("settingsTab", sel);
   return view;
 }
+
+/* /production-design/<tab>[/<item>] — the tab names are PD_TABS' keys.
+   anchors/<role>, world/language/<n>-<name>, world/environment/<n>-<name>,
+   cast/<subject id>. The name half of a language or environment is for
+   reading; the number finds it. */
+let _pdRoute = null;
+function pdRouteFrom(segs) {
+  const [tab = "overview", a = "", b = ""] = segs;
+  let item = null;
+  if (tab === "anchors" && a) item = { kind: "anchor", role: a.toUpperCase().replace(/-/g, "_") };
+  if (tab === "world" && (a === "language" || a === "environment") && b)
+    item = { kind: a === "language" ? "lang" : "env", i: parseInt(b, 10) || 0, name: "" };
+  if (tab === "cast" && a) item = { kind: "char", id: a };
+  return { tab, item };
+}
+function pdRoutePath(tab, item) {
+  const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!tab || tab === "overview") return "";
+  let p = "/" + tab;
+  if (item?.kind === "anchor") p += "/" + item.role.toLowerCase().replace(/_/g, "-");
+  if (item?.kind === "lang" || item?.kind === "env")
+    p += `/${item.kind === "lang" ? "language" : "environment"}/${item.i}${item.name ? "-" + slug(item.name) : ""}`;
+  if (item?.kind === "char") p += "/" + encodeURIComponent(item.id);
+  return p;
+}
+let pdPathNow = () => "";   // set by renderWizard while the stage is up
 
 function currentPath() {
   const enc = encodeURIComponent;
@@ -2035,6 +2069,8 @@ function currentPath() {
       path += "/arrange";
     }
   }
+  if (activeView === "wizard") path += pdPathNow();
+  if (activeView === "settings" && uiGet("settingsTab", "")) path += "/" + enc(uiGet("settingsTab", ""));
   return path;
 }
 
@@ -2043,13 +2079,90 @@ function currentPath() {
 function syncUrl(push = false) {
   const p = currentPath();
   if (location.pathname === p) return;
-  history[push ? "pushState" : "replaceState"](null, "", p);
+  history[push ? "pushState" : "replaceState"](null, "", p + location.search);
+  _routedPath = p;
 }
 
 window.addEventListener("popstate", () => {
+  // Back with a modal open closes the modal and nothing else.
+  if (modalsFollowUrl()) return;
+  if (location.pathname === _routedPath) return;
   const v = applyRoute(location.pathname);
-  if (v) showView(v, { push: false });
+  if (!v) return;
+  // Within Production Design a step back is a tab or an item, not a
+  // fresh render of the whole stage.
+  if (v === "wizard" && activeView === "wizard" && _pdRoute) {
+    const r = _pdRoute; _pdRoute = null;
+    _routedPath = location.pathname;
+    return pdOpen(r.tab, r.item, { push: false });
+  }
+  showView(v, { push: false });
 });
+
+/* Every modal has an address (user 2026-10-17: "every page and modal
+   needs a unique url" — reported as "went into the color swatch modal
+   and could not go back"). Every modal in this app is a `.modal-scrim`
+   appended to <body>, so one observer covers them all: opening pushes
+   `?m=<name>` onto the page's address, closing steps back off it, and
+   the browser's Back closes the top modal the way its own Escape does.
+   The name comes from the modal's title, so it reads as what is open.
+   A modal registered in MODAL_OPENERS also reopens from a pasted link. */
+const _modals = [];
+let _modalBacking = 0;      // history.back() calls of our own, in flight
+let _routedPath = "";
+const MODAL_OPENERS = {};
+function modalName(ov) {
+  if (ov.dataset.url) return ov.dataset.url;
+  const t = $(".modal-title, .sv-title", ov)?.textContent || "";
+  return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "dialog";
+}
+function modalParam() { return _modals.map(m => m.name).join("~"); }
+function modalUrl() {
+  const m = modalParam();
+  return location.pathname + (m ? "?m=" + encodeURIComponent(m) : "");
+}
+function modalOpened(ov, name = modalName(ov), close = null) {
+  _modals.push({ ov, name, close });
+  history.pushState({ sbModal: _modals.length }, "", modalUrl());
+}
+function modalClosed(ov) {
+  const i = _modals.findIndex(m => m.ov === ov);
+  if (i < 0) return;
+  const top = i === _modals.length - 1;
+  _modals.splice(i, 1);
+  if (ov._closedByBack) { ov._closedByBack = false; return; }
+  if (top && history.state?.sbModal === i + 1) { _modalBacking++; history.back(); }
+  else history.replaceState(history.state, "", modalUrl());
+}
+function modalsFollowUrl() {
+  if (_modalBacking) { _modalBacking--; return true; }
+  const want = (new URLSearchParams(location.search).get("m") || "").split("~").filter(Boolean).length;
+  if (_modals.length <= want) return false;
+  while (_modals.length > want) {
+    const m = _modals[_modals.length - 1];
+    m.ov._closedByBack = true;
+    if (m.close) { m.close(); modalClosed(m.ov); continue; }
+    // The modal's own Escape, so whatever it does on close still happens
+    // (the palette modal sends its controls home).
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (m.ov.isConnected) m.ov.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    if (m.ov.isConnected) m.ov.remove();
+    if (_modals.includes(m)) modalClosed(m.ov);
+  }
+  return true;
+}
+new MutationObserver(muts => muts.forEach(mu => {
+  mu.addedNodes.forEach(n => { if (n.classList?.contains("modal-scrim")) modalOpened(n); });
+  mu.removedNodes.forEach(n => { if (n.classList?.contains("modal-scrim")) modalClosed(n); });
+})).observe(document.body, { childList: true });
+// A pasted link: reopen what can be reopened, and drop what cannot, so
+// the address never claims a modal that is not on screen.
+function modalFromUrl() {
+  const first = (new URLSearchParams(location.search).get("m") || "").split("~")[0];
+  if (!first || _modals.length) return;
+  history.replaceState(null, "", location.pathname);
+  MODAL_OPENERS[first]?.();
+}
 
 async function showView(name, { push = true } = {}) {
   // Own keys only — #toString would otherwise "exist" via the prototype,
@@ -2081,8 +2194,11 @@ async function showView(name, { push = true } = {}) {
   _roleCtx = null;  // suggestion sources refresh per navigation
   $$("#tools-nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   updateBand();  // fire and forget — the band must never block the view
+  _routedPath = location.pathname;
   try { await views[name](); }
   catch (err) { toast(err.message, true); }
+  _routedPath = location.pathname;
+  modalFromUrl();
   // Navigation is the other half of the tutorial engine's event surface
   // (tutorial.js): a step can wait for the user to reach a view, and a
   // trigger can fire on arrival. Emitted after the render, so anything
@@ -4019,6 +4135,7 @@ async function renderSettings(openTab = "") {
     const btn = e.target.closest("button[data-sub]");
     if (!btn) return;
     uiSet("settingsTab", btn.dataset.sub);
+    syncUrl(true);
     $$("#settings-subnav button").forEach(b => b.classList.toggle("active", b === btn));
     $$("[data-subview]").forEach(v =>
       v.classList.toggle("hidden", v.dataset.subview !== btn.dataset.sub));
@@ -5713,7 +5830,8 @@ async function renderWizard() {
     ov.className = "modal-scrim";
     ov.innerHTML = `
       <div class="modal rs-modal" role="dialog" aria-modal="true">
-        <div class="modal-title">Color Palette</div>
+        <div class="sv-head"><span class="modal-title">Color Palette</span>
+          <button class="sv-x" data-f="x" title="Close">&times;</button></div>
         <p class="rs-def">The film's colour language — the hues it owns, how dark
           it keys, and how far saturation travels.</p>
         <p class="wiz-group-label">SETS hue &middot; value key &middot; saturation<br>
@@ -5745,8 +5863,10 @@ async function renderWizard() {
     const esc = e => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", esc);
     $("[data-f=done]", ov).onclick = close;
+    $("[data-f=x]", ov).onclick = close;
     ov.addEventListener("click", e => { if (e.target === ov) close(); });
   };
+  MODAL_OPENERS["color-palette"] = openPaletteModal;
 
   const renderPaletteRows = (list, refs) => {
     const rows = [];
@@ -6462,6 +6582,24 @@ async function renderWizard() {
       ${mark ? `<span class="cd-mark">${esc(mark)}</span>` : ""}
     </div>`;
 
+  /* Heritage (user 2026-10-17: "derive heritage and race from the
+     screenplay ... from census data or other knowledge"). The casting
+     step states it and says where from; the user's word wins. */
+  const castHeritage = s => {
+    if (s.kind !== "CHARACTER") return "";
+    const mine = String(s.heritage || "").trim();
+    const val = mine || String(s.read_heritage || "").trim();
+    const basis = mine ? "YOUR CHOICE"
+      : s.heritage_basis === "screenplay" ? "FROM THE SCREENPLAY"
+      : val ? "CAST FOR THE SETTING" : "";
+    return `<div class="cd-heritage">
+      <span class="cd-kick">HERITAGE</span>
+      <span class="cd-her-val">${val ? esc(val) : `<span class="cd-nodesc">NOT CAST YET</span>`}</span>
+      ${basis ? `<span class="cd-her-basis mono" title="${esc(s.heritage_why || "")}">${basis}</span>` : ""}
+      <button type="button" class="text-act" data-f="heritage">${val ? "Change" : "Set it"}</button>
+    </div>`;
+  };
+
   /* The right-hand column: what the screenplay says, and where it says
      it. Identical on both states — the plan cut the traits list, the
      scene table, the design-language row and the "where this lives" line
@@ -6483,6 +6621,7 @@ async function renderWizard() {
           .map(n => `<option value="${esc(n)}"${n.toLowerCase() === String(s.design_language || "").toLowerCase()
             ? " selected" : ""}>${esc(n)}</option>`).join("")}
       </select></label>
+    ${castHeritage(s)}
     ${ev.quotes.length ? `<p class="cd-kick cd-kick2">SCREENPLAY</p>
       <!-- A page ref needs the page sidecar, which only a PDF has. A
            draft uploaded as text is still located — by scene — rather
@@ -6600,6 +6739,19 @@ async function renderWizard() {
         toast("Design language saved");
       } catch (err) { toast(`Not saved — ${err.message}`, true); }
     };
+    const herBtn = $("[data-f=heritage]", host);
+    if (herBtn) herBtn.onclick = async () => {
+      const v = await modal({ title: `Heritage — ${s.name}`, confirmLabel: "Save", fields: [
+        { name: "heritage", label: "Heritage", value: s.heritage || s.read_heritage || "",
+          hint: '"Mexican-American", or "Black, dark skin", or "white, Irish descent"' }] });
+      if (v === null) return;
+      try {
+        Object.assign(s, await api(`/api/subjects/${s.id}`, { method: "PUT",
+          json: { heritage: v.heritage } }));
+        toast("Heritage saved");
+        refreshCast();
+      } catch (err) { toast(`Not saved — ${err.message}`, true); }
+    };
     const traits = $("[data-f=traits]", host);
     if (traits) traits.onclick = () => castEditTraits(s);
     const photo = $("[data-f=attach]", host);
@@ -6707,6 +6859,7 @@ async function renderWizard() {
           ${(s.traits || []).length
             ? (s.traits || []).map(t => `<div class="cd-trait">${esc(t)}</div>`).join("")
             : `<p class="cd-nodesc">NONE</p>`}
+          ${castHeritage(s)}
           <div class="cd-facts">
             <div class="cd-fact"><b>APPEARS IN</b><span>${appearsIn()}</span></div>
             <div class="cd-fact"><b>LIVES ON</b><span>REFERENCE / SUBJECTS</span></div>
@@ -9050,6 +9203,14 @@ async function renderWizard() {
   const pd = { tab: "overview", item: null, subjects: [], refs: [] };
   const PD_CAST_ROW = 8;   // "one row of portraits"; the count names the rest
   if (PD_LABEL[uiGet("pdTab", "")]) pd.tab = uiGet("pdTab", "");
+  // A path that names a tab or an item wins over the remembered tab.
+  let pdFirstItem = null;
+  if (_pdRoute) {
+    if (PD_LABEL[_pdRoute.tab]) pd.tab = _pdRoute.tab;
+    pdFirstItem = _pdRoute.item;
+    _pdRoute = null;
+  }
+  pdPathNow = () => pdRoutePath(pd.tab, pd.item);
 
   // Style anchors are one category everywhere: the palette column lives in
   // the Bible's rail, so it travels into the anchors' row (a node move —
@@ -9197,10 +9358,16 @@ async function renderWizard() {
       host.innerHTML = crumb(p.title || ANCHOR_KICK[it.role]) + `<div class="pd-pick">${
         p.styles.map((st, k) => {
           const art = styleArt(st);
-          return `<button type="button" class="pd-tile pd-pick-tile${st === cur ? " on" : ""}${
+          // What each style IS, under its picture (user 2026-10-17: "There
+          // is no way to see the description of the board rendering
+          // styles" — the R4 tiles carried the name alone).
+          const desc = st.rich ? st.description : (st.desc || st.description);
+          return `<div class="pd-pick-cell"><button type="button" class="pd-tile pd-pick-tile${st === cur ? " on" : ""}${
               art ? "" : " none"}" data-k="${k}"${art ? ` style="background-image:url('${esc(art.src)}')"` : ""}>
             ${st === cur ? `<span class="pd-inuse mono">IN USE</span>` : ""}
-            <span class="pd-scrim"><span class="pd-name">${esc(st.name)}</span></span></button>`;
+            <span class="pd-scrim"><span class="pd-name">${esc(st.name)}</span></span></button>
+            ${st.subtitle ? `<p class="pd-pick-sub mono">${esc(st.subtitle)}</p>` : ""}
+            ${desc ? `<p class="pd-pick-desc">${esc(desc)}</p>` : ""}</div>`;
         }).join("")}</div>`;
       $$("[data-k]", host).forEach(b => b.onclick = () => {
         const st = p.styles[+b.dataset.k];
@@ -9264,11 +9431,16 @@ async function renderWizard() {
       const x = list.find(y => y.i === +b.dataset.i);
       pd.item = { kind: it.kind, i: x.i, name: x.name };
       pdItemPaint();
+      syncUrl(true);
     });
   };
 
-  const pdGo = (tab, item = null) => {
+  const pdGo = (tab, item = null, { push = true } = {}) => {
     pd.tab = PD_LABEL[tab] ? tab : "overview";
+    if (item && !item.name && (item.kind === "lang" || item.kind === "env")) {
+      const o = (item.kind === "lang" ? pdLangs() : pdEnvs()).find(x => x.i === item.i);
+      item = o ? { ...item, name: o.name } : null;
+    }
     pd.item = item;
     uiSet("pdTab", pd.tab);
     document.body.dataset.pdTab = pd.tab;
@@ -9289,6 +9461,7 @@ async function renderWizard() {
     if (pd.item) pdItemPaint();
     pdOverviewPaint();
     window.scrollTo({ top: 0 });
+    syncUrl(push);
   };
   pdOpen = pdGo;
 
@@ -9323,7 +9496,7 @@ async function renderWizard() {
                           attributeFilter: ["style"] }));
   bindHelpButtons($(".pd-head"), WIZ_HELP);
   await pdLoad();
-  pdGo(pd.tab);
+  pdGo(pd.tab, pdFirstItem, { push: false });
 }
 
 // R4 — set by renderWizard while the stage is up; callers elsewhere in the

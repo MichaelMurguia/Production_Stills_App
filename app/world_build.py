@@ -40,7 +40,7 @@ import json
 import threading
 import traceback
 
-from . import (bible, generate, language_previews, paths, store, wizard)
+from . import (bible, casting, generate, language_previews, paths, store, wizard)
 
 WORKERS = 3   # images rendered at once
 
@@ -425,6 +425,19 @@ def _step_cast(run: _Run) -> str:
             rec = store.update_subject(rec["id"], {"read_language": said})
         if not rec.get("ref_ids") and (rec.get("description") or rec.get("traits")):
             todo.append(rec["id"])
+    # Cast before anyone is drawn (user 2026-10-17: "you are ALL white").
+    # A character with no heritage is not portrayed: the engine's default
+    # is the very thing this step exists to stop.
+    if todo:
+        run.guard()
+        try:
+            casting.cast()
+        except Exception as e:
+            with run.mutex:
+                run.rec["errors"].append({"step": "cast", "error": f"casting: {e}"[:300]})
+        by_id = {s["id"]: s for s in store.list_subjects()}
+        todo = [sid for sid in todo if by_id.get(sid, {}).get("kind") != "CHARACTER"
+                or casting.heritage(by_id[sid])]
     eng = generate.image_engine()
     return _render_many(run, "cast", todo, lambda sid: generate.subject_portrait(
         sid, eng, size=generate.thumb_size(eng), quality="medium"))
