@@ -26,8 +26,10 @@ fallback. A library can be rendered again from its picker page.
 """
 from __future__ import annotations
 
+import concurrent.futures as cf
 import hashlib
 import json
+import threading
 from pathlib import Path
 
 from . import bible, generate, paths, store, style_docs
@@ -40,6 +42,7 @@ LIBS = {
     "rendering": ("medium", "BOARD RENDERING STYLE", "the medium the board is painted in"),
 }
 SIZE_QUALITY = "medium"
+WORKERS = 3
 ASPECT = "16:9"
 
 
@@ -167,14 +170,31 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
     rec = _record()
     lr = rec.get(lib) or {}
     key = _moment_key(m)
-    if lr.get("moment_key") != key:
-        lr = {"moment_key": key, "moment": m, "plates": {}}
     _dir(lib).mkdir(parents=True, exist_ok=True)
+    if lr.get("moment_key") != key:
+        # A new moment: the old frames show another scene, so they go.
+        for f in _dir(lib).glob("*.png"):
+            f.unlink(missing_ok=True)
+        lr = {"moment_key": key, "moment": m, "plates": {}}
+    lr["base"] = base["key"]
     axis = LIBS[lib][1].lower()
+    lock = threading.Lock()
+
+    def landed(st: dict, out: Path) -> None:
+        # Recorded the moment it lands, so the page shows each picture as
+        # it arrives (user 2026-10-17: the examples did not appear — they
+        # were recorded only once the whole library had finished).
+        with lock:
+            lr["plates"][st["key"]] = {"file": out.name, "base": st is base}
+            rec[lib] = lr
+            _save(rec)
 
     def one(st: dict, held: Path | None) -> None:
         out = _dir(lib) / f"{st['key']}.png"
-        if only_missing and st["key"] in lr["plates"] and out.exists():
+        if only_missing and out.exists():
+            # A frame already drawn for this moment — including one an
+            # interrupted build drew but never recorded.
+            landed(st, out)
             return
         text = prompt + "\n\n" + _style_block(lib, st)
         extra = []
@@ -184,21 +204,20 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         generate._require_prompt_fits(provider, text)
         generate.render_to(provider, text, generate._reference_image_paths(refs) + extra,
                            size, ASPECT, out, quality=SIZE_QUALITY)
-        lr["plates"][st["key"]] = {"file": out.name, "base": st is base}
+        landed(st, out)
 
     failed = []
     one(base, None)
     base_png = _dir(lib) / f"{base['key']}.png"
-    for st in styles:
-        if st is base:
-            continue
-        try:
-            one(st, base_png)
-        except Exception as e:  # noqa: BLE001 — recorded, the rest go on
-            failed.append(f"{st['name']}: {e}"[:200])
-    lr["base"] = base["key"]
-    rec[lib] = lr
-    _save(rec)
+    rest = [st for st in styles if st is not base]
+    # Three at once once the base exists: each holds only to the base.
+    with cf.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futs = {pool.submit(one, st, base_png): st for st in rest}
+        for f in cf.as_completed(futs):
+            try:
+                f.result()
+            except Exception as e:  # noqa: BLE001 — recorded, the rest go on
+                failed.append(f"{futs[f]['name']}: {e}"[:200])
     return {"library": lib, "rendered": len(lr["plates"]), "failed": failed}
 
 
