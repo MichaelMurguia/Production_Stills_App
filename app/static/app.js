@@ -9212,12 +9212,11 @@ async function renderWizard() {
   }
   pdPathNow = () => pdRoutePath(pd.tab, pd.item);
 
-  // Style anchors are one category everywhere: the palette column lives in
-  // the Bible's rail, so it travels into the anchors' row (a node move —
-  // its listeners come with it).
-  const palCol = $('.wiz-col[data-role="COLOR_PALETTE"]');
-  const anchorRow = $('.panel.step[data-step="1"] .wiz-cols-anchors');
-  if (palCol && anchorRow && !anchorRow.contains(palCol)) anchorRow.append(palCol);
+  // The palette belongs to the Art Direction Bible (user 2026-10-17: "I
+  // dont need palette in style anchors. Get rid of it and make it part of
+  // the Art Bible"). Its column stays where index.html puts it, in the
+  // Bible's side panel under COLOUR; R4 used to move it into the anchors'
+  // row here, and no longer does.
 
   const pdLoad = async () => {
     [pd.subjects, pd.refs] = await Promise.all([
@@ -9266,7 +9265,7 @@ async function renderWizard() {
       label: `Act ${a.roman}`, n: locs.filter(g => g.act === a.n).length }));
   };
   const pdCounts = () => ({
-    anchors: 4, world: pdLangs().length + pdEnvs().length, cast: pd.subjects.length,
+    anchors: 3, world: pdLangs().length + pdEnvs().length, cast: pd.subjects.length,
     bible: pdBible().n, locations: wizCov?.available ? wizCov.locations.length : 0,
   });
 
@@ -9307,14 +9306,8 @@ async function renderWizard() {
     host.innerHTML = `
       ${a.logline ? `<p class="pd-logline">${esc(a.logline)}</p>` : ""}
       <div class="pd-bento">
-        ${pdPanel("anchors", "Style anchors", 4, `<div class="pd-anchors">
+        ${pdPanel("anchors", "Style anchors", anchors.length, `<div class="pd-anchors">
           ${anchors.map(o => pdTile(o, `data-pd-anchor="${o.role}"`)).join("")}
-          <button type="button" class="pd-tile pd-pal" data-pd-anchor="COLOR_PALETTE">
-            <span class="pd-pal-strip">${pal.hexes.length
-              ? pal.hexes.slice(0, 6).map(h => `<i style="background:${esc(h)}"></i>`).join("")
-              : `<i class="none"></i>`}</span>
-            <span class="pd-scrim"><span class="pd-kick mono">PALETTE</span>
-              <span class="pd-name">${esc(pal.name)}</span></span></button>
         </div>`, "pd-span-12")}
         ${pdPanel("world", "Design languages", langs.length, langs.length
           ? `<div class="pd-langs">${langs.map(o => pdTile(o, `data-pd-lang="${o.i}"`)).join("")}</div>`
@@ -9330,9 +9323,15 @@ async function renderWizard() {
           : none, "pd-span-8")}
         <div class="pd-stack pd-span-4">
           ${pdPanel("bible", "Art Direction Bible", `${bib.n} SECTION${bib.n === 1 ? "" : "S"}`,
-            bib.groups.length ? `<div class="pd-chips">${bib.groups.map(g =>
+            `<button type="button" class="pd-pal pd-pal-row" data-pd-anchor="COLOR_PALETTE">
+              <span class="pd-pal-strip">${pal.hexes.length
+                ? pal.hexes.slice(0, 8).map(h => `<i style="background:${esc(h)}"></i>`).join("")
+                : `<i class="none"></i>`}</span>
+              <span class="pd-scrim"><span class="pd-kick mono">PALETTE</span>
+                <span class="pd-name">${esc(pal.name)}</span></span></button>`
+            + (bib.groups.length ? `<div class="pd-chips">${bib.groups.map(g =>
               `<button type="button" class="pd-chip" data-pd-go="bible">${esc(g)}</button>`).join("")}</div>`
-            : none, "")}
+            : none), "")}
           ${pdPanel("locations", "Locations", pdCounts().locations, acts.length
             ? `<div class="pd-acts">${acts.map(x => `<button type="button" class="pd-act" data-pd-go="locations">
                 <span>${esc(x.label)}</span><span class="pd-bar"><i style="width:${Math.round(100 * x.n / most)}%"></i></span>

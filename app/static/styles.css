@@ -5468,23 +5468,22 @@ body[data-pd-tab="locations"] #wiz-analysis > :not(#wiz-locs-sec) { display: non
 body[data-pd-tab] .wiz-v3 > .panel.step { padding-left: 20px; }
 body[data-pd-tab] .wiz-v3 > .panel.step::before,
 body[data-pd-tab] .wiz-v3 > .panel.step::after { display: none; }
-/* Style anchors, all four in one group: world texture and cinematography
-   two rows high, board rendering beside the palette. */
+/* Style anchors, the three in one row. The palette left for the Art
+   Direction Bible on 2026-10-17. */
 body[data-pd-tab="anchors"] .wiz-cols-anchors {
   grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch;
-  grid-template-areas: "lm lm lb" "wt ci br" "wt ci pa"; }
+  grid-template-areas: "lm lm lb" "wt ci br"; }
 body[data-pd-tab="anchors"] .wiz-cols-anchors .wiz-span2 { grid-area: lm; }
 body[data-pd-tab="anchors"] .wiz-cols-anchors .wiz-label-boards { grid-area: lb; }
 body[data-pd-tab="anchors"] .wiz-col[data-role="WORLD_TEXTURE"] { grid-area: wt; }
 body[data-pd-tab="anchors"] .wiz-col[data-role="CINEMATOGRAPHY_STYLE"] { grid-area: ci; }
 body[data-pd-tab="anchors"] .wiz-col[data-role="BOARD_RENDERING_STYLE"] { grid-area: br; }
-body[data-pd-tab="anchors"] .wiz-col[data-role="COLOR_PALETTE"] { grid-area: pa; }
 body[data-pd-tab="anchors"] .wiz-cols-anchors .wiz-col { display: flex; flex-direction: column; }
 body[data-pd-tab="anchors"] .wiz-cols-anchors .anchor-hero { flex: 1; aspect-ratio: auto;
   min-height: 210px; }
 @media (max-width: 980px) {
   body[data-pd-tab="anchors"] .wiz-cols-anchors { grid-template-columns: 1fr;
-    grid-template-areas: "lm" "wt" "ci" "lb" "br" "pa"; }
+    grid-template-areas: "lm" "wt" "ci" "lb" "br"; }
 }
 /* Cast is the cast screen, under the same tab bar. */
 body[data-pd-tab][data-cast="1"] .wiz-head.pd-head { display: block; }
@@ -5529,7 +5528,7 @@ body[data-pd-tab] #cast-screen [data-f=cast-back] { display: none; }
 .pd-n { position: absolute; right: 10px; bottom: 10px; font-size: var(--t-mark);
   color: var(--ink-dim); }
 
-.pd-anchors { display: grid; grid-template-columns: 2fr 1fr 1fr .75fr; gap: 10px; height: 290px; }
+.pd-anchors { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; height: 290px; }
 .pd-anchors .pd-tile { height: 100%; }
 .pd-pal { display: flex; flex-direction: column; background: var(--field); }
 .pd-pal-strip { flex: 1; display: flex; flex-direction: column; }
@@ -5682,3 +5681,9 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
 .cd-heritage .cd-kick { margin: 0; }
 .cd-her-val { color: var(--ink); }
 .cd-her-basis { font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); }
+
+/* UNCANONIZED — 2026-10-17 — the palette on the Overview's Art Direction
+   Bible panel: the same strip as the old anchors tile, laid on its side. */
+.pd-pal-row { width: 100%; border: 1px solid var(--line); margin: 0 0 10px; padding: 0;
+  cursor: pointer; text-align: left; }
+.pd-pal-row .pd-pal-strip { flex-direction: row; height: 34px; flex: none; }

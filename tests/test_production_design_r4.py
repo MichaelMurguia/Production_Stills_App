@@ -94,10 +94,16 @@ class Overview(unittest.TestCase):
     def test_style_anchors_are_one_group(self):
         s = r4()
         self.assertIn('["WORLD_TEXTURE", "CINEMATOGRAPHY_STYLE", "BOARD_RENDERING_STYLE"].map(pdAnchor)', s)
-        self.assertIn('data-pd-anchor="COLOR_PALETTE"', s)
-        self.assertIn("grid-template-columns: 2fr 1fr 1fr .75fr", CSS)
-        # and the palette travels into the anchors' row on the tab, too
-        self.assertIn("if (palCol && anchorRow && !anchorRow.contains(palCol)) anchorRow.append(palCol);", s)
+        self.assertIn("grid-template-columns: 2fr 1fr 1fr;", CSS)
+        # The palette is part of the Art Direction Bible since 2026-10-17
+        # (user: "I dont need palette in style anchors"): it no longer
+        # travels into the anchors' row, and the Overview shows it on the
+        # Bible panel.
+        self.assertNotIn("anchorRow.append(palCol)", s)
+        i = s.index('pdPanel("bible", "Art Direction Bible"')
+        self.assertIn('class="pd-pal pd-pal-row" data-pd-anchor="COLOR_PALETTE"', s[i:i + 400])
+        i = s.index('pdPanel("anchors", "Style anchors"')
+        self.assertNotIn("COLOR_PALETTE", s[i:i + 300])
 
     def test_the_grid(self):
         self.assertIn(".pd-bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }", CSS)
