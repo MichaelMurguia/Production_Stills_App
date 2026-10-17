@@ -121,6 +121,13 @@ class TheDialogComesFirst(unittest.TestCase):
         self.assertIn("if (period && place) break;", seg)
         self.assertIn('const said = String(iv[k] || "").trim();', seg)
 
+    def test_the_unstated_check_is_reachable_from_the_dialog(self):
+        """It lived inside renderWizard; the dialog is module-level and
+        threw ReferenceError on its first real click (2026-10-16)."""
+        i = JS.index("const wizNoPeriod = v =>")
+        self.assertLess(i, JS.index("async function askTimePlace() {"))
+        self.assertEqual(JS[JS.rfind(chr(10), 0, i) + 1:i], "", "module scope, not indented")
+
     def test_the_card_is_edited_with_the_same_dialog(self):
         self.assertIn('<span class="read-log-kicker">TIME AND PLACE</span>', JS)
 

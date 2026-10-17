@@ -3347,6 +3347,14 @@ async function startTheRead() {
   }
 }
 
+/* "Nobody has said": the read is TOLD to answer UNSTATED when the
+   screenplay does not fix a period (mirrors wizard._NO_PERIOD). Module
+   scope since 2026-10-16 — the Time and place dialog is opened from
+   outside Production Design's renderer, and it threw a ReferenceError
+   there while it lived inside it. */
+const wizNoPeriod = v =>
+  ["", "UNSTATED", "UNKNOWN", "N/A", "NONE"].includes(String(v || "").trim().toUpperCase());
+
 /* Time and Place, asked at the click that starts the world build
    (user 2026-10-16: "Need to enter General Time and Place as soon as you
    hit the generate button" — the "US airplane" renders came from a build
@@ -7318,8 +7326,6 @@ async function renderWizard() {
      `_NO_PERIOD`). The scan is TOLD to answer UNSTATED when the
      screenplay does not fix a period, so printing that back as a result
      would read as something it found. */
-  const wizNoPeriod = v =>
-    ["", "UNSTATED", "UNKNOWN", "N/A", "NONE"].includes(String(v || "").trim().toUpperCase());
 
   const renderWorlds = () => {
     const analysis = getAnalysis();
