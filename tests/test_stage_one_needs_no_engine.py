@@ -325,7 +325,10 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
     Written 2026-09-10, after the same false diagnosis on three separate
     days."""
 
-    DOC = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    # The table ships with the app since 2026-10-17 (app/PRODUCT_RULES.md);
+    # CLAUDE.md keeps only the one command to run and a pointer.
+    DOC = (ROOT / "app" / "PRODUCT_RULES.md").read_text(encoding="utf-8")
+    CLAUDE = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 
     READERS = {
         "Nav band stage locks": 'STAGE_ORDER.filter(s2 => s2 !== "screenplay")',
@@ -339,8 +342,8 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
     }
 
     def table(self):
-        i = self.DOC.index("### Every surface the guard changes")
-        body = self.DOC[i:self.DOC.index("**Known open", i)]
+        i = self.DOC.index("Every surface the guard changes")
+        body = self.DOC[i:self.DOC.index("**Open, decided in part", i)]
         return [r.split("|")[1].strip() for r in body.splitlines()
                 if r.startswith("| ") and "---" not in r][1:]
 
@@ -360,7 +363,7 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
         self.assertEqual(len(self.table()), 9)
 
     def test_the_one_command_it_tells_you_to_run_returns_the_field(self):
-        self.assertIn("keys_suppressed", self.DOC)
+        self.assertIn("keys_suppressed", self.CLAUDE)
         i = generate.capability()
         self.assertIn("keys_suppressed", i)
 
@@ -383,7 +386,7 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
         """Stage 01's tab was unlocked and the upload was not. A later
         pass must find that stated, not rediscover it."""
         py = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        self.assertIn("Known open, ruled but not finished", self.DOC)
+        self.assertIn("Open, decided in part", self.DOC)
         self.assertIn("NOT YET AMENDED", py)
         self.assertIn("THIS UNLOCKED THE TAB AND NOTHING ELSE", JS)
 

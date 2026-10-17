@@ -2590,6 +2590,8 @@ def sample_probe(provider: str, subject: str | None = None,
         raise GenerationError(f"provider must be one of {sorted(all_providers())}")
     from . import insights
     subj = _test_cast(character)
+    if provider != "mock":
+        subj = casting.ensure(subj)
     a = store.load_wizard_analysis() or {}
     # The scene is the screenplay's own: a line that puts this character
     # somewhere, staged where that line happens. A chosen location picks
@@ -2735,6 +2737,10 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     provider = provider or image_engine() or DEFAULT_PROVIDER
     if provider not in all_providers():
         raise GenerationError(f"provider must be one of {sorted(all_providers())}")
+    # Cast before drawn (2026-10-17). The mock engine draws no one.
+    if provider != "mock":
+        from . import casting
+        subj = casting.ensure(subj)
 
     # Under the subject's OWN design language (2026-10-16). It asked for
     # context with nothing to match on, and keyword inference on an empty

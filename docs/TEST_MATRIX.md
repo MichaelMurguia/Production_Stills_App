@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3019 tests** across 151 files.
+**3028 tests** across 152 files.
 
 
-## Product app — 2786 tests in 133 files
+## Product app — 2795 tests in 134 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -56,7 +56,7 @@ temp home and external services are faked.
 | `test_canon_2026_08_07.py` | 22 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
 | `test_cast_is_a_row_and_a_screen.py` | 21 | Step 03 is a row on the stage, and the cast is a screen. |
 | `test_cast_screen.py` | 18 | The cast screen — a roster, and a detail that is a screen. |
-| `test_casting_urls_and_plates.py` | 19 | Five reports from one session (user, 2026-10-17). |
+| `test_casting_urls_and_plates.py` | 24 | Five reports from one session (user, 2026-10-17). |
 | `test_cinematography_grammar.py` | 39 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
 | `test_citation_is_verified.py` | 18 | No route may file SCRIPT_EXPLICIT for a line the screenplay does not contain. |
 | `test_composition.py` | 15 | Scene composition check (2026-08-13). |
@@ -106,6 +106,7 @@ temp home and external services are faked.
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
 | `test_probe_pair_and_limit.py` | 24 | C6 and C9 — two small rules, both about not being fooled. |
+| `test_product_rules_ship.py` | 4 | The product's rules ship with the product. |
 | `test_production_design_r4.py` | 23 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 24 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
 | `test_prompt_composition.py` | 10 | R1.5 — what a compiled prompt is actually made of. |

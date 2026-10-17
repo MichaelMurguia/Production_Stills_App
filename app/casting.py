@@ -143,3 +143,25 @@ def cast(provider: str = "", only_missing: bool = True) -> dict:
             a["cast_population"] = pop
             store.save_wizard_analysis(a)
     return {"cast": n, "population": pop, "model": model}
+
+
+def ensure(subj: dict, provider: str = "") -> dict:
+    """The app's own guard: a CHARACTER is cast before it is drawn, on
+    every path that draws one - the world build, Generate on a character,
+    the model test. Casts the whole uncast cast at once (so the mix is
+    decided together) and returns the subject as it now stands. Refuses
+    when it cannot cast: drawing an uncast person draws the engine's
+    default, which is what this module exists to stop."""
+    if subj.get("kind") != "CHARACTER" or heritage(subj):
+        return subj
+    try:
+        cast(provider)
+    except Exception as e:
+        raise generate.GenerationError(
+            f"{subj['name']} has no heritage yet, and casting could not run "
+            f"({e}). Set it on the character page.") from e
+    now = store.get_subject(subj["id"]) or subj
+    if not heritage(now):
+        raise generate.GenerationError(
+            f"{subj['name']} has no heritage yet. Set it on the character page.")
+    return now

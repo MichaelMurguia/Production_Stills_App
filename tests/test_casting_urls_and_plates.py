@@ -135,6 +135,46 @@ class EveryCharacterIsCast(_Home):
         self.assertIn('or casting.heritage(by_id[sid])]', seg)
 
 
+class TheAppCastsBeforeItDraws(_Home):
+    """The rule lives in the app, not in a document (user 2026-10-17:
+    "EVERYTHING needs to be embedded as part of the app"). Every path
+    that draws a character casts it first, or refuses."""
+
+    def test_a_portrait_casts_an_uncast_character_first(self):
+        s = store.add_subject("Rosa", "CHARACTER", "Mechanic", ["40s"])
+
+        def fake_cast(provider="", only_missing=True):
+            store.update_subject(s["id"], {"read_heritage": "Hispanic", "heritage_basis": "setting"})
+            return {"cast": 1}
+        with mock.patch.object(casting, "cast", side_effect=fake_cast) as c:
+            got = casting.ensure(store.get_subject(s["id"]))
+        c.assert_called_once()
+        self.assertEqual(casting.heritage(got), "Hispanic")
+
+    def test_it_refuses_rather_than_draw_the_default(self):
+        s = store.add_subject("Rosa", "CHARACTER", "Mechanic", ["40s"])
+        with mock.patch.object(casting, "cast", side_effect=RuntimeError("no model")):
+            with self.assertRaises(generate.GenerationError) as e:
+                casting.ensure(store.get_subject(s["id"]))
+        self.assertIn("Set it on the character page", str(e.exception))
+
+    def test_a_vehicle_needs_no_casting(self):
+        s = store.add_subject("Kestrel", "VEHICLE", "Jet", ["Twin engine"])
+        with mock.patch.object(casting, "cast") as c:
+            casting.ensure(s)
+        c.assert_not_called()
+
+    def test_every_drawing_path_goes_through_it(self):
+        src = (ROOT / "app/generate.py").read_text(encoding="utf-8")
+        i = src.index("def subject_portrait(")
+        self.assertIn("subj = casting.ensure(subj)", src[i:i + 2500])
+        i = src.index("def sample_probe(")
+        self.assertIn("subj = casting.ensure(subj)", src[i:i + 2500])
+
+    def test_the_rule_is_not_a_claude_instruction(self):
+        self.assertNotIn("Casting reflects", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))
+
+
 class OneLookPerPortrait(_Home):
     def test_two_looks_are_never_one_body(self):
         s = store.add_subject("June", "CHARACTER", "Actress", ["Dark-eyed brunette"])

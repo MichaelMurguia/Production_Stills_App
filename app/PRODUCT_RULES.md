@@ -1,0 +1,144 @@
+# Product rules
+
+The rules this app is built on. They ship with the app, inside `app/`, so
+a copy of the app carries its own rules. Each rule names the code that
+enforces it; `tests/test_product_rules_ship.py` checks that every name
+still exists, so this file cannot describe code that has gone.
+
+Visual rules (amber, Courier, the copy voice) are in
+`app/static/DESIGN_SYSTEM.md`, which also ships.
+
+---
+
+## 1. One pipeline, in order
+
+Screenplay → art direction Bible → breakdown sheet → lock → panels →
+board. A later stage is gated on the one before it: only a locked sheet
+can generate panels, and a board needs every panel approved.
+
+Enforced by: `app/generate.py::spec_locked`, `app/assemble.py::every panel needs an APPROVED candidate`
+
+## 2. Gates are readable before they are hit
+
+A gate is shown as state, never only as an error after the user acts:
+the control is disabled, the unmet condition is stated beside it, and it
+links to where the condition is met. The server still refuses (423), so
+the page is never the only guard.
+
+Enforced by: `app/main.py::HTTPException(423`, `app/static/app.js::castGenBlock`
+
+## 3. Nothing is ever upscaled
+
+A render smaller than its slot is flagged and must be regenerated at
+size. Boards are native resolution.
+
+Enforced by: `app/assemble.py::never-upscale gate`
+
+## 4. The user can change everything
+
+The app may generate anything on its own, but nothing it makes is final.
+Every picture, word, choice and assignment it produces has a visible way
+to be changed, redone or replaced. A generated thing with no way to
+change it is a bug.
+
+Enforced by: `app/static/app.js::Regenerate`, `app/static/app.js::data-f="heritage"`, `app/static/app.js::data-f="edit-tone"`
+
+## 5. The raw screenplay never reaches a model
+
+Models read the extracted text. The uploaded file is kept for the user
+to open and nothing else. A screenplay with no extractable text is
+refused with the fix, never sent as the original.
+
+Enforced by: `app/autofill.py::The raw upload NEVER reaches a model`, `app/store.py::def screenplay_text_cached`
+
+## 6. Time and Place are stated before anything renders
+
+The director states when and where the story happens before the first
+picture. They become the Bible's TIME AND PLACE section, which every
+render reads; no code adds a second copy.
+
+Enforced by: `app/world_build.py::def time_place_stated`, `app/bible.py::def time_place_section`
+
+## 7. Every first-pass picture is the real pipeline
+
+Thumbnails and the model test compile through the same panel prompt and
+the same guards as a board panel, under the real Bible. A card the Bible
+does not cover waits for it; nothing renders from a guess. The model test
+is a scene with one of the generated cast.
+
+Enforced by: `app/generate.py::def lookdev_inputs`, `app/generate.py::def lookdev_render`, `app/generate.py::def sample_probe`
+
+## 8. Casting reflects the screenplay and the place
+
+An image engine given no heritage draws white, so saying nothing is not
+neutral. Every character carries a heritage: from the screenplay where
+it states or implies it (names, family, language, community); otherwise
+cast as the story's time and place is really made up, from census
+figures and the historical record. Mostly the majority where there is
+one, never all one group unless the place truly is, never a quota. Every
+path that draws a character casts it first or refuses. The user's choice
+wins.
+
+Enforced by: `app/casting.py::def ensure`, `app/casting.py::def cast`, `app/generate.py::subj = casting.ensure(subj)`
+
+## 9. One look per portrait
+
+A character described in more than one costume, moment or condition is
+drawn in the first one, whole. Never parts of two on one body.
+
+Enforced by: `app/generate.py::ONE LOOK`
+
+## 10. Tone and Type choose the board rendering style
+
+The second read states the film's type and tone, and the board rendering
+style is chosen from them. They feed that anchor and nothing else, and
+the user can edit both.
+
+Enforced by: `app/wizard.py::def _stated_profile`, `app/wizard.py::Choose the rendering style from the TYPE and`
+
+## 11. Production Design runs again on request
+
+Run production design, then Re-run production design. A re-run keeps
+every change, fills what is missing and redraws what those changes left
+out of date.
+
+Enforced by: `app/world_build.py::def start(rerun`, `app/language_previews.py::def due(kind: str, outdated`
+
+## 12. Every page and every modal has an address
+
+Each stage, tab, item page and modal has its own URL, and Back closes
+the top modal before it leaves the page.
+
+Enforced by: `app/static/app.js::function modalsFollowUrl`, `app/static/app.js::function pdRoutePath`
+
+---
+
+## The dev key-guard
+
+A development server started with `SCREENBOARD_NO_KEYS=1` hides every
+stored credential, and every credential in the environment, for that
+process only. The settings file is never touched. A dev loop that can
+spend money on a mis-click is not a dev loop. `/api/state` reports
+`keys_suppressed`, and the app says so wherever it matters, so a hidden
+key never reads as a missing one.
+
+Enforced by: `app/generate.py::def _no_keys`, `app/generate.py::def env_key`, `app/generate.py::"keys_suppressed"`
+
+Every surface the guard changes:
+
+| Surface | Reads | Shows when suppressed |
+|---|---|---|
+| Nav band stage locks | `any_credential` | 02–05 locked; 01 stays open |
+| Lock popover sentence | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
+| Band stage chip | `any_credential` | `NO AI MODEL` |
+| Settings page branch | `any_credential` or any `engines[*].suppressed` | the control panel, not the setup form |
+| A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
+| Engine test badge | `last_test.stale` | `NO KEY HERE — LAST TEST <date>` |
+| Status "do this next" | `any_credential` | falls through to the credential blocker |
+| Screenplay upload form | `any_credential` | file input disabled |
+| `POST /api/screenplay` | `any_credential` | 423 |
+
+**Open, decided in part (2026-09-01):** stage 01 no longer locks, because
+uploading spends nothing and the read spends. The last three rows still
+refuse the upload, so the stage opens but cannot take a draft. Finishing
+it means letting a draft land unread, which has not been decided.

@@ -135,35 +135,10 @@ runs `/design-verify` against the booted storefront (see "UI work").
 
 ## Product model
 
-Strictly sequential: screenplay → art direction bible → breakdown sheet → lock →
-panels → board. Later stages are gated on earlier ones (only a locked sheet can
-generate panels; a board needs every panel approved).
-
-Gates must be **readable as state before they are hit**, never surfaced only as
-an error after the user acts. Show the disabled control, state the unmet
-condition beside it, and link to where it gets resolved.
-
-Renders are never upscaled. If a panel is smaller than its slot, flag it and
-require regeneration.
-
-**The user can change everything** (foundational, ruled 2026-10-16: "We will
-provide the ability for a user to change EVERYTHING. That has to be a
-foundational principle."). The app may generate anything on its own — the
-world build fills Production Design without asking — but nothing it makes is
-final. Every picture, word, choice and assignment it produces has a visible
-way to be changed, redone or replaced by the user. Building a feature that
-generates something means building the way to change it in the same commit.
-A generated thing with no way to change it is a bug.
-
-**Casting reflects the screenplay and the place** (ruled 2026-10-17: "You
-are literally making everyone a white person ... This needs to be from census
-data or other knowledge so race is represented realistically."). An image
-engine given no heritage draws white, so silence is not neutral. Every
-character carries a heritage: from the screenplay where it states or implies
-it, otherwise cast as the story's time and place is really made up — mostly
-its majority where it has one, never all one group unless the place truly is,
-never a quota. `app/casting.py` does it before any portrait; the user can
-change it. Any new path that renders a person must carry it.
+**The product's rules live in `app/PRODUCT_RULES.md`, which ships with the
+app.** Read it before changing behaviour. A new product rule goes there, in
+the same commit as the code that enforces it, naming that code — never only
+here: this file is not part of a release (ruled 2026-10-17).
 
 ## Two speeds — read the mode before you ship
 
@@ -222,26 +197,9 @@ save path is broken. Say so and offer `.\dev.bat --keys`.
 
 ### Every surface the guard changes
 
-Fixing one of these is not fixing the symptom. The whole list:
-
-| Surface | Reads | Shows when suppressed |
-|---|---|---|
-| Nav band stage locks | `any_credential` | 02–05 locked; 01 stays open (2026-09-01) |
-| Lock popover sentence | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
-| Band stage chip | `any_credential` | `NO AI MODEL` |
-| Settings page branch | `any_credential` **or** any `engines[*].suppressed` | the control panel, NOT the setup form |
-| A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
-| Engine test badge | `last_test.stale` | `NO KEY HERE — LAST TEST <date>` |
-| Status "do this next" | `any_credential` | falls through to the credential blocker |
-| Screenplay upload form | `any_credential` | **file input disabled** |
-| `POST /api/screenplay` | `any_credential` | **423** |
-
-**Known open, ruled but not finished** (2026-09-01): the user amended the
-2026-08-18 "whole pipeline waits" rule so stage 01 no longer locks —
-uploading spends nothing, the READ spends. The tab opens; the last three
-rows above still refuse the upload, so the stage is reachable and inert.
-Finishing it means letting a draft land un-read, which is a product
-decision the user has not made. Raise it; do not quietly change the 423.
+The full list of surfaces, and the open decision about stage 01, are in
+`app/PRODUCT_RULES.md` → "The dev key-guard". Fixing one surface is not
+fixing the symptom.
 
 ### Verifying a fix to any of these
 

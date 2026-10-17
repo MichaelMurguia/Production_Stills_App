@@ -164,8 +164,10 @@ class EveryPictureCanBeChanged(unittest.TestCase):
     def test_the_foundation_is_written_down(self):
         ds = (ROOT / "app/static/DESIGN_SYSTEM.md").read_text(encoding="utf-8")
         self.assertIn("The user can change everything", ds)
-        cl = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-        self.assertIn("The user can change everything", cl)
+        # And in the rules that ship with the app (2026-10-17), not only in
+        # CLAUDE.md, which a release does not carry.
+        rules = (ROOT / "app/PRODUCT_RULES.md").read_text(encoding="utf-8")
+        self.assertIn("The user can change everything", rules)
 
 
 class TheKeyGuardClosesTheEnvironmentToo(unittest.TestCase):
