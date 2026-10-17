@@ -111,14 +111,19 @@ the top modal before it leaves the page.
 
 Enforced by: `app/static/app.js::function modalsFollowUrl`, `app/static/app.js::function pdRoutePath`
 
-## 13. The style anchors show the story
+## 13. The style anchors show the story, and nothing else
 
 Each anchor's examples are one moment from this screenplay drawn under
-every style in that library, the production's own choice first and the
-rest held to it so only the style changes. The app's template plates are
-the fallback, and every library can be drawn again.
+every style in that library. No style anchor is applied underneath them:
+they carry only the story half of the Bible (Time and Place, the design
+languages, the environment) and the cast's likeness and heritage, from a
+plain-realism baseline. World texture and board rendering hold each
+style to the baseline frame; cinematography gets no frame to copy,
+because the camera is what it changes. The app's template plates are the
+fallback, a picture opens full screen, and every library can be drawn
+again.
 
-Enforced by: `app/anchor_plates.py::def render`, `app/world_build.py::def _step_examples`, `app/static/app.js::return own ? [own, ...shots] : shots;`
+Enforced by: `app/anchor_plates.py::def _story_context`, `app/anchor_plates.py::BASELINE = `, `app/world_build.py::def _step_examples`, `app/static/app.js::return own ? [own, ...shots] : shots;`
 
 ---
 

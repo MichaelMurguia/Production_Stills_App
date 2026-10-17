@@ -9376,7 +9376,8 @@ async function renderWizard() {
             ${st === cur ? `<span class="pd-inuse mono">IN USE</span>` : ""}
             <span class="pd-scrim"><span class="pd-name">${esc(st.name)}</span></span></button>
             ${st.subtitle ? `<p class="pd-pick-sub mono">${esc(st.subtitle)}</p>` : ""}
-            ${desc ? `<p class="pd-pick-desc">${esc(desc)}</p>` : ""}</div>`;
+            ${desc ? `<p class="pd-pick-desc">${esc(desc)}</p>` : ""}
+            ${st === cur ? "" : `<button type="button" class="ghost pd-use" data-use="${k}">Use this</button>`}</div>`;
         }).join("")}</div>`;
       const redraw = $("[data-f=redraw]", host);
       if (redraw) redraw.onclick = async () => {
@@ -9391,8 +9392,20 @@ async function renderWizard() {
           redraw.disabled = false; redraw.textContent = moment ? "Draw these again" : "Draw these from the story";
         }
       };
+      // The picture opens full screen (user 2026-10-17: "I need to be able
+      // to click the image and see the full screen version"), stepping
+      // through every style's frame; choosing is the button beneath it.
+      const shown = p.styles.map(st => ({ st, art: styleArt(st) }))
+        .filter(x => x.art && !x.art.drawn);
       $$("[data-k]", host).forEach(b => b.onclick = () => {
         const st = p.styles[+b.dataset.k];
+        const at = shown.findIndex(x => x.st === st);
+        if (at < 0) return;
+        openLightbox(shown.map(x => ({ src: x.art.src,
+          caption: `${x.st.name}${x.st.subtitle ? " — " + x.st.subtitle : ""}` })), at);
+      });
+      $$("[data-use]", host).forEach(b => b.onclick = () => {
+        const st = p.styles[+b.dataset.use];
         if (st === cur) return;
         p.apply(st.value);
         toast("Anchor changed");

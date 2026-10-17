@@ -105,24 +105,48 @@ class EveryStyleDrawsTheSameMoment(_Home):
         p.start()
         self.addCleanup(p.stop)
 
-    def test_all_five_textures_are_drawn_base_first(self):
+    def test_all_five_textures_are_drawn_from_a_plain_realism_base(self):
         r = anchor_plates.render("texture", "mock")
         styles = style_docs.styles("texture")
         self.assertEqual(r["rendered"], len(styles))
-        self.assertEqual(len(self.calls), len(styles))
+        self.assertEqual(len(self.calls), len(styles) + 1, "the base, then every style")
         first = self.calls[0]
-        self.assertEqual(first["refs"], [], "the base frame holds to nothing")
+        self.assertEqual(first["out"], "_base.png")
+        self.assertEqual(first["refs"], [], "the base holds to nothing")
+        self.assertNotIn("APPLY THIS", first["prompt"], "the base applies no style")
         for c in self.calls[1:]:
-            self.assertIn(first["out"], c["refs"], "every other style holds to the base")
+            self.assertIn("_base.png", c["refs"], "every style holds to the base")
             self.assertIn("Change ONLY the world texture", c["prompt"])
+        self.assertNotIn("tex-base", anchor_plates.manifest())
 
-    def test_it_is_the_panel_pipeline_with_the_style_in_place(self):
+    def test_no_style_anchor_reaches_an_example(self):
+        """User 2026-10-17: "Double check to see if any style anchors are
+        applied before the style anchor options. There should not be."
+        The Bible here states a rendering language; no example carries it."""
         anchor_plates.render("texture", "mock")
-        p = self.calls[0]["prompt"]
-        self.assertIn("MODE: LOOK DEVELOPMENT", p)
-        self.assertIn("INT. GARAGE - NIGHT", p)
-        self.assertIn("COMPARISON PLATE — WORLD TEXTURE", p)
-        self.assertIn("Rosa welds a cracked axle", p)
+        for c in self.calls:
+            p = c["prompt"]
+            self.assertIn("BASELINE — PLAIN REALISM", p)
+            self.assertIn("STYLE ANCHOR COMPARISON — WORLD TEXTURE", p)
+            self.assertIn("Rosa welds a cracked axle", p)
+            self.assertIn("INT. GARAGE - NIGHT", p)
+            for anchor in ("RENDERING LANGUAGE", "Production painting", "Non-negotiable",
+                           "CINEMATOGRAPHY GRAMMAR", "OVERALL VISUAL IDENTITY",
+                           "LIGHTING LANGUAGE"):
+                self.assertNotIn(anchor, p)
+
+    def test_cinematography_gets_no_frame_to_copy(self):
+        """First Asteroid City runs: a held frame and the production's own
+        grammar made eight grammars one picture."""
+        store._atomic_write_json(wizard._proposal_cache_path(), {
+            "sha256": SHA, "stated": {"film_type": "", "tone": ""},
+            "result": {"proposals": {}, "showcase": {"cinematography": MOMENT}}})
+        anchor_plates.render("cinematography", "mock")
+        self.assertEqual(len(self.calls), len(style_docs.styles("cinematography")), "no base")
+        for c in self.calls:
+            self.assertEqual(c["refs"], [])
+            self.assertNotIn("LOCKED REFERENCE", c["prompt"])
+            self.assertIn("APPLY THIS CINEMATOGRAPHY — AND ONLY THIS", c["prompt"])
 
     def test_the_manifest_and_due(self):
         self.assertEqual(anchor_plates.due(), ["texture"])
@@ -133,22 +157,30 @@ class EveryStyleDrawsTheSameMoment(_Home):
         self.seed_moments({**MOMENT, "moment": "A different scene."})
         self.assertEqual(anchor_plates.due(), ["texture"], "a new moment draws again")
 
-    def test_cinematography_holds_the_story_but_frees_the_camera(self):
-        """First Asteroid City run: holding the framing made six of eight
-        grammars one picture."""
-        store._atomic_write_json(wizard._proposal_cache_path(), {
-            "sha256": SHA, "stated": {"film_type": "", "tone": ""},
-            "result": {"proposals": {}, "showcase": {"cinematography": MOMENT}}})
-        anchor_plates.render("cinematography", "mock")
-        held = [c["prompt"] for c in self.calls[1:]]
-        self.assertTrue(held)
-        for p in held:
-            self.assertIn("Do NOT copy the reference's framing or composition", p)
-            self.assertNotIn("the same framing and the same light", p)
-
     def test_no_moment_is_a_stated_refusal(self):
         with self.assertRaises(generate.GenerationError):
             anchor_plates.render("rendering", "mock")
+
+
+class TheMatchAndTheCreatures(_Home):
+    def test_the_screenplay_name_finds_the_cast_card(self):
+        store.add_subject("AUGIE STEENBECK", "CHARACTER", "Photographer", ["40s"])
+        store._atomic_write_json(wizard._proposal_cache_path(), {
+            "sha256": SHA, "stated": {"film_type": "", "tone": ""},
+            "result": {"showcase": {"texture": {**MOMENT, "characters": ["Augie"]}}}})
+        from app import casting
+        with mock.patch.object(casting, "ensure", side_effect=lambda s: s):
+            head, _ = anchor_plates._inputs("texture", anchor_plates.moments()["texture"])
+        self.assertIn("- AUGIE STEENBECK", head)
+
+    def test_a_creature_is_cast_but_has_no_heritage_in_a_prompt(self):
+        from app import casting
+        s = store.add_subject("ALIEN", "CHARACTER", "Visitor", ["Nine toes"])
+        s = store.update_subject(s["id"], {"read_heritage": "not human"})
+        self.assertEqual(casting.heritage(s), "not human")
+        self.assertEqual(casting.heritage_line(s), "")
+        q = (ROOT / "app/casting.py").read_text(encoding="utf-8")
+        self.assertIn('has no heritage: heritage = "not human"', q)
 
 
 class TheBuildDrawsThemLast(unittest.TestCase):
@@ -174,6 +206,13 @@ class ThePage(unittest.TestCase):
     def test_the_story_frame_leads(self):
         i = JS.index("function plateShots(key) {")
         self.assertIn("return own ? [own, ...shots] : shots;", JS[i:i + 600])
+
+    def test_the_picture_opens_full_screen_and_choosing_is_a_button(self):
+        i = JS.index("const shown = p.styles.map(st => ({ st, art: styleArt(st) }))")
+        seg = JS[i:i + 900]
+        self.assertIn("openLightbox(shown.map(", seg)
+        self.assertIn('$$("[data-use]", host).forEach(b => b.onclick = () => {', seg)
+        self.assertIn('data-use="${k}">Use this</button>', JS)
 
     def test_each_picker_page_names_its_moment_and_can_draw_again(self):
         self.assertIn('"DRAWN FROM THE STORY"', JS)

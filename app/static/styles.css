@@ -5692,3 +5692,8 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
    examples, with its redo. */
 .pd-moment { display: grid; gap: 6px; justify-items: start; margin: 0 0 14px; max-width: 980px; }
 .pd-moment .pd-kick { margin: 0; }
+
+/* UNCANONIZED — 2026-10-17 — on an anchor picker page the picture opens
+   full screen; choosing is this button beneath the words. */
+.pd-pick-tile { cursor: zoom-in; }
+.pd-use { align-self: flex-start; margin-top: 2px; }

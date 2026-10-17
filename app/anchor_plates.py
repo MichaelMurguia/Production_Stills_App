@@ -13,12 +13,15 @@ So, per anchor library:
 1. The second read (`wizard.suggest_anchors`) picks ONE moment from the
    screenplay that shows that axis well: a place, who is there, what is
    happening.
-2. That moment is rendered under the style the production has chosen
-   (or the first style), through the real panel pipeline.
-3. Every other style in the library renders the SAME moment with that
-   first frame attached as the reference, told to change only its axis.
-   Without the reference, five renders draw five different scenes and the
-   picker compares nothing.
+2. That moment is drawn once in plain realism, with no style anchor at
+   all: the story half of the Bible only (Time and Place, the design
+   languages, the environment) and the cast's likeness and heritage. The
+   production's own anchors are left out, because an example drawn under
+   them is not an example of another style.
+3. Every style in the library draws the SAME moment from that baseline,
+   told to change only its own axis. Texture and rendering hold to the
+   baseline frame; cinematography gets no frame to copy, because the
+   camera is what it changes.
 
 The pictures belong to the production (`data/anchor_plates/`). The
 picker shows them before the app's template plates, which stay as the
@@ -29,6 +32,7 @@ from __future__ import annotations
 import concurrent.futures as cf
 import hashlib
 import json
+import re
 import threading
 from pathlib import Path
 
@@ -80,14 +84,13 @@ def _moment_key(m: dict) -> str:
     return hashlib.sha256(json.dumps(m, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def _base_style(lib: str, styles: list[dict]) -> dict:
-    field = LIBS[lib][0]
-    chosen = bible.anchor_entry(field) if field in bible.ANCHORS else {}
-    if chosen:
-        hit = next((s for s in styles if s.get("key") == chosen.get("key")), None)
-        if hit:
-            return hit
-    return styles[0]
+BASE = "_base"   # the plain-realism frame every style is drawn from
+
+BASELINE = ("BASELINE — PLAIN REALISM\n"
+            "Nothing about the look has been decided here. Everything not under test "
+            "is plain and real: a photographic image, natural available light, an "
+            "eye-level camera on a normal lens, surfaces as they would really be in "
+            "this time and place. No stylisation, no grade, no added mood.")
 
 
 def _style_block(lib: str, st: dict) -> str:
@@ -95,65 +98,107 @@ def _style_block(lib: str, st: dict) -> str:
     mech = "\n".join(f"- {m}" for m in st.get("mechanics") or [])
     avoid = ", ".join(st.get("avoid") or [])
     return "\n".join(x for x in [
-        f"COMPARISON PLATE — {axis}",
-        f"This frame shows {what}. Render it under the {axis.lower()} below, IN PLACE "
-        f"of the {axis.lower()} the Bible states. Every other rule above stands: the "
-        "time and place, the design languages, the cast, the palette.",
+        f"APPLY THIS {axis} — AND ONLY THIS",
+        f"It decides {what}, and it overrides the baseline for that and nothing else.",
         "",
         f"{st['name'].upper()} — {str(st.get('subtitle', '')).upper()}",
         str(st.get("description", "")),
         f"Operating principle: {st['principle']}" if st.get("principle") else "",
         ("Visual mechanics:\n" + mech) if mech else "",
+        str(st.get("prompt", "")).strip(),
         f"Avoid: {avoid}" if avoid else "",
-    ] if x is not None)
+    ] if x)
 
 
 HOLD = ("LOCKED REFERENCE\n"
-        "The attached frame is this comparison's locked frame. Reproduce the same "
-        "place, the same people, the same moment, the same framing and the same light "
-        "where the style allows. Change ONLY the {axis}.")
+        "The attached frame is this set's baseline. Reproduce the same place, the "
+        "same people, the same moment and the same framing. Change ONLY the {axis}.")
 
-# Cinematography IS the framing, the lens, the staging and the light, so
-# holding those made eight grammars draw one picture (the first Asteroid
-# City run, 2026-10-17: six of eight near-identical). The story stays; the
-# camera is free.
-HOLD_CAMERA = ("LOCKED REFERENCE\n"
-               "The attached frame shows this comparison's place, people and moment. "
-               "Keep exactly those: the same location, the same people in the same "
-               "costumes, the same event. Everything the camera decides is yours to "
-               "change, as the cinematography below directs: where the camera stands, "
-               "the lens, the framing, the staging, the depth and the light. Do NOT "
-               "copy the reference's framing or composition.")
+# Cinematography IS the framing, the lens, the staging and the light, so a
+# held frame made eight grammars draw one picture (first Asteroid City run,
+# 2026-10-17). Its examples get no frame to copy: the moment, the place and
+# the people's likeness hold the story, and the camera is free.
+
+
+def _story_context(langs: list[str], env: str) -> str:
+    """The story half of the Bible ONLY: Time and Place, the design
+    languages of who is in frame, the environment. Never Overall Visual
+    Identity, Lighting Language, Rendering Language or Character
+    Presentation — those are the style anchors, and an example drawn
+    under the production's anchors is not an example of another one
+    (user 2026-10-17: "Double check to see if any style anchors are
+    applied before the style anchor options. There should not be.")."""
+    text = bible.load_text()
+    if not text:
+        return ""
+    sec = bible.parse_sections(text)
+    parts = []
+    if sec.get(bible.TIME_PLACE_SECTION):
+        parts.append(bible._block(bible.TIME_PLACE_SECTION, sec[bible.TIME_PLACE_SECTION]))
+    for name in langs:
+        if sec.get(name):
+            parts.append(bible._block(f"{name} — design language", sec[name]))
+    envs = bible.parse_sections(sec.get(bible.ENVIRONMENTS_SECTION, ""), level=3)
+    body = next((b for t, b in envs.items() if env and t.lower() == env.lower()), "")
+    if body:
+        parts.append(bible._block(f"{env} — environment", body))
+    return "\n\n".join(p for p in parts if p)
 
 
 def _inputs(lib: str, m: dict) -> tuple[str, list[dict]]:
+    """The moment as a prompt with no style anchor in it, and the cast's
+    likeness pictures. Returns (prompt head, likeness refs)."""
     from . import casting
     names = [str(n).strip() for n in m.get("characters") or [] if str(n).strip()]
-    subjects = {s["name"].casefold(): s for s in store.list_subjects()}
-    cast, refs = [], []
+    every = store.list_subjects()
+    people, refs, langs, seen = [], [], [], set()
     for n in names:
-        s = subjects.get(n.casefold())
+        # The screenplay's way of naming them ("Augie" for AUGIE
+        # STEENBECK), through the same matcher a panel uses.
+        hits = [x for x in generate.subjects_for_object(n, every) if x["id"] not in seen]
+        s = hits[0] if hits else None
         if not s:
-            cast.append(n)
+            people.append(f"- {n}")
             continue
+        seen.add(s["id"])
         if s.get("kind") == "CHARACTER":
             s = casting.ensure(s)
-        her = casting.heritage(s) if s.get("kind") == "CHARACTER" else ""
-        cast.append(s["name"] + (f" — {her}" if her else ""))
+        her = casting.heritage_line(s) if s.get("kind") == "CHARACTER" else ""
+        words = " ".join(x for x in [s.get("description", ""), *(s.get("traits") or [])] if x)
+        people.append(f"- {s['name']}" + (f" — {her}" if her else "") + (f". {words}" if words else ""))
         r = [store.get_reference(x) for x in s.get("ref_ids") or []]
         refs += [x for x in r if x and x.get("status") != "REJECTED"][-1:]
+        langs += [x for x in generate.subject_languages(s) if x not in langs]
     location = str(m.get("location", "")).strip()
     a = store.load_wizard_analysis() or {}
     env = next((str(e.get("name", "")) for e in a.get("environments") or []
                 if location and location in (e.get("locations") or [])), "")
     places = generate._scene_places()
     where = next((p for p in places.values() if p.get("location") == location), {})
-    return generate.lookdev_inputs(
-        look_id=f"ANCHOR-{lib.upper()}", subject=str(m["moment"])[:120],
-        purpose=str(m["moment"]), required=cast or None,
-        environments=[env] if env else [], location=location,
-        int_ext=where.get("int_ext", ""), time_of_day=where.get("time_of_day", ""),
-        scene=str(m["moment"]), subject_refs=refs[:3])
+    setting = ", ".join(x for x in [location, where.get("int_ext", ""),
+                                     where.get("time_of_day", "")] if x)
+    axis = LIBS[lib][1]
+    head = "\n".join([
+        "ONE IMAGE — 16:9, filling the canvas. No text, labels, captions, borders, "
+        "panels, insets or split screen.",
+        "",
+        f"STYLE ANCHOR COMPARISON — {axis}",
+        f"One of a set that draws the same story moment under every {axis.lower()}, "
+        "so they can be compared.",
+        "",
+        "THE MOMENT, FROM THE SCREENPLAY",
+        str(m["moment"]),
+        f"Setting: {setting}" if setting else "",
+        "",
+        ("PEOPLE IN FRAME\n" + "\n".join(people)) if people else "",
+        ("The attached portraits give each person's face, build, hair and costume "
+         "ONLY — never their medium, light or framing.") if refs else "",
+        "",
+        _story_context(langs, env),
+        "",
+        BASELINE,
+    ])
+    return re.sub(r"\n{3,}", "\n\n", head).strip(), refs[:3]
 
 
 def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
@@ -168,64 +213,59 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
     provider = provider or generate.image_engine()
     if not provider:
         raise generate.GenerationError("Connect an image model first.")
-    # The same guards as lookdev_render; the held reference is a file of
-    # this module's own, so render_to is called directly below.
-    clash = bible.anchor_conflicts()
-    if clash:
-        raise generate.GenerationError("; ".join(clash) + ". Re-draft the Bible, or set "
-                                       "the anchor back — every picture renders FROM the Bible.")
+    # No anchor-conflict guard: these examples carry no anchor (2026-10-17).
     generate._require_room("these examples")
     styles = style_docs.styles(lib)
-    base = _base_style(lib, styles)
     prompt, refs = _inputs(lib, m)
     size = generate.thumb_size(provider)
     rec = _record()
     lr = rec.get(lib) or {}
     key = _moment_key(m)
     _dir(lib).mkdir(parents=True, exist_ok=True)
-    if lr.get("moment_key") != key:
-        # A new moment: the old frames show another scene, so they go.
+    if lr.get("moment_key") != key or lr.get("baseline") != "realism":
+        # A new moment, or frames drawn under the production's anchors
+        # (before 2026-10-17's baseline): they go.
         for f in _dir(lib).glob("*.png"):
             f.unlink(missing_ok=True)
-        lr = {"moment_key": key, "moment": m, "plates": {}}
-    lr["base"] = base["key"]
+        lr = {"moment_key": key, "moment": m, "plates": {}, "baseline": "realism"}
     axis = LIBS[lib][1].lower()
     lock = threading.Lock()
+    likeness = generate._reference_image_paths(refs)
 
-    def landed(st: dict, out: Path) -> None:
+    def landed(st_key: str, out: Path) -> None:
         # Recorded the moment it lands, so the page shows each picture as
-        # it arrives (user 2026-10-17: the examples did not appear — they
-        # were recorded only once the whole library had finished).
+        # it arrives.
         with lock:
-            lr["plates"][st["key"]] = {"file": out.name, "base": st is base}
+            if st_key != BASE:
+                lr["plates"][st_key] = {"file": out.name}
             rec[lib] = lr
             _save(rec)
 
-    def one(st: dict, held: Path | None) -> None:
-        out = _dir(lib) / f"{st['key']}.png"
+    def draw(st_key: str, text: str, extra: list[Path]) -> None:
+        out = _dir(lib) / f"{st_key}.png"
         if only_missing and out.exists():
-            # A frame already drawn for this moment — including one an
-            # interrupted build drew but never recorded.
-            landed(st, out)
+            landed(st_key, out)
             return
+        generate._require_prompt_fits(provider, text)
+        generate.render_to(provider, text, likeness + extra, size, ASPECT, out,
+                           quality=SIZE_QUALITY)
+        landed(st_key, out)
+
+    def one(st: dict) -> None:
         text = prompt + "\n\n" + _style_block(lib, st)
         extra = []
-        if held and held.exists():
-            hold = HOLD_CAMERA if lib == "cinematography" else HOLD.format(axis=axis)
-            text = hold + "\n\n" + text
-            extra = [held]
-        generate._require_prompt_fits(provider, text)
-        generate.render_to(provider, text, generate._reference_image_paths(refs) + extra,
-                           size, ASPECT, out, quality=SIZE_QUALITY)
-        landed(st, out)
+        base_png = _dir(lib) / f"{BASE}.png"
+        if lib != "cinematography" and base_png.exists():
+            text = HOLD.format(axis=axis) + "\n\n" + text
+            extra = [base_png]
+        draw(st["key"], text, extra)
 
     failed = []
-    one(base, None)
-    base_png = _dir(lib) / f"{base['key']}.png"
-    rest = [st for st in styles if st is not base]
-    # Three at once once the base exists: each holds only to the base.
+    if lib != "cinematography":
+        draw(BASE, prompt + "\n\nThis is the baseline frame of the set: draw it exactly "
+                            "as the baseline above says.", [])
     with cf.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futs = {pool.submit(one, st, base_png): st for st in rest}
+        futs = {pool.submit(one, st): st for st in styles}
         for f in cf.as_completed(futs):
             try:
                 f.result()
@@ -239,8 +279,8 @@ def due() -> list[str]:
     rec, out = _record(), []
     for lib, m in moments().items():
         lr = rec.get(lib) or {}
-        if lr.get("moment_key") != _moment_key(m) or len(lr.get("plates") or {}) < len(
-                style_docs.styles(lib)):
+        if (lr.get("moment_key") != _moment_key(m) or lr.get("baseline") != "realism"
+                or len(lr.get("plates") or {}) < len(style_docs.styles(lib))):
             out.append(lib)
     return out
 

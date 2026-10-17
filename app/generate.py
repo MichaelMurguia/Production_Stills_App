@@ -1582,7 +1582,7 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
             seen_subj.add(s["id"])
             # Heritage rides with the name (2026-10-17), so a panel casts
             # the character the casting step did, not the engine's default.
-            from .casting import heritage as _heritage
+            from .casting import heritage_line as _heritage
             her = _heritage(s) if s.get("kind") == "CHARACTER" else ""
             idents.append(f"- {s['name']} ({s['kind']}): "
                           + " ".join([s.get("subtitle", "")] + s.get("traits", [])
@@ -2614,7 +2614,7 @@ def sample_probe(provider: str, subject: str | None = None,
         purpose=(f"{subj['name']} in {location or 'a place from the screenplay'}: a "
                  "moment that shows this character in this place, exactly as the "
                  "screenplay and the canon describe them."),
-        required=[subj["name"] + (f" — {casting.heritage(subj)}" if casting.heritage(subj) else "")],
+        required=[subj["name"] + (f" — {casting.heritage_line(subj)}" if casting.heritage_line(subj) else "")],
         design_languages=subject_languages(subj),
         environments=[env] if env else [], location=location,
         int_ext=where.get("int_ext", ""), time_of_day=where.get("time_of_day", ""),
@@ -2789,7 +2789,7 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     # Heritage (user 2026-10-17): unstated, the engine casts everyone
     # white. The casting step states it, from the screenplay or from the
     # place it is set; the user can change it.
-    from .casting import heritage as _heritage
+    from .casting import heritage_line as _heritage
     if kind == "CHARACTER" and _heritage(subj):
         parts.append(f"Heritage: {_heritage(subj)}. Cast exactly this.")
     if traits:

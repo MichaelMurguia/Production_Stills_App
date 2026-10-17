@@ -36,10 +36,20 @@ from . import autofill, generate, insights, store
 BASES = ("screenplay", "setting")
 
 
+NOT_HUMAN = "not human"
+
+
 def heritage(subj: dict) -> str:
     """The heritage a render uses: the user's, else the read's."""
     return (str(subj.get("heritage", "")).strip()
             or str(subj.get("read_heritage", "")).strip())
+
+
+def heritage_line(subj: dict) -> str:
+    """What a prompt says about it: nothing for a creature, which is cast
+    (so never drawn as the engine's default person) but has no heritage."""
+    h = heritage(subj)
+    return "" if h.casefold() == NOT_HUMAN else h
 
 
 def _uncast() -> list[dict]:
@@ -93,6 +103,9 @@ HOW TO DECIDE, in this order:
 
 A character the screenplay gives a role or rank to is cast the same way:
 the role does not change the place's makeup.
+
+A character who is not a human being - an alien, a creature, a robot, an
+animal - has no heritage: heritage = "not human", basis = "screenplay".
 
 Return ONLY a JSON object:
 {{
