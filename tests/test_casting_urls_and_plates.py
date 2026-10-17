@@ -233,6 +233,22 @@ class TheRenderingPlatesAreTheThreeScenes(unittest.TestCase):
         for st in style_docs.styles("rendering"):
             self.assertEqual(len(m.get(st["key"], [])), 3, st["name"])
 
+    def test_the_users_spaceport_frames_lead_their_five_styles(self):
+        """The five the user rendered themselves stay first; the
+        calibration set fills the slots that were empty."""
+        import hashlib
+        from scripts import import_style_plates as imp
+        base = ROOT / "app/static/style-plates"
+        want = {"production-painting": "98f90334b048b73b", "photo-real": "04255ae641423ad1",
+                "ink-wash": "e998c8406575ddc9", "hand-drawn-cartoon": "1fb82800486de3ce",
+                "3d-rendered-cartoon": "9bfc0d60bb1abdc2"}
+        m = json.loads((base / "index.json").read_text(encoding="utf-8"))
+        for k, h in want.items():
+            name = f"rend-{k}-1.webp"
+            self.assertEqual(m[f"rend-{k}"][0], name)
+            self.assertEqual(hashlib.sha256((base / name).read_bytes()).hexdigest()[:16], h, k)
+            self.assertIn(name, imp.KEEP, "an import must never replace it")
+
     def test_the_renderer_names_files_the_importer_maps(self):
         from scripts import import_style_plates as imp, render_style_plates as rsp
         from app import style_docs

@@ -39,6 +39,13 @@ WIDTH = 1280
 QUALITY = 82
 EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
+# The user's own renders are never replaced by an import (2026-10-17: the
+# rendering calibration set overwrote the five spaceport frames — "thats a
+# regression. Bring it back"). Each keeps its slot; an imported frame for
+# that slot is skipped.
+KEEP = {f"rend-{k}-1.webp" for k in ("production-painting", "photo-real", "ink-wash",
+                                     "hand-drawn-cartoon", "3d-rendered-cartoon")}
+
 
 def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
@@ -109,9 +116,13 @@ def run(library: str, folder: pathlib.Path, aliases: dict) -> dict:
     PLATES.mkdir(parents=True, exist_ok=True)
     prefix = style_docs.LIBRARIES[library][1]
     for p in PLATES.glob(f"{prefix}*.webp"):   # this library's old frames only
-        p.unlink()
+        if p.name not in KEEP:
+            p.unlink()
     total = 0
     for src, key, slot in jobs:
+        if f"{key}-{slot}.webp" in KEEP:
+            print(f"kept the user's own {key}-{slot}.webp; skipped {src.name}")
+            continue
         im = Image.open(src).convert("RGB")
         im = im.resize((WIDTH, round(im.height * WIDTH / im.width)), Image.LANCZOS)
         dest = PLATES / f"{key}-{slot}.webp"
