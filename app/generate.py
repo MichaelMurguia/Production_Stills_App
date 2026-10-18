@@ -3247,9 +3247,44 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
     return record
 
 
+class OutOfCredits(GenerationError):
+    """The engine's account has no money left. Every further call fails
+    the same way, so whoever sees this stops asking (2026-10-17: a build
+    went on to send eleven more requests to an empty account, then said
+    "World visualized")."""
+
+
+_NO_CREDIT = ("insufficient_quota", "credit_balance_exhausted", "billing_hard_limit",
+              "no credits remaining", "exceeded your current quota")
+
+
+def out_of_credits(err) -> bool:
+    text = str(err).lower()
+    return any(k in text for k in _NO_CREDIT)
+
+
 def render_to(provider: str, prompt: str, ref_paths: list[Path],
               image_size: str, aspect_ratio: str, out: Path,
               verbatim: bool = False, quality: str = ""):
+    """Every render goes through here, so an empty account is named once,
+    plainly, wherever it happens."""
+    try:
+        return _render_to(provider, prompt, ref_paths, image_size, aspect_ratio, out,
+                          verbatim=verbatim, quality=quality)
+    except OutOfCredits:
+        raise
+    except Exception as e:
+        if out_of_credits(e):
+            who = all_providers().get(provider, {}).get("label", provider)
+            raise OutOfCredits(
+                f"{who} is out of credits. Add credits to that account, then run "
+                "it again.") from e
+        raise
+
+
+def _render_to(provider: str, prompt: str, ref_paths: list[Path],
+               image_size: str, aspect_ratio: str, out: Path,
+               verbatim: bool = False, quality: str = ""):
     """Render one image to `out` on `provider`. The panel's dispatch, made
     callable so another caller cannot drift from it: several copies of
     this branch existed and one had already lost the custom and connector

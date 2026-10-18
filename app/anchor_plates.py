@@ -271,6 +271,7 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         draw(st["key"], text, extra)
 
     failed = []
+    out_of_credits = []
     if lib != "cinematography":
         draw(BASE, prompt + "\n\nThis is the baseline frame of the set: draw it exactly "
                             "as the baseline above says.", [])
@@ -279,8 +280,15 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         for f in cf.as_completed(futs):
             try:
                 f.result()
+            except generate.OutOfCredits as e:
+                # Nothing else will draw: stop asking, say it once.
+                for other in futs:
+                    other.cancel()
+                out_of_credits.append(e)
             except Exception as e:  # noqa: BLE001 — recorded, the rest go on
                 failed.append(f"{futs[f]['name']}: {e}"[:200])
+    if out_of_credits:
+        raise out_of_credits[0]
     return {"library": lib, "rendered": len(lr["plates"]), "failed": failed}
 
 

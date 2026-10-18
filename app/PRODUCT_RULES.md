@@ -125,6 +125,16 @@ again.
 
 Enforced by: `app/anchor_plates.py::def _story_context`, `app/anchor_plates.py::BASELINE = `, `app/world_build.py::def _step_examples`, `app/static/app.js::return own ? [own, ...shots] : shots;`
 
+## 14. An empty account is said once, and the asking stops
+
+When an engine's account has no credits left, every further call fails
+the same way. The app names it in one plain sentence, stops sending
+requests, and marks the work unfinished so the cause shows where the
+user re-runs it. It never reports a build as done over failed pictures
+it could not have drawn.
+
+Enforced by: `app/generate.py::class OutOfCredits`, `app/generate.py::def out_of_credits`, `app/world_build.py::def _credit_gate`, `app/anchor_plates.py::except generate.OutOfCredits as e:`
+
 ---
 
 ## The dev key-guard

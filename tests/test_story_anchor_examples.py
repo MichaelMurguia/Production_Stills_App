@@ -194,6 +194,47 @@ class TheMatchAndTheCreatures(_Home):
         self.assertIn('has no heritage: heritage = "not human"', q)
 
 
+EMPTY = ("Error code: 429 - {'error': {'message': 'You have no credits remaining.', "
+         "'type': 'insufficient_quota', 'code': 'credit_balance_exhausted'}}")
+
+
+class AnEmptyAccountStopsTheAsking(_Home):
+    """2026-10-17 on New Screenplay 2: the OpenAI account ran dry after
+    three pictures; the build sent eleven more and said "World
+    visualized", and the page said nothing."""
+
+    def test_the_engines_error_becomes_one_plain_sentence(self):
+        with mock.patch.object(generate, "_render_to", side_effect=RuntimeError(EMPTY)):
+            with self.assertRaises(generate.OutOfCredits) as e:
+                generate.render_to("openai", "p", [], "1K", "16:9", Path(self._tmp.name) / "x.png")
+        self.assertIn("is out of credits", str(e.exception))
+        self.assertTrue(generate.out_of_credits(EMPTY))
+        self.assertFalse(generate.out_of_credits("Error code: 500 - server error"))
+
+    def test_the_examples_stop_at_the_first_empty_answer(self):
+        self.seed_moments()
+        calls = []
+
+        def empty(*a, **k):
+            calls.append(1)
+            raise generate.OutOfCredits("OpenAI is out of credits.")
+        with mock.patch.object(generate, "render_to", side_effect=empty):
+            with self.assertRaises(generate.OutOfCredits):
+                anchor_plates.render("texture", "mock")
+        self.assertEqual(len(calls), 1, "the base failed; no style was asked for")
+
+    def test_the_build_stops_and_says_why(self):
+        src = (ROOT / "app/world_build.py").read_text(encoding="utf-8")
+        self.assertIn("except generate.OutOfCredits as e:", src)
+        self.assertIn("_credit_gate(run)", src)
+        run = mock.Mock(rec={}, mutex=mock.MagicMock())
+        with self.assertRaises(RuntimeError) as e:
+            world_build._out_of_credits(run, generate.OutOfCredits("OpenAI is out of credits."))
+        self.assertEqual(run.rec["credits"], "OpenAI is out of credits.")
+        with self.assertRaises(RuntimeError):
+            world_build._credit_gate(run)
+
+
 class TheBuildDrawsThemLast(unittest.TestCase):
     def test_after_the_cast(self):
         keys = [k for k, _ in world_build.STEPS]

@@ -350,12 +350,26 @@ def _render_gate(run: _Run) -> None:
         raise RuntimeError(run.rec["gate"])
 
 
+def _out_of_credits(run: _Run, e: Exception) -> None:
+    with run.mutex:
+        run.rec["credits"] = str(e)
+    raise RuntimeError(str(e))
+
+
+def _credit_gate(run: _Run) -> None:
+    """Once the account is empty, every later picture step stops at once
+    with the same plain sentence instead of failing call by call."""
+    if run.rec.get("credits"):
+        raise RuntimeError(run.rec["credits"])
+
+
 def _render_many(run: _Run, key: str, names: list, fn) -> str:
     if not names:
         return "nothing to render"
     if not generate.image_engine():
         raise RuntimeError("no image model connected")
     _render_gate(run)
+    _credit_gate(run)
     done, failed = 0, []
     run.step(key, "now", f"0 of {len(names)}")
     with cf.ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -364,6 +378,11 @@ def _render_many(run: _Run, key: str, names: list, fn) -> str:
             try:
                 f.result()
                 done += 1
+            except generate.OutOfCredits as e:
+                # An empty account: nothing else will draw. Stop asking.
+                for other in futs:
+                    other.cancel()
+                _out_of_credits(run, e)
             except Exception as e:
                 failed.append(f"{futs[f]}: {e}")
             run.step(key, "now", f"{done} of {len(names)}")
@@ -459,6 +478,7 @@ def _step_examples(run: _Run) -> str:
     if not due:
         return "already drawn" if anchor_plates.moments() else "no story moments"
     _render_gate(run)
+    _credit_gate(run)
     done, failed = 0, []
     for i, lib in enumerate(due):
         run.guard()
@@ -467,6 +487,8 @@ def _step_examples(run: _Run) -> str:
             r = anchor_plates.render(lib)
             done += r["rendered"]
             failed += r["failed"]
+        except generate.OutOfCredits as e:
+            _out_of_credits(run, e)
         except Exception as e:
             failed.append(f"{lib}: {e}"[:300])
     with run.mutex:
