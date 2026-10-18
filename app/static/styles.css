@@ -5697,3 +5697,12 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
    full screen; choosing is this button beneath the words. */
 .pd-pick-tile { cursor: zoom-in; }
 .pd-use { align-self: flex-start; margin-top: 2px; }
+
+/* UNCANONIZED — 2026-10-17 — References beside the screenplay: one row a
+   file, its name in Archivo, how much is new in Courier, Remove. */
+.story-ref { display: flex; align-items: baseline; gap: 10px; padding: 6px 0;
+  border-bottom: 1px solid var(--line); }
+.story-ref-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: var(--ink); }
+.story-ref-n { font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); }
+.story-refs-add { margin-top: 10px; }

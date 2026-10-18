@@ -348,13 +348,17 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
     returned. An option nobody can open is worse than a shorter answer —
     it would put a style on a card that no picker could ever show.
     """
-    from . import style_docs
+    from . import style_docs, story_refs
     text = store.screenplay_text_cached()
     if not text.strip():
         raise autofill.AutofillError(
             "No screenplay text to read. The original upload is never sent to "
             "a model, so a screenplay that yielded no text cannot be read "
             "here either — re-export it with selectable text.")
+    # The references beneath it (2026-10-17), and in the cache key: adding
+    # one is a different question.
+    text = text + story_refs.block()
+    refs_key = story_refs.fingerprint()
 
     # Proposed ONCE PER SCRIPT, and cached against that script's hash.
     #
@@ -372,6 +376,7 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
     # asked again once: the anchor examples need them.
     if (not force and sha and cache.get("sha256") == sha
             and (cache.get("stated") or {}) == stated
+            and cache.get("refs", refs_key) == refs_key
             and "showcase" in (cache.get("result") or {})):
         _keep_profile(cache["result"])
         return {**cache["result"], "cached": True}
@@ -411,7 +416,8 @@ def suggest_anchors(provider: str = "gemini", force: bool = False) -> dict:
                  for k in PROFILE_FIELDS}}
     if sha:
         store._atomic_write_json(_proposal_cache_path(),
-                                 {"sha256": sha, "stated": stated, "result": result})
+                                 {"sha256": sha, "stated": stated, "refs": refs_key,
+                                  "result": result})
     _keep_profile(result)
     return {**result, "cached": False}
 

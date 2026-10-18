@@ -128,6 +128,16 @@
         </form>
         <p class="mini">PDF · FDX · FOUNTAIN · TXT · HTML</p>
       </div>
+      <!-- References (2026-10-17): any supporting documents — a world
+           book, character sheets, notes. The screenplay wins. -->
+      <div class="panel" id="story-refs-panel">
+        <h2>References</h2>
+        <div id="story-refs-list"></div>
+        <button type="button" class="ghost story-refs-add" id="story-refs-btn">Add files</button>
+        <input type="file" id="story-refs-file" multiple hidden
+               accept=".pdf,.txt,.md,.fountain,.fdx,.html,.htm">
+        <p class="mini mono">PDF · TXT · MD · FOUNTAIN · FDX · HTML · USED ON THE NEXT READ</p>
+      </div>
     </aside>
   </section>
 </template>

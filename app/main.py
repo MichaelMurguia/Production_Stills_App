@@ -836,6 +836,37 @@ def api_activity(limit: int = 10) -> list[dict]:
 
 # ----------------------------------------------------------------- screenplay
 
+@app.get("/api/story-refs")
+def api_story_refs() -> dict:
+    """The production's References — supporting documents beside the
+    screenplay (2026-10-17) — and how much of each is new to a read."""
+    from . import story_refs
+    return story_refs.status()
+
+
+@app.post("/api/story-refs")
+async def api_story_refs_add(files: list[UploadFile] = File(...)) -> dict:
+    """Upload any number at once. Spends nothing: the next read uses them."""
+    from . import story_refs
+    added, refused = [], []
+    for f in files:
+        try:
+            added.append(story_refs.add(f.filename or "reference", await f.read()))
+        except story_refs.RefError as e:
+            refused.append(str(e))
+    return {**story_refs.status(), "added": added, "refused": refused}
+
+
+@app.delete("/api/story-refs/{rid}")
+def api_story_refs_remove(rid: str) -> dict:
+    from . import story_refs
+    try:
+        story_refs.remove(rid)
+    except KeyError:
+        raise HTTPException(404, f"no reference {rid}")
+    return story_refs.status()
+
+
 @app.post("/api/screenplay")
 async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
     # User ruling 2026-08-18: the screenplay is locked until an AI model is

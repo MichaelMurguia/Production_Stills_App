@@ -135,6 +135,17 @@ it could not have drawn.
 
 Enforced by: `app/generate.py::class OutOfCredits`, `app/generate.py::def out_of_credits`, `app/world_build.py::def _credit_gate`, `app/anchor_plates.py::except generate.OutOfCredits as e:`
 
+## 15. References add to the screenplay; the screenplay wins
+
+Any documents can be uploaded beside the screenplay as References. Every
+read gets them beneath the screenplay, marked as supporting material:
+they fill what the screenplay leaves open, the screenplay is followed
+where they disagree, and the disagreement comes back as an open question.
+Text the screenplay already holds is never read twice. Uploading spends
+nothing; the next read uses them.
+
+Enforced by: `app/story_refs.py::def block`, `app/autofill.py::story_refs.block()`, `app/story_refs.py::def combined`
+
 ---
 
 ## The dev key-guard

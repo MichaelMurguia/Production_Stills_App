@@ -58,7 +58,11 @@ def _uncast() -> list[dict]:
 
 
 def _instructions(subjects: list[dict]) -> str:
+    from . import story_refs
     a = store.load_wizard_analysis() or {}
+    # The references often say what the screenplay does not: a family, a
+    # hometown, a surname's origin (2026-10-17). The screenplay still wins.
+    refs = story_refs.block(limit=40_000)
     time_ = generate.production_period() or "not stated"
     place = generate.production_place() or "not stated"
     rows = []
@@ -118,7 +122,7 @@ Return ONLY a JSON object:
 }}
 
 THE CHARACTERS
-{json.dumps(rows, ensure_ascii=False, indent=1)}"""
+{json.dumps(rows, ensure_ascii=False, indent=1)}{refs}"""
 
 
 def cast(provider: str = "", only_missing: bool = True) -> dict:

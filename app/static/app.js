@@ -2583,6 +2583,46 @@ function openSheet(specId) {
   renderSpecs(specId);
 }
 
+/* References beside the screenplay (2026-10-17): any documents, several
+   at once. Each row says how much of it is new to a read; a file that only
+   repeats the screenplay says so. The screenplay wins. */
+async function paintStoryRefs() {
+  const host = $("#story-refs-list");
+  if (!host) return;
+  const s = await api("/api/story-refs").catch(() => ({ items: [] }));
+  host.innerHTML = (s.items || []).length ? s.items.map(r => `
+    <div class="story-ref">
+      <span class="story-ref-name">${esc(r.name)}</span>
+      <span class="story-ref-n mono">${r.new_chars ? `${Math.round(r.new_chars / 1000) || 1}K NEW` : "ALREADY IN THE SCREENPLAY"}</span>
+      <button type="button" class="text-act" data-ref-rm="${esc(r.id)}">Remove</button>
+    </div>`).join("") : `<p class="cd-nodesc">NONE</p>`;
+  $$("[data-ref-rm]", host).forEach(b => b.onclick = async () => {
+    try { await api(`/api/story-refs/${encodeURIComponent(b.dataset.refRm)}`, { method: "DELETE" }); }
+    catch (err) { toast(err.message, true); }
+    paintStoryRefs();
+  });
+  const input = $("#story-refs-file");
+  const btn = $("#story-refs-btn");
+  if (btn) btn.onclick = () => input?.click();
+  if (input && !input.dataset.bound) {
+    input.dataset.bound = "1";
+    input.onchange = async () => {
+      if (!input.files.length) return;
+      const fd = new FormData();
+      [...input.files].forEach(f => fd.append("files", f));
+      input.value = "";
+      try {
+        const r = await fetch("/api/story-refs", { method: "POST", body: fd });
+        const out = await r.json();
+        if (!r.ok) throw new Error(out.detail || r.statusText);
+        (out.refused || []).forEach(m => toast(m, true));
+        if ((out.added || []).length) toast(`${out.added.length} added`);
+      } catch (err) { toast(err.message, true); }
+      paintStoryRefs();
+    };
+  }
+}
+
 async function renderScreenplay() {
   /* Ask first, paint once.
 
@@ -2604,6 +2644,7 @@ async function renderScreenplay() {
     api("/api/screenplay/citation-report").catch(() => ({ missing: [] })),
   ]);
   useTemplate("tpl-screenplay");
+  paintStoryRefs();
 
   const sp = state.screenplay;
 

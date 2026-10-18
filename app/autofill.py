@@ -65,7 +65,11 @@ def _screenplay_bytes() -> tuple[bytes, str]:
     # fallback for image-only PDFs that yield no text.
     text = store.screenplay_text_cached()
     if text.strip():
-        return text.encode("utf-8"), "text/plain"
+        # The references ride beneath it, marked as supporting material:
+        # the screenplay wins (user 2026-10-17). Every read of the
+        # screenplay goes through here, so every read gets them.
+        from . import story_refs
+        return (text + story_refs.block()).encode("utf-8"), "text/plain"
     # The raw upload NEVER reaches a model (user rule 2026-08-16). It is
     # kept so the user can open and read it, and that is its whole job.
     # Sending it instead was a silent fallback that billed a PDF per page
