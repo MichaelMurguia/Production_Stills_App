@@ -24,7 +24,7 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3061 tests** across 154 files.
+**3065 tests** across 155 files.
 
 
 ## Product app — 2828 tests in 136 files
@@ -169,7 +169,7 @@ temp home and external services are faked.
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
 
 
-## Storefront — 233 tests in 18 files
+## Storefront — 237 tests in 19 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -177,6 +177,7 @@ temp home and external services are faked.
 | `test_accounts.py` | 14 | Account lifecycle: magic links are single-use and uniform, sessions come import _offline # noqa: F401 — no real network in tests from signed cookies,  |
 | `test_admin_storage.py` | 23 | Fleet storage on the admin page (user 2026-08-07). |
 | `test_audit_fixes.py` | 13 | Regression tests for the 2026-08-02 storefront audit batch: unpaid sessions never fulfill, refunds close the door, canceled services are never abandon |
+| `test_db_driver.py` | 4 | The Postgres driver is named, never left to SQLAlchemy's default. |
 | `test_door_preview.py` | 8 | The workspace door's render preview (TAKE_ACTIONS S1). |
 | `test_fleet_autoupdate.py` | 5 | The fleet updates itself when a push deploys the storefront (user ruling 2026-08-12: "update automatically when you push changes"). |
 | `test_fulfillment.py` | 3 | Fulfillment invariants: idempotency on stripe_session_id, detached-safe returns, and Stripe-shaped (attribute-only, no dict .get()) field access. |

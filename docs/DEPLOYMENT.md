@@ -102,8 +102,10 @@ serve internal data from the storefront.
   (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
 - **Database:** Railway Postgres plugin, which injects `DATABASE_URL`.
   Locally the storefront falls back to SQLite (`storefront/storefront.db`,
-  gitignored). `settings.py` normalizes Railway's `postgres://` scheme to
-  `postgresql://` for SQLAlchemy — do not remove that shim.
+  gitignored). `settings._db_url` rewrites Railway's `postgres://` / `postgresql://`
+  to `postgresql+psycopg2://` — do not remove that shim. The driver must be
+  named: SQLAlchemy 2.1 defaults to psycopg 3, which is not installed, and
+  the store crash-looped 2026-10-12 → 10-18 on `No module named 'psycopg'`.
 - **Logs/CLI:** `railway logs` after `railway link`. Rollback = redeploy a
   previous deployment from the Railway dashboard.
 

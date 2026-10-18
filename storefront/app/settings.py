@@ -14,11 +14,19 @@ STRIPE_PRICE_CLOUD_BUSINESS = os.environ.get("STRIPE_PRICE_CLOUD_BUSINESS", "")
 
 BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:8100").rstrip("/")
 
-# Railway's Postgres plugin injects DATABASE_URL as postgres://...; SQLAlchemy
-# requires the postgresql:// scheme, so normalize it here.
-DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{ROOT / 'storefront.db'}")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+# Railway's Postgres plugin injects DATABASE_URL as postgres://... or
+# postgresql://... with no driver named. Name it: SQLAlchemy 2.1 changed the
+# default from psycopg2 to psycopg 3, which is not installed, and the store
+# crashed at import from 2026-10-12 until this line (requirements pin
+# psycopg2-binary; sqlalchemy is unpinned and Railway installs the latest).
+def _db_url(url: str) -> str:
+    for scheme in ("postgres://", "postgresql://"):
+        if url.startswith(scheme):
+            return "postgresql+psycopg2://" + url[len(scheme):]
+    return url
+
+
+DATABASE_URL = _db_url(os.environ.get("DATABASE_URL", f"sqlite:///{ROOT / 'storefront.db'}"))
 
 DOWNLOAD_FILE = Path(os.environ.get("DOWNLOAD_FILE", ROOT / "releases" / "screenboard-studio.zip"))
 
