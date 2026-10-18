@@ -207,9 +207,19 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         raise KeyError(lib)
     m = moments().get(lib)
     if not m:
+        # A production built before the moments existed has none: the
+        # door asks the read for them rather than refusing (2026-10-17).
+        from . import wizard
+        try:
+            wizard.suggest_anchors(generate.narrative_default())
+        except Exception as e:  # noqa: BLE001 — stated below
+            raise generate.GenerationError(
+                f"Could not pick a story moment for this anchor: {e}") from e
+        m = moments().get(lib)
+    if not m:
         raise generate.GenerationError(
-            "The screenplay read has not picked a story moment for this anchor yet. "
-            "Run production design.")
+            "The screenplay read did not pick a story moment for this anchor. "
+            "Draw these again to ask once more.")
     provider = provider or generate.image_engine()
     if not provider:
         raise generate.GenerationError("Connect an image model first.")

@@ -157,6 +157,17 @@ class EveryStyleDrawsTheSameMoment(_Home):
         self.seed_moments({**MOMENT, "moment": "A different scene."})
         self.assertEqual(anchor_plates.due(), ["texture"], "a new moment draws again")
 
+    def test_a_production_without_moments_asks_the_read_for_them(self):
+        store._atomic_write_json(wizard._proposal_cache_path(), {})
+
+        def read(provider, force=False):
+            self.seed_moments()
+            return {}
+        with mock.patch.object(wizard, "suggest_anchors", side_effect=read) as s:
+            anchor_plates.render("texture", "mock")
+        s.assert_called_once()
+        self.assertTrue(self.calls)
+
     def test_no_moment_is_a_stated_refusal(self):
         with self.assertRaises(generate.GenerationError):
             anchor_plates.render("rendering", "mock")
