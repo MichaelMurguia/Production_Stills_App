@@ -308,15 +308,27 @@ def _bible_answers() -> dict:
 
 
 def _step_bible(run: _Run) -> str:
-    if bible.load_text().strip():
-        return "already written"
-    r = wizard.draft_bible(_bible_answers(), generate.narrative_default())
-    text = str(r.get("markdown", "")).strip()
-    if not text:
-        raise RuntimeError("the drafter returned an empty Bible")
+    said = []
+    if not bible.load_text().strip():
+        r = wizard.draft_bible(_bible_answers(), generate.narrative_default())
+        text = str(r.get("markdown", "")).strip()
+        if not text:
+            raise RuntimeError("the drafter returned an empty Bible")
+        run.guard()
+        bible.save_document(text)
+        said.append(f"written by {r.get('model') or 'the model'}")
+    else:
+        said.append("already written")
+    # Every card is drawn from its own Bible section, and a Bible already
+    # written is never rewritten — so the sections it lacks are added, and
+    # nothing it says is touched (2026-10-21).
     run.guard()
-    bible.save_document(text)
-    return f"written by {r.get('model') or 'the model'}"
+    got = wizard.cover_bible(provider=generate.narrative_default(), guard=run.guard)
+    if got["added"]:
+        said.append(f"{len(got['added'])} section{'s' if len(got['added']) != 1 else ''} added")
+    if got["same_as"]:
+        said.append(f"{len(got['same_as'])} look like another card — merge offered")
+    return "; ".join(said)
 
 
 def _step_colour(run: _Run) -> str:
@@ -449,7 +461,10 @@ def _step_cast(run: _Run) -> str:
     # Cast before anyone is drawn (user 2026-10-17: "you are ALL white").
     # A character with no heritage is not portrayed: the engine's default
     # is the very thing this step exists to stop.
-    if todo:
+    # Every run, not only when someone is still to be drawn: a cast that
+    # was drawn before casting asked whether a body is altered (2026-10-21)
+    # is asked now, so its character pages say so and a redraw uses it.
+    if todo or casting._uncast():
         run.guard()
         try:
             casting.cast()

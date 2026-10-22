@@ -6639,6 +6639,19 @@ async function renderWizard() {
       <span class="cd-her-val">${val ? esc(val) : `<span class="cd-nodesc">NOT CAST YET</span>`}</span>
       ${basis ? `<span class="cd-her-basis mono" title="${esc(s.heritage_why || "")}">${basis}</span>` : ""}
       <button type="button" class="text-act" data-f="heritage">${val ? "Change" : "Set it"}</button>
+    </div>${castAltered(s)}`;
+  };
+  /* An altered human (2026-10-21): still cast, and drawn with what the
+     screenplay changes about the body. Shown only when there is something
+     to say; set or cleared from the same Change. */
+  const castAltered = s => {
+    const mine = Object.prototype.hasOwnProperty.call(s, "altered");
+    const val = String(mine ? s.altered || "" : s.read_altered || "").trim();
+    if (!val) return "";
+    return `<div class="cd-heritage">
+      <span class="cd-kick">ALTERED</span>
+      <span class="cd-her-val">${esc(val)}</span>
+      <span class="cd-her-basis mono">${mine ? "YOUR CHOICE" : "FROM THE SCREENPLAY"}</span>
     </div>`;
   };
 
@@ -6783,13 +6796,18 @@ async function renderWizard() {
     };
     const herBtn = $("[data-f=heritage]", host);
     if (herBtn) herBtn.onclick = async () => {
+      const wasAltered = String(Object.prototype.hasOwnProperty.call(s, "altered")
+        ? s.altered || "" : s.read_altered || "").trim();
       const v = await modal({ title: `Heritage — ${s.name}`, confirmLabel: "Save", fields: [
         { name: "heritage", label: "Heritage", value: s.heritage || s.read_heritage || "",
-          hint: '"Mexican-American", or "Black, dark skin", or "white, Irish descent"' }] });
+          hint: '"Mexican-American", or "Black, dark skin", or "white, Irish descent"' },
+        { name: "altered", label: "Altered body", value: wasAltered,
+          hint: '"Seven feet tall, grey stone-like skin", or "Cybernetic left arm". Empty for an ordinary person.' }] });
       if (v === null) return;
+      const json = { heritage: v.heritage };
+      if (String(v.altered || "").trim() !== wasAltered) json.altered = v.altered;
       try {
-        Object.assign(s, await api(`/api/subjects/${s.id}`, { method: "PUT",
-          json: { heritage: v.heritage } }));
+        Object.assign(s, await api(`/api/subjects/${s.id}`, { method: "PUT", json }));
         toast("Heritage saved");
         refreshCast();
       } catch (err) { toast(`Not saved — ${err.message}`, true); }
@@ -7766,6 +7784,9 @@ async function renderWizard() {
       } else if (!shot && langPreviews.failed[prev?.slug]) {
         art.innerHTML = `<i>The thumbnail didn't render: ${esc(langPreviews.failed[prev.slug])}</i>`
           + ` <button type="button" class="text-act" data-f="rerender">Try again</button>`;
+      } else if (!shot && prev && prev.covered === false) {
+        art.innerHTML = `<i class="mono">${prev.same_as
+          ? `LOOKS LIKE ${esc(prev.same_as.toUpperCase())}` : "NOT IN THE BIBLE"}</i>`;
       } else if (!shot) {
         art.innerHTML = wizLangPrev.engine || !prev
           ? `<i class="mono">NO PANELS YET</i>`
@@ -9269,17 +9290,23 @@ async function renderWizard() {
       try { wizCov = await api("/api/screenplay/locations"); } catch { wizCov = null; }
     }
   };
+  /* A card the Bible does not cover cannot be drawn, and says so on the
+     card rather than sitting blank (2026-10-21). A card the read thinks
+     is another one under a second name says which. */
+  const pdGate = (prev, short = false) => !prev || prev.covered !== false ? ""
+    : prev.same_as ? (short ? "REPEAT" : `LOOKS LIKE ${prev.same_as.toUpperCase()}`)
+    : short ? "NEEDS BIBLE" : "NOT IN THE BIBLE";
   const pdLangs = () => (getAnalysis()?.design_worlds || []).map((w, i) => {
     const name = String(w.name || "").trim();
     const prev = (wizLangPrev.languages || []).find(l => l.name.toLowerCase() === name.toLowerCase());
-    return { kind: "lang", i, name, line: w.description || "",
-             pic: wizLangArt[name.toUpperCase()] || prev?.url || "" };
+    return { kind: "lang", i, name, line: w.description || "", prev, gate: pdGate(prev),
+             kick: pdGate(prev, true), pic: wizLangArt[name.toUpperCase()] || prev?.url || "" };
   }).filter(o => o.name);
   const pdEnvs = () => (getAnalysis()?.environments || []).map((e, i) => {
     const name = String(e.name || "").trim();
     const prev = (wizLangPrev.environments || []).find(l => l.name.toLowerCase() === name.toLowerCase());
-    return { kind: "env", i, name, line: e.notes || "", locs: e.locations || [],
-             pic: prev?.url || "" };
+    return { kind: "env", i, name, line: e.notes || "", locs: e.locations || [], prev,
+             gate: pdGate(prev), kick: pdGate(prev), pic: prev?.url || "" };
   }).filter(o => o.name);
   const pdCast = () => pd.subjects.map(s => ({
     kind: "char", id: s.id, name: s.name, line: s.subtitle || "",
@@ -9352,7 +9379,8 @@ async function renderWizard() {
           ${anchors.map(o => pdTile(o, `data-pd-anchor="${o.role}"`)).join("")}
         </div>`, "pd-span-12")}
         ${pdPanel("world", "Design languages", langs.length, langs.length
-          ? `<div class="pd-langs">${langs.map(o => pdTile(o, `data-pd-lang="${o.i}"`)).join("")}</div>`
+          ? `<div class="pd-langs">${langs.map(o => pdTile(o, `data-pd-lang="${o.i}"${
+              o.gate ? ` title="${esc(o.prev.same_as ? `Looks like ${o.prev.same_as}` : "Not in the Bible")}"` : ""}`)).join("")}</div>`
           : none, "pd-span-6")}
         ${pdPanel("world", "Environments", envs.length, envs.length
           ? `<div class="pd-envs">${envs.map(o => pdTile(o, `data-pd-env="${o.i}"`,
@@ -9469,7 +9497,12 @@ async function renderWizard() {
             <ul class="pd-locs mono">${o.locs.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
           <div class="pd-item-acts">
             <button type="button" class="ghost" data-f="edit">Edit</button>
-            <button type="button" class="ghost" data-f="regen">${o.pic ? "Regenerate" : "Generate"}</button>
+            ${o.prev?.covered === false
+              ? `<span class="wv-tag">${esc(o.gate)}</span>${o.prev.same_as
+                  ? `<button type="button" class="ghost" data-f="merge">Merge into ${esc(o.prev.same_as)}</button>` : ""}
+                 <button type="button" class="ghost" data-f="cover">Add to the Bible</button>`
+              : `<button type="button" class="ghost" data-f="regen">${o.pic ? "Regenerate" : "Generate"}</button>`}
+            ${o.prev?.previous ? `<button type="button" class="ghost" data-f="previous">Previous picture</button>` : ""}
           </div>
         </div>
       </div>
@@ -9488,7 +9521,58 @@ async function renderWizard() {
     // Change everything (user 2026-10-16): every picture can be redone.
     // A language's approved PANEL is a real example and stays its picture;
     // what this redoes is the thumbnail beneath it.
-    $("[data-f=regen]", host).onclick = async e => {
+    const kindName = it.kind === "env" ? "environment" : "language";
+    const busy = (btn, word) => { btn.disabled = true; btn.textContent = word; };
+    const refreshWorld = async () => {
+      const a = await api("/api/wizard/analysis").catch(() => null);
+      if (a && Object.keys(a).length) { wizAnalysis = a; wizACacheSet(a); }
+      await loadWizLangPrev();
+      renderWorlds();
+    };
+    // Write the Bible section this card lacks, then draw it.
+    const cov = $("[data-f=cover]", host);
+    if (cov) cov.onclick = async () => {
+      const label = cov.textContent;
+      busy(cov, "Writing");
+      try {
+        await api("/api/bible/cover", { method: "POST", json: { name: o.name, kind: kindName } });
+        // The editor shows the new section, unless the user is mid-edit.
+        if (!bibleEditing) await loadBibleEditor().catch(err => toast(err.message, true));
+        busy(cov, "Rendering");
+        await api("/api/design-languages/previews/render", { method: "POST",
+          json: { name: o.name, kind: kindName } }).catch(err => toast(err.message, true));
+        await refreshWorld();
+        toast(`${o.name} added to the Bible`);
+        pdItemPaint();
+      } catch (err) { toast(err.message, true); cov.disabled = false; cov.textContent = label; }
+    };
+    const mrg = $("[data-f=merge]", host);
+    if (mrg) mrg.onclick = async () => {
+      busy(mrg, "Merging");
+      try {
+        const r = await api("/api/design-languages/merge", { method: "POST",
+          json: { kind: kindName, from: o.name, into: o.prev.same_as } });
+        await refreshWorld();
+        const kept = (it.kind === "env" ? pdEnvs() : pdLangs()).find(x =>
+          x.name.toLowerCase() === String(r.kept || "").toLowerCase());
+        toast(`${o.name} merged into ${r.kept}`);
+        if (kept) { pd.item = { kind: it.kind, i: kept.i, name: kept.name }; syncUrl(true); }
+        pdItemPaint();
+      } catch (err) { toast(err.message, true); mrg.disabled = false; }
+    };
+    // A redraw keeps the picture it replaced; this swaps it back.
+    const prv = $("[data-f=previous]", host);
+    if (prv) prv.onclick = async () => {
+      busy(prv, "Restoring");
+      try {
+        await api("/api/design-languages/previews/restore", { method: "POST",
+          json: { name: o.name, kind: kindName } });
+        await refreshWorld();
+        pdItemPaint();
+      } catch (err) { toast(err.message, true); prv.disabled = false; }
+    };
+    const rg = $("[data-f=regen]", host);
+    if (rg) rg.onclick = async e => {
       const btn = e.currentTarget;
       btn.disabled = true; btn.textContent = "Rendering";
       try {

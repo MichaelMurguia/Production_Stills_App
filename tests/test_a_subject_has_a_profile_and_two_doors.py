@@ -216,7 +216,9 @@ class ItRefusesRatherThanInventing(_Home):
         self.assertIn("EVERY ONE OF THESE MUST BE TRUE AND VISIBLE:", p)
         self.assertIn("- Burn scar, left forearm", p)
         self.assertIn("Dark hair, mid-thirties.", p)
-        self.assertIn("Invent no clothing, marking, era or equipment they do "
+        # "garment" since 2026-10-21: wear is the world's condition, not a
+        # thing the words must state (rule 19).
+        self.assertIn("Invent no garment, marking, era or equipment they do "
                       "not state.", p)
         self.assertEqual(seen["aspect"], "9:16")
 

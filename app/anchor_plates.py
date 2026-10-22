@@ -41,7 +41,12 @@ from . import bible, generate, paths, store, style_docs
 # library -> (anchor field in the interview, the axis in words, Bible
 # section that states the production's own choice)
 LIBS = {
-    "texture": ("texture", "WORLD TEXTURE", "the world's surface condition"),
+    # The people are part of the world (2026-10-21: the texture reached
+    # walls and ground and never clothes, so the characters stood clean
+    # in a decayed world).
+    "texture": ("texture", "WORLD TEXTURE",
+                "the world's condition: its surfaces AND its people — the wear, "
+                "dirt, repair, damage or polish of their clothing, gear, skin and hair"),
     "cinematography": ("light", "CINEMATOGRAPHY", "how the camera tells the moment"),
     "rendering": ("medium", "BOARD RENDERING STYLE", "the medium the board is painted in"),
 }
@@ -114,6 +119,9 @@ HOLD = ("LOCKED REFERENCE\n"
         "The attached frame is this set's baseline. Reproduce the same place, the "
         "same people, the same moment and the same framing. Change ONLY the {axis}.")
 
+HOLD_PEOPLE = ("\nThe world texture reaches the people too: the condition of their "
+               "clothes, gear, skin and hair changes with the world's.")
+
 # Cinematography IS the framing, the lens, the staging and the light, so a
 # held frame made eight grammars draw one picture (first Asteroid City run,
 # 2026-10-17). Its examples get no frame to copy: the moment, the place and
@@ -143,6 +151,19 @@ def _story_context(langs: list[str], env: str) -> str:
     if body:
         parts.append(bible._block(f"{env} — environment", body))
     return "\n\n".join(p for p in parts if p)
+
+
+def _likeness_line(lib: str) -> str:
+    """What the attached portraits hold. Under WORLD TEXTURE the
+    portrait's clothes are the garments only: their condition is the
+    texture being shown, like every other surface (2026-10-21)."""
+    if lib == "texture":
+        return ("The attached portraits give each person's face, build, hair and the "
+                "garments they wear ONLY. The CONDITION of those garments, their gear, "
+                "skin and hair follows the world texture below, exactly as every other "
+                "surface does. Never their medium, light or framing.")
+    return ("The attached portraits give each person's face, build, hair and costume "
+            "ONLY — never their medium, light or framing.")
 
 
 def _inputs(lib: str, m: dict) -> tuple[str, list[dict]]:
@@ -191,8 +212,7 @@ def _inputs(lib: str, m: dict) -> tuple[str, list[dict]]:
         f"Setting: {setting}" if setting else "",
         "",
         ("PEOPLE IN FRAME\n" + "\n".join(people)) if people else "",
-        ("The attached portraits give each person's face, build, hair and costume "
-         "ONLY — never their medium, light or framing.") if refs else "",
+        _likeness_line(lib) if refs else "",
         "",
         _story_context(langs, env),
         "",
@@ -266,7 +286,7 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         extra = []
         base_png = _dir(lib) / f"{BASE}.png"
         if lib != "cinematography" and base_png.exists():
-            text = HOLD.format(axis=axis) + "\n\n" + text
+            text = HOLD.format(axis=axis) + (HOLD_PEOPLE if lib == "texture" else "") + "\n\n" + text
             extra = [base_png]
         draw(st["key"], text, extra)
 

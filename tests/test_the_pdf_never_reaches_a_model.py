@@ -79,8 +79,9 @@ class EveryPassSourcesItsDocumentFromThere(unittest.TestCase):
     AF = (ROOT / "app/autofill.py").read_text(encoding="utf-8")
 
     def test_the_wizard_passes_use_it(self):
-        # design plan, faction self-check, bible draft, name the acts
-        self.assertEqual(self.WIZ.count("_screenplay_bytes()"), 4)
+        # design plan, faction self-check, bible draft, name the acts, and
+        # the Bible's missing sections (rule 16, 2026-10-21)
+        self.assertEqual(self.WIZ.count("_screenplay_bytes()"), 5)
 
     def test_the_breakdown_draft_uses_it(self):
         self.assertIn("doc, mime = _screenplay_bytes()", self.AF)

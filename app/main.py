@@ -2597,6 +2597,59 @@ def api_language_preview_render(body: dict = Body(default={})) -> dict:
         raise HTTPException(422, str(e))
 
 
+@app.post("/api/design-languages/previews/restore")
+def api_language_preview_restore(body: dict = Body(default={})) -> dict:
+    """Put a card's picture from before its last redraw back (2026-10-21:
+    a redraw never destroys the picture it replaces). Spends nothing."""
+    from . import language_previews
+    try:
+        return language_previews.restore_previous(
+            str((body or {}).get("name", "")),
+            str((body or {}).get("kind", "") or "language"))
+    except KeyError:
+        raise HTTPException(404, "no such card")
+    except language_previews.PreviewError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/design-languages/merge")
+def api_language_merge(body: dict = Body(default={})) -> dict:
+    """Fold one design language or environment card into another the
+    director says is the same thing. Spends nothing."""
+    b = body or {}
+    try:
+        out = wizard.merge_language(str(b.get("kind", "") or "language"),
+                                    str(b.get("from", "")), str(b.get("into", "")))
+    except KeyError as e:
+        raise HTTPException(404, f"no such card: {e}")
+    return out
+
+
+@app.post("/api/bible/cover")
+def api_bible_cover(body: dict = Body(default={})) -> dict:
+    """Write the Bible section ONE card is missing — the card's own "Add
+    to the Bible". One text call; the card can render afterwards."""
+    b = body or {}
+    kind = str(b.get("kind", "") or "language")
+    name = str(b.get("name", "")).strip()
+    if kind not in ("language", "environment") or not name:
+        raise HTTPException(422, "say which card")
+    if not bible.load_text().strip():
+        raise HTTPException(409, "Write the Art Direction Bible first.")
+    key = "languages" if kind == "language" else "environments"
+    try:
+        out = wizard.cover_bible({key: [name]}, _narrative_provider(b), force=True)
+    except autofill.AutofillError as e:
+        raise HTTPException(422, str(e))
+    except generate.OutOfCredits as e:
+        raise HTTPException(402, str(e))
+    except generate.GenerationError as e:
+        raise HTTPException(422, str(e))
+    if not out["added"]:
+        raise HTTPException(422, f"The model returned no section for {name}. Try again.")
+    return out
+
+
 @app.get("/api/design-languages/previews/{slug}.png")
 def api_language_preview_image(slug: str):
     from . import language_previews
@@ -2637,11 +2690,13 @@ def api_design_language_examples() -> dict:
             panel = by_panel.get(str(cand.get("panel_id", ""))) or {}
             langs = [str(x) for x in (panel.get("design_languages") or [])] or sheet
             cid = str(cand.get("candidate_id", ""))
-            for name in langs:
-                key = name.strip().upper()
-                if key:
-                    # Later files sort later, so the last write is newest.
-                    out[key] = f"/api/specs/{sid}/candidates/{cid}/image"
+            # Its MAIN language only (2026-10-21). A panel of GRM troops at
+            # a Resistance wall names both, and was then the picture on
+            # both cards, so two different cultures showed one image.
+            key = langs[0].strip().upper() if langs else ""
+            if key:
+                # Later files sort later, so the last write is newest.
+                out[key] = f"/api/specs/{sid}/candidates/{cid}/image"
     return out
 
 

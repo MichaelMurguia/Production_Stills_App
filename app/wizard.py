@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 
-from . import autofill, generate, paths, store
+from . import autofill, bible, generate, paths, store
 
 ANALYZE_SCHEMA_NOTE = """Return ONLY a JSON object with exactly this shape:
 {
@@ -770,6 +770,10 @@ Keywords: <comma-separated lowercase trigger words>
 **Color identity:** <one line — the hues this world owns, its value key, how
 far saturation travels, and WHAT SEPARATES IT FROM THE OTHER WORLDS here. A
 reader must be able to tell two of these apart by this line alone.>
+**Condition on people:** <one line — how this world's texture shows on the
+people who live in it: the wear, dirt, repair, damage or polish of their
+clothing and gear, their skin and hair. A decayed world's people wear decay;
+a pristine world's people are pristine.>
 (bullets)
 
 ## <World 2 name>
@@ -801,7 +805,10 @@ Say what the frame must COMMUNICATE, never how the camera achieves it: no
 lens, focus, shot size or camera-position doctrine)
 
 ## Character Presentation
-(grounding rules; do-not-invent list)
+(grounding rules; do-not-invent list. People belong to their world: the
+condition of their clothing, gear, skin and hair follows the world texture
+and their design language's Condition on people — never cleaner or dirtier
+than the place they live)
 
 ## Production Board Presentation
 (preferred board characteristics)
@@ -892,6 +899,214 @@ def draft_bible(answers: dict, provider: str = "gemini") -> dict:
         raise autofill.AutofillError(
             "The model did not return a bible in the expected structure. Try again.")
     return {"markdown": text, "model": model}
+
+
+# ------------------------------------------------ the Bible, kept covering
+# Every card is drawn from its Bible section, and a Bible is written once.
+# A language or environment the read found afterwards — or one the Bible
+# was written under another name — had no section, so its card was
+# skipped in silence (Beltminers re-run, 2026-10-21: six of eight design
+# languages and all five environments blank). This writes ONLY the
+# missing sections, in the house shape, against the Bible as it stands.
+
+CONDITION_ON_PEOPLE = (
+    "**Condition on people:** <one line — how this world's texture shows on the "
+    "people who live in it: the wear, dirt, repair, damage or polish of their "
+    "clothing and gear, their skin and hair. A decayed world's people wear decay; "
+    "a pristine world's people are pristine.>")
+
+
+def _sections_instructions(languages: list[dict], environments: list[dict],
+                           force: bool = False) -> str:
+    text = bible.load_text()
+    iv = store.interview_answers()
+    langs = "\n".join(f"- {w['name']}: {w.get('notes', '')}" for w in languages) or "- none"
+    envs = "\n".join(f"- {e['name']}: {e.get('notes', '')}" for e in environments) or "- none"
+    same = ("" if force else """
+SAME CULTURE, OTHER NAME. If a design language below is plainly the same
+culture as one the Bible already has (a faction and its old name, a region
+and the people who live in it), do NOT write it a section: answer
+"same_as": "<the Bible's section name, verbatim>" and leave "markdown" empty.
+The director is then offered a merge. Only when it is the same culture —
+two factions that share a planet are two languages.""")
+    return f"""You are the production designer who wrote this film's Art Direction
+Bible (below). The read of the screenplay (attached) has found design
+languages and environments the Bible has no section for. Write ONLY those
+sections, in the Bible's own voice and shape, consistent with everything it
+already says. Never restate or change an existing section. Ground every line
+in the screenplay; mark anything you propose without its support (PROPOSED).
+
+World texture the director chose: {iv.get('texture') or 'as the Bible states'}
+Time: {iv.get('period') or 'as the Bible states'}
+Place: {iv.get('place') or 'as the Bible states'}
+
+DESIGN LANGUAGES WITH NO SECTION:
+{langs}
+
+ENVIRONMENTS WITH NO ENTRY:
+{envs}
+{same}
+A design language section's markdown is EXACTLY this shape (no heading line;
+the app adds `## <name>`):
+Keywords: <comma-separated lowercase trigger words>
+**Design language:** <one line>
+**Color identity:** <one line — the hues it owns, its value key, and what
+separates it from the Bible's other languages>
+{CONDITION_ON_PEOPLE}
+- <bullets: architecture, vehicles, objects, costume, materials>
+
+An environment entry's markdown (no heading line; the app adds `### <name>`):
+- <bullets: palette, light and atmosphere only, never culture>
+
+Return ONLY JSON:
+{{"languages": [{{"name": "exactly as listed", "markdown": "...", "same_as": ""}}],
+  "environments": [{{"name": "exactly as listed", "markdown": "..."}}]}}
+
+THE ART DIRECTION BIBLE AS IT STANDS
+====================================
+{text}"""
+
+
+def draft_sections(languages: list[dict], environments: list[dict],
+                   provider: str = "", force: bool = False) -> dict:
+    """One text call for every section the Bible is missing. Returns
+    {"languages": {name: markdown}, "environments": {name: markdown},
+    "same_as": {name: existing}, "model": str}. Nothing is saved here.
+
+    `force` writes a section even for a language the model would call a
+    duplicate — the director's own "Add to the Bible" on that card."""
+    provider = provider or generate.narrative_default()
+    if not (languages or environments):
+        return {"languages": {}, "environments": {}, "same_as": {}, "model": ""}
+    if provider == "mock" and generate.mock_enabled():
+        return {"languages": {w["name"]: f"Keywords: {w['name'].lower()}\n"
+                              f"**Design language:** {w.get('notes') or w['name']}\n"
+                              "**Color identity:** (PROPOSED)\n"
+                              "**Condition on people:** (PROPOSED)"
+                              for w in languages},
+                "environments": {e["name"]: f"- {e.get('notes') or e['name']}"
+                                 for e in environments},
+                "same_as": {}, "model": "mock"}
+    if not provider:
+        raise autofill.AutofillError("Connect an AI model to write the Bible's missing sections.")
+    doc, mime = autofill._screenplay_bytes()
+    result, model = autofill._draft(provider, doc, mime,
+                                    _sections_instructions(languages, environments, force))
+    want_l = {w["name"].casefold(): w["name"] for w in languages}
+    want_e = {e["name"].casefold(): e["name"] for e in environments}
+    have = {n.casefold(): n for n in bible.design_language_names()}
+    out = {"languages": {}, "environments": {}, "same_as": {}, "model": model}
+    for row in result.get("languages") or []:
+        if not isinstance(row, dict):
+            continue
+        name = want_l.get(str(row.get("name", "")).strip().casefold())
+        if not name:
+            continue
+        same = have.get(str(row.get("same_as", "") or "").strip().casefold())
+        body = str(row.get("markdown", "") or "").strip()
+        if same and not force:
+            out["same_as"][name] = same
+        elif body:
+            out["languages"][name] = body
+    for row in result.get("environments") or []:
+        if not isinstance(row, dict):
+            continue
+        name = want_e.get(str(row.get("name", "")).strip().casefold())
+        body = str(row.get("markdown", "") or "").strip()
+        if name and body:
+            out["environments"][name] = body
+    return out
+
+
+def cover_bible(names: dict | None = None, provider: str = "",
+                force: bool = False, guard=None) -> dict:
+    """Write the Bible's missing sections and save them through the one
+    Bible writer. `names` narrows it to {"languages": [...],
+    "environments": [...]}; None means every uncovered card. A language
+    the model calls a duplicate is not written — its card is marked
+    `same_as` and offered the merge. `guard` is called before each write:
+    the world build passes its own, which stops the write if the studio
+    switched production during the model call."""
+    from . import language_previews as lp
+    a = store.load_wizard_analysis() or {}
+    want = names or {"languages": lp.uncovered("language"),
+                     "environments": lp.uncovered("environment")}
+    pick = lambda field, key, wanted: [
+        {"name": str(x.get("name", "")).strip(),
+         "notes": str(x.get(key, "") or "").strip()}
+        for x in a.get(field) or []
+        if str(x.get("name", "")).strip().casefold()
+        in {str(n).strip().casefold() for n in wanted or []}]
+    langs = pick("design_worlds", "description", want.get("languages"))
+    envs = pick("environments", "notes", want.get("environments"))
+    if not (langs or envs):
+        return {"added": [], "same_as": {}, "model": ""}
+    got = draft_sections(langs, envs, provider, force=force)
+    if guard:
+        guard()
+    text, added = bible.add_sections(bible.load_text(), got["languages"], got["environments"])
+    if added:
+        bible.save_document(text)
+    if got["same_as"]:
+        a = store.load_wizard_analysis() or {}
+        for w in a.get("design_worlds") or []:
+            hit = got["same_as"].get(str(w.get("name", "")).strip())
+            if hit:
+                w["same_as"] = hit
+        store.save_wizard_analysis(a)
+    return {"added": added, "same_as": got["same_as"], "model": got["model"]}
+
+
+def merge_language(kind: str, src: str, into: str) -> dict:
+    """Fold one card into another the director says is the same thing
+    (2026-10-21: the read had found Post-Fall Frontier AND Resistance, GRM
+    Order AND GRM). The kept card takes the other's keywords and words it
+    lacks; every subject the read or the director gave the merged
+    language moves to the kept one. Nothing else is deleted: the merged
+    card's thumbnail stays on disk."""
+    field = {"language": "design_worlds", "environment": "environments"}.get(kind)
+    if not field:
+        raise KeyError(kind)
+    a = store.load_wizard_analysis() or {}
+    rows = a.get(field) or []
+    cf = lambda x: str(x or "").strip().casefold()
+    s = next((r for r in rows if cf(r.get("name")) == cf(src)), None)
+    t = next((r for r in rows if cf(r.get("name")) == cf(into)), None)
+    if s is None or cf(src) == cf(into):
+        raise KeyError(src)
+    if t is None:
+        # Merging into a Bible section the read never listed: the card
+        # takes that name.
+        if kind != "language" or cf(into) not in {cf(n) for n in bible.design_language_names()}:
+            raise KeyError(into)
+        s["name"] = next(n for n in bible.design_language_names() if cf(n) == cf(into))
+        s.pop("same_as", None)
+        t = s
+    else:
+        kw = list(t.get("keywords") or [])
+        kw += [k for k in s.get("keywords") or [] if k not in kw]
+        if kw:
+            t["keywords"] = kw
+        words = "description" if kind == "language" else "notes"
+        if not str(t.get(words, "") or "").strip() and s.get(words):
+            t[words] = s[words]
+        if kind == "environment":
+            locs = list(t.get("locations") or [])
+            locs += [x for x in s.get("locations") or [] if x not in locs]
+            if locs:
+                t["locations"] = locs
+        rows.remove(s)
+    a[field] = rows
+    store.save_wizard_analysis(a)
+    moved = 0
+    if kind == "language":
+        for subj in store.list_subjects():
+            ch = {k: t["name"] for k in ("design_language", "read_language")
+                  if cf(subj.get(k)) == cf(src)}
+            if ch:
+                store.update_subject(subj["id"], ch)
+                moved += 1
+    return {"kept": t["name"], "merged": src, "subjects_moved": moved}
 
 
 # --------------------------------------------------------------- swatches

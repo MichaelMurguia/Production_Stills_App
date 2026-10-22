@@ -38,6 +38,14 @@ BASES = ("screenplay", "setting")
 
 NOT_HUMAN = "not human"
 
+# The casting pass a character has had. 2 asks, as well as heritage,
+# whether the screenplay alters the body (2026-10-21: the Beltminers
+# Genetics — "massive", "towering", "bullets sparking off his skin",
+# "Genetics can be altered. Shaped." — were cast as an everyday ethnicity
+# and drawn as ordinary people, because casting knew only "a heritage" or
+# "not human").
+CAST_V = 2
+
 
 def heritage(subj: dict) -> str:
     """The heritage a render uses: the user's, else the read's."""
@@ -52,9 +60,25 @@ def heritage_line(subj: dict) -> str:
     return "" if h.casefold() == NOT_HUMAN else h
 
 
+def altered(subj: dict) -> str:
+    """What the screenplay changes about this person's body, if anything:
+    the user's words when they have set them (even to nothing), else the
+    casting pass's."""
+    if "altered" in subj:
+        return str(subj.get("altered") or "").strip()
+    return str(subj.get("read_altered", "") or "").strip()
+
+
+def _checked(s: dict) -> bool:
+    return int(s.get("cast_v") or 0) >= CAST_V
+
+
 def _uncast() -> list[dict]:
+    """Characters with no heritage, or not yet asked whether they are
+    altered. A heritage already given is kept: they are asked only the
+    second question."""
     return [s for s in store.list_subjects()
-            if s.get("kind") == "CHARACTER" and not heritage(s)]
+            if s.get("kind") == "CHARACTER" and not (heritage(s) and _checked(s))]
 
 
 def _instructions(subjects: list[dict]) -> str:
@@ -75,6 +99,7 @@ def _instructions(subjects: list[dict]) -> str:
         rows.append({"name": s["name"],
                      "description": s.get("description", ""),
                      "traits": s.get("traits") or [],
+                     "already_cast": heritage(s),
                      "screenplay_lines": quotes})
     return f"""You are casting a film. For each character below, say what heritage
 the actor playing them has - ancestry, ethnicity and skin tone, in the plain
@@ -105,11 +130,23 @@ HOW TO DECIDE, in this order:
 3. AN INVENTED PLACE - cast it from the real cultures the screenplay
    models it on; if it models none, cast a realistically varied mix.
 
+A character with "already_cast" keeps that heritage: return it unchanged,
+and answer "altered" for them.
+
 A character the screenplay gives a role or rank to is cast the same way:
 the role does not change the place's makeup.
 
 A character who is not a human being - an alien, a creature, a robot, an
 animal - has no heritage: heritage = "not human", basis = "screenplay".
+
+ALTERED HUMANS. A human whose body the screenplay changes - engineered,
+mutated, augmented, cybernetic, superhuman, a hybrid that is still a person -
+is cast with a heritage like anyone else, AND gets "altered": what the
+screenplay says is different about that body, in plain physical words a
+concept artist can draw (size, build, skin, eyes, strength, what grows or
+is fitted). Only what the screenplay's lines say or plainly imply; "" for
+an ordinary person. A whole group named as one character (a faction, a
+people) is cast as the group.
 
 Return ONLY a JSON object:
 {{
@@ -117,7 +154,8 @@ Return ONLY a JSON object:
   "characters": [
     {{"name": "exactly as given", "heritage": "the casting words",
       "basis": "screenplay | setting",
-      "why": "one short sentence: the line that says it, or the setting fact"}}
+      "why": "one short sentence: the line that says it, or the setting fact",
+      "altered": "what the screenplay changes about the body, or empty"}}
   ]
 }}
 
@@ -145,10 +183,20 @@ def cast(provider: str = "", only_missing: bool = True) -> dict:
             continue
         s = by_name.get(str(row.get("name", "")).strip().casefold())
         words = " ".join(str(row.get("heritage", "")).split())[:120]
-        if not s or not words:
+        if not s:
+            continue
+        changed = " ".join(str(row.get("altered", "") or "").split())[:300]
+        fields = {"read_altered": changed, "cast_v": str(CAST_V)}
+        if only_missing and heritage(s):
+            # Already cast: keep the heritage, answer only the new question.
+            store.update_subject(s["id"], fields)
+            n += 1
+            continue
+        if not words:
             continue
         basis = str(row.get("basis", "")).strip().lower()
         store.update_subject(s["id"], {
+            **fields,
             "read_heritage": words,
             "heritage_basis": basis if basis in BASES else "setting",
             "heritage_why": " ".join(str(row.get("why", "")).split())[:240]})
@@ -169,11 +217,15 @@ def ensure(subj: dict, provider: str = "") -> dict:
     decided together) and returns the subject as it now stands. Refuses
     when it cannot cast: drawing an uncast person draws the engine's
     default, which is what this module exists to stop."""
-    if subj.get("kind") != "CHARACTER" or heritage(subj):
+    if subj.get("kind") != "CHARACTER" or (heritage(subj) and _checked(subj)):
         return subj
     try:
         cast(provider)
     except Exception as e:
+        if heritage(subj):
+            # Cast before, only the altered question unanswered: draw them
+            # as cast rather than refuse.
+            return store.get_subject(subj["id"]) or subj
         raise generate.GenerationError(
             f"{subj['name']} has no heritage yet, and casting could not run "
             f"({e}). Set it on the character page.") from e

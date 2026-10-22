@@ -62,9 +62,9 @@ Enforced by: `app/world_build.py::def time_place_stated`, `app/bible.py::def tim
 ## 7. Every first-pass picture is the real pipeline
 
 Thumbnails and the model test compile through the same panel prompt and
-the same guards as a board panel, under the real Bible. A card the Bible
-does not cover waits for it; nothing renders from a guess. The model test
-is a scene with one of the generated cast.
+the same guards as a board panel, under the real Bible. Nothing renders
+from a guess: a card the Bible does not cover gets its section written
+first (rule 16). The model test is a scene with one of the generated cast.
 
 Enforced by: `app/generate.py::def lookdev_inputs`, `app/generate.py::def lookdev_render`, `app/generate.py::def sample_probe`
 
@@ -100,7 +100,7 @@ Enforced by: `app/wizard.py::def _stated_profile`, `app/wizard.py::Choose the re
 
 Run production design, then Re-run production design. A re-run keeps
 every change, fills what is missing and redraws what those changes left
-out of date.
+out of date, keeping the pictures it replaces (rule 20).
 
 Enforced by: `app/world_build.py::def start(rerun`, `app/language_previews.py::def due(kind: str, outdated`
 
@@ -145,6 +145,60 @@ Text the screenplay already holds is never read twice. Uploading spends
 nothing; the next read uses them.
 
 Enforced by: `app/story_refs.py::def block`, `app/autofill.py::story_refs.block()`, `app/story_refs.py::def combined`
+
+## 16. Every card has its Bible section, or says why not
+
+Every design language and environment is drawn from its own Bible
+section. A run adds the sections the Bible lacks, in the Bible's own
+shape, and never changes a line already written. A card still without
+one says NOT IN THE BIBLE on the card and offers Add to the Bible; it is
+never skipped in silence. A card the read found twice under two names
+says LOOKS LIKE the other and offers Merge, and nothing is paid to
+describe one culture twice.
+
+Enforced by: `app/bible.py::def add_sections`, `app/wizard.py::def cover_bible`, `app/wizard.py::def merge_language`, `app/world_build.py::wizard.cover_bible(`, `app/language_previews.py::"covered": bool(b["kind"])`, `app/static/app.js::const pdGate = (prev, short = false) =>`
+Tested by: `tests/test_world_fidelity.py`
+
+## 17. A panel is an example of its main design language only
+
+An approved panel stands as the picture on one design-language card:
+its first language's. A panel naming two cultures never shows on both
+cards as if they looked the same.
+
+Enforced by: `app/main.py::Its MAIN language only`
+Tested by: `tests/test_world_fidelity.py`
+
+## 18. Altered humans are drawn altered
+
+A human whose body the screenplay changes (engineered, mutated,
+augmented, superhuman) is cast with a heritage like anyone else, and
+also carries what the screenplay changes about the body. Portraits,
+panels and the model test draw it. The character page shows it and the
+user can change or clear it.
+
+Enforced by: `app/casting.py::ALTERED HUMANS`, `app/casting.py::def altered`, `app/generate.py::ALTERED BODY`, `app/static/app.js::const castAltered = s =>`
+Tested by: `tests/test_world_fidelity.py`
+
+## 19. People wear their world's condition
+
+The world texture is the condition of the whole world, its people
+included. A portrait's clothing, gear, skin and hair take their world's
+condition even where the words do not mention it: a decayed world's
+people wear decay, a pristine world's are pristine. The Bible states
+each design language's condition on people. The World Texture examples
+change the people's condition with every surface.
+
+Enforced by: `app/generate.py::"CONDITION"`, `app/wizard.py::**Condition on people:**`, `app/anchor_plates.py::def _likeness_line`, `app/anchor_plates.py::HOLD_PEOPLE`
+Tested by: `tests/test_world_fidelity.py`
+
+## 20. A redraw never destroys the picture it replaces
+
+A card's picture replaced by a redraw, by hand or by a re-run, is kept,
+and Previous picture puts it back. Swapping back keeps the other, so
+nothing is lost either way.
+
+Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/app.js::Previous picture`
+Tested by: `tests/test_world_fidelity.py`
 
 ---
 

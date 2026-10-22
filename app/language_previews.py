@@ -163,11 +163,97 @@ def state(item: dict, kind: str = "language", b: dict | None = None) -> dict:
     return {
         "name": name, "slug": s, "kind": kind,
         "state": st, "due": due and not busy, "rendering": busy,
+        # Said on the card, never skipped in silence (2026-10-21): a card
+        # the Bible does not cover cannot render, and says so with the fix.
+        "covered": bool(b["kind"]),
+        "same_as": str(item.get("same_as", "") or "").strip(),
+        "previous": len(_history(s)),
         "basis": rec.get("basis", "") if have else "",
         "next_basis": b["kind"],
         "url": (f"/api/design-languages/previews/{s}.png?v={rec.get('key', '')[:12]}"
                 if have else ""),
     }
+
+
+# ------------------------------------------------------------- versions
+# A redraw never destroys the picture it replaces (2026-10-21). A re-run
+# redraws every thumbnail the director's changes left out of date, and it
+# used to write over the old file, so a picture they liked was gone. The
+# one it replaces moves to history/, and Previous puts it back.
+
+def _history_dir(base: Path | None = None) -> Path:
+    return (base or _dir()) / "history"
+
+
+def _history(s: str, base: Path | None = None) -> list[Path]:
+    d = _history_dir(base)
+    if not d.is_dir():
+        return []
+    safe = paths.safe_id(s)
+    return sorted(p for p in d.glob(f"{safe}--*.png"))
+
+
+def _keep_previous(s: str, base: Path | None = None) -> None:
+    img, rec = image_path(s, base), _record_path(s, base)
+    if not img.exists():
+        return
+    d = _history_dir(base)
+    d.mkdir(parents=True, exist_ok=True)
+    stamp = re.sub(r"[^0-9]", "", store.utcnow())[:14] or "0"
+    n = len(_history(s, base))
+    stem = f"{paths.safe_id(s)}--{stamp}-{n:03d}"
+    os.replace(img, d / f"{stem}.png")
+    if rec.exists():
+        os.replace(rec, d / f"{stem}.json")
+
+
+def restore_previous(name: str, kind: str = "language") -> dict:
+    """Put the picture this card had before its last redraw back. The
+    current one moves to history in its place, so Previous again swaps
+    them back: nothing is lost either way."""
+    if kind not in KINDS:
+        raise KeyError(kind)
+    item = next((w for w in _items(kind)
+                 if str(w.get("name", "")).strip().casefold()
+                 == str(name or "").strip().casefold()), None)
+    if item is None:
+        raise KeyError(name)
+    s = slug(item["name"], kind)
+    base = _dir()
+    hist = _history(s, base)
+    if not hist:
+        raise PreviewError(f"{item['name']} has no earlier picture.")
+    last = hist[-1]
+    with _busy_lock:
+        if s in _busy:
+            raise PreviewError(f"{item['name']} is rendering.")
+        _busy.add(s)
+    try:
+        tmp = base / f".{s}-restore.png"
+        os.replace(last, tmp)
+        last_rec = last.with_suffix(".json")
+        tmp_rec = base / f".{s}-restore.json"
+        if last_rec.exists():
+            os.replace(last_rec, tmp_rec)
+        _keep_previous(s, base)
+        os.replace(tmp, image_path(s, base))
+        if tmp_rec.exists():
+            os.replace(tmp_rec, _record_path(s, base))
+    finally:
+        with _busy_lock:
+            _busy.discard(s)
+    return state(item, kind)
+
+
+def uncovered(kind: str) -> list[str]:
+    """The cards the Bible has no section for, minus any the read
+    marked as the same culture as another card: those are offered a
+    merge, and drafting them a section of their own would be paying to
+    describe one culture twice."""
+    text = bible.load_text()
+    return [str(w["name"]).strip() for w in _items(kind)
+            if not str(w.get("same_as", "") or "").strip()
+            and not (text.strip() and _bible_covers(str(w["name"]), kind, text))]
 
 
 def engine() -> str:
@@ -234,6 +320,7 @@ def render(name: str, kind: str = "language") -> dict:
             generate.lookdev_render(provider, prompt, refs, tmp_p, size, ASPECT, QUALITY)
             if not tmp_p.exists() or tmp_p.stat().st_size == 0:
                 raise PreviewError(f"{provider} returned no image.")
+            _keep_previous(s, base)
             os.replace(tmp_p, image_path(s, base))
         finally:
             tmp_p.unlink(missing_ok=True)

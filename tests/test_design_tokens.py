@@ -1472,5 +1472,21 @@ class TheFramingFieldAndTag(unittest.TestCase):
         i = js.index("shot-tag-framing")
         self.assertIn("<span", js[i - 40:i + 10])
 
+
+class TheNarrowLanguageTiles(unittest.TestCase):
+    """2026-10-21 (rule 16): eight language tiles share half a row; their
+    scrim gives the name and the NEEDS BIBLE / REPEAT kicker more room."""
+
+    def test_side_padding_only_and_no_new_colour(self):
+        b = block(".pd-langs .pd-scrim")
+        self.assertIn("padding-left: 8px", b)
+        self.assertIn("padding-right: 8px", b)
+        self.assertNotIn("color", b)
+        self.assertNotIn("--accent", b)
+
+    def test_the_block_is_marked_uncanonized(self):
+        i = CSS.index(".pd-langs .pd-scrim")
+        self.assertIn("UNCANONIZED — 2026-10-21", CSS[max(0, i - 300):i])
+
 if __name__ == "__main__":
     unittest.main()

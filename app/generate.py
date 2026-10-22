@@ -1582,11 +1582,13 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
             seen_subj.add(s["id"])
             # Heritage rides with the name (2026-10-17), so a panel casts
             # the character the casting step did, not the engine's default.
-            from .casting import heritage_line as _heritage
+            from .casting import altered as _altered, heritage_line as _heritage
             her = _heritage(s) if s.get("kind") == "CHARACTER" else ""
+            alt = _altered(s) if s.get("kind") == "CHARACTER" else ""
             idents.append(f"- {s['name']} ({s['kind']}): "
                           + " ".join([s.get("subtitle", "")] + s.get("traits", [])
-                                     + ([f"Heritage: {her}."] if her else [])).strip())
+                                     + ([f"Heritage: {her}."] if her else [])
+                                     + ([f"Altered body: {alt}."] if alt else [])).strip())
     if idents:
         # The heading used to assert "required content above INCLUDES these
         # canon subjects". It was not always true, and when it was false it
@@ -2614,7 +2616,8 @@ def sample_probe(provider: str, subject: str | None = None,
         purpose=(f"{subj['name']} in {location or 'a place from the screenplay'}: a "
                  "moment that shows this character in this place, exactly as the "
                  "screenplay and the canon describe them."),
-        required=[subj["name"] + (f" — {casting.heritage_line(subj)}" if casting.heritage_line(subj) else "")],
+        required=[subj["name"] + (f" — {casting.heritage_line(subj)}" if casting.heritage_line(subj) else "")
+                  + (f" — altered body: {casting.altered(subj)}" if casting.altered(subj) else "")],
         design_languages=subject_languages(subj),
         environments=[env] if env else [], location=location,
         int_ext=where.get("int_ext", ""), time_of_day=where.get("time_of_day", ""),
@@ -2789,15 +2792,30 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     # Heritage (user 2026-10-17): unstated, the engine casts everyone
     # white. The casting step states it, from the screenplay or from the
     # place it is set; the user can change it.
-    from .casting import heritage_line as _heritage
+    from .casting import altered as _altered, heritage_line as _heritage
     if kind == "CHARACTER" and _heritage(subj):
         parts.append(f"Heritage: {_heritage(subj)}. Cast exactly this.")
+    # An altered human (2026-10-21) is still cast, and the screenplay's
+    # changes to the body are drawn over it: the Genetics are not an
+    # everyday person in costume.
+    if kind == "CHARACTER" and _altered(subj):
+        parts.append(f"ALTERED BODY: {_altered(subj)}. The screenplay changes "
+                     "this body; draw it so. It is not an ordinary person.")
     if traits:
         parts += ["", "EVERY ONE OF THESE MUST BE TRUE AND VISIBLE:"]
         parts += [f"- {t}" for t in traits]
     # Time and Place ride in `language` — the Bible's TIME AND PLACE section.
-    parts += ["", "Show only what the words above support. Invent no clothing, "
+    parts += ["", "Show only what the words above support. Invent no garment, "
                   "marking, era or equipment they do not state."]
+    # Condition is the world's, not the subject's to state (2026-10-21:
+    # the world texture reached walls and never clothes, so a decayed
+    # world's people came out clean). Wear is not a garment.
+    parts += ["", "CONDITION", "The condition of everything they wear and carry, "
+              "and of their skin and hair — wear, dirt, repair, damage or polish — "
+              "comes from their world: the world texture in the art direction above "
+              "and their design language's own condition. A subject from a decayed "
+              "world wears decay; one from a pristine world is pristine. Apply it "
+              "even where the words above do not mention it."]
     # One look (user 2026-10-17). A screenplay describes a character as the
     # script meets them — "first seen in a bathing-suit photograph ... as
     # an actress backstage, she wears Elizabethan costume" — and the engine

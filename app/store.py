@@ -630,8 +630,12 @@ def update_subject(sid: str, fields: dict) -> dict:
     # (2026-10-16). Set by the user; "" means "work it out from its words".
     # heritage: the user's casting (2026-10-17); read_heritage, its basis
     # and why are the casting step's, and the user's always wins.
+    # altered: what the screenplay changes about a human body — engineered,
+    # mutated, augmented (2026-10-21) — read_altered the casting step's,
+    # altered the user's, which wins. cast_v: which casting pass ran.
     for k in ("subtitle", "name", "description", "design_language", "read_language",
-              "heritage", "read_heritage", "heritage_basis", "heritage_why"):
+              "heritage", "read_heritage", "heritage_basis", "heritage_why",
+              "altered", "read_altered", "cast_v"):
         if k in fields:
             rec[k] = str(fields[k]).strip()
     if "traits" in fields:

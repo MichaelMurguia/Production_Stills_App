@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3065 tests** across 155 files.
+**3102 tests** across 156 files.
 
 
-## Product app — 2828 tests in 136 files
+## Product app — 2865 tests in 137 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -69,7 +69,7 @@ temp home and external services are faked.
 | `test_debug_tools.py` | 8 | Debug tools (user request 2026-08-03): the mock engine — the whole pipeline scan → bible → breakdown → panels → board on static content, zero model ca |
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
 | `test_design_language_thumbnails.py` | 18 | Every design-language card gets a thumbnail — rendered by the pipeline. |
-| `test_design_tokens.py` | 124 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 126 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 12 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
@@ -106,7 +106,7 @@ temp home and external services are faked.
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
 | `test_probe_pair_and_limit.py` | 24 | C6 and C9 — two small rules, both about not being fooled. |
-| `test_product_rules_ship.py` | 4 | The product's rules ship with the product. |
+| `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
 | `test_production_design_r4.py` | 23 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 24 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
 | `test_prompt_composition.py` | 10 | R1.5 — what a compiled prompt is actually made of. |
@@ -167,6 +167,7 @@ temp home and external services are faked.
 | `test_withdraw_approval_ui.py` | 13 | An approved panel can go back to draft WITHOUT being rejected (user 2026-08-16: "I need to be able to put an approved panel back into draft without ha |
 | `test_wizard_merge.py` | 5 | Re-run merge semantics (Gap 5 rulings): confirmed work survives by name, fresh finds arrive PROPOSED, answered questions are never touched. |
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
+| `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 
 
 ## Storefront — 237 tests in 19 files

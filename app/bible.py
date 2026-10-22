@@ -620,6 +620,83 @@ def replace_section(text: str, title: str, body: str) -> str:
     return NEWLINE.join(out).rstrip() + NEWLINE
 
 
+def add_sections(text: str, languages: dict[str, str] | None = None,
+                 environments: dict[str, str] | None = None) -> tuple[str, list[str]]:
+    """Add Bible sections for design languages and environments it does
+    not cover yet, leaving every existing byte alone (2026-10-21: a re-run
+    never touched a Bible that existed, so a language the read found later
+    had no section, and its card was skipped without a word).
+
+    A language becomes a `## Name` section after the last design
+    language; an environment a `### Name` entry at the end of
+    `## Environments`, which is made when the Bible has none. A name the
+    Bible already has is never written again. Returns (text, added)."""
+    lines = text.rstrip().splitlines()
+    have = parse_sections(text)
+    have_cf = {k.casefold() for k in have}
+    env_have = {k.casefold() for k in parse_sections(have.get(ENVIRONMENTS_SECTION, ""), level=3)}
+    added: list[str] = []
+
+    def _h2(i):
+        return lines[i].startswith("## ") and not lines[i].startswith("### ")
+
+    def _title(i):
+        return lines[i][3:].strip()
+
+    def _lead(at):
+        return [""] if at > 0 and lines[at - 1].strip() else []
+
+    def _gap(at):
+        return [""] if at < len(lines) and lines[at].strip() else []
+
+    def _after_last_language() -> int:
+        """The line index a new language section goes in at."""
+        last = None
+        for i in range(len(lines)):
+            if _h2(i) and _title(i) not in SYSTEM_SECTIONS:
+                last = i
+        if last is None:
+            # No language yet: before Environments / Core Material Language.
+            for i in range(len(lines)):
+                if _h2(i) and _title(i) in (ENVIRONMENTS_SECTION, MATERIALS_SECTION):
+                    return i
+            return len(lines)
+        j = last + 1
+        while j < len(lines) and not _h2(j):
+            j += 1
+        return j
+
+    for name, body in (languages or {}).items():
+        name, body = str(name).strip(), str(body or "").strip()
+        if not name or not body or name.casefold() in have_cf or name in SYSTEM_SECTIONS:
+            continue
+        at = _after_last_language()
+        lines[at:at] = _lead(at) + [f"## {name}", body] + _gap(at)
+        have_cf.add(name.casefold())
+        added.append(name)
+
+    for name, body in (environments or {}).items():
+        name, body = str(name).strip(), str(body or "").strip()
+        if not name or not body or name.casefold() in env_have:
+            continue
+        start = next((i for i in range(len(lines))
+                      if _h2(i) and _title(i) == ENVIRONMENTS_SECTION), None)
+        if start is None:
+            at = next((i for i in range(len(lines))
+                       if _h2(i) and _title(i) == MATERIALS_SECTION), len(lines))
+            lead = _lead(at)
+            lines[at:at] = lead + [f"## {ENVIRONMENTS_SECTION}"]
+            start = at + len(lead)
+        end = start + 1
+        while end < len(lines) and not _h2(end):
+            end += 1
+        lines[end:end] = _lead(end) + [f"### {name}", body] + _gap(end)
+        env_have.add(name.casefold())
+        added.append(name)
+
+    return NEWLINE.join(lines).rstrip() + NEWLINE, added
+
+
 def _drop_stated_bullet(text: str, anchor: str) -> str:
     """Delete the one bullet naming a style, leaving the section's own
     content alone."""

@@ -114,7 +114,11 @@ class EveryCharacterIsCast(_Home):
         casting.cast("openai")
         rosa = next(s for s in store.list_subjects() if s["name"] == "Rosa")
         self.assertEqual(casting.heritage(rosa), "Chilean-American")
-        self.assertNotIn('"Rosa"', self.asked[0], "only the uncast are asked")
+        # Since 2026-10-21 she is still asked whether her body is altered
+        # (rule 18), with her heritage given as already cast — never recast.
+        self.assertIn('"already_cast": "Chilean-American"', self.asked[0])
+        casting.cast("openai")
+        self.assertEqual(len(self.asked), 1, "asked once, then never again")
 
     def test_the_portrait_casts_it(self):
         casting.cast("openai")
@@ -274,7 +278,7 @@ class TheCharacterPageShowsHeritage(unittest.TestCase):
         self.assertIn('"CAST FOR THE SETTING"', seg)
         self.assertIn('"YOUR CHOICE"', seg)
         self.assertIn('data-f="heritage"', seg)
-        self.assertIn('json: { heritage: v.heritage } }', JS)
+        self.assertIn('const json = { heritage: v.heritage };', JS)
 
 
 if __name__ == "__main__":

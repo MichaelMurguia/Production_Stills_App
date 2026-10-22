@@ -5536,6 +5536,10 @@ body[data-pd-tab] #cast-screen [data-f=cast-back] { display: none; }
 .pd-pal-strip i.none { background: repeating-linear-gradient(135deg,
   var(--field) 0 6px, var(--bg) 6px 12px); }
 .pd-pal .pd-scrim { position: static; background: var(--field); padding: 10px 12px; }
+/* UNCANONIZED — 2026-10-21 — card Bible standing: eight language tiles
+   share half a row, so their scrim gives the name and the NEEDS BIBLE /
+   REPEAT kicker 8px more. */
+.pd-langs .pd-scrim { padding-left: 8px; padding-right: 8px; }
 .pd-langs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   gap: 10px; height: 270px; }
 .pd-langs .pd-tile { height: 100%; }
