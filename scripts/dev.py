@@ -65,6 +65,21 @@ def free_port(start: int) -> int:
     return start
 
 
+def running_screenboard(port: int) -> bool:
+    """Is the thing on this port already a Screenboard server? Its
+    /api/healthz is open and says so. A dev server runs --reload, so the
+    one already up serves the current code — reusing it is not the stale
+    build the port check was written to avoid."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/healthz", timeout=1.5) as r:
+            body = json.loads(r.read().decode("utf-8"))
+        return bool(body.get("ok")) and "version" in body
+    except Exception:  # noqa: BLE001 — anything else on the port is "not ours"
+        return False
+
+
 def find_install() -> Path | None:
     """Look for an installed Screenboard so `dev.bat` with no arguments
     lands on real content (user 2026-08-16: "make the local loop EASY —
@@ -163,6 +178,27 @@ def main() -> int:
                     help="delete .devhome first")
     a = ap.parse_args()
     a.port_given = any(x.startswith("--port") for x in sys.argv[1:])
+
+    # One dev server, not one per launch (user 2026-11-24: "I don't need to
+    # start multiple dev servers"). Walking to the next free port used to
+    # leave 8080, 8081 … 8084 all running, each showing a different home.
+    # If ours is already up, open it and stop. Flags that change the
+    # process itself need that one closed first, so say which.
+    if running_screenboard(a.port):
+        url = f"http://127.0.0.1:{a.port}"
+        needs_restart = [f for f, on in (("--keys", a.keys), ("--fresh", a.fresh),
+                                          ("--restore", a.restore),
+                                          ("--from-install", a.from_install)) if on]
+        if needs_restart:
+            print(f"the dev server is already running at {url}. Close its "
+                  f"window (Ctrl-C), then run .\\dev.bat {' '.join(needs_restart)} "
+                  f"again.", file=sys.stderr)
+            return 1
+        print(f"the dev server is already running — opening {url}")
+        if not a.no_open:
+            import webbrowser
+            webbrowser.open(url)
+        return 0
 
     if a.fresh and HOME.exists():
         import shutil

@@ -842,6 +842,44 @@ class TheLocalLoopExists(unittest.TestCase):
                       "documents itself should say so")
         self.assertIn('cd /d "%~dp0"', bat, "double-clickable from anywhere")
 
+    def test_a_second_launch_opens_the_running_server_instead_of_a_new_one(self):
+        """User 2026-11-24: "I don't need to start multiple dev servers."
+        free_port used to walk to 8081 … 8084, leaving one server per
+        launch. A running Screenboard on the port is reused."""
+        import importlib.util
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        spec = importlib.util.spec_from_file_location(
+            "devscript", ROOT / "scripts" / "dev.py")
+        dev = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dev)
+
+        class Ours(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok":true,"version":"dev"}')
+
+            def log_message(self, *a):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), Ours)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            self.assertTrue(dev.running_screenboard(srv.server_port))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertFalse(dev.running_screenboard(srv.server_port),
+                         "a closed port is not a running server")
+
+        src = (ROOT / "scripts" / "dev.py").read_text(encoding="utf-8")
+        seg = src[src.index("def main() -> int:"):]
+        self.assertLess(seg.index("if running_screenboard(a.port):"),
+                        seg.index("free_port(a.port)"),
+                        "reuse is checked before a new port is chosen")
+
     def test_the_dev_home_never_enters_git(self):
         ig = (ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".devhome/", ig)
