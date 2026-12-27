@@ -159,6 +159,7 @@ def _provision(s, ws: db.Workspace, purchase: db.Purchase, railway) -> None:
         _ensure_custom_domain(s, ws, purchase, railway)
         return
     except Exception as e:
+        _say("build", ws, e)
         ws.status = "FAILED"
         ws.detail = str(e)[:600]
     s.commit()
@@ -240,6 +241,7 @@ def _revoke(s, ws: db.Workspace, railway, reason: str = "") -> None:
         ws.subdomain = ""
         ws.detail = reason or "subscription canceled — service deleted"
     except Exception as e:
+        _say("shutdown", ws, e)
         ws.detail = f"revoke failed, will retry: {str(e)[:500]}"
     s.commit()
 
@@ -255,22 +257,39 @@ def _ensure_secret_key(s, ws) -> str:
     return ws.secret_key
 
 
+def _say(what: str, ws: db.Workspace, why) -> None:
+    """A Railway failure in the log, with its reason. It used to reach only
+    the workspace row, so an expired token stopped every studio update for
+    two months and the log said nothing but which studios (2026-12-27)."""
+    print(f"[railway] {what} failed for "
+          f"{ws.subdomain or ws.railway_service_id or ws.id} "
+          f"(purchase {ws.purchase_id}): {str(why)[:400]}", flush=True)
+
+
 def update_tenants(railway=railway_client) -> dict:
     """Push the current product build to every ACTIVE tenant studio —
     the cloud edition sells 'updates land the day they ship', and tenant
     services otherwise stay frozen on the build they were provisioned
     with. Per-service failures are recorded, never raised; a studio that
     misses an update catches it on the next run."""
+    return _push_build(railway)[0]
+
+
+def _push_build(railway, only: set[int] | None = None) -> tuple[dict, set[int]]:
+    """The update itself, and the workspace ids that missed it."""
     import os
     sha = os.environ.get("RAILWAY_GIT_COMMIT_SHA", "")
     out = {"updated": [], "failed": [], "commit": sha}
+    missed: set[int] = set()
     if not settings.railway_configured():
-        return out
+        return out, missed
     with db.session() as s:
         active = s.scalars(select(db.Workspace).where(
             db.Workspace.status == "ACTIVE")).all()
         for ws in active:
             if not ws.railway_service_id:
+                continue
+            if only is not None and ws.id not in only:
                 continue
             try:
                 try:  # existing tenants gain graceful drain before the build
@@ -279,16 +298,66 @@ def update_tenants(railway=railway_client) -> dict:
                     pass
                 railway.deploy_latest(ws.railway_service_id, sha)
                 out["updated"].append(ws.subdomain or ws.railway_service_id)
+                if ws.detail.startswith("update failed"):
+                    ws.detail = ""
+                    s.commit()
             except Exception as e:
+                _say("update", ws, e)
+                missed.add(ws.id)
                 ws.detail = f"update failed, will retry: {str(e)[:400]}"
                 s.commit()
                 out["failed"].append(ws.subdomain or ws.railway_service_id)
-    return out
+    return out, missed
 
 
 # One auto-update at a time — concurrent boots (Railway restarts mid-
 # deploy) would otherwise both trigger fleet rebuilds.
 _fleet_lock = threading.Lock()
+# Studios that missed the last update, for the clock to try again. None when
+# nobody did.
+_missed: dict | None = None
+
+
+def _fleet_marker(s) -> str:
+    st = s.get(db.FleetState, 1)
+    return st.last_updated_sha if st is not None else ""
+
+
+def _set_fleet_marker(s, sha: str) -> None:
+    st = s.get(db.FleetState, 1)
+    if st is None:
+        s.add(db.FleetState(id=1, last_updated_sha=sha))
+    else:
+        st.last_updated_sha = sha
+    s.commit()
+
+
+def retry_missed_updates(railway=railway_client) -> dict:
+    """Give the studios that missed an update another go, and only those: a
+    whole-fleet run would rebuild the healthy ones every time. Backs off to
+    hourly. Stands down if a newer release has reached the fleet since, so
+    an old store that is still draining can never push studios backwards."""
+    global _missed
+    if _missed is None or time.monotonic() < _missed["next"]:
+        return {}
+    if not _fleet_lock.acquire(blocking=False):
+        return {}
+    try:
+        with db.session() as s:
+            if _fleet_marker(s) != _missed["marker"]:
+                _missed = None
+                return {}
+        out, still = _push_build(railway, only=_missed["ids"])
+        if still:
+            wait = min(_RETRY_MAX, _missed["wait"] * 2)
+            _missed.update(ids=still, wait=wait, next=time.monotonic() + wait)
+        else:
+            _missed = None
+            with db.session() as s:
+                _set_fleet_marker(s, out["commit"])
+        return out
+    finally:
+        _fleet_lock.release()
 
 
 def auto_update_tenants(railway=railway_client) -> dict:
@@ -298,9 +367,11 @@ def auto_update_tenants(railway=railway_client) -> dict:
     finds itself running a commit the fleet has not been pushed to runs
     the same update the /admin/tenants/update door runs — no operator,
     no token. The FleetState marker advances only when every studio
-    updated cleanly; a partial rollout retries on the next boot. Local
+    updated cleanly; the clock retries the ones that missed it, and so
+    does the next boot. Local
     runs and tests have no RAILWAY_GIT_COMMIT_SHA and skip."""
     import os
+    global _missed
     sha = os.environ.get("RAILWAY_GIT_COMMIT_SHA", "")
     if not sha or not settings.railway_configured():
         return {"skipped": "no commit sha or railway not configured"}
@@ -308,19 +379,18 @@ def auto_update_tenants(railway=railway_client) -> dict:
         return {"skipped": "auto-update already running"}
     try:
         with db.session() as s:
-            st = s.get(db.FleetState, 1)
-            if st is not None and st.last_updated_sha == sha:
+            marker = _fleet_marker(s)
+            if marker == sha:
                 return {"skipped": "fleet already on this commit",
                         "commit": sha}
-        out = update_tenants(railway)
-        if not out["failed"]:
+        out, missed = _push_build(railway)
+        if missed:
+            _missed = {"ids": missed, "marker": marker, "wait": SWEEP_EVERY,
+                       "next": time.monotonic() + SWEEP_EVERY}
+        else:
+            _missed = None
             with db.session() as s:
-                st = s.get(db.FleetState, 1)
-                if st is None:
-                    s.add(db.FleetState(id=1, last_updated_sha=sha))
-                else:
-                    st.last_updated_sha = sha
-                s.commit()
+                _set_fleet_marker(s, sha)
         return out
     finally:
         _fleet_lock.release()
@@ -425,6 +495,12 @@ def run_clock(stop: threading.Event, railway=railway_client) -> None:
                 print(f"[clock] {out}", flush=True)
         except Exception as e:  # a database blip must not end the clock
             print(f"[clock] sweep failed, will retry: {e}", flush=True)
+        try:
+            out = retry_missed_updates(railway)
+            if out:
+                print(f"[fleet] retry: {out}", flush=True)
+        except Exception as e:
+            print(f"[fleet] retry failed, will try again: {e}", flush=True)
 
 
 def _reconcile(railway, out: dict, only: set[int] | None = None) -> dict:
@@ -460,8 +536,11 @@ def _reconcile(railway, out: dict, only: set[int] | None = None) -> dict:
                             if doors:
                                 ws.railway_url = f"https://{doors[0]}"
                                 s.commit()
-                        except Exception:
-                            pass
+                            else:
+                                _say("address lookup", ws,
+                                     "Railway lists no address")
+                        except Exception as e:
+                            _say("address lookup", ws, e)
                     _ensure_custom_domain(s, ws, purchase, railway)
                     if _is_owner(purchase):
                         try:  # standing upgrade: owner studios gain the flag

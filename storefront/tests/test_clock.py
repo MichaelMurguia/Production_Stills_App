@@ -152,6 +152,102 @@ class ClockTests(unittest.TestCase):
             provisioner.run_clock(stop)
         self.assertEqual(len(ticks), 3)
 
+    # -- the log says why, and a missed update is retried -------------------
+
+    def fleet(self, sha="newsha"):
+        """Pretend to be a freshly booted store on `sha`."""
+        p = mock.patch.dict(os.environ, {"RAILWAY_GIT_COMMIT_SHA": sha})
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(setattr, provisioner, "_missed", None)
+        provisioner._missed = None
+        with db.session() as s:
+            provisioner._set_fleet_marker(s, "oldsha")
+
+    def marker(self):
+        with db.session() as s:
+            return provisioner._fleet_marker(s)
+
+    def test_every_railway_failure_says_why_in_the_log(self):
+        self.fleet()
+        self.studio(status="CANCELED")
+        self.studio(ws_status="FAILED")
+        self.studio()
+        with mock.patch("builtins.print") as out:
+            provisioner.sweep_due(FakeRailway(fail=True))
+            provisioner.auto_update_tenants(FakeRailway(fail=True))
+        said = [str(c.args[0]) for c in out.call_args_list]
+        for what in ("shutdown", "build", "update"):
+            self.assertTrue(any(f"{what} failed for" in l
+                                and "railway said no" in l for l in said), what)
+
+    def test_a_studio_with_no_address_says_so(self):
+        pid, _ = self.studio()
+        rw = FakeRailway()
+        rw.service_domains = lambda _svc: []
+        with mock.patch("builtins.print") as out, \
+                mock.patch.object(provisioner, "_domain_serves",
+                                  lambda _d: False):
+            provisioner.reconcile(rw)
+        self.assertTrue(any("address lookup failed" in str(c.args[0])
+                            and f"purchase {pid})" in str(c.args[0])
+                            for c in out.call_args_list))
+
+    def test_only_the_studio_that_missed_the_update_is_retried(self):
+        self.fleet()
+        _, bad_svc = self.studio()
+        _, good_svc = self.studio()
+        now = [1000.0]
+
+        class OneBad(FakeRailway):
+            def deploy_latest(self, svc, sha=""):
+                self.calls.append(("deploy_latest", svc))
+                if svc == bad_svc:
+                    raise RuntimeError("not authorized")
+        with mock.patch.object(provisioner.time, "monotonic", lambda: now[0]), \
+                mock.patch("builtins.print"):
+            provisioner.auto_update_tenants(OneBad())
+            self.assertEqual(self.marker(), "oldsha")
+            rw = FakeRailway()
+            self.assertEqual(provisioner.retry_missed_updates(rw), {})
+            self.assertEqual(rw.calls, [], "tried too soon")
+            now[0] += 600
+            still_bad = OneBad()
+            provisioner.retry_missed_updates(still_bad)
+            self.assertEqual(provisioner._missed["wait"], 1200)
+            self.assertEqual(still_bad.touched(good_svc), [])
+            now[0] += 1200
+            out = provisioner.retry_missed_updates(rw)
+        self.assertEqual((len(out["updated"]), out["failed"]), (1, []))
+        self.assertIn("deploy_latest", rw.touched(bad_svc))
+        self.assertEqual(rw.touched(good_svc), [])
+        self.assertEqual(self.marker(), "newsha")
+        self.assertIsNone(provisioner._missed)
+
+    def test_an_old_store_never_pushes_studios_backwards(self):
+        self.fleet()
+        self.studio()
+        with mock.patch("builtins.print"):
+            provisioner.auto_update_tenants(FakeRailway(fail=True))
+        provisioner._missed["next"] = 0
+        with db.session() as s:  # a newer store updated the fleet
+            provisioner._set_fleet_marker(s, "newersha")
+        rw = FakeRailway()
+        self.assertEqual(provisioner.retry_missed_updates(rw), {})
+        self.assertEqual(rw.calls, [])
+        self.assertEqual(self.marker(), "newersha")
+
+    def test_the_clock_retries_missed_updates(self):
+        stop = threading.Event()
+        with mock.patch.object(provisioner, "SWEEP_EVERY", 0.001), \
+                mock.patch.object(provisioner, "sweep_due",
+                                  side_effect=RuntimeError("db")), \
+                mock.patch.object(provisioner, "retry_missed_updates",
+                                  side_effect=lambda _r: stop.set() or {}), \
+                mock.patch("builtins.print"):
+            provisioner.run_clock(stop)
+        self.assertTrue(stop.is_set())
+
     def test_the_store_starts_the_clock(self):
         started = threading.Event()
         with mock.patch.object(provisioner, "run_clock",

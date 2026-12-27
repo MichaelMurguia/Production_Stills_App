@@ -341,6 +341,14 @@ no operator step, no token outside Railway. The marker advances only on
 a zero-failure run; a partial rollout retries on the next boot. Watch it
 in the deploy logs as `[fleet] auto-update: {...}`.
 
+A studio that misses the update is retried by the store's clock, alone, after
+ten minutes and then less often, down to hourly. Every Railway failure
+(update, build, shutdown, address lookup) is logged with its reason as
+`[railway] <what> failed for <studio>: <why>`. **The same reason for every
+studio usually means the token**: replace `RAILWAY_PROJECT_TOKEN` (tenants
+project, Settings, Tokens). An expired one stopped updates from October to
+December 2026, and stops cancellations and new studios too.
+
 **Manual fallback** (auto-update failed, or you need to push the fleet
 without a storefront deploy):
 
