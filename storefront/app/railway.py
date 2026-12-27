@@ -320,8 +320,12 @@ def deploy_latest(service_id: str, commit_sha: str = "") -> None:
 
 
 def delete_service(service_id: str) -> None:
-    _gql("""mutation($id: String!) { serviceDelete(id: $id) }""",
-         {"id": service_id})
+    # The environment is named because a project token only covers one:
+    # without it Railway reads "delete everywhere" and answers Not
+    # Authorized, so no ended studio was ever deleted (2026-12-27).
+    _gql("""mutation($id: String!, $environmentId: String) {
+              serviceDelete(id: $id, environmentId: $environmentId) }""",
+         {"id": service_id, "environmentId": environment_id()})
 
 
 def delete_volume(volume_id: str) -> None:

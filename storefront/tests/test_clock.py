@@ -181,6 +181,16 @@ class ClockTests(unittest.TestCase):
             self.assertTrue(any(f"{what} failed for" in l
                                 and "railway said no" in l for l in said), what)
 
+    def test_deleting_a_studio_names_its_environment(self):
+        # A project token may not delete "in every environment".
+        from app import railway
+        with mock.patch.object(railway, "_gql") as gql, \
+                mock.patch.object(railway, "environment_id", lambda: "env-1"):
+            railway.delete_service("svc-1")
+        query, variables = gql.call_args.args
+        self.assertIn("environmentId: $environmentId", query)
+        self.assertEqual(variables, {"id": "svc-1", "environmentId": "env-1"})
+
     def test_a_studio_with_no_address_says_so(self):
         pid, _ = self.studio()
         rw = FakeRailway()
