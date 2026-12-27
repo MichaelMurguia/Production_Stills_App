@@ -81,7 +81,8 @@ room open), `/boards/SPEC-0001/BOARD-0002` (a completed board), plus
 ("2 locked · 1 draft", "11 approved of 26"). The top border tells you where
 things stand: **green** complete, **amber** the current stage (the one you're
 viewing, otherwise the work frontier), **red** carrying a blocker, grey not
-reached. The `HERE` chip marks the stage you're standing in.
+reached. The `HERE` chip marks the stage you're standing in. Every stage opens
+at any time; one with nothing in it yet is simply empty.
 
 **Status** (the landing page) — leads with **DO THIS NEXT**: the single next
 action, which is always the first blocker when anything blocks. Below it,

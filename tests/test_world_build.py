@@ -325,7 +325,7 @@ class Consent(unittest.TestCase):
         # Two upload forms, plus the stage's own button (2026-10-17: Run
         # production design, then Re-run production design).
         self.assertEqual(js.count(">Process World Visualization</button>"), 2)
-        self.assertIn('ran ? "Re-run production design" : "Run production design"}</button>', js)
+        self.assertIn('const runLabel = ran ? "Re-run production design" : "Run production design";', js)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. The consent line is
         # the short label the user asked for; the explanation went.
         self.assertIn('const WORLD_CONSENT = "Can take up to an hour";', js)

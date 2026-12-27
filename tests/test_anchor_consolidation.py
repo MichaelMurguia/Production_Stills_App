@@ -1119,25 +1119,7 @@ class ProductionsIsASettingsTab(unittest.TestCase):
         self.assertIn("openTab || uiGet(", JS[i:i + 900])
 
 
-class ALockedStageExplainsRatherThanRefuses(unittest.TestCase):
-    """User-caught 2026-08-16: "I moused over the collapsed header bar, I
-    got the 'no' symbol. That's wrong." Clicking a locked stage opens a
-    popover naming its blocker — the handler even refreshes the band
-    first so a stale lock cannot refuse wrongly. `not-allowed` claimed the
-    one thing that is not true of it."""
-
-    def test_the_cursor_offers_the_explanation(self):
-        b = re.search(r"#nav button\.s-locked \{([^}]*)\}", CSS).group(1)
-        self.assertIn("cursor: help", b)
-        self.assertNotIn("not-allowed", b)
-
-    def test_it_is_still_not_a_destination(self):
-        """`help` is not permission — the cell remains aria-disabled and
-        the click yields a popover, never navigation."""
-        self.assertIn('btn.setAttribute("aria-disabled", isLocked ? "true" : "false")', JS)
-        i = JS.index("if (lockedStages.has(view)) {")
-        self.assertIn("lockPopover(view)", JS[i:i + 400])
-
+class AnInertFrameKeepsTheNoSymbol(unittest.TestCase):
     def test_the_genuinely_inert_things_keep_the_no_symbol(self):
         """A frame that states a gate and does nothing on click is a
         different case, and keeps not-allowed."""

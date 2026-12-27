@@ -140,33 +140,6 @@ class ApprovingAPanelOpensBoardsVisibly(unittest.TestCase):
             n += 1
         self.assertGreaterEqual(n, 2)
 
-    def test_the_locked_stage_states_its_count(self):
-        """Even the author guessed the wrong rule about his own gate live on
-        the call — 'you might have to generate three panels'. It wants one,
-        and now says so."""
-        i = JS.index('label: "RENDER AND APPROVE PANELS"')
-        seg = JS[i:i + 500]
-        self.assertIn("tally:", seg)
-        self.assertIn("ONE IS ENOUGH", seg)
-        self.assertIn("NONE APPROVED YET", seg)
-
-    def test_the_tally_reads_a_key_that_exists(self):
-        """`ss.breakdowns.total` does not exist — the summary calls it
-        `drafts`. A tally silently reading zero is worse than none."""
-        i = JS.index('label: "DRAFT & LOCK A BREAKDOWN"')
-        self.assertIn("ss.breakdowns?.drafts", JS[i:i + 400])
-        self.assertNotIn("ss.breakdowns?.total", JS)
-        from app import insights
-        src = (ROOT / "app/insights.py").read_text(encoding="utf-8")
-        self.assertIn('"drafts": len(drafts)', src)
-        self.assertIn('"candidates": cand_total', src)
-
-    def test_the_tally_is_never_amber(self):
-        """Amber marks the current stage, the one primary action, and focus.
-        A gate's count is a statement of fact."""
-        i = CSS.index(".bp-tally")
-        self.assertNotIn("--accent", CSS[i:i + 260])
-        self.assertIn("--ink-faint", CSS[i:i + 260])
 
 
 class TheLauncherIntroducesTheRightProduct(unittest.TestCase):
@@ -317,15 +290,10 @@ class StageFourIsCompleteWhenAPanelIsApproved(unittest.TestCase):
         b = block("const complete = {", "const BLOCK_STAGE")
         self.assertIn("assembly: (bo.approved || 0) > 0", b)
 
-    def test_the_two_definitions_of_done_now_agree(self):
-        """The frontier (which draws the lock) and the gate chain (which
-        explains it) disagreed: the chain opened 05 on an approved panel
-        while the frontier demanded an assembled board. A lock whose own
-        popover finds nothing outstanding is the shape of that bug."""
-        chain = block('label: "RENDER AND APPROVE PANELS"', "];")
-        self.assertIn("(ss.panels?.approved || 0) > 0", chain)
+    def test_an_approved_panel_completes_stage_04(self):
+        """Not an assembled board, which is stage 05's own output."""
         comp = block("const complete = {", "const BLOCK_STAGE")
-        self.assertIn("pn.approved", comp)
+        self.assertIn("boards: (pn.approved || 0) > 0", comp)
 
 
 class TheGateIsHardToMiss(unittest.TestCase):

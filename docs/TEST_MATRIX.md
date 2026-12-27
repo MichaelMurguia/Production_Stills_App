@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3174 tests** across 163 files.
+**3167 tests** across 164 files.
 
 
-## Product app — 2899 tests in 141 files
+## Product app — 2892 tests in 142 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -36,7 +36,7 @@ temp home and external services are faked.
 | `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 8 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 163 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 161 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 28 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
@@ -64,7 +64,7 @@ temp home and external services are faked.
 | `test_connectors.py` | 19 | Connector registry, state derivation, filters, enable rules (N1) — all against a temp install home; no network anywhere in this file. |
 | `test_consolidate_revisions.py` | 29 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
 | `test_correction_intake.py` | 14 | Correction intake (2026-08-13): a rejection becomes structure. |
-| `test_credential_blocker.py` | 71 | A missing credential is a blocker (user ruling 2026-08-18). |
+| `test_credential_blocker.py` | 67 | A missing credential is a blocker (user ruling 2026-08-18). |
 | `test_credentials_stay_put.py` | 19 | A pasted API key must not leave the machine it was pasted on. |
 | `test_debug_tools.py` | 8 | Debug tools (user request 2026-08-03): the mock engine — the whole pipeline scan → bible → breakdown → panels → board on static content, zero model ca |
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
@@ -76,7 +76,7 @@ temp home and external services are faked.
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
 | `test_file_pickers.py` | 4 | Programmatic file pickers must be attached to the document. |
 | `test_first_pass_is_the_pipeline.py` | 16 | The first pass is the product's pipeline, under the real Bible. |
-| `test_first_user_test_stop1.py` | 39 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
+| `test_first_user_test_stop1.py` | 36 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
 | `test_first_user_test_stop2.py` | 39 | Stop 2: the panel renders what the panel says. |
 | `test_first_user_test_stop4.py` | 31 | Stop 4: the app fills it in, and says so. |
 | `test_framing_selection.py` | 19 | A3 — the pass that read the scene names the shot. |
@@ -94,7 +94,7 @@ temp home and external services are faked.
 | `test_narrative.py` | 12 | F6 backend (narrative via OpenRouter/Claude): the narrative role runs on the stored Anthropic key or the OpenRouter connection — dispatch, gating, set |
 | `test_narrative_calls_use_the_studios_engine.py` | 3 | Every narrative call with no provider named uses the studio's engine. |
 | `test_no_control_bytes.py` | 2 | No control bytes in source. |
-| `test_no_on_page_explanations.py` | 16 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
+| `test_no_on_page_explanations.py` | 15 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
 | `test_no_scroll_jump.py` | 7 | Redrawing the panels host must not throw the reader to the top (user 2026-08-16: "when I click on the frames in the strip the page jumps to the top. |
 | `test_not_a_valid_key.py` | 11 | A key the provider does not recognise reads "That is not a valid key." User-hit 2026-10-04, in the connect-a-key modal: the previous error |
 | `test_object_ref_detach.py` | 22 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
@@ -134,7 +134,7 @@ temp home and external services are faked.
 | `test_screenplay_two_copies.py` | 6 | Two copies of the screenplay, and only one of them costs money (user rule, 2026-08-16). |
 | `test_secrets_at_rest.py` | 30 | Credentials are wrapped on disk, and the app never lies about whether. |
 | `test_sheet.py` | 70 | The sheet grammar (SHEET_SYSTEM_PLAN §12 + tech spec §7, amended by the Lookbook rollback 2026-08-12): the size ladder with the R1 elastic/fixed rulin |
-| `test_stage_one_needs_no_engine.py` | 31 | Uploading a screenplay costs nothing, so it does not wait for a key. |
+| `test_stage_one_needs_no_engine.py` | 28 | Uploading a screenplay costs nothing, so it does not wait for a key. |
 | `test_stamp_reports_what_was_sent.py` | 11 | A take's framing badge must describe the text that was SENT. |
 | `test_step_numbers.py` | 8 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 60 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
@@ -152,6 +152,7 @@ temp home and external services are faked.
 | `test_suite_hygiene.py` | 3 | The suite checks itself for dead tests. |
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
 | `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
+| `test_tabs_never_lock.py` | 6 | Tabs never lock; an empty one is only empty (rule 22). |
 | `test_take_bar.py` | 20 | The take action bar — one verdict, two lists, no wrap (mock 17a, 2026-08-08; supersedes the 14a comparison contract in this file's own history). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
 | `test_the_anchor_row_shows_what_was_chosen.py` | 42 | The anchor cards wear the look they were set to. |

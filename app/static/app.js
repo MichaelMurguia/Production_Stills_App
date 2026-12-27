@@ -1406,12 +1406,10 @@ const views = { status: renderStatus, screenplay: renderScreenplay, wizard: rend
 const STAGE_ORDER = ["screenplay", "wizard", "specs", "boards", "assembly"];
 let activeView = "status";
 
-// A locked stage is a condition, not a destination (LOCKED_STAGE_PLAN
-// L1): its cell is inert — no navigation, no view change, no history.
-// Clicking it explains in place (L2). Membership is recomputed by
-// updateBand on every navigation.
-let lockedStages = new Set();
-let _bandState = null;  // last /api/state — feeds the popover's gate chain
+// Tabs never lock (user, 2026-12-27: "Never lock tabs. Just keep them
+// empty."). A stage with nothing in it opens and says so; its acts keep
+// their own gates.
+let _bandState = null;  // last /api/state
 
 /* Persistent UI state (user ruling 2026-08-02): every toggle and
    selection survives refresh and view switches. Namespaced per
@@ -1538,69 +1536,10 @@ for (const navSel of ["#nav", "#tools-nav"]) {
     const btn = e.target.closest("button[data-view]");
     if (!btn) return;
     const view = btn.dataset.view;
-    if (lockedStages.has(view)) {
-      // Never refuse on a stale lock (user-caught 2026-08-01: approve
-      // didn't refresh the band, and inert clicks could never heal it).
-      updateBand().then(() => {
-        if (lockedStages.has(view)) lockPopover(view);
-        else showView(view);
-      });
-      return;
-    }
     showView(view);
   });
 }
 
-/* The gate chain (LOCKED_STAGE_PLAN L2/L3): every step between here and a
-   stage unlocking, driven from real state so completed steps drop off as
-   they are done. One model feeds the band popover and the stage
-   checklist. The look interview leaves no server trace until the bible
-   is drafted, so it completes with the bible — the movable steps (scan,
-   anchors, bible) all track live state. */
-function gateChain(state) {
-  const ss = state.stage_summary || {};
-  const pd = ss.production_design || {};
-  return [
-    // User ruling 2026-08-18: nothing runs without a model, so it is the
-    // first link — not a separate mechanism bolted on beside the chain.
-    // Settings stays reachable (it is the remedy) and so does Status (it
-    // states the blocker); every stage waits.
-    { label: "CONNECT AN AI MODEL", verb: "Connect a model",
-      done: !!(state.capability && state.capability.any_credential),
-      stage: "settings" },
-    { label: "UPLOAD THE SCREENPLAY", verb: "Upload the screenplay", done: !!ss.screenplay, stage: "screenplay" },
-    { label: "RUN THE SCRIPT SCAN", verb: "Run the script scan", done: !!pd.scan_done, stage: "wizard" },
-    // "What is style reference?" (user, 2026-08-22, looking at stage 03's
-    // gate). It was jargon, and its sub-line was wrong twice over: it named
-    // Board layout, which is not one of these anchors, and said three when
-    // there are four. It also counted approved IMAGES only, so a look
-    // stated entirely in words — including one chosen from the style
-    // pickers, which write words — never satisfied it.
-    { label: "DESCRIBE THE LOOK", verb: "Describe the look",
-      done: (pd.anchors_stated || 0) > 0, stage: "wizard" },
-    { label: "COMPLETE THE LOOK INTERVIEW", verb: "Complete the look interview",
-      done: (pd.interview_answered || 0) > 0 || !!pd.bible_saved,
-      optional: true, stage: "wizard" },
-    { label: "DRAFT THE ART DIRECTION BIBLE", verb: "Draft the Art Direction Bible", done: !!pd.bible_saved, stage: "wizard" },
-    { label: "DRAFT & LOCK A BREAKDOWN", verb: "Draft & lock a breakdown", done: (ss.breakdowns?.locked || 0) > 0, stage: "specs",
-      tally: (ss.breakdowns?.locked || 0) > 0 ? "" : `${ss.breakdowns?.drafts || 0} DRAFTED · NONE LOCKED` },
-    // The tally answers the question the label raises. User-caught
-    // 2026-08-23: "the board is still locked. Maybe it's not a bug. You
-    // might have to generate three panels" — even the author could not tell
-    // from the popover HOW MANY approvals the gate wanted, and guessed the
-    // wrong rule about his own app. It wants one.
-    { label: "RENDER AND APPROVE PANELS", verb: "Render and approve panels", done: (ss.panels?.approved || 0) > 0, stage: "boards",
-      tally: (ss.panels?.approved || 0) > 0 ? ""
-        : `${ss.panels?.candidates || 0} TAKE${(ss.panels?.candidates || 0) === 1 ? "" : "S"} RENDERED · NONE APPROVED YET · ONE IS ENOUGH` },
-  ];
-}
-
-const STAGE_NUM = { screenplay: "01", wizard: "02", specs: "03", boards: "04", assembly: "05" };
-// How much of the chain each stage's gate requires.
-const UNLOCK_NEED = { specs: 6, boards: 7, assembly: 8 };
-const UNLOCK_LINE = { specs: "THE MOMENT THE BIBLE IS SAVED",
-                     boards: "THE MOMENT A SHEET LOCKS",
-                     assembly: "THE MOMENT A PANEL IS APPROVED" };
 const NO_MODEL_SENTENCE = "Everything past the screenplay runs on an AI "
   + "model, and none is connected yet.";
 /* The dev loop blanks stored credentials so a mis-click cannot spend, and
@@ -1614,120 +1553,17 @@ const KEYS_SUPPRESSED_SENTENCE = "Your key is saved, but this dev session "
 const noModelSentence = () =>
   _bandState?.capability?.keys_suppressed
     ? KEYS_SUPPRESSED_SENTENCE : NO_MODEL_SENTENCE;
-const NEED_SENTENCE = { specs: "Breakdowns need the Art Direction Bible.",
-                       boards: "Panels need a locked breakdown.",
-                       assembly: "Boards need approved panels." };
-const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
-
-/* Clicking a locked stage explains, in place (L2): a popover anchored
-   under the FIRST UNMET stage's cell — the cell the user actually needs —
-   while the view behind stays exactly where it was. */
-function lockPopover(stage) {
-  $$(".band-pop").forEach(p => p.remove());
-  if (!_bandState) return;
-  const chain = gateChain(_bandState).slice(0, UNLOCK_NEED[stage] || 5);
-  const remaining = chain.filter(s => !s.done);
-  const required = remaining.filter(s => !s.optional);
-  if (!required.length) { updateBand(); showView(stage); return; }  // stale — heal and go
-  const cell = $(`#nav button[data-view="${remaining[0].stage}"]`)
-            || $(`#nav button[data-view="${stage}"]`);
-  const nav = $("#nav");
-  const pop = document.createElement("div");
-  pop.className = "band-pop";
-  pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", `Stage ${STAGE_NUM[stage]} is locked`);
-  const n = required.length;
-  pop.innerHTML = `
-    <div class="bp-head">
-      <span class="bp-chip mono">${STAGE_NUM[stage]} IS LOCKED</span>
-      <button class="bp-x" title="Dismiss (Esc)">×</button>
-    </div>
-    <p class="bp-sent">${esc(
-      required[0]?.stage === "settings" ? noModelSentence()
-        : NEED_SENTENCE[stage] || "This stage's gate is upstream.")}
-      <b>${COUNT_WORDS[n] || n} step${n === 1 ? "" : "s"} first.</b></p>
-    <div class="bp-steps mono">
-      ${remaining.map(s => `
-        <div class="bp-step ${s === required[0] ? "cur" : ""}">
-          <span class="bp-mark">${s === required[0] ? "→" : "·"}</span>
-          <span>${esc(s.label)}${s.optional ? " · OPTIONAL" : ""}${
-            s.tally ? `<br><span class="bp-tally">${esc(s.tally)}</span>` : ""}</span>
-        </div>`).join("")}
-    </div>
-    <div class="bp-foot mono">${STAGE_NUM[stage]} UNLOCKS ITSELF ${UNLOCK_LINE[stage] || ""}</div>`;
-  // Fixed positioning: the band is sticky, so the popover pins to the
-  // viewport and stays attached through scrolling.
-  const nr = nav.getBoundingClientRect(), cr = cell.getBoundingClientRect();
-  pop.style.left = `${Math.round(cr.left)}px`;
-  pop.style.top = `${Math.round(nr.bottom)}px`;
-  pop.style.width = `${Math.round(Math.min(cr.width * 2, window.innerWidth - cr.left - 24))}px`;
-  document.body.appendChild(pop);
-  const close = () => {
-    pop.remove();
-    window.removeEventListener("keydown", onKey, true);
-    document.removeEventListener("mousedown", onOut, true);
-  };
-  const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-  const onOut = e => { if (!e.target.closest(".band-pop")) close(); };
-  window.addEventListener("keydown", onKey, true);
-  setTimeout(() => document.addEventListener("mousedown", onOut, true));
-  $(".bp-x", pop).onclick = close;
-}
-
-/* The stage checklist (LOCKED_STAGE_PLAN L4, mock 12c): one bordered
-   list where each unfinished row IS the link — its verb, what it does,
-   and its address. Done rows collapse to a ✓ line; the current row gets
-   the amber border. No generic navigation button anywhere — the rows
-   are the navigation. One component for any stage's empty state. */
-function stageChecklist({ kicker, headline, rows, footnote }) {
-  return `
-    <div class="stage-check">
-      <div class="fact-head">${esc(kicker)}</div>
-      <h2 class="sc-headline">${headline}</h2>
-      <div class="sc-list">
-        ${rows.map(r => {
-          if (r.state === "done") return `
-            <div class="sc-row done"><span class="sc-mark">✓</span>
-              <span class="sc-label">${esc(r.verb || r.label)}</span>
-              <span class="sc-addr mono">${esc(r.addr || "")} · DONE</span></div>`;
-          if (r.state === "info") return `
-            <div class="sc-row info"><span class="sc-mark">·</span>
-              <span class="sc-label">${esc(r.verb || r.label)}</span>
-              <span class="sc-addr mono">NO ACTION NEEDED</span></div>`;
-          return `
-            <button class="sc-row ${r.state}" data-stage="${esc(r.stage || "")}">
-              <span class="sc-mark">${r.state === "cur" ? "→" : "·"}</span>
-              <span class="sc-main"><span class="sc-label">${esc(r.verb || r.label)}</span></span>
-              <span class="sc-addr mono">${esc(r.addr || "")} ↗</span>
-            </button>`;
-        }).join("")}
-      </div>
-      ${footnote ? `<div class="sc-foot mono">${esc(footnote)}</div>` : ""}
-    </div>`;
-}
-
-function checklistRows(state, upTo) {
-  const chain = gateChain(state).slice(0, upTo);
-  // The pointer lands on the first REQUIRED undone step — optional ones
-  // (the interview) list plainly but never read as the blocker.
-  const cur = chain.findIndex(s => !s.done && !s.optional);
-  return chain.map((s, i) => ({
-    /* Not every link is a numbered stage. "Connect a model" points at
-       Settings, which has no number, and this read `STAGE undefined` from
-       the day that link was added (2026-08-18) until it was seen on
-       screen 2026-08-22. A place without a number says its own name. */
-    ...s, addr: (STAGE_NUM[s.stage] ? `STAGE ${STAGE_NUM[s.stage]}`
-                                    : String(s.stage || "").toUpperCase())
-      + (s.optional && !s.done ? " · OPTIONAL" : ""),
-    state: s.done ? "done" : i === cur ? "cur" : "todo",
-  }));
-}
-
-function bindStageChecklist(host) {
-  $$(".sc-row[data-stage]", host).forEach(b => {
-    if (b.dataset.stage) b.onclick = () => showView(b.dataset.stage);
-  });
-}
+/* A stage with nothing in it yet: one label, and the way to the stage that
+   fills it. Every tab opens; an empty one is only empty (user, 2026-12-27). */
+const EMPTY_FROM = { specs: ["wizard", "Production Design"],
+                     boards: ["specs", "Breakdowns"],
+                     assembly: ["boards", "Panels"] };
+const stageEmpty = (label, stage) =>
+  `<div class="panel mini mono" data-f="stage-empty">${esc(label)} &middot;
+   <button type="button" class="text-act" data-f="to-stage">${EMPTY_FROM[stage][1]} ↗</button></div>`;
+const bindStageEmpty = (host, stage) => {
+  $("[data-f=to-stage]", host).onclick = () => showView(EMPTY_FROM[stage][0]);
+};
 
 function useTemplate(id) {
   const main = $("#main");
@@ -2362,49 +2198,22 @@ async function updateBand() {
     .filter(b => b.kind === "KEY").flatMap(b => b.stages || []));
   const frontier = STAGE_ORDER.find(s => !complete[s]) || "assembly";
 
-  // Everything past the frontier has an unmet gate and is inert (L1) —
-  // 04 and 05 lock just like 03; the frontier itself is where you work.
   _bandState = state;
-  const frontierIdx = STAGE_ORDER.indexOf(frontier);
-  lockedStages = new Set(STAGE_ORDER.filter((s, i) => i > frontierIdx));
-  /* With no model connected the pipeline waits — EXCEPT stage 01
-     (user ruling 2026-08-18, amended by the user 2026-09-01).
-
-     The original rule locked every stage including the screenplay, and
-     that is a stage no engine is needed for: uploading a draft costs
-     nothing and spends nothing. The read costs a call, and the read has
-     its own gate. Locking the tab meant the app refused the one thing it
-     could have done for free, and refused it with a message about
-     something else.
-
-     What made that visible was the dev loop, which blanks stored
-     credentials so a mis-click cannot spend. The app then reported the
-     exact shape of an un-configured install and sent the user to Settings
-     — where their key was sitting, saved ("I added key and cant access
-     the screenplay tab").
-
-     THIS UNLOCKED THE TAB AND NOTHING ELSE. Three surfaces still refuse
-     the upload itself on the same fact — the Status lead, the screenplay
-     form's file input, and POST /api/screenplay's 423 — so stage 01 is
-     reachable and inert until someone rules on whether a draft may land
-     un-read. Listed in CLAUDE.md → "The dev key-guard", Known open. */
-  if (state.capability && !state.capability.any_credential) {
-    STAGE_ORDER.filter(s2 => s2 !== "screenplay")
-      .forEach(s2 => lockedStages.add(s2));
-  }
-
+  /* Uploading a draft spends nothing; the read spends.
+     THIS UNLOCKED THE TAB AND NOTHING ELSE (2026-09-01): the Status lead, the screenplay
+     form's file input and POST /api/screenplay's 423 still refuse the
+     upload without a model. Listed in app/PRODUCT_RULES.md → "The dev
+     key-guard". */
   for (const stage of STAGE_ORDER) {
     const btn = $(`#nav button[data-view="${stage}"]`);
     if (!btn) continue;
     $(".stage-sub", btn).textContent = subs[stage] || "";
     const isHere = activeView === stage;
     const isCurrent = isHere || (!STAGE_ORDER.includes(activeView) && stage === frontier && !isHere);
-    const isLocked = lockedStages.has(stage);
     btn.classList.toggle("here", isHere);
     btn.classList.toggle("s-cur", isCurrent);
     btn.classList.toggle("s-bad", !isCurrent && blocked.has(stage));
     btn.classList.toggle("s-ok", !isCurrent && !blocked.has(stage) && complete[stage]);
-    btn.classList.toggle("s-locked", isLocked);
     // TRIAGE §2 Q3 (2026-08-18): a red cell with no reason is exactly the
     // defect gate-readable-as-state exists to prevent. Two words in the
     // chip slot that already exists — no new colour.
@@ -2427,9 +2236,8 @@ async function updateBand() {
         why.textContent = "NO AI MODEL";
         $(".stage-top", btn)?.append(why);
       }
+      why.title = noModelSentence();
     } else why?.remove();
-    // Focusable stays true — keyboard users get the same explanation.
-    btn.setAttribute("aria-disabled", isLocked ? "true" : "false");
   }
 }
 
@@ -5206,11 +5014,13 @@ async function renderWizard() {
   const turn = ++_wizardTurn;
   const late = () => turn !== _wizardTurn || activeView !== "wizard";
   await loadProdPlates();
+  const state = await api("/api/state");
+  const hasModel = !!state?.capability?.any_credential;
   let ws = await api("/api/world/status").catch(() => null);
   // A build this draft already consented to, stopped by a restart, picks
   // up where it left off. A draft never built is OFFERED the build below;
   // arriving is not a click.
-  if (ws && ws.state === "interrupted" && ws.consented)
+  if (ws && ws.state === "interrupted" && ws.consented && hasModel)
     ws = await api("/api/world/build", { method: "POST" }).catch(() => ws);
   if (late()) return;
   if (ws && ws.state === "running") {
@@ -5237,10 +5047,14 @@ async function renderWizard() {
       ? (ws.steps || []).filter(st => st.state === "failed")
           .map(st => `${st.label}: ${st.detail}`)[0] || ""
       : "";
-    pdRun.innerHTML = ws.has_read
+    const runLabel = ran ? "Re-run production design" : "Run production design";
+    pdRun.innerHTML = ws.has_read && !hasModel
+      ? `<button type="button" disabled>${runLabel}</button>
+         <span class="mini mono">NO AI MODEL ·
+           <button type="button" class="text-act" data-f="pd-run-model">Connect one ↗</button></span>`
+      : ws.has_read
       ? `${ran ? "" : `<span class="mini world-consent">${WORLD_CONSENT}</span>`}
-         <button type="button" class="${ran ? "" : "primary"}" data-f="world-go">${
-           ran ? "Re-run production design" : "Run production design"}</button>`
+         <button type="button" class="${ran ? "" : "primary"}" data-f="world-go">${runLabel}</button>`
       : `<button type="button" disabled>Run production design</button>
          <span class="mini mono">NEEDS THE SCREENPLAY READ ·
            <button type="button" class="text-act" data-f="pd-run-gate">Screenplay ↗</button></span>`;
@@ -5249,6 +5063,8 @@ async function renderWizard() {
       `<p class="mini pd-run-why" id="pd-run-why">${esc(ws.message || "")} — ${esc(why)}</p>`);
     const gate = $("[data-f=pd-run-gate]", pdRun);
     if (gate) gate.onclick = () => showView("screenplay");
+    const toModel = $("[data-f=pd-run-model]", pdRun);
+    if (toModel) toModel.onclick = () => showView("settings");
     const go = $("[data-f=world-go]", pdRun);
     if (go) go.onclick = async () => {
       // Time and Place are asked at the first run (2026-10-16); after it
@@ -5260,8 +5076,6 @@ async function renderWizard() {
       } catch (err) { toast(err.message, true); }
     };
   }
-  const state = await api("/api/state");
-
   /* `state` is fetched ONCE, at entry, and this stage is long-lived —
      the user saves the Bible in step 04 and then opens a cast screen
      without ever leaving it. Two gates asked the snapshot whether the
@@ -10767,25 +10581,22 @@ function bindHelpButtons(root, texts) {
 async function renderSpecs(openId = null) {
   useTemplate("tpl-specs");
 
-  // The stage locks until Production Design is complete (user ruling
-  // 2026-08-01; presentation per LOCKED_STAGE_PLAN L4): normally the
-  // band's inert cell keeps you out — this branch answers deep links and
-  // stale tabs with the checklist page. Server enforces the same gate on
-  // creation (423).
-  try {
-    const gateState = await api("/api/state");
-    if (!gateState.stage_summary?.production_design?.bible_saved) {
-      const rows = checklistRows(gateState, UNLOCK_NEED.specs);
-      const left = rows.filter(r => r.state === "cur" || r.state === "todo").length;
-      $("#main").innerHTML = `<section class="view">` + stageChecklist({
-        kicker: `BREAKDOWNS ARE LOCKED — ${left} STEP${left === 1 ? "" : "S"} LEFT`,
-        headline: "Needs the Art Direction Bible",
-        rows,
-      }) + `</section>`;
-      bindStageChecklist($("#main"));
+  // No Bible: nothing here can be created yet (the server refuses with
+  // 423), so the New breakdown doors stay away. Sheets that already exist
+  // are listed as ever.
+  const gateState = await api("/api/state").catch(() => null);
+  if (gateState && !gateState.stage_summary?.production_design?.bible_saved) {
+    const have = (await api("/api/specs").catch(() => [])).length > 0;
+    const intake = $("#main .intake");
+    intake.classList.add("hidden");
+    intake.insertAdjacentHTML("beforebegin",
+      stageEmpty(have ? "NEEDS THE ART DIRECTION BIBLE" : "NO BREAKDOWNS YET", "specs"));
+    bindStageEmpty($("#main"), "specs");
+    if (!have) {
+      $("#spec-table").closest(".panel").classList.add("hidden");
       return;
     }
-  } catch { /* state unavailable — let the stage render; the server gate holds */ }
+  }
 
   // Work-in-progress survives re-renders, errors, and tab switches: both forms
   // auto-save to localStorage on every keystroke and restore here; the
@@ -13726,10 +13537,9 @@ async function renderBoards() {
     renderBoardPanels(sel.value);
   }
   if (!specs.length) {
-    $("#board-panels").innerHTML =
-      `<div class="panel mini mono">NEEDS A LOCKED BREAKDOWN &middot;
-       <button class="text-act" data-f="to-specs">Open Breakdowns ↗</button></div>`;
-    $("[data-f=to-specs]").onclick = () => showView("specs");
+    sel.closest(".panel").classList.add("hidden");
+    $("#board-panels").innerHTML = stageEmpty("NO PANELS YET", "boards");
+    bindStageEmpty($("#board-panels"), "boards");
   }
 }
 
@@ -16570,19 +16380,9 @@ async function renderAssembly() {
 
   const host = $("#assembly-host");
   if (!specs.length) {
-    // LOCKED_STAGE_PLAN L4: the checklist IS the page — each unfinished
-    // step is the link, with its verb, what it does, and its address.
-    // No generic navigation button anywhere; the rows are the navigation.
-    let gateState = {};
-    try { gateState = await api("/api/state"); } catch { /* stateless fallback */ }
-    const rows = checklistRows(gateState, UNLOCK_NEED.assembly);
-    const left = rows.filter(r => r.state === "cur" || r.state === "todo").length;
-    host.innerHTML = stageChecklist({
-      kicker: `NO BOARDS YET — ${left} STEP${left === 1 ? "" : "S"} LEFT`,
-      headline: "Needs an approved panel",
-      rows,
-    });
-    bindStageChecklist(host);
+    sel.closest(".panel").classList.add("hidden");
+    host.innerHTML = stageEmpty("NO BOARDS YET", "assembly");
+    bindStageEmpty(host, "assembly");
     return;
   }
 

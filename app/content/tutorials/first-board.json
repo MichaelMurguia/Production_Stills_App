@@ -1,7 +1,7 @@
 {
   "id": "first-board",
   "title": "First run — from a screenplay to a board",
-  "note": "The FTUE. Starts on Settings with the page LEFT USABLE (user 2026-08-18: any model will do, so pointing at one of them would be wrong). Held until a model is connected; every stage in the band is locked by the app until then, so the tour explains the gate rather than being it.",
+  "note": "The FTUE. Starts on Settings with the page LEFT USABLE (user 2026-08-18: any model will do, so pointing at one of them would be wrong). Held until a model is connected; stages open at any time and stay empty until they have something (2026-12-27).",
   "kind": "flow",
   "priority": 100,
   "rev": 1,
@@ -40,7 +40,7 @@
       "id": "band",
       "surface": "spotlight",
       "title": "The Top Band is the Pipeline",
-      "body": "The five stages in the top bar step you through movie production workflow in sequential order. Stages are locked until they have enough information.\n\nThe subline under each stage is a live summary of your production status.",
+      "body": "The five stages in the top bar step you through movie production workflow in sequential order. A stage stays empty until the one before it gives it something to work with.\n\nThe subline under each stage is a live summary of your production status.",
       "anchor": "band",
       "side": "bottom",
       "align": "start"

@@ -1476,6 +1476,9 @@ details.meta pre {
   color: var(--ink-faint); margin-top: 3px; }
 .no-engine-chip { font-size: var(--t-body); letter-spacing: .12em; color: var(--bad);
   border: 1px solid var(--bad); padding: 1px 4px; margin-left: 8px; }
+/* The chip drops to its own line whole; it was cut off beside HERE. */
+#nav .stage-top { flex-wrap: wrap; row-gap: 3px; }
+#nav .no-engine-chip { white-space: nowrap; margin-left: 0; }
 .block-kind.CARE { color: var(--ink-faint); border-color: var(--line-strong); }  /* advisory is quieter than blocked */
 .advisory-label {
   font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em;
@@ -2379,79 +2382,6 @@ details.meta pre {
   font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-faint);
   border: 1px dashed var(--line); padding: 2px 8px; white-space: nowrap;
 }
-
-/* Locked stage cells (LOCKED_STAGE_PLAN L1): a stage whose gate is unmet
-   is inert — a condition, not a destination. #17191c is the sanctioned
-   below---bg2 ground from mock 12b; labels stay --ink-faint (the band is
-   the product's map — names must stay readable). */
-/* `help`, not `not-allowed` (user-caught 2026-08-16: "I moused over the
-   collapsed header bar, I got the 'no' symbol — that's wrong"). Clicking
-   a locked stage opens the popover naming what is blocking it, and the
-   handler even refreshes the band first so a stale lock can never refuse
-   wrongly. `not-allowed` said "this does nothing", which is the one thing
-   that is not true of it. It is not a DESTINATION — aria-disabled stays —
-   but it is an EXPLANATION, and that is what `help` means. */
-#nav button.s-locked { background: #17191c; cursor: help; }
-#nav button.s-locked:hover { background: #17191c; }
-.lock-chip {
-  display: none; font-family: var(--mono); font-size: var(--t-mark);
-  letter-spacing: .1em; border: 1px solid var(--hold); color: var(--ink-faint);
-  padding: 0 5px; margin-left: 8px; vertical-align: 1px;
-}
-#nav button.s-locked .lock-chip { display: inline-block; }
-
-/* The anchored lock explanation (LOCKED_STAGE_PLAN L2, mock 12b): hangs
-   from the band under the first unmet stage's cell — no top border, so it
-   reads as attached. #3a4048 border sanctioned by the plan. */
-.band-pop {
-  position: fixed; z-index: 55; background: var(--panel2);
-  border: 1px solid #3a4048; border-top: none;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
-  padding: 16px 18px 14px; min-width: 300px;
-}
-.bp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.bp-chip { border: 1px solid var(--hold); color: var(--ink-faint); font-size: var(--t-body); letter-spacing: .1em; padding: 1px 8px; }
-.bp-x { background: none; border: none; color: var(--ink-faint); cursor: pointer; font-size: var(--t-body); padding: 0 2px; }
-.bp-x:hover { color: var(--ink); }
-.bp-sent { font-size: var(--t-body); color: var(--ink-dim); margin-bottom: 14px; }
-.bp-sent b { color: var(--ink); }
-.bp-step { display: flex; gap: 10px; font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); padding: 3px 0; }
-.bp-step.cur { color: var(--ink); }
-.bp-step.cur .bp-mark { color: var(--accent); }
-/* UNCANONIZED — 2026-08-23 — locked-stage tally */
-/* The count under a gate's label: how far its own condition has got.
-   Dimmer than the label it explains, never amber — the gate is a
-   statement of fact, not the live signal. */
-.bp-tally { display: inline-block; margin-top: 2px; color: var(--ink-faint); opacity: .8; }
-.bp-step.cur .bp-tally { color: var(--ink-dim); }
-.bp-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint); }
-
-/* The stage checklist (LOCKED_STAGE_PLAN L4, mock 12c): the rows ARE the
-   navigation — verb, subtitle, address per row; done rows collapse. */
-.stage-check { max-width: 760px; margin: 26px auto 0; }
-.sc-headline { font-size: var(--t-screen); font-weight: 700; letter-spacing: -.01em; line-height: 1.2; margin: 8px 0 20px; }
-.sc-list { border: 1px solid var(--line); background: var(--panel); }
-.sc-row {
-  display: flex; align-items: center; gap: 14px; width: 100%;
-  text-align: left; background: none; border: none;
-  border-top: 1px solid var(--line-soft); border-left: 3px solid transparent;
-  padding: 12px 16px; color: var(--ink-faint); font-family: var(--sans);
-}
-.sc-row:first-child { border-top: none; }
-.sc-row.cur, .sc-row.todo { cursor: pointer; }
-.sc-row.cur { border-left-color: var(--accent); background: var(--panel2); color: var(--ink); }
-.sc-row.todo:hover { background: var(--panel2); }
-.sc-mark { flex: none; width: 14px; font-family: var(--mono); }
-.sc-row.done .sc-mark { color: var(--ok); }
-.sc-row.cur .sc-mark { color: var(--accent); }
-.sc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sc-label { font-weight: 600; font-size: var(--t-body); }
-.sc-row.done .sc-label, .sc-row.info .sc-label { font-weight: 400; color: var(--ink-dim); }
-.sc-sub { font-size: var(--t-body); color: var(--ink-dim); }
-.sc-row.todo .sc-sub { color: var(--ink-faint); }
-.sc-addr { flex: none; font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint); }
-.sc-row.cur .sc-addr { color: var(--accent); }
-.sc-foot { margin-top: 12px; font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint); }
 
 /* QA batch 2026-08-01 */
 .wiz-loc-row select { width: 100%; min-width: 0; }

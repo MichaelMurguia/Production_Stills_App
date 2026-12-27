@@ -40,25 +40,7 @@ JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 NL = chr(10)
 
 
-class StageOneDoesNotWaitForAnEngine(unittest.TestCase):
-    def seg(self):
-        i = JS.index("With no model connected the pipeline waits")
-        return JS[i:JS.index("for (const stage of STAGE_ORDER)", i)]
-
-    def test_everything_downstream_still_locks(self):
-        s = self.seg()
-        self.assertIn("if (state.capability && !state.capability.any_credential) {", s)
-        self.assertIn("forEach(s2 => lockedStages.add(s2))", s)
-
-    def test_but_the_screenplay_does_not(self):
-        self.assertIn('STAGE_ORDER.filter(s2 => s2 !== "screenplay")', self.seg())
-
-    def test_the_amendment_is_recorded_where_the_ruling_was(self):
-        """A later pass reading only the old comment would put it back."""
-        s = self.seg()
-        self.assertIn("2026-08-18", s)
-        self.assertIn("amended by the user 2026-09-01", s)
-
+class TheSentenceIsTrue(unittest.TestCase):
     def test_the_sentence_no_longer_claims_every_stage_needs_a_model(self):
         i = JS.index("const NO_MODEL_SENTENCE =")
         seg = JS[i:i + 200]
@@ -100,9 +82,9 @@ class TheGateNamesTheConditionItEnforces(unittest.TestCase):
         self.assertIn("_bandState?.capability?.keys_suppressed", seg)
         self.assertIn("KEYS_SUPPRESSED_SENTENCE : NO_MODEL_SENTENCE", seg)
 
-    def test_the_popover_asks_for_the_sentence_rather_than_the_constant(self):
+    def test_the_chip_asks_for_the_sentence_rather_than_the_constant(self):
         """Otherwise the branch above is dead code."""
-        self.assertIn("? noModelSentence()", JS)
+        self.assertIn("why.title = noModelSentence()", JS)
         self.assertEqual(JS.count("NO_MODEL_SENTENCE"), 2,
                          "one definition, one use inside the chooser")
 
@@ -305,15 +287,15 @@ class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
         NO AI MODEL CONNECTED already. A band and a dropdown disagreeing
         about the name of the missing thing is how one missing thing
         reads as two."""
-        self.assertEqual(JS.count("NO AI MODEL"), 6)
+        self.assertEqual(JS.count("NO AI MODEL"), 7)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. Every site is the
         # same label now; where a link fits, it follows ("Connect one").
         for phrasing in ("NO AI MODEL — ADD A KEY IN SETTINGS",
                          "NO AI MODEL — ADD A GEMINI OR OPENAI KEY IN SETTINGS"):
             self.assertNotIn(phrasing, JS, phrasing)
-        # three AI-model gates, plus the image-model gate on a design
+        # three AI-model gates, Run production design, plus the image-model gate on a design
         # language card
-        self.assertEqual(JS.count(">Connect one ↗</button>"), 4)
+        self.assertEqual(JS.count(">Connect one ↗</button>"), 5)
 
 
 
@@ -333,8 +315,8 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
     CLAUDE = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 
     READERS = {
-        "Nav band stage locks": 'STAGE_ORDER.filter(s2 => s2 !== "screenplay")',
-        "Lock popover sentence": "_bandState?.capability?.keys_suppressed",
+        "Band chip tooltip": "why.title = noModelSentence()",
+        "Run production design": 'data-f="pd-run-model">Connect one',
         "Band stage chip": 'why.textContent = "NO AI MODEL"',
         "Settings page branch": "|| engSupp",
         "A credential row": "KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION",

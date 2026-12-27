@@ -217,6 +217,16 @@ Tested by: `tests/test_world_fidelity.py`
 Enforced by: `app/main.py::class PinProduction`, `app/store.py::class StaleSheet`, `app/revisions.py::def draft_over_locked`, `app/store.py::def panel_ids_with_takes`, `app/generate.py::"rendered_spec"`, `app/store.py::def set_screenplay`, `app/store.py::def writes`, `app/store.py::def _atomic_write_text`
 Tested by: `tests/test_saved_work_is_protected.py`
 
+## 22. Tabs never lock
+
+Every stage opens at any time (user, 2026-12-27: "Never lock tabs. Just
+keep them empty."). A stage with nothing in it says so in one label and
+links to the stage that fills it. The gates belong to the acts inside a
+stage, never to its tab, and the server still refuses early work.
+
+Enforced by: `app/static/app.js::const stageEmpty`
+Tested by: `tests/test_tabs_never_lock.py`
+
 ---
 
 ## The dev key-guard
@@ -234,8 +244,8 @@ Every surface the guard changes:
 
 | Surface | Reads | Shows when suppressed |
 |---|---|---|
-| Nav band stage locks | `any_credential` | 02–05 locked; 01 stays open |
-| Lock popover sentence | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
+| Band chip tooltip | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
+| Run production design | `any_credential` | disabled, `NO AI MODEL · Connect one` |
 | Band stage chip | `any_credential` | `NO AI MODEL` |
 | Settings page branch | `any_credential` or any `engines[*].suppressed` | the control panel, not the setup form |
 | A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
@@ -244,7 +254,7 @@ Every surface the guard changes:
 | Screenplay upload form | `any_credential` | file input disabled |
 | `POST /api/screenplay` | `any_credential` | 423 |
 
-**Open, decided in part (2026-09-01):** stage 01 no longer locks, because
+**Open, decided in part (2026-09-01):** no tab locks now (rule 22), and stage 01 opened first, because
 uploading spends nothing and the read spends. The last three rows still
 refuse the upload, so the stage opens but cannot take a draft. Finishing
 it means letting a draft land unread, which has not been decided.

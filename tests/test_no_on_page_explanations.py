@@ -97,10 +97,6 @@ class GatesAreALabelAndALink(unittest.TestCase):
         self.assertIn('data-f="up-gate-go">Connect one ↗</button>', JS)
         self.assertIn('data-f="analyze-gate-go">Connect one ↗</button>', JS)
 
-    def test_a_locked_stage_04_links_to_breakdowns(self):
-        self.assertIn("NEEDS A LOCKED BREAKDOWN &middot;", JS)
-        self.assertIn('data-f="to-specs">Open Breakdowns ↗</button>', JS)
-
     def test_cannot_lock_reasons_are_labels(self):
         i = JS.index("const computeGate = () => {")
         seg = JS[i:i + 2600]

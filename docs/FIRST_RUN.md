@@ -73,8 +73,8 @@ onboarding, so the walkthrough waits its turn.**
 
 ## Step 2 — the studio opens, and the walkthrough starts
 
-After the reload the band appears, every stage past 01 carries a `LOCKED`
-chip, and the user lands on **Status**, which names one next action:
+After the reload the band appears, every stage opens (an unreached one is
+empty), and the user lands on **Status**, which names one next action:
 *Upload the screenplay*.
 
 Now the walkthrough fires — its trigger is "a production exists **and** it
@@ -83,7 +83,7 @@ has no screenplay". Five steps:
 | # | Surface | Says | Moves on when |
 |---|---|---|---|
 | 1 | Spotlight — Settings → `Connect OpenRouter` | What the studio does, and that none of it can start until a model is connected | **A model is connected** (`capability.any_credential`) — skipped entirely if one already is |
-| 2 | Spotlight — the band | Five stages, strictly sequential; a locked stage tells you what is missing | Next |
+| 2 | Spotlight — the band | Five stages, in order; a stage stays empty until the one before it feeds it | Next |
 | 3 | Spotlight — the DO-THIS-NEXT card | Upload the draft. The card stays **clickable through the cutout** | The user actually uploads (`POST /api/screenplay`) |
 | 4 | Centred modal | What stages 02–05 do, and that Status always names the next action | Done |
 

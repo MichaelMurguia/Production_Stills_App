@@ -58,6 +58,7 @@ These hold. If a design needs one changed, ask; do not design around it.
 - **The app does the work,** then the director changes what they want. Everything it makes has a visible
   way to change it.
 - **While it works, one calm screen,** showing one step at a time.
+- **Tabs never lock.** Every place opens at any time. One with nothing in it is simply empty.
 - **Buttons appear when they can act.** A blocked control says why before it is pressed: a short label
   and a link that fixes it.
 - **No errors during first use.** A gap in a later stage is future work.

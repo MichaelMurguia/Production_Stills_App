@@ -588,30 +588,15 @@ idea at app scale: one centered panel, "Name the show you're working
 on.", create + restore, the pipeline band hidden until there is a
 production to stand in.
 
-**Locked stage cells** (LOCKED_STAGE_PLAN L1, mock 12b). A stage whose
-gate is unmet is a condition, not a destination: its band cell is inert —
-no navigation, no view change, no history entry — on the sanctioned
-`#17191c` ground with `cursor: not-allowed` and a bordered `--hold`
-`LOCKED` chip beside the name. Labels stay `--ink-faint`; never dimmer —
-the band is the product's map and every stage name must stay readable
-(`#4a4d52` is for disabled buttons only). Cells stay focusable with
-`aria-disabled` so keyboard users get the same explanation. Every unmet
-stage locks, not just the next one.
-
-**Anchored lock explanation** (LOCKED_STAGE_PLAN L2, mock 12b). Clicking
-a locked cell explains in place: a popover on `--panel2` with a `#3a4048`
-border and no top border (it hangs from the band), anchored under the
-**first unmet stage's cell** — the cell the user actually needs — roughly
-two cells wide. Header: bordered `--hold` chip (`03 IS LOCKED`) and `×`.
-One sentence stating the gate with the live remaining count; the
-remaining steps in Courier, current `→` amber, rest `·` faint; footer
-`03 UNLOCKS ITSELF THE MOMENT …`. Dismiss on ×, Esc, outside click. The
-view behind never changes.
+**Tabs never lock** (user, 2026-12-27: "Never lock tabs. Just keep them
+empty."; retires locked stage cells and their popover, LOCKED_STAGE_PLAN
+L1–L2). Every band cell navigates. A stage with nothing in it shows one
+Courier label and the way to the stage that fills it (`stageEmpty()`:
+`NO PANELS YET · Breakdowns ↗`), and hides pickers with nothing to pick.
+Gates belong to the acts inside a stage.
 
 **An act lives where its precondition is met; its result lives where it
-belongs** (SWATCH_GENERATE_RULING, ruled 2026-08-06 — the pair to the
-anchored explanation above, and reading them together is what makes
-either memorable). When those are different places, the act states where
+belongs** (SWATCH_GENERATE_RULING, ruled 2026-08-06). When those are different places, the act states where
 its output landed and links there. **Never place a verb next to its
 result if the verb cannot run there.** Worked example: `Generate palette
 swatches` reads the SAVED Bible, so it stands under the Bible in step 5
@@ -1696,21 +1681,6 @@ per Registry rows), ghost actions right (`Back up`/`Back up now` ·
 `Open` · `Rename` · `⋯` menu holding Duplicate and typed-name-confirmed
 Delete via the app modal).
 
-**Stage checklist** (`stageChecklist()` / `.stage-check`,
-LOCKED_STAGE_PLAN L4, mock 12c). One bordered list for any stage's
-reachable-but-empty state: kicker (`NO BOARDS YET — N STEPS LEFT`),
-headline, one row per gate step. Each unfinished row IS the link — verb
-(sans 600), one-line subtitle, Courier address (`STAGE 02 ↗`); the
-current row wears the amber left border and `--panel2` fill; done rows
-collapse to a single `✓` line; a terminal info row reads `NO ACTION
-NEEDED`. No generic navigation button anywhere on the screen. Rows come
-from `gateChain()` — real state, so completed steps drop off as they are
-done; a checklist that doesn't move is a poster. Optional steps (the look
-interview — blanks come back PROPOSED) list plainly with an `OPTIONAL`
-suffix but never hold the `→` pointer and never count toward "N steps
-left" — a gate must never claim a step the product does not require
-(user-caught 2026-08-01).
-
 **Derive affordance** (review 2026-08-01 §2). A ghost button at the field's
 label row that deterministically fills an editable field from data the app
 already has ("Derive from screenplay"). Never amber (not the region's
@@ -2214,11 +2184,13 @@ different vocabularies, and a ruling for one is not a ruling for the other.
 | 2026-10-21 | **Previous picture** (user-directed, rule 20: a redraw never destroys the picture it replaces). Ghost `Previous picture` in `.pd-item-acts` when a card has an earlier thumbnail; it swaps them. | Design-language and environment item pages | Built from canon — review placement/copy only. |
 | 2026-10-21 | **ALTERED row on the character page** (user-directed: "The Genetics are human and not described that way"). A second `.cd-heritage` row under HERITAGE: kicker `ALTERED`, the screenplay's changes to the body, Courier basis `FROM THE SCREENPLAY` / `YOUR CHOICE`; shown only when there is something to say. Set or cleared in the Heritage modal's new `Altered body` field. | Character page | Built from canon — review placement/copy only. Whether ALTERED belongs in the heritage row or beside the description. |
 | 2026-12-27 | **Protecting saved work** (user: "Start with protecting the work"): Generate reads `Generating…` and stays off through a redraw while its take renders; `Create revision` is gone from the lock strip and step 07; refusals are toasts (a sheet changed elsewhere, a tab on another production, a file that is not a screenplay); a damaged take is a CARE row on Status. | Panels, Breakdowns, Status | Built from canon — review placement/copy only |
+| 2026-12-27 | **Tabs never lock** (user: "Never lock tabs. Just keep them empty."): every band cell opens; an empty Breakdowns, Panels or Boards is one label and a link (`stageEmpty()`), with no picker and no New breakdown form. `Run production design` states `NO AI MODEL · Connect one` when it cannot run. The `NO AI MODEL` chip stays on the band. | Band, Breakdowns, Panels, Boards, Production Design | built from canon — review placement/copy only |
 
 ---
 
 ## Changelog
 
+- **2026-12-27** — RETIRED: locked stage cells, the `LOCKED` chip, the lock popover (`.band-pop`) and the stage checklist (`.stage-check`). Tabs never lock; empty stages use `stageEmpty()`.
 - **2026-12-27** — RETIRED: `Create revision` (lock strip, step 07 and its panel-scope dialog). An open draft revision replaced the locked sheet at the next start.
 - **2026-10-21** — Card Bible standing (`NOT IN THE BIBLE` / `LOOKS LIKE …` in `.pd-kick` and `.lang-shot`; `.wv-tag` + `Add to the Bible` / `Merge into …` on item pages), `Previous picture`, the `ALTERED` row and `Altered body` field. Narrow language tiles carry the short form (`NEEDS BIBLE` / `REPEAT`, the sentence in the tile's title) and `.pd-langs .pd-scrim` gives them 8px side padding (UNCANONIZED).
 - **2026-10-17** — References panel on the Screenplay page (`.story-ref`, `.story-refs-add`).

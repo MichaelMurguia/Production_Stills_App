@@ -1213,8 +1213,6 @@ class NoUndocumentedHex(unittest.TestCase):
         "#2a2723": "board-frame ground", "#232019": "board-frame slot",
         "#9a978f": "board-frame subtitle",
         # named rulings
-        "#17191c": "locked cell, sanctioned in the plan",
-        "#3a4048": "popover border, sanctioned in the plan",
         "#1c1f23": "popover ground, sanctioned in the plan",
         "#211b1b": "hatch-bad band A", "#1b1717": "hatch-bad band B",
         "#000": "the colour picker's empty state — no colour, not a colour",
