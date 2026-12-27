@@ -334,7 +334,7 @@ async def api_restore_project(file: UploadFile = File(...)) -> dict:
 
 
 def _switch_project(slug: str) -> None:
-    with paths.SWITCH_LOCK:  # never interleave with the summary sweep
+    with paths.SWITCH_LOCK:  # never interleave with a counter allocation
         paths.set_project(slug)
         paths.save_active_project(slug)
         paths.ensure_dirs()
@@ -503,26 +503,19 @@ def _production_row(p: dict) -> dict:
 @app.get("/api/projects/summary")
 def api_projects_summary() -> dict:
     """One row per production for the library cards and the switcher.
-    Read-only, but it points the path globals at each production in turn —
-    SWITCH_LOCK makes the whole sweep atomic against switches and counter
-    allocations (a render CAN be in flight while the switcher opens; the
-    'single-user cannot race' assumption this once relied on was wrong)."""
+    Each row is read under its own pin, so nothing else in the app sees
+    the sweep. It used to point the shared paths at each production in
+    turn, and a render or world build running at that moment followed it
+    into the wrong one (2026-12-27)."""
     rows = []
-    with paths.SWITCH_LOCK:
-        original = paths.ACTIVE_PROJECT
-        try:
-            for p in paths.list_projects():
-                paths.set_project(p["slug"])
-                insights._text_cache.clear()
-                try:
-                    rows.append(_production_row(p))
-                except Exception as e:  # one broken production never hides the shelf
-                    rows.append({**p, "reach": [], "counts": "", "error": str(e)[:200],
-                                 "next": {"kicker": "DO THIS NEXT",
-                                          "text": f"This production failed to read: {str(e)[:120]}"}})
-        finally:
-            paths.set_project(original)
-            insights._text_cache.clear()
+    for p in paths.list_projects():
+        with paths.pinned(p["slug"]):
+            try:
+                rows.append(_production_row(p))
+            except Exception as e:  # one broken production never hides the shelf
+                rows.append({**p, "reach": [], "counts": "", "error": str(e)[:200],
+                             "next": {"kicker": "DO THIS NEXT",
+                                      "text": f"This production failed to read: {str(e)[:120]}"}})
     return {"active": paths.ACTIVE_PROJECT, "projects": rows}
 
 
@@ -3422,6 +3415,25 @@ async def canonical_host(request: Request, call_next):
             PUBLIC_URL + request.url.path + ("?" + q + "&_sb=1" if q else "?_sb=1"),
             status_code=302)
     return await call_next(request)
+
+
+class PinProduction:
+    """Each request keeps the production it arrived in, start to finish. A
+    render takes minutes; switching productions while one runs must not
+    move where it lands. Plain ASGI and added last, so it is outermost and
+    the flight recorder files under the same production as the work."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        with paths.pinned():
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(PinProduction)
 
 
 def _stamped_index() -> HTMLResponse:

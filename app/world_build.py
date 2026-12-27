@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import json
+import contextvars
 import threading
 import traceback
 
@@ -147,7 +148,8 @@ def start(rerun: bool = False) -> dict:
         t = _running.get(slug)
         due = needed() or (rerun and has_read())
         if not (t and t.is_alive()) and due and time_place_stated():
-            t = threading.Thread(target=_run, args=(slug, _sha()), daemon=True,
+            t = threading.Thread(target=contextvars.copy_context().run,
+                                 args=(_run, slug, _sha()), daemon=True,
                                  name=f"world-build-{slug or 'default'}")
             _running[slug] = t
             _save({**_fresh(_sha()), "rerun": bool(rerun),
@@ -183,7 +185,9 @@ class _Run:
         self.mutex = threading.RLock()   # error() re-enters step()
 
     def guard(self):
-        if paths.ACTIVE_PROJECT != self.slug or paths.DATA != self.data:
+        # The production open NOW, not this build's pinned view of it.
+        now = paths.live()
+        if now["ACTIVE_PROJECT"] != self.slug or now["DATA"] != self.data:
             raise Stopped("the production was switched")
 
     def step(self, key: str, state: str, detail: str = ""):
@@ -204,6 +208,13 @@ class _Run:
 
 
 def _run(slug: str, sha: str) -> None:
+    """The build, held on its own production throughout: a switch stops it
+    at the next guard, and whatever is mid-render still lands at home."""
+    with paths.pinned():
+        _build(slug, sha)
+
+
+def _build(slug: str, sha: str) -> None:
     run = _Run(slug, sha)
     try:
         for key, _label in STEPS:
@@ -385,7 +396,7 @@ def _render_many(run: _Run, key: str, names: list, fn) -> str:
     done, failed = 0, []
     run.step(key, "now", f"0 of {len(names)}")
     with cf.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futs = {pool.submit(fn, n): n for n in names}
+        futs = {pool.submit(contextvars.copy_context().run, fn, n): n for n in names}
         for f in cf.as_completed(futs):
             try:
                 f.result()

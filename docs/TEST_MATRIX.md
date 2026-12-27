@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3105 tests** across 157 files.
+**3112 tests** across 158 files.
 
 
-## Product app — 2868 tests in 138 files
+## Product app — 2875 tests in 139 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -167,6 +167,7 @@ temp home and external services are faked.
 | `test_what_the_take_rendered_from.py` | 9 | C4 — a take can say what it was actually rendered from. |
 | `test_withdraw_approval_ui.py` | 13 | An approved panel can go back to draft WITHOUT being rejected (user 2026-08-16: "I need to be able to put an approved panel back into draft without ha |
 | `test_wizard_merge.py` | 5 | Re-run merge semantics (Gap 5 rulings): confirmed work survives by name, fresh finds arrive PROPOSED, answered questions are never touched. |
+| `test_work_stays_in_its_production.py` | 7 | A request or a build stays in the production it started in. |
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 

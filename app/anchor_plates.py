@@ -33,6 +33,7 @@ import concurrent.futures as cf
 import hashlib
 import json
 import re
+import contextvars
 import threading
 from pathlib import Path
 
@@ -296,7 +297,7 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         draw(BASE, prompt + "\n\nThis is the baseline frame of the set: draw it exactly "
                             "as the baseline above says.", [])
     with cf.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futs = {pool.submit(one, st): st for st in styles}
+        futs = {pool.submit(contextvars.copy_context().run, one, st): st for st in styles}
         for f in cf.as_completed(futs):
             try:
                 f.result()
