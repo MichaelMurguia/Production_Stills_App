@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
@@ -129,7 +130,26 @@ def utcnow() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
+def writes(fn):
+    """One writer at a time. Every function that reads a production's file,
+    changes it and saves it back holds the same lock from the read to the
+    save. Without it two saves at once each start from the same copy and the
+    second drops the first one's change: a Bible save did that to the take
+    counter, two renders got one id, and one picture replaced the other
+    (found 2026-12-27). Reentrant, so writers may call writers. Never hold
+    it across a model call."""
+    @functools.wraps(fn)
+    def held(*args, **kwargs):
+        with paths.SWITCH_LOCK:
+            return fn(*args, **kwargs)
+    return held
+
+
 def _atomic_write_json(path: Path, data: Any) -> None:
+    _atomic_write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + chr(10))
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
     """Write-then-rename, with the rename retried.
 
     On Windows `os.replace` fails with PermissionError [WinError 5] if any
@@ -153,8 +173,7 @@ def _atomic_write_json(path: Path, data: Any) -> None:
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
-            f.write(chr(10))
+            f.write(text)
         for attempt in range(_REPLACE_TRIES):
             try:
                 os.replace(tmp, path)
@@ -201,6 +220,23 @@ def load_app_state() -> dict:
 
 def save_app_state(state: dict) -> None:
     _atomic_write_json(paths.APP_STATE, state)
+
+
+@writes
+def update_app_state(change) -> dict:
+    """The one way to change app_state.json: `change(state)` edits it in
+    place. It also holds the id counters, so a save made from an old copy
+    hands out an id twice."""
+    state = load_app_state()
+    change(state)
+    save_app_state(state)
+    return state
+
+
+def bump_bible_rev() -> int:
+    def up(state):
+        state["bible_rev"] = int(state.get("bible_rev", 0)) + 1
+    return update_app_state(up)["bible_rev"]
 
 
 def next_counter(key: str, prefix: str) -> str:
@@ -496,47 +532,81 @@ def screenplay_text_cached() -> str:
         return ""
     text = _extract_screenplay_text(p)
     if text.strip():  # backfill the efficient format for legacy uploads
-        tp.write_text(text, encoding="utf-8")
-        rec["text_file"] = _EXTRACTED_NAME
-        rec["text_chars"] = len(text)
-        save_app_state(state)
+        _atomic_write_text(tp, text)
+
+        def backfill(now):
+            held = now.get("screenplay") or {}
+            if held.get("file") == rec["file"]:   # not replaced meanwhile
+                held["text_file"] = _EXTRACTED_NAME
+                held["text_chars"] = len(text)
+        update_app_state(backfill)
     return text
 
 
+# What the upload form offers, held at the door too.
+SCREENPLAY_TYPES = (".pdf", ".fdx", ".txt", ".fountain", ".html", ".htm")
+
+
 def set_screenplay(original_name: str, content: bytes) -> dict:
+    """Read the new draft first, then replace the old one. A file that is
+    not a screenplay used to take the good draft's place before anything
+    had looked at it (found 2026-12-27)."""
     paths.ensure_dirs()
     safe = re.sub(r"[^A-Za-z0-9._ -]", "_", original_name)
-    dest = paths.SCREENPLAY_DIR / safe
-    dest.write_bytes(content)
-    record = {
-        "file": safe,
-        "sha256": sha256_file(dest),
-        "size": dest.stat().st_size,
-        "uploaded_at": utcnow(),
-    }
-    # Convert to the efficient format ONCE at import — every model call
-    # reads this, not the PDF.
-    # A new draft invalidates the page sidecar: it maps offsets in the
-    # OLD extraction. Deleted here as well as stamped above — belt and
-    # braces, because a stale page ref is silently wrong rather than
-    # visibly broken.
-    (paths.SCREENPLAY_DIR / _PAGES_NAME).unlink(missing_ok=True)
-    text = _extract_screenplay_text(dest)
-    if text.strip():
-        (paths.SCREENPLAY_DIR / _EXTRACTED_NAME).write_text(text, encoding="utf-8")
-        record["text_file"] = _EXTRACTED_NAME
-        record["text_chars"] = len(text)
-    state = load_app_state()
-    state["screenplay"] = record
-    save_app_state(state)
-    # Keep the governance project_state in sync so the existing scripts and
-    # docs see the dependency as satisfied.
-    ps = _read_json(paths.PROJECT_STATE, None)
-    if ps is not None:
-        ps.setdefault("screenplay", {})
-        ps["screenplay"]["current_file"] = safe
-        ps["screenplay"]["status"] = "CURRENT"
-        _atomic_write_json(paths.PROJECT_STATE, ps)
+    ext = Path(safe).suffix.lower()
+    if ext not in SCREENPLAY_TYPES:
+        raise ValueError(f"{original_name} is not a screenplay file. Use "
+                         f"{', '.join(SCREENPLAY_TYPES)}.")
+    if (b"%PDF" not in content[:1024]) if ext == ".pdf" else (
+            b"\x00" in content[:4096]
+            and content[:2] not in (b"\xff\xfe", b"\xfe\xff")):
+        raise ValueError(f"{original_name} is not a readable {ext} file.")
+    staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=paths.SCREENPLAY_DIR))
+    try:
+        new = staging / safe
+        new.write_bytes(content)
+        text = _extract_screenplay_text(new)
+        has_text = bool(text.strip())
+        if not has_text and (load_app_state().get("screenplay") or {}).get("text_chars"):
+            raise ValueError(f"No text could be read from {original_name}, so "
+                             "your current screenplay was kept. Export it "
+                             "again with selectable text.")
+        record = {
+            "file": safe,
+            "sha256": sha256_file(new),
+            "size": new.stat().st_size,
+            "uploaded_at": utcnow(),
+        }
+        # Convert to the efficient format ONCE at import — every model call
+        # reads this, not the PDF.
+        with paths.SWITCH_LOCK:
+            os.replace(new, paths.SCREENPLAY_DIR / safe)
+            # A new draft invalidates the page sidecar: it maps offsets in
+            # the OLD extraction, and a stale page ref is silently wrong
+            # rather than visibly broken.
+            pages = paths.SCREENPLAY_DIR / _PAGES_NAME
+            if (staging / _PAGES_NAME).exists():
+                os.replace(staging / _PAGES_NAME, pages)
+            else:
+                pages.unlink(missing_ok=True)
+            if has_text:
+                _atomic_write_text(paths.SCREENPLAY_DIR / _EXTRACTED_NAME, text)
+                record["text_file"] = _EXTRACTED_NAME
+                record["text_chars"] = len(text)
+
+            def put(state):
+                state["screenplay"] = record
+            update_app_state(put)
+            # Keep the governance project_state in sync so the existing
+            # scripts and docs see the dependency as satisfied.
+            ps = _read_json(paths.PROJECT_STATE, None)
+            if ps is not None:
+                ps.setdefault("screenplay", {})
+                ps["screenplay"]["current_file"] = safe
+                ps["screenplay"]["status"] = "CURRENT"
+                _atomic_write_json(paths.PROJECT_STATE, ps)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return record
 
 
@@ -585,6 +655,7 @@ def get_subject(sid: str) -> dict | None:
     return next((s for s in list_subjects() if s["id"] == sid), None)
 
 
+@writes
 def add_subject(name: str, kind: str, subtitle: str = "",
                 traits: list[str] | None = None, source: str = "") -> dict:
     name = name.strip()
@@ -596,11 +667,8 @@ def add_subject(name: str, kind: str, subtitle: str = "",
     subjects = list_subjects()
     if any(s["name"].casefold() == name.casefold() for s in subjects):
         raise FileExistsError(f"subject already exists: {name}")
-    state = load_app_state()
-    state["subject_counter"] = int(state.get("subject_counter", 0)) + 1
-    save_app_state(state)
     rec = {
-        "id": f"SUBJ-{state['subject_counter']:04d}",
+        "id": next_counter("subject_counter", "SUBJ"),
         "name": name,
         "kind": kind,
         "subtitle": subtitle.strip(),
@@ -621,6 +689,7 @@ def add_subject(name: str, kind: str, subtitle: str = "",
     return rec
 
 
+@writes
 def update_subject(sid: str, fields: dict) -> dict:
     subjects = list_subjects()
     rec = next((s for s in subjects if s["id"] == sid), None)
@@ -644,6 +713,7 @@ def update_subject(sid: str, fields: dict) -> dict:
     return rec
 
 
+@writes
 def link_subject_ref(sid: str, ref_id: str) -> dict:
     subjects = list_subjects()
     rec = next((s for s in subjects if s["id"] == sid), None)
@@ -655,6 +725,7 @@ def link_subject_ref(sid: str, ref_id: str) -> dict:
     return rec
 
 
+@writes
 def delete_subject(sid: str) -> dict:
     """Remove the title card. Its reference images stay in the library —
     they are canon anchors in their own right."""
@@ -666,6 +737,7 @@ def delete_subject(sid: str) -> dict:
     return {"deleted": sid, "kept_references": rec["ref_ids"]}
 
 
+@writes
 def delete_reference(ref_id: str) -> dict:
     """Permanently delete a reference image and its record — an explicit,
     journaled act (deleting an approved anchor changes future generations).
@@ -851,12 +923,16 @@ def add_reference(original_name: str, content: bytes, role: str,
         "added_at": utcnow(),
         "updated_at": utcnow(),
     }
-    refs = _load_refs()
-    refs.append(record)
-    _save_refs(refs)
+    # Read again here, not before the image work: another upload may have
+    # landed while this one was being resized.
+    with paths.SWITCH_LOCK:
+        refs = _load_refs()
+        refs.append(record)
+        _save_refs(refs)
     return record
 
 
+@writes
 def update_reference_notes(updates: dict[str, str]) -> list[dict]:
     """Rewrite several references' notes in ONE load/save. Hero is a
     single-valued fact across a design language, so setting it moves two
@@ -876,6 +952,7 @@ def update_reference_notes(updates: dict[str, str]) -> list[dict]:
     return touched
 
 
+@writes
 def replace_reference_image(ref_id: str, content: bytes,
                             original_name: str) -> dict:
     """Swap a reference's pixels, keeping its id, role, status and history.
@@ -903,6 +980,7 @@ def replace_reference_image(ref_id: str, content: bytes,
     raise KeyError(ref_id)
 
 
+@writes
 def rescope_reference(ref_id: str, role: str, controls: list | None = None,
                       does_not_control: list | None = None) -> dict:
     """Change what an existing reference GOVERNS, approval intact.
@@ -951,6 +1029,7 @@ def rescope_reference(ref_id: str, role: str, controls: list | None = None,
     raise KeyError(ref_id)
 
 
+@writes
 def update_reference(ref_id: str, fields: dict) -> dict:
     refs = _load_refs()
     for r in refs:
@@ -971,6 +1050,7 @@ def update_reference(ref_id: str, fields: dict) -> dict:
     raise KeyError(ref_id)
 
 
+@writes
 def set_reference_status(ref_id: str, status: str, reason: str = "") -> dict:
     if status not in REF_STATUSES:
         raise ValueError(f"invalid status: {status}")
@@ -1075,6 +1155,15 @@ def get_spec(spec_id: str) -> dict | None:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+class StaleSheet(Exception):
+    """The sheet moved on after the editor opened it."""
+
+
+def spec_version(spec: dict | None) -> str:
+    from common import stable_hash  # scripts/common.py via paths sys.path hook
+    return stable_hash(spec) if spec else ""
+
+
 def spec_lock_hash(spec_id: str) -> str:
     """The locked hash the sheet was approved under, '' when unlocked —
     the card states it at the moment of dispatch (PANEL_CARD_PLAN P6)."""
@@ -1146,6 +1235,7 @@ def project_name() -> str:
                                "Untitled Production")
 
 
+@writes
 def new_spec(spec_id: str, subject: str, mode: str,
              board_type: str = "LOCATION") -> dict:
     if mode not in {"CANON_EXTRACTION", "DESIGN_EXPLORATION"}:
@@ -1186,6 +1276,7 @@ def new_spec(spec_id: str, subject: str, mode: str,
     return spec
 
 
+@writes
 def create_spec_from_dict(spec: dict) -> dict:
     spec_id = spec.get("specification_id", "")
     p = _spec_path(spec_id)
@@ -1263,14 +1354,26 @@ def _refuse_frozen_edits(spec_id: str, current: dict, incoming: dict) -> None:
                 "Withdraw that approval to change them.")
 
 
-def save_spec(spec_id: str, spec: dict) -> dict:
+@writes
+def save_spec(spec_id: str, spec: dict, base: str = "") -> dict:
+    """`base` is the version the editor opened (spec_version). When the
+    sheet has changed since, the save is refused: a second tab, or a change
+    made on Panels, used to be silently undone by it."""
     if spec.get("specification_id") != spec_id:
         raise ValueError("specification_id may not change on save")
-    if spec.get("status") == "APPROVED":
+    # A locked sheet IS approved and says so in the editor's copy. Refusing
+    # that refused every edit to its unapproved panels, which the ruling of
+    # 2026-08-16 allows (_refuse_frozen_edits holds the approved ones).
+    if spec.get("status") == "APPROVED" and not spec_locked(spec_id):
         raise ValueError("status APPROVED can only be set via the approve action")
     p = _spec_path(spec_id)
     if not p.exists():
         raise KeyError(spec_id)
+    if base and base != spec_version(get_spec(spec_id)):
+        raise StaleSheet(
+            f"{spec_id} changed after you opened it here, so this save was "
+            "refused and nothing was overwritten. Reopen it to see the "
+            "newer version, then make your change again.")
     violation = _carried_panel_violation(spec_id, spec)
     if violation:
         raise ValueError(violation)
@@ -1282,6 +1385,7 @@ def save_spec(spec_id: str, spec: dict) -> dict:
         spec["revision_scope"] = stored_scope
     locked = spec_locked(spec_id)
     if locked:
+        spec["status"] = current.get("status", "APPROVED")
         _refuse_frozen_edits(spec_id, current, spec)
     _atomic_write_json(p, spec)
     if locked:
@@ -1303,6 +1407,7 @@ def save_spec(spec_id: str, spec: dict) -> dict:
     return spec
 
 
+@writes
 def approve_spec(spec_id: str, validate_fn) -> dict:
     from common import stable_hash  # scripts/common.py via paths sys.path hook
     spec = get_spec(spec_id)
@@ -1330,9 +1435,14 @@ def _board_records(spec_id: str) -> list[dict]:
         for j in d.glob("*.json"):
             try:
                 out.append(json.loads(j.read_text(encoding="utf-8")))
-            except json.JSONDecodeError:
+            except (OSError, ValueError):
                 pass
     return out
+
+
+def panel_ids_with_takes(spec_id: str) -> set[str]:
+    return {str(r.get("panel_id", "")).upper()
+            for r in _board_records(spec_id) if r.get("panel_id")}
 
 
 def _approved_outputs(spec_id: str) -> list[str]:
@@ -1349,6 +1459,7 @@ def _approved_outputs(spec_id: str) -> list[str]:
     return out
 
 
+@writes
 def unlock_spec(spec_id: str) -> dict:
     """Explicitly unlock an approved spec back to an editable DRAFT.
 
@@ -1451,6 +1562,7 @@ def _refuse_carried(spec: dict, panel_id: str) -> None:
             "to change it.")
 
 
+@writes
 def amend_panel_objects(spec_id: str, panel_id: str, add: list[dict] | None = None,
                         remove: list[str] | None = None) -> dict:
     """Add or drop required objects between takes, from the workbench.
@@ -1546,6 +1658,7 @@ def amend_panel_objects(spec_id: str, panel_id: str, add: list[dict] | None = No
             "required_objects": objs}
 
 
+@writes
 def amend_object_refs(spec_id: str, panel_id: str, obj: str,
                       exclude: list[str] | None = None,
                       include: list[str] | None = None) -> dict:
@@ -1606,6 +1719,7 @@ def amend_object_refs(spec_id: str, panel_id: str, obj: str,
     return {"panel_id": panel_id, "object": key, "excluded": sorted(now)}
 
 
+@writes
 def amend_panel_prompt(spec_id: str, panel_id: str, text: str) -> dict:
     """Save a hand-written prompt onto one panel, or clear it (empty text).
 
@@ -1668,6 +1782,7 @@ def amend_panel_prompt(spec_id: str, panel_id: str, text: str) -> dict:
             "was_saved": had, "chars": len(body)}
 
 
+@writes
 def amend_panel_refs(spec_id: str, panel_id: str, ref_ids: list) -> dict:
     """Remember which references a panel has picked.
 
@@ -1732,6 +1847,7 @@ def panel_prompt_override(spec_id: str, panel_id: str) -> str:
     return str((panel or {}).get("prompt_override", "")).strip()
 
 
+@writes
 def amend_panel_purpose(spec_id: str, panel_id: str, purpose: str) -> dict:
     """Amend one panel's purpose — the brief that rides into its prompt —
     without unlocking the sheet (user 2026-08-08: a purpose that says
@@ -1801,6 +1917,7 @@ def camera_defaults() -> dict:
     return {**CAMERA_BASELINE, **_read_json(paths.CAMERA_DEFAULTS, {})}
 
 
+@writes
 def save_camera_defaults(fields: dict) -> dict:
     """Replace the production camera default. Only known fields with valid enum
     values survive; empties clear. Returns the stored dict."""
@@ -1881,6 +1998,7 @@ def _clean_panel_recipe(fields: dict) -> dict:
     return out
 
 
+@writes
 def amend_panel_camera(spec_id: str, panel_id: str, fields: dict) -> dict:
     """Set a panel's camera (angle/orientation/tilt/lens/scale) from the
     workbench between takes, without unlocking. Same controlled-edit contract as
@@ -1929,6 +2047,7 @@ def amend_panel_camera(spec_id: str, panel_id: str, fields: dict) -> dict:
                for f in (*CAMERA_FIELDS, *PANEL_GRAMMAR_FIELDS)}}
 
 
+@writes
 def amend_panel_content(spec_id: str, panel_id: str,
                         add_required: list[str] | None = None,
                         add_forbidden: list[str] | None = None,
@@ -1981,6 +2100,7 @@ def amend_panel_content(spec_id: str, panel_id: str,
     return {"spec_id": spec_id, "panel_id": panel_id, "changed": changed}
 
 
+@writes
 def add_panel(spec_id: str, title: str, purpose: str) -> dict:
     """Append a panel to a sheet from the panels workbench, without a full
     unlock (user 2026-08-09: adding a panel mid-generation otherwise meant
@@ -2002,7 +2122,10 @@ def add_panel(spec_id: str, title: str, purpose: str) -> dict:
             "a new panel needs a brief — it is the only thing steering its "
             "render until objects are added on the sheet.")
     panels = spec.setdefault("panels", [])
+    # A deleted panel's takes keep its id. Handing that id out again would
+    # show the old panel's pictures, and its approval, on the new one.
     existing = {str(p.get("id", "")).upper() for p in panels}
+    existing |= panel_ids_with_takes(spec_id)
     n = 1
     while f"P{n:02d}" in existing:
         n += 1
@@ -2041,6 +2164,7 @@ def add_panel(spec_id: str, title: str, purpose: str) -> dict:
     return panel
 
 
+@writes
 def delete_spec(spec_id: str) -> dict:
     """Permanently delete a specification and its candidates. Canon guard: a
     spec with APPROVED candidates or boards cannot be deleted — that output is
@@ -2086,6 +2210,7 @@ def delete_spec(spec_id: str) -> dict:
             "candidates_removed": len(records), "images_removed": n_images}
 
 
+@writes
 def revise_spec(spec_id: str, revise_panels: list[str] | None = None) -> dict:
     """Clone a locked spec into the next revision as an editable DRAFT.
 
@@ -2129,6 +2254,7 @@ def revise_spec(spec_id: str, revise_panels: list[str] | None = None) -> dict:
     return clone
 
 
+@writes
 def upgrade_revision_panel(spec_id: str, panel_id: str) -> dict:
     """'Also revise this panel' — a carried panel joins the revision.
     DRAFT-only, one-way, journaled: the stored scope is what the panel

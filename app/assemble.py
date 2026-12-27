@@ -207,9 +207,7 @@ def _assemble_arranged(spec_id: str, spec: dict, rec: dict,
         "warnings": warnings,
         "created_at": store.utcnow(),
     }
-    (d / f"{board_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8")
+    store._atomic_write_json(d / f"{board_id}.json", record)
     return record
 
 
@@ -569,6 +567,5 @@ def assemble_board(spec_id: str, width: int = 3840, height: int = 2160,
         "warnings": warnings,
         "created_at": store.utcnow(),
     }
-    (d / f"{board_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{board_id}.json", record)
     return record

@@ -172,19 +172,17 @@ class SheetLifecycleTests(_Base):
 
     def test_revise_clones_a_draft_next_revision(self):
         self._locked_spec("P1REV_V001")
-        r = self.client.post("/api/specs/P1REV_V001/revise")
-        self.assertEqual(r.status_code, 200)
-        clone = r.json()
+        clone = store.revise_spec("P1REV_V001")
         self.assertEqual(clone["specification_id"], "P1REV_V001_R2")
         self.assertEqual(clone["revision"], 2)
         self.assertEqual(clone["status"], "DRAFT")
         self.assertEqual(clone["revised_from"]["specification_id"], "P1REV_V001")
         self.assertTrue(clone["revised_from"]["locked"])
         self.assertFalse(store.spec_locked("P1REV_V001_R2"))
-        # The original stays locked; re-revising the same target 409s.
+        # The original stays locked; re-revising the same target is refused.
         self.assertTrue(store.spec_locked("P1REV_V001"))
-        self.assertEqual(
-            self.client.post("/api/specs/P1REV_V001/revise").status_code, 409)
+        with self.assertRaises(FileExistsError):
+            store.revise_spec("P1REV_V001")
 
 
 class CandidateLifecycleTests(_Base):

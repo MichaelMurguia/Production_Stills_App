@@ -52,13 +52,23 @@ function startBusy(host, label, hint = "", onCancel = null) {
   };
 }
 
+/* The production this tab is showing: the first one the server names. It
+   goes back with every call, and the server refuses a call about a
+   production that is no longer the open one (main.PinProduction). It never
+   changes while the page lives; every switch reloads the page. */
+let tabProduction = "";
+const tabStamp = () => tabProduction ? { "X-Production": tabProduction } : {};
+
 async function api(path, opts = {}) {
   if (opts.json !== undefined) {
     opts.body = JSON.stringify(opts.json);
     opts.headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
     delete opts.json;
   }
+  opts.headers = { ...(opts.headers || {}), ...tabStamp() };
   const res = await fetch(path, opts);
+  tabProduction ||= res.headers.get("X-Production") || "";
+  if (res.ok) opts.onHeaders?.(res.headers);
   let data = null;
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok) {
@@ -617,6 +627,9 @@ function modal({ title, body = "", fields = [], confirmLabel = "Confirm",
     });
     const onKey = e => {
       if (e.key === "Escape") { e.stopPropagation(); done(null); }
+      // Enter on a button presses THAT button. Taken here, it confirmed
+      // while Cancel had the focus.
+      else if (e.key === "Enter" && e.target.closest?.("button")) return;
       else if (!custom && e.key === "Enter" && e.target.tagName !== "TEXTAREA") { e.preventDefault(); done(collect()); }
     };
     window.addEventListener("keydown", onKey, true);
@@ -1209,6 +1222,7 @@ function roleDialog({ title, body = "", prefillHead = "SCENE_REFERENCE",
     };
     const onKey = e => {
       if (e.key === "Escape") { e.stopPropagation(); done(null); }
+      else if (e.key === "Enter" && e.target.closest?.("button")) return;
       else if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") {
         e.preventDefault();
         const v = collect(); if (v !== undefined) done(v);
@@ -2612,9 +2626,7 @@ async function paintStoryRefs() {
       [...input.files].forEach(f => fd.append("files", f));
       input.value = "";
       try {
-        const r = await fetch("/api/story-refs", { method: "POST", body: fd });
-        const out = await r.json();
-        if (!r.ok) throw new Error(out.detail || r.statusText);
+        const out = await api("/api/story-refs", { method: "POST", body: fd });
         (out.refused || []).forEach(m => toast(m, true));
         if ((out.added || []).length) toast(`${out.added.length} added`);
       } catch (err) { toast(err.message, true); }
@@ -5186,7 +5198,13 @@ async function pollWorldBuild() {
   worldBuild.timer = setTimeout(pollWorldBuild, 3000);
 }
 
+// Two views paint after waiting on the server. If the user has moved on, or
+// asked again, by the time the answer lands, the late one paints nothing.
+let _wizardTurn = 0, _boardTurn = 0;
+
 async function renderWizard() {
+  const turn = ++_wizardTurn;
+  const late = () => turn !== _wizardTurn || activeView !== "wizard";
   await loadProdPlates();
   let ws = await api("/api/world/status").catch(() => null);
   // A build this draft already consented to, stopped by a restart, picks
@@ -5194,6 +5212,7 @@ async function renderWizard() {
   // arriving is not a click.
   if (ws && ws.state === "interrupted" && ws.consented)
     ws = await api("/api/world/build", { method: "POST" }).catch(() => ws);
+  if (late()) return;
   if (ws && ws.state === "running") {
     worldBuild.t0 = worldBuild.t0 || Date.now();
     paintWorldBuild(ws);
@@ -11402,7 +11421,9 @@ async function openSpecEditor(specId) {
   // §3.15: the breakdown opens on what it has MADE. Reviewing a
   // specification without seeing the pictures it produced is reviewing it
   // blind, and this surface's whole job is describing two pictures.
-  const [{ spec, locked, bible_catalog, bible_inferred }, subjects, allRefs,
+  const [{ spec, locked, bible_catalog, bible_inferred, version,
+           used_panel_ids: usedPanelIds = [],
+           board_level_fields: boardFields = [] }, subjects, allRefs,
          specCands] = await Promise.all([
     api(`/api/specs/${specId}`), api("/api/subjects"), api("/api/references"),
     api(`/api/specs/${specId}/candidates`).catch(() => []),
@@ -11711,7 +11732,6 @@ async function openSpecEditor(specId) {
         : boardFrozen
           ? `${approvedPanelIds.size} OF ${(spec.panels || []).length} PANELS FROZEN`
           : "NOTHING APPROVED · EDITABLE"}</span>
-      <button class="block-act" data-f="lock-revise">Create revision</button>
       <button class="block-act" data-f="lock-unlock">Unlock &amp; edit</button>
     </div>` : ""}
     <div id="sp-gate"></div>
@@ -11845,7 +11865,6 @@ async function openSpecEditor(specId) {
         <button class="ghost" id="sp-validate">Validate</button>`}
       ${locked ? "" : `<button class="ghost" id="sp-approve">Approve &amp; lock</button>`}
       ${locked ? `
-        <button class="ghost" id="sp-revise">Create revision</button>
         <button class="danger" id="sp-unlock" title="Void the approval and edit this spec in place — refused if approved candidates or boards depend on it">Unlock &amp; edit</button>` : ""}`,
           body: `<div class="gen-gate mono">${approveGate}</div>` })}
       </div>
@@ -11867,12 +11886,19 @@ async function openSpecEditor(specId) {
   // Step confirmations — same two-state model as stage 04, same advisory
   // rule: repainting is what re-reads the state, so the head count, the
   // step's dimming and the approve gate stay one fact.
-  $$("[data-confirm]", panel).forEach(b => b.onclick = () => {
-    confSetSpec(b.dataset.confirm, true); openSpecEditor(specId);
-  });
-  $$("[data-unconfirm]", panel).forEach(b => b.onclick = () => {
-    confSetSpec(b.dataset.unconfirm, false); openSpecEditor(specId);
-  });
+  //
+  // The repaint reads the saved sheet, so whatever was typed and not saved
+  // yet is saved first; it used to be thrown away.
+  const settle = async (step, on) => {
+    try { if (edited()) await putSheet(); }
+    catch (err) { toast(err.message, true); return; }
+    confSetSpec(step, on);
+    openSpecEditor(specId);
+  };
+  $$("[data-confirm]", panel).forEach(b =>
+    b.onclick = () => settle(b.dataset.confirm, true));
+  $$("[data-unconfirm]", panel).forEach(b =>
+    b.onclick = () => settle(b.dataset.unconfirm, false));
   // A confirmed ledger is a record, so the act that grows it steps aside
   // with the controls (the step's own Unconfirm brings both back).
   const addLedgerBtn = $("#sp-add-ledger", panel);
@@ -12032,7 +12058,7 @@ async function openSpecEditor(specId) {
         "Apply grammar"))) return;
       panelsHost.innerHTML = "";
       tmpl.forEach((a, i) => {
-        const pid = `P${String(i + 1).padStart(2, "0")}`;
+        const pid = nextPanelId();
         allocById[pid] = a;
         addPanelRow({ id: pid, title: i === 0 ? "Hero" : `Support ${i}`,
                       composition_role: i === 0 ? "hero" : "support" });
@@ -12041,7 +12067,10 @@ async function openSpecEditor(specId) {
   };
 
   function nextPanelId() {
-    const used = $$(".panel-card[data-pid]", panelsHost).map(r => r.dataset.pid);
+    // Ids that still have takes are taken, even with the panel gone: the
+    // new panel would open wearing the old one's pictures.
+    const used = [...$$(".panel-card[data-pid]", panelsHost).map(r => r.dataset.pid),
+                  ...usedPanelIds];
     let n = 1;
     while (used.includes(`P${String(n).padStart(2, "0")}`)) n += 1;
     return `P${String(n).padStart(2, "0")}`;
@@ -12315,7 +12344,7 @@ async function openSpecEditor(specId) {
         "This panel joins the revision — editable here from now on, and the board will ask for a new take for its slot. Recorded in the revision's journal.",
         "Also revise"))) return;
       try {
-        await api(`/api/specs/${specId}`, { method: "PUT", json: collect() });
+        await putSheet();
         await api(`/api/specs/${specId}/revision-scope`,
           { method: "POST", json: { panel_id: pid } });
         toast(`${pid} joined the revision`);
@@ -12529,6 +12558,19 @@ REMOVE — marked for removal from the board.">
     $("#sp-add-ledger", panel).onclick = () => addLedgerRow();
   }
 
+  // Every save from this editor. It names the version it opened, so a
+  // sheet that changed elsewhere is refused, never written over. One at a
+  // time: a second click must carry the version the first one made.
+  let sheetVersion = version, asSaved = "", saving = Promise.resolve();
+  const edited = () => JSON.stringify(collect()) !== asSaved;
+  const putSheet = (extra = {}) => saving = saving.catch(() => {}).then(async () => {
+    const doc = collect(), was = JSON.stringify(doc);
+    await api(`/api/specs/${specId}?base=${encodeURIComponent(sheetVersion || "")}`, {
+      method: "PUT", json: { ...doc, ...extra },
+      onHeaders: h => { sheetVersion = h.get("X-Sheet-Version") || sheetVersion; } });
+    asSaved = was;
+  });
+
   function collect() {
     const out = JSON.parse(JSON.stringify(spec));
     out.subject = $("#sp-subject", panel).value.trim();
@@ -12566,6 +12608,14 @@ REMOVE — marked for removal from the board.">
       // confidence/rationale below) must survive a Save — hardcoding
       // them here once silently wiped autofill's work on every save.
       const orig = (spec.panels || []).find(x => x.id === id) || {};
+      if (panelFrozen(id)) {
+        // Settled by an approved take: sent back exactly as it came. Even
+        // a tidied copy reads as an edit, and the server refuses the save.
+        out.panels.push(orig);
+        layoutPanels.push({ id,
+          allocation_percent: parseFloat($("[data-f=alloc]", row).value) || 0 });
+        continue;
+      }
       if (carriedSet.has(id)) {
         // Carried rows pass through VERBATIM — the read-only promise the
         // revision scope makes; the server deep-compares and refuses any
@@ -12602,8 +12652,16 @@ REMOVE — marked for removal from the board.">
     }
     out.layout = { canvas: $("#sp-canvas", panel).value.trim(), panels: layoutPanels };
 
+    if (boardFrozen) for (const f of boardFields) {
+      if (f in spec) out[f] = JSON.parse(JSON.stringify(spec[f]));
+      else delete out[f];
+    }
+
     out.evidence_ledger = [];
     let n = 0;
+    const left = [...(spec.evidence_ledger || [])];
+    const numbers = left.map(e => parseInt(String(e.object_id || "").replace(/\D/g, ""), 10) || 0);
+    let top = Math.max(0, ...numbers);
     for (const row of $$(".ledger-row", ledgerHost)) {
       const v = f => $(`[data-f=${f}]`, row).value;
       if (!v("object").trim()) continue;
@@ -12613,6 +12671,14 @@ REMOVE — marked for removal from the board.">
       const origRow = (spec.evidence_ledger || []).find(e =>
         (e.panel_id || "") === pid
         && (e.object || "").toLowerCase() === obj.toLowerCase()) || {};
+      if (boardFrozen) {
+        // Rows are read-only once the sheet is locked, so one that was here
+        // before goes back as it was; only a new object's row is new.
+        const at = left.findIndex(e => (e.panel_id || "") === pid
+          && (e.object || "").toLowerCase() === obj.toLowerCase());
+        if (at >= 0) { out.evidence_ledger.push(left.splice(at, 1)[0]); continue; }
+        n = ++top;
+      }
       out.evidence_ledger.push({
         ...origRow,
         object_id: `OBJ-${String(n).padStart(3, "0")}`,
@@ -12642,25 +12708,29 @@ REMOVE — marked for removal from the board.">
     </div>`;
   }
 
-  if (!locked) {
+  // Save shows on a locked sheet too, for the panels with nothing approved.
+  // Wired only for drafts, it did nothing there and the edits were lost.
+  if ($("#sp-save", panel)) {
     $("#sp-save", panel).onclick = async () => {
       try {
-        await api(`/api/specs/${specId}`, { method: "PUT", json: collect() });
+        await putSheet();
         toast(`${specId} saved.`);
       } catch (err) { toast(err.message, true); }
     };
     $("#sp-validate", panel).onclick = async () => {
       try {
-        await api(`/api/specs/${specId}`, { method: "PUT", json: collect() });
+        await putSheet();
         showReport(await api(`/api/specs/${specId}/validate`, { method: "POST" }));
       } catch (err) { toast(err.message, true); }
     };
+  }
+  if (!locked) {
     $("#sp-approve", panel).onclick = async () => {
       if (!(await askConfirm(`Approve & lock ${specId}`,
-        "Locked sheets cannot be edited — only revised. Locking mints the spec hash every candidate is judged against.",
+        "Locking mints the spec hash every candidate is judged against.",
         "Approve & lock"))) return;
       try {
-        await api(`/api/specs/${specId}`, { method: "PUT", json: collect() });
+        await putSheet();
         await api(`/api/specs/${specId}/approve`, { method: "POST" });
         updateBand();  // Panels unlocks itself right now, visibly
         toast(`${specId} approved and locked`);
@@ -12668,64 +12738,9 @@ REMOVE — marked for removal from the board.">
       } catch (err) { toast(err.message, true); }
     };
   } else {
-    // The revise-scope modal (one board per unit, 2026-08-13): the user
-    // declares WHICH panels the revision changes. Checked = revised
-    // (editable in the draft; their board slots re-gate). Unchecked =
-    // carried (read-only; approvals keep flowing to the board). Nothing
-    // pre-checked and Confirm disabled at 0 — a revision that revises
-    // nothing is ledger noise; the explicit choice IS the feature.
-    const reviseScopeDialog = () => modal({
-      custom: `
-        <div class="modal-title">What panels would you like to include in revision</div>
-        <p class="modal-body">Checked panels are REVISED — editable in the new
-        draft, and their board slots will ask for a new take. Unchecked panels
-        are CARRIED — read-only in the draft; their approved takes keep flowing
-        to the board. A carried panel can join later with its Also revise act.</p>
-        <div style="max-height:300px;overflow:auto;margin:10px 14px">
-          ${(spec.panels || []).map(p => `
-            <div><label class="check"><input type="checkbox" value="${esc(p.id)}">
-              <span class="mono">${esc(p.id)}</span> ${esc(p.title || p.purpose || "")}</label></div>`).join("")}
-        </div>
-        <div class="mini mono" data-f="rev-count" style="margin:0 14px">NOTHING REVISED YET — CHECK AT LEAST ONE PANEL</div>
-        <div class="modal-actions" style="margin:12px 14px">
-          <button type="button" class="text-act" data-f="rev-all">Select all</button>
-          <span style="flex:1"></span>
-          <button class="ghost" data-f="rev-cancel">Cancel</button>
-          <button class="primary" data-f="rev-ok" disabled>Create revision</button>
-        </div>`,
-      mount: (ov, done) => {
-        const picked = () => $$("input[type=checkbox]:checked", ov).map(x => x.value);
-        const recount = () => {
-          const n = picked().length, total = (spec.panels || []).length;
-          $("[data-f=rev-count]", ov).textContent = n
-            ? `${n} OF ${total} PANELS REVISED · ${total - n} CARRIED`
-            : "NOTHING REVISED YET — CHECK AT LEAST ONE PANEL";
-          $("[data-f=rev-ok]", ov).disabled = n === 0;
-        };
-        ov.addEventListener("change", recount);
-        $("[data-f=rev-all]", ov).onclick = () => {
-          $$("input[type=checkbox]", ov).forEach(x => { x.checked = true; });
-          recount();
-        };
-        $("[data-f=rev-cancel]", ov).onclick = () => done(null);
-        $("[data-f=rev-ok]", ov).onclick = () => done(picked());
-      },
-    });
-    const doRevise = async () => {
-      const ids = await reviseScopeDialog();
-      if (ids === null) return;
-      try {
-        const clone = await api(`/api/specs/${specId}/revise`,
-          { method: "POST", json: { revise_panels: ids } });
-        toast(`Revision ${clone.specification_id} created — ${ids.length} of ${(spec.panels || []).length} panel(s) revised.`);
-        renderSpecs(clone.specification_id);
-      } catch (err) { toast(err.message, true); }
-    };
-    $("#sp-revise", panel).onclick = doRevise;
-    $("[data-f=lock-revise]", panel).onclick = doRevise;
     const doUnlock = async () => {
       if (!(await askConfirm(`Unlock ${specId} for editing`,
-        "This VOIDS its approval (journaled in the approval log) and returns it to DRAFT — it disappears from Panels until you approve it again, and re-approving mints a new spec hash. Unapproved candidates keep the hash they were generated against.\n\nRefused automatically if any APPROVED candidate or board depends on this breakdown — approved canon can never change out from under what it was approved against.\n\nTo keep the approved version as history instead, use Create revision.",
+        "This VOIDS its approval (journaled in the approval log) and returns it to DRAFT — it disappears from Panels until you approve it again, and re-approving mints a new spec hash. Unapproved candidates keep the hash they were generated against.\n\nRefused automatically if any APPROVED candidate or board depends on this breakdown — approved canon can never change out from under what it was approved against.",
         "Unlock & edit", true))) return;
       try {
         await api(`/api/specs/${specId}/unlock`, { method: "POST" });
@@ -12767,14 +12782,14 @@ REMOVE — marked for removal from the board.">
       if (v) answers[q] = v;
     });
     try {
-      await api(`/api/specs/${specId}`, { method: "PUT",
-        json: { ...collect(), question_answers: answers } });
+      await putSheet({ question_answers: answers });
       const n = Object.keys(answers).length;
       toast(n ? `${n} of ${qs.length} answered` : "Answers cleared");
       renderSpecs(specId);
     } catch (err) { toast(err.message, true); }
   };
 
+  asSaved = JSON.stringify(collect());
 }
 
 /* ----------------------------------------------------------------- boards */
@@ -13909,8 +13924,22 @@ const pendingTileHtml = t => `
     <span class="take-spin hatch"><i></i></span>
     <span class="take-label">${esc(t.label)}</span>
   </span>`;
-function addPendingTake(specId, panelId, label) {
-  const t = { id: ++_pendingSeq, label };
+// One Generate per panel at a time. The button is rebuilt by every redraw
+// of the room, so the registry is what knows a paid render is running.
+const generatingTake = (specId, panelId) =>
+  (pendingTakes[specId]?.[panelId] || []).some(t => t.generate);
+function syncGenerateButtons(specId, panelId) {
+  const busy = generatingTake(specId, panelId);
+  $$("#board-panels [data-gen-for]").forEach(b => {
+    if (b.dataset.genFor !== `${specId}/${panelId}`) return;
+    if (busy) { b.disabled = true; b.textContent = "Generating…"; }
+    else if (b.textContent === "Generating…") {
+      b.disabled = false; b.textContent = b.dataset.idle;
+    }
+  });
+}
+function addPendingTake(specId, panelId, label, generate = false) {
+  const t = { id: ++_pendingSeq, label, generate };
   ((pendingTakes[specId] ??= {})[panelId] ??= []).push(t);
   // Splice into the live strip (full refreshes rebuild it from the registry) —
   // no room re-render, so busy indicators and button locks stay alive.
@@ -13921,6 +13950,7 @@ function removePendingTake(specId, panelId, id) {
   const list = pendingTakes[specId]?.[panelId];
   if (list) pendingTakes[specId][panelId] = list.filter(t => t.id !== id);
   $(`[data-pend="${id}"]`)?.remove();
+  syncGenerateButtons(specId, panelId);
 }
 
 // A long render can outlive the request: a gateway cuts the connection at ~1 min
@@ -13987,6 +14017,7 @@ async function proposeCorrections(specId, candId, onDone) {
 
 async function renderBoardPanels(specId) {
   const host = $("#board-panels");
+  const turn = ++_boardTurn;
   // The per-panel grammar select names the grammars, so the library has to
   // be here before the card is drawn. Cached after the first call.
   // The framing select needs both: the recipes for its options, and the
@@ -14012,6 +14043,9 @@ async function renderBoardPanels(specId) {
     api("/api/camera-defaults").catch(() => ({})),
     api(`/api/specs/${specId}/carried-feedback`).catch(() => ({ items: [] })),
   ]);
+  // Approve and Generate act on what is painted here: a slow answer for the
+  // breakdown picked before must not land under the one picked now.
+  if (turn !== _boardTurn || !host.isConnected) return;
   const prefProvider = appSettings.preferred_provider || "gemini";
   const prefKeyFailed =
     appSettings.engines?.[prefProvider]?.last_test?.ok === false;
@@ -15677,6 +15711,7 @@ async function renderBoardPanels(specId) {
     };
 
     const runGenerate = async (btn, idleLabel, renderPrompt = "") => {
+      if (generatingTake(specId, p.id)) { toast(`${p.id} is already rendering`, true); return; }
       btn.disabled = true;
       btn.textContent = "Generating…";
       const modelSel = $("[data-f=model]", card);
@@ -15689,7 +15724,8 @@ async function renderBoardPanels(specId) {
         `${renderPrompt ? " from your edited prose" : ""}…`,
         "", () => ctrl.abort());
       const before = new Set(panelCands.map(c => c.candidate_id));
-      const pendId = addPendingTake(specId, p.id, `PAINTING — NEW TAKE · ${size}`);
+      const pendId = addPendingTake(specId, p.id, `PAINTING — NEW TAKE · ${size}`, true);
+      syncGenerateButtons(specId, p.id);
       const finish = () => { busy.done(); btn.disabled = false; btn.textContent = idleLabel;
         removePendingTake(specId, p.id, pendId); };
       const landed = cand => {
@@ -15718,7 +15754,7 @@ async function renderBoardPanels(specId) {
       } catch (err) {
         if (err.name === "AbortError") {
           finish();
-          toast("Canceled");
+          toast("Stopped waiting. The render keeps going and its take will appear here.");
           return;
         }
         // A cut connection — a gateway 502/504 on a long render, or a dropped
@@ -15731,7 +15767,7 @@ async function renderBoardPanels(specId) {
             { signal: ctrl.signal });
           if (ctrl.signal.aborted) {
             finish();
-            toast("Canceled");
+            toast("Stopped waiting. The render keeps going and its take will appear here.");
             return;
           }
           if (fresh) { landed(fresh); return; }
@@ -15758,8 +15794,14 @@ async function renderBoardPanels(specId) {
       }
     };
 
-    $("[data-f=generate]", card).onclick = (e) =>
-      runGenerate(e.target, workOrder ? "Generate first take" : "Generate candidate");
+    const genBtn = $("[data-f=generate]", card);
+    genBtn.dataset.genFor = `${specId}/${p.id}`;
+    genBtn.dataset.idle = genBtn.textContent.trim();
+    if (generatingTake(specId, p.id)) {
+      genBtn.disabled = true;
+      genBtn.textContent = "Generating…";
+    }
+    genBtn.onclick = () => runGenerate(genBtn, genBtn.dataset.idle);
 
     $("[data-f=prose]", card).onclick = async (e) => {
       const btn = e.target;
@@ -17954,7 +17996,7 @@ async function renderArrangeRoom(sheetId, host, onClose) {
       const body = { scale: 0.12,
         look: c.key ? { key: c.key, options: c.key === selKey ? opts : {} } : null };
       const r = await fetch(`/api/sheets/${sheetId}/render`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", ...tabStamp() },
         body: JSON.stringify(body) });
       const holder = cardImg(c.key);
       if (!holder) return;

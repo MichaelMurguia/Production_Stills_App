@@ -23,7 +23,7 @@ JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 class RenderResilienceWiring(unittest.TestCase):
     def test_api_tags_gateway_errors(self):
         i = JS.index("async function api(")
-        block = JS[i:i + 900]
+        block = JS[i:JS.index("\n}\n", i)]
         self.assertIn("err.gateway = !(data && data.detail)", block,
                       "api() must mark errors with no app JSON detail as gateway cuts")
         self.assertIn("err.status = res.status", block)

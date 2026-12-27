@@ -18,20 +18,12 @@ sys.path.insert(0, str(ROOT))
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 
 
-class ReviseModalPins(unittest.TestCase):
-    def test_the_modal_asks_the_users_own_question(self):
-        self.assertIn("What panels would you like to include in revision", JS)
-
-    def test_the_scope_rides_the_post(self):
-        self.assertIn("revise_panels: ids", JS)
-
-    def test_nothing_prechecked_and_confirm_gated_at_zero(self):
-        self.assertIn("NOTHING REVISED YET — CHECK AT LEAST ONE PANEL", JS)
-        self.assertIn('disabled = n === 0', JS)
-        self.assertIn(">Select all<", JS)
-
-    def test_the_counter_states_both_halves(self):
-        self.assertIn("PANELS REVISED · ", JS)
+class CreateRevisionIsRetired(unittest.TestCase):
+    def test_no_page_offers_it(self):
+        """2026-12-27: an open draft revision replaced the locked sheet at
+        the next start, so nothing makes one any more."""
+        for gone in ("Create revision", "/revise`", "sp-revise", "lock-revise"):
+            self.assertNotIn(gone, JS)
 
 
 class CarriedRowPins(unittest.TestCase):

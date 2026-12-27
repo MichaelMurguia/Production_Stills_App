@@ -75,7 +75,7 @@ Your browser opens at `http://127.0.0.1:8765`. Close the console window to stop 
 | M3 — Panel generation (Gemini / GPT Image 2 / ChatGPT pipeline, selectable per generation) | ✅ Built — needs a Google Gemini and/or OpenAI API key |
 | M4 — Automated image audit (Claude vision) | Deliberately skipped — the director is the audit; revisit only as drift comparison |
 | M5 — 4K board assembly + typography + derived strips + slot map (no upscaling); layout arranged in the composer since 2026-08-10 | ✅ Built |
-| M6 — Revision workflow (Create revision, Unlock & edit with canon guards, journaled) | ✅ Built |
+| M6 — Unlock & edit with canon guards, journaled (Create revision retired 2026-12-27) | ✅ Built |
 | M7 — Region repair (paint a mask, describe the change, pick the engine — GPT Image 2 true masked edit or Gemini guided edit; result is a new take) | ✅ Built |
 | M8 — Activity log + debrief surfaces (`data/activity_log.jsonl` flight recorder; Recent feed, blockers, stage summary in-app; Claude reads the log on request) | ✅ Built |
 | 2026-07-29 — Plan v3 UI (five-stage band, judging room, screenplay coverage + citation re-check, canonical design system, in-app dialogs) | ✅ Built |
@@ -238,15 +238,14 @@ design ruling — spec in `TUTORIAL_DESIGN_BRIEF.md`.
 - Unsupported objects can never pass validation (`unsupported_max` is pinned to 0).
 - Approved references have locked role assignments.
 - Rejected references are quarantined on disk.
-- Approved specs are hash-locked; to edit one, either **Create revision** (keeps
-  the approved version as history) or **Unlock & edit** (voids the approval —
+- Approved specs are hash-locked; to edit one, use **Unlock & edit** (voids the approval —
   journaled in the approval log — and returns the spec to DRAFT for in-place
   editing; re-approving mints a new hash, and existing candidates keep the hash
   they were generated against).
 - **The upstream promise:** nothing upstream of an approval can ever change. A
   spec with APPROVED candidates or boards refuses both unlock and deletion —
   approved canon is immutable together with the exact spec it was approved
-  against. To edit anyway, either create a revision, or first reject that
+  against. To edit anyway, first reject that
   approved output (an explicit, journaled act of destruction).
 - Every approval is timestamped in the approval log.
 

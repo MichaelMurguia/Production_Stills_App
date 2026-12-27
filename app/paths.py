@@ -176,10 +176,8 @@ def _project_name(base: Path, fallback: str) -> str:
 
 
 def save_active_project(slug: str) -> None:
-    import json as _json
-    HOME.mkdir(parents=True, exist_ok=True)
-    ACTIVE_PROJECT_FILE.write_text(
-        _json.dumps({"slug": slug}) + "\n", encoding="utf-8")
+    from . import store   # at call time: store imports this module
+    store._atomic_write_json(ACTIVE_PROJECT_FILE, {"slug": slug})
 
 
 def _load_active_project() -> str:

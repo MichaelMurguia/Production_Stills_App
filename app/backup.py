@@ -16,7 +16,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from . import paths
+from . import paths, store
 
 # Refuse absurd archives before extraction: per-member and total caps.
 MAX_MEMBER_BYTES = 500 * 1024 * 1024
@@ -82,8 +82,7 @@ def _record_backup(base: Path) -> None:
         meta = _read_project_meta(base)
         meta["last_backup_at"] = dt.datetime.now(dt.timezone.utc).isoformat(
             timespec="seconds")
-        (base / "project.json").write_text(
-            json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        store._atomic_write_json(base / "project.json", meta)
     except Exception:
         pass
 
@@ -220,7 +219,6 @@ def import_into(slug: str, payload: bytes) -> dict:
             f"is {storage.human(len(payload))}. Free space first — the import "
             "was not started and nothing was changed.")
     safety.write_bytes(payload)
-    _prune_safety_zips(base)
 
     staging = base / ".import-staging"
     trash = base / ".import-replaced"
@@ -256,9 +254,11 @@ def import_into(slug: str, payload: bytes) -> dict:
     # the old stamp described work that is no longer here. Clearing it makes
     # the shelf's care line tell the truth and asks for a fresh backup.
     meta.pop("last_backup_at", None)
-    (base / "project.json").write_text(
-        json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    store._atomic_write_json(base / "project.json", meta)
 
+    # Only now. Pruned before the swap, an import that then failed had
+    # already deleted the last good copy.
+    _prune_safety_zips(base)
     return {"slug": slug, "name": meta["name"], "imported_from": source_name,
             "files": len(members), "safety_zip": safety.name}
 
@@ -305,8 +305,7 @@ def restore_backup(payload: bytes) -> dict:
         meta = _read_project_meta(staging)
         meta["name"] = name
         meta["restored_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-        (staging / "project.json").write_text(
-            json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        store._atomic_write_json(staging / "project.json", meta)
         staging.rename(dest)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)

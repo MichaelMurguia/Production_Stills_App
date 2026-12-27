@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import re
+import urllib.parse
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -353,9 +354,8 @@ def api_create_project(body: dict) -> dict:
         raise HTTPException(409, f"a production already exists at: {slug}")
     d = paths.PROJECTS_DIR / slug
     d.mkdir(parents=True)
-    (d / "project.json").write_text(
-        json.dumps({"name": name, "created_at": store.utcnow()}, indent=2) + "\n",
-        encoding="utf-8")
+    store._atomic_write_json(d / "project.json",
+                             {"name": name, "created_at": store.utcnow()})
     _switch_project(slug)
     return {"active": paths.ACTIVE_PROJECT, "projects": paths.list_projects()}
 
@@ -383,7 +383,7 @@ def api_rename_project(body: dict) -> dict:
             meta = {}
     meta["name"] = name
     base.mkdir(parents=True, exist_ok=True)
-    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    store._atomic_write_json(meta_path, meta)
     return {"name": name, "active": paths.ACTIVE_PROJECT,
             "projects": paths.list_projects()}
 
@@ -547,8 +547,7 @@ def api_duplicate_project(body: dict) -> dict:
                             ignore=shutil.ignore_patterns("settings.json"))
     meta = {"name": name, "created_at": store.utcnow(),
             "duplicated_from": slug or "(root)"}
-    (dest / "project.json").write_text(json.dumps(meta, indent=2) + "\n",
-                                       encoding="utf-8")
+    store._atomic_write_json(dest / "project.json", meta)
     return {"slug": new_slug, "name": name, "active": paths.ACTIVE_PROJECT,
             "projects": paths.list_projects()}
 
@@ -763,7 +762,8 @@ def _warm_display_variants() -> None:
 
 
 def _err(exc: Exception) -> HTTPException:
-    codes = {KeyError: 404, FileExistsError: 409, PermissionError: 423, ValueError: 422}
+    codes = {KeyError: 404, FileExistsError: 409, PermissionError: 423, ValueError: 422,
+             store.StaleSheet: 409}
     return HTTPException(status_code=codes.get(type(exc), 500), detail=str(exc))
 
 
@@ -887,7 +887,11 @@ async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
     content = await file.read()
     if not content:
         raise HTTPException(422, "empty file")
-    record = store.set_screenplay(file.filename or "screenplay.pdf", content)
+    try:
+        record = await run_in_threadpool(
+            store.set_screenplay, file.filename or "screenplay.pdf", content)
+    except ValueError as e:
+        raise _err(e)
     # Re-search every quoted evidence citation in the new draft. Report-only:
     # specs are never auto-mutated — broken citations surface as blockers.
     if store.list_specs():
@@ -1147,16 +1151,26 @@ def api_get_spec(spec_id: str) -> dict:
                       for p in spec.get("panels", [])])
     return {"spec": spec, "locked": store.spec_locked(spec_id),
             "lock_hash": store.spec_lock_hash(spec_id),
+            "version": store.spec_version(spec),
+            # What one approval settles for the whole sheet: the editor sends
+            # these back exactly as it got them.
+            "board_level_fields": list(store.BOARD_LEVEL_FIELDS),
+            "used_panel_ids": sorted(store.panel_ids_with_takes(spec_id)),
             "bible_catalog": bible.sections_catalog(),
             "bible_inferred": bible.infer_selection(hay)}
 
 
 @app.put("/api/specs/{spec_id}")
-async def api_save_spec(spec_id: str, spec: dict) -> dict:
+def api_save_spec(spec_id: str, spec: dict, response: Response,
+                  base: str = "") -> dict:
+    """`?base=` is the version the editor opened; a sheet that has moved on
+    since answers 409. X-Sheet-Version is the version to send next time."""
     try:
-        return store.save_spec(spec_id, spec)
-    except (KeyError, ValueError, PermissionError) as e:
+        saved = store.save_spec(spec_id, spec, base)
+    except (KeyError, ValueError, PermissionError, store.StaleSheet) as e:
         raise _err(e)
+    response.headers["X-Sheet-Version"] = store.spec_version(saved)
+    return saved
 
 
 @app.post("/api/specs/{spec_id}/validate")
@@ -1173,24 +1187,6 @@ def api_approve_spec(spec_id: str) -> dict:
         return store.approve_spec(spec_id, full_validate)
     except (KeyError, ValueError, PermissionError) as e:
         raise _err(e)
-
-
-@app.post("/api/specs/{spec_id}/revise")
-async def api_revise_spec(spec_id: str, request: Request) -> dict:
-    """Clone into the next revision. Body may carry {"revise_panels":
-    ["P01", ...]} — the panels being revised; the rest are carried
-    read-only and keep feeding the unit's board. No body = all revised
-    (legacy behavior)."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    try:
-        return store.revise_spec(spec_id, (body or {}).get("revise_panels"))
-    except (KeyError, FileExistsError) as e:
-        raise _err(e)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
 
 
 @app.post("/api/specs/{spec_id}/revision-scope")
@@ -1381,6 +1377,12 @@ async def api_save_settings(body: dict) -> dict:
     for f in ("gemini_api_key", "openai_api_key", "anthropic_api_key"):
         if f in body and generate.malformed_key(str(body[f])):
             raise HTTPException(400, generate.NOT_A_KEY)
+    with paths.SWITCH_LOCK:   # two saves at once must not drop a key
+        _apply_settings(body)
+    return api_get_settings()
+
+
+def _apply_settings(body: dict) -> None:
     s = generate.load_settings()
     if "gemini_api_key" in body:
         s["gemini_api_key"] = str(body["gemini_api_key"]).strip()
@@ -1410,7 +1412,6 @@ async def api_save_settings(body: dict) -> dict:
         # Role 01's selection — empty string returns to the default.
         s["openai_chat_model"] = str(body["openai_chat_model"]).strip()
     generate.save_settings(s)
-    return api_get_settings()
 
 
 # ---------------------------------------------------------------- connectors
@@ -1811,6 +1812,7 @@ async def api_add_engine(body: dict) -> dict:
 
 
 @app.delete("/api/settings/engines/{eid}")
+@store.writes
 def api_delete_engine(eid: str) -> dict:
     s = generate.load_settings()
     engines = s.get("custom_engines", [])
@@ -1824,6 +1826,7 @@ def api_delete_engine(eid: str) -> dict:
     return api_get_settings()
 
 
+@store.writes
 def _record_engine_test(provider: str, ok: bool, detail: str = "") -> None:
     s = generate.load_settings()
     tests = s.get("engine_tests", {})
@@ -2090,12 +2093,17 @@ def api_list_candidates(spec_id: str, scope: str = "") -> list[dict]:
     unit — ordered revision-major, oldest first, each row annotated
     spec_id + revision, so a newest-wins fold over the list is correct
     (one board per unit, 2026-08-13)."""
+    # `rendered_spec` is the approval's own record, a whole sheet per take;
+    # no page reads it, so it stays out of the list.
+    def rows(sid: str) -> list[dict]:
+        return [{k: v for k, v in c.items() if k != "rendered_spec"}
+                for c in generate.list_candidates(sid)]
     if scope != "base":
-        return generate.list_candidates(spec_id)
+        return rows(spec_id)
     from . import revisions
     out = []
     for rid in revisions.revisions_of(revisions.base_of(spec_id)):
-        for c in generate.list_candidates(rid):
+        for c in rows(rid):
             out.append({**c, "spec_id": rid,
                         "revision": revisions.revision_of(rid)})
     return out
@@ -2917,18 +2925,22 @@ async def api_wizard_analyze(body: dict) -> dict:
         raise HTTPException(502, f"screenplay analysis failed: {e}")
     # Re-run merge: confirmed languages/environments and answered questions
     # survive; the fresh read's new finds arrive PROPOSED (Gap 5 rulings).
-    analysis = wizard.merge_analysis(store.load_wizard_analysis() or {}, analysis)
+    fresh = analysis
+    analysis = wizard.merge_analysis(store.load_wizard_analysis() or {}, fresh)
     # Faction self-check — one extra cheap pass. Its failure degrades
     # silently to the main result; the read itself is already valid.
     try:
         proposed = await run_in_threadpool(
             wizard.faction_self_check, analysis, provider)
-        have = {str(w.get("name", "")).casefold()
-                for w in analysis.get("design_worlds", [])}
-        analysis.setdefault("design_worlds", []).extend(
-            m for m in proposed if m["name"].casefold() not in have)
     except Exception:
-        pass
+        proposed = []
+    # Merged again with what is saved NOW: the self-check is a model call,
+    # and an edit made while it ran must not be written over.
+    analysis = wizard.merge_analysis(store.load_wizard_analysis() or {}, fresh)
+    have = {str(w.get("name", "")).casefold()
+            for w in analysis.get("design_worlds", [])}
+    analysis.setdefault("design_worlds", []).extend(
+        m for m in proposed if m["name"].casefold() not in have)
     analysis["analyzed_at"] = store.utcnow()
     sp = store.load_app_state().get("screenplay") or {}
     analysis["screenplay"] = sp.get("file", "")
@@ -3072,10 +3084,11 @@ async def api_save_interview(body: dict) -> dict:
     # Only the fields SENT change (2026-10-16). It replaced the whole file,
     # so the anchors' own save — which never sends Time and Place — would
     # have wiped them.
-    fields = api_get_interview()
-    fields.update({k: str(body.get(k, "")).strip() for k in _INTERVIEW_FIELDS if k in body})
-    paths.ensure_dirs()
-    store._atomic_write_json(_interview_path(), fields)
+    with paths.SWITCH_LOCK:   # the world build fills these too
+        fields = api_get_interview()
+        fields.update({k: str(body.get(k, "")).strip() for k in _INTERVIEW_FIELDS if k in body})
+        paths.ensure_dirs()
+        store._atomic_write_json(_interview_path(), fields)
     # Changing the rendering style rewrites the bible's Rendering Language
     # (user ruling 2026-08-22: "if a rendering style is changed after the
     # Art Direction Bible was generated, the bible needs to update"). It
@@ -3430,7 +3443,54 @@ class PinProduction:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         with paths.pinned():
-            await self.app(scope, receive, send)
+            here = paths.ACTIVE_PROJECT
+            tag = _production_tag(here).encode("latin-1")
+            said = next((v for k, v in scope["headers"]
+                         if k == b"x-production"), None)
+            if said not in (None, tag) and not _any_production(scope):
+                return await JSONResponse(
+                    {"detail": _other_production(said, here)}, 409)(
+                        scope, receive, send)
+
+            async def tagged(message):
+                if message["type"] == "http.response.start":
+                    message = {**message, "headers": [
+                        *message.get("headers", ()), (b"x-production", tag)]}
+                await send(message)
+            await self.app(scope, receive, tagged)
+
+
+# Which production a page is showing. Every answer names it, the page keeps
+# the first one it hears and sends it back with every call, and a call about
+# a production that is no longer the open one is refused. Without it, a tab
+# left open on one production saved into whichever was opened last.
+def _production_tag(slug: str) -> str:
+    return urllib.parse.quote(slug, safe="") or "(main)"
+
+
+def _any_production(scope) -> bool:
+    """Calls that are not about the open production: the shelf, and opening
+    another one, which is the way out of the refusal."""
+    path = scope["path"]
+    return (not path.startswith("/api/") or path == "/api/projects/activate"
+            or (scope["method"] in ("GET", "HEAD")
+                and path.startswith("/api/projects")))
+
+
+def _other_production(said: bytes, here: str) -> str:
+    slug = urllib.parse.unquote(said.decode("latin-1"))
+    slug = "" if slug == "(main)" else slug
+
+    def name(s: str) -> str:
+        try:
+            if s:
+                paths.safe_id(s)
+            return paths._project_name(paths._project_base(s),
+                                       s or "Untitled Production")
+        except (KeyError, ValueError):
+            return "another production"
+    return (f"This tab is showing {name(slug)}, but {name(here)} is open now. "
+            f"Nothing was saved. Open {name(slug)} again to carry on here.")
 
 
 app.add_middleware(PinProduction)

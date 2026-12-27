@@ -27,13 +27,28 @@ from . import paths
 _REV_SUFFIX = re.compile(r"_R(\d+)$")
 
 
+def _own_breakdown(spec_id: str) -> bool:
+    """HANGAR_R2 can simply be what someone named a breakdown. A revision
+    says so inside: it names the sheet it came from, or carries a revision
+    number above 1. Going by the name alone folded two unrelated breakdowns
+    into one at the next start (found 2026-12-27)."""
+    try:
+        doc = json.loads(_spec_path(spec_id).read_text(encoding="utf-8"))
+        return not doc.get("revised_from") and int(doc.get("revision") or 1) < 2
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False   # no sheet of its own: a folded revision's old id
+
+
 def base_of(spec_id: str) -> str:
-    return _REV_SUFFIX.sub("", str(spec_id))
+    sid = str(spec_id)
+    if _REV_SUFFIX.search(sid) and not _own_breakdown(sid):
+        return _REV_SUFFIX.sub("", sid)
+    return sid
 
 
 def revision_of(spec_id: str) -> int:
     m = _REV_SUFFIX.search(str(spec_id))
-    return int(m.group(1)) if m else 1
+    return int(m.group(1)) if m and not _own_breakdown(str(spec_id)) else 1
 
 
 def revisions_of(base: str) -> list[str]:
@@ -46,7 +61,7 @@ def revisions_of(base: str) -> list[str]:
         for p in sorted(paths.SPECS_DIR.glob(f"{base}*.json")):
             if p.name == "locks.json":
                 continue
-            if pat.fullmatch(p.stem):
+            if pat.fullmatch(p.stem) and base_of(p.stem) == base:
                 out.append(p.stem)
     return sorted(out, key=revision_of)
 
@@ -256,6 +271,16 @@ def _takes_in(spec_id: str) -> list[dict]:
     return out
 
 
+def draft_over_locked(revs: list[str]) -> bool:
+    """The newest revision is an unapproved draft and an older one is
+    locked. Folding it would put the draft in the locked sheet's place,
+    lock and all, with nothing having checked it."""
+    from . import store
+    locks = store._load_locks()
+    return (len(revs) > 1 and revs[-1] not in locks
+            and any(r in locks for r in revs))
+
+
 def consolidation_plan(base: str) -> dict:
     """What collapsing this unit would do, stated before it is done.
 
@@ -281,9 +306,10 @@ def consolidation_plan(base: str) -> dict:
         "base": base,
         "revisions": rows,
         "content_from": living,
-        "can_consolidate": len(revs) > 1,
-        "why_not": "" if len(revs) > 1 else
-                   f"{base} is already one breakdown.",
+        "can_consolidate": len(revs) > 1 and not draft_over_locked(revs),
+        "why_not": (f"{base} is already one breakdown." if len(revs) < 2 else
+                    f"{living} is still a draft — approve or delete it first."
+                    if draft_over_locked(revs) else ""),
     }
 
 
@@ -302,6 +328,9 @@ def consolidate(base: str) -> dict:
     if len(revs) < 2:
         raise ValueError(f"{base} is already one breakdown — nothing to "
                          "consolidate.")
+    if draft_over_locked(revs):
+        raise ValueError(f"{revs[-1]} is still a draft and an older version "
+                         "is locked — approve or delete the draft first.")
     living_id = revs[-1]
     living = store.get_spec(living_id)
     if not living:
@@ -378,7 +407,7 @@ def consolidate(base: str) -> dict:
                               "collapsed": list(revs)}
 
     from common import stable_hash  # scripts/common.py via paths sys.path hook
-    prev = locks.get(living_id) or locks.get(base) or {}
+    prev = locks.get(living_id) or {}
     was_locked = bool(prev)
     store._atomic_write_json(_spec_path(base), living)
 
@@ -457,7 +486,10 @@ def migrate_all_projects() -> list[dict]:
                                 for p in paths.SPECS_DIR.glob("*.json")
                                 if p.name != "locks.json"})
                 for b in bases:
-                    if len(revisions_of(b)) < 2:
+                    revs = revisions_of(b)
+                    # A draft over a locked sheet waits: both stay as they
+                    # are until the draft is approved or deleted.
+                    if len(revs) < 2 or draft_over_locked(revs):
                         continue
                     try:
                         r = consolidate(b)

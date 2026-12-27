@@ -223,6 +223,13 @@ def blocking() -> list[dict]:
     except Exception:  # noqa: BLE001 — an advisory row must never break the list
         pass
 
+    for t in generate.unreadable_takes():
+        out.append({
+            "kind": "CARE", "action": "boards", "spec_id": t["spec_id"],
+            "text": f"{t['candidate_id']} in {t['spec_id']} is damaged and is "
+                    "left out of its panel. Its picture is still on disk.",
+        })
+
     # Backup reminder — advisory, always last so it never outranks real
     # blockers. Only projects with content deserve the nag.
     if app_state.get("screenplay") or specs:

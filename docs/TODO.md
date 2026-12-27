@@ -28,7 +28,8 @@ reduces exactly to "newest approved take per panel". No skipped chain
 exists on this machine, and F23 shipped so a future one is visible.
 
 What is left is the refactor. Order: `assemble.py` first behind those
-tests, then the routes, then the UI half (`Create revision`, `Also
+tests, then the routes, then `store.revise_spec` (no route or button
+reaches it since 2026-12-27) and the UI half (`Also
 revise`, `revision_scope`, `FROM R(n)` chips, `SLOT_OFFERED`, `Keep`,
 `board-keeps`), then delete `app/revisions.py`.
 

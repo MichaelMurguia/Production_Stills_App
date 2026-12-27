@@ -366,9 +366,8 @@ lacking a PASS row (missing, HOLD, and REMOVE all block), allocation ≠
 **Approve & lock** stays disabled. These are the same rules the server
 enforces; the strip just tells you before the button does.
 
-**After locking**: locked breakdowns are read-only. **Create revision** copies
-into a new numbered breakdown (the approved version stays as history);
-**Unlock & edit** voids the approval (journaled) — and is refused while any
+**After locking**: a panel with an approved take is frozen; the others can
+still be edited and saved. **Unlock & edit** voids the approval (journaled) — and is refused while any
 approved candidate or board depends on the breakdown. **Delete** removes a breakdown
 and all its takes, with the same canon guard.
 

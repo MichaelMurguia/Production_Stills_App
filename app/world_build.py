@@ -257,6 +257,7 @@ def _build(slug: str, sha: str) -> None:
 
 # ------------------------------------------------------------------- steps
 
+@store.writes
 def _step_confirm(run: _Run) -> str:
     a = store.load_wizard_analysis() or {}
     n = 0
@@ -280,15 +281,22 @@ def _step_anchors(run: _Run) -> str:
         return "already set"
     got = wizard.suggest_anchors(generate.narrative_default())
     props = got.get("proposals") or {}
-    set_ = []
+    set_, found = [], {}
     for p in empty:
         val = str((props.get(p) or {}).get("value", "")).strip()
         if val:
-            answers[ANCHOR_FIELDS[p]] = val
-            set_.append((props.get(p) or {}).get("name") or p)
+            found[ANCHOR_FIELDS[p]] = (val, (props.get(p) or {}).get("name") or p)
     run.guard()
-    store._atomic_write_json(paths.DATA / "interview.json", answers)
-    bible.sync_from_anchors()
+    # Read again: the model took a while, and the director may have answered
+    # meanwhile. Only what is STILL empty is filled.
+    with paths.SWITCH_LOCK:
+        answers = store.interview_answers()
+        for field, (val, name) in found.items():
+            if not answers.get(field, "").strip():
+                answers[field] = val
+                set_.append(name)
+        store._atomic_write_json(paths.DATA / "interview.json", answers)
+        bible.sync_from_anchors()
     return ", ".join(set_) if set_ else "no proposal"
 
 
@@ -325,9 +333,15 @@ def _step_bible(run: _Run) -> str:
         text = str(r.get("markdown", "")).strip()
         if not text:
             raise RuntimeError("the drafter returned an empty Bible")
-        run.guard()
-        bible.save_document(text)
-        said.append(f"written by {r.get('model') or 'the model'}")
+        # Saved before asking whether the production was switched: this
+        # build is held on its own, so the finished, paid-for Bible lands
+        # at home either way. One written by hand meanwhile stays.
+        with paths.SWITCH_LOCK:
+            if bible.load_text().strip():
+                said.append("already written")
+            else:
+                bible.save_document(text)
+                said.append(f"written by {r.get('model') or 'the model'}")
     else:
         said.append("already written")
     # Every card is drawn from its own Bible section, and a Bible already

@@ -200,6 +200,23 @@ nothing is lost either way.
 Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/app.js::Previous picture`
 Tested by: `tests/test_world_fidelity.py`
 
+## 21. Saved work is never quietly replaced
+
+- A page saves only into the production it is showing. If another one has
+  been opened since, the save is refused.
+- A breakdown saved from an old copy is refused, never written over the
+  newer one.
+- An unapproved draft never takes a locked breakdown's place.
+- A panel's id is not given to a new panel while takes carry it.
+- An approval records the breakdown the picture was rendered from, not a
+  later edit of it.
+- A new screenplay is read before it replaces the old one.
+- One production has one writer at a time, and a file is replaced whole or
+  not at all.
+
+Enforced by: `app/main.py::class PinProduction`, `app/store.py::class StaleSheet`, `app/revisions.py::def draft_over_locked`, `app/store.py::def panel_ids_with_takes`, `app/generate.py::"rendered_spec"`, `app/store.py::def set_screenplay`, `app/store.py::def writes`, `app/store.py::def _atomic_write_text`
+Tested by: `tests/test_saved_work_is_protected.py`
+
 ---
 
 ## The dev key-guard

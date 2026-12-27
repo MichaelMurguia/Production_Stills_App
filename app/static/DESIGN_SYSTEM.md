@@ -788,7 +788,7 @@ action. Approve & lock disabled while it shows.
 
 **Lock strip** (`.gate-strip.lock-strip`). The gate strip vocabulary in grey
 (`--line` left border, Courier `--ink-dim` LOCKED label) stating why editing
-is off, with the resolving actions inline (Create revision / Unlock & edit).
+is off, with the resolving action inline (Unlock & edit).
 Amber gate = "cannot proceed forward"; grey lock = "cannot edit backward."
 Any state that hides controls must surface one of the two.
 
@@ -2213,11 +2213,13 @@ different vocabularies, and a ruling for one is not a ruling for the other.
 | 2026-10-21 | **A card states its Bible standing** (user-directed: "many images not rendered, design languages, environments"). An uncovered design-language or environment tile carries `NOT IN THE BIBLE` (or `LOOKS LIKE <OTHER>`) in its `.pd-kick`; the world view's `.lang-shot` says the same instead of `NO PANELS YET`. Its item page shows the state as a `.wv-tag` beside ghost `Add to the Bible` (and `Merge into <other>` for a likely duplicate) in place of Regenerate. | Production Design overview tiles, the item page, the world view's cards | Built from canon — review placement/copy only. Whether the tile kicker is enough, or the tile wants the hatch plus a tag; the short `NEEDS BIBLE` / `REPEAT` on narrow language tiles and their 8px scrim padding (UNCANONIZED). |
 | 2026-10-21 | **Previous picture** (user-directed, rule 20: a redraw never destroys the picture it replaces). Ghost `Previous picture` in `.pd-item-acts` when a card has an earlier thumbnail; it swaps them. | Design-language and environment item pages | Built from canon — review placement/copy only. |
 | 2026-10-21 | **ALTERED row on the character page** (user-directed: "The Genetics are human and not described that way"). A second `.cd-heritage` row under HERITAGE: kicker `ALTERED`, the screenplay's changes to the body, Courier basis `FROM THE SCREENPLAY` / `YOUR CHOICE`; shown only when there is something to say. Set or cleared in the Heritage modal's new `Altered body` field. | Character page | Built from canon — review placement/copy only. Whether ALTERED belongs in the heritage row or beside the description. |
+| 2026-12-27 | **Protecting saved work** (user: "Start with protecting the work"): Generate reads `Generating…` and stays off through a redraw while its take renders; `Create revision` is gone from the lock strip and step 07; refusals are toasts (a sheet changed elsewhere, a tab on another production, a file that is not a screenplay); a damaged take is a CARE row on Status. | Panels, Breakdowns, Status | Built from canon — review placement/copy only |
 
 ---
 
 ## Changelog
 
+- **2026-12-27** — RETIRED: `Create revision` (lock strip, step 07 and its panel-scope dialog). An open draft revision replaced the locked sheet at the next start.
 - **2026-10-21** — Card Bible standing (`NOT IN THE BIBLE` / `LOOKS LIKE …` in `.pd-kick` and `.lang-shot`; `.wv-tag` + `Add to the Bible` / `Merge into …` on item pages), `Previous picture`, the `ALTERED` row and `Altered body` field. Narrow language tiles carry the short form (`NEEDS BIBLE` / `REPEAT`, the sentence in the tile's title) and `.pd-langs .pd-scrim` gives them 8px side padding (UNCANONIZED).
 - **2026-10-17** — References panel on the Screenplay page (`.story-ref`, `.story-refs-add`).
 - **2026-10-17** — Anchor picker: picture → lightbox, `.pd-use` chooses. Story examples carry no style anchor (plain-realism baseline).

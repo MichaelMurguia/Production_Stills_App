@@ -319,6 +319,7 @@ class TheScreenplayIsTheSource(_Home):
         self.assertGreater(insights.subject_evidence("Dr. Adaeze Oyelaran")["scenes"], 1)
 
     def test_an_unread_project_answers_zero_rather_than_failing(self):
+        store.update_app_state(lambda s: s.update(screenplay=None))
         self._draft("   ")
         self.assertEqual(insights.subject_evidence("Anybody")["scenes"], 0)
         self.assertEqual(insights.subject_scene_counts(["Anybody"]), {"Anybody": 0})

@@ -807,8 +807,7 @@ def carried_feedback(spec_id: str) -> list[dict]:
         for d in sorted(paths.BOARDS_DIR.iterdir()):
             if not d.is_dir() or revisions.base_of(d.name) != base:
                 continue
-            for meta in sorted(d.glob("CAND-*.json")):
-                r = json.loads(meta.read_text(encoding="utf-8"))
+            for r in list_candidates(d.name):
                 if (r.get("status") == "REJECTED"
                         and str(r.get("status_reason", "")).strip()):
                     items.append({"source": str(r.get("candidate_id", "")),
@@ -819,6 +818,7 @@ def carried_feedback(spec_id: str) -> list[dict]:
     return sorted(items, key=lambda i: i["source"], reverse=True)
 
 
+@store.writes
 def edit_feedback(spec_id: str, cand_id: str, reason: str) -> dict:
     """Rewrite a rejection note in place — on the live record, or on the
     archive rows a deleted take left behind. The note keeps carrying with
@@ -834,9 +834,7 @@ def edit_feedback(spec_id: str, cand_id: str, reason: str) -> dict:
         old = record["status_reason"]
         record["status_reason"] = reason
         record["updated_at"] = store.utcnow()
-        (_spec_board_dir(spec_id) / f"{cand_id}.json").write_text(
-            json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8")
+        store._atomic_write_json(_spec_board_dir(spec_id) / f"{cand_id}.json", record)
         touched = True
     else:
         p = _feedback_archive_path()
@@ -857,6 +855,7 @@ def edit_feedback(spec_id: str, cand_id: str, reason: str) -> dict:
     return {"candidate_id": cand_id, "reason": reason}
 
 
+@store.writes
 def delete_feedback(spec_id: str, cand_id: str) -> dict:
     """Remove a rejection note from every future prompt — an explicit,
     logged user act, never a side effect (user ruling 2026-08-13: notes
@@ -869,9 +868,7 @@ def delete_feedback(spec_id: str, cand_id: str) -> dict:
         old = record["status_reason"]
         record["status_reason"] = ""
         record["updated_at"] = store.utcnow()
-        (_spec_board_dir(spec_id) / f"{cand_id}.json").write_text(
-            json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8")
+        store._atomic_write_json(_spec_board_dir(spec_id) / f"{cand_id}.json", record)
         touched = True
     else:
         p = _feedback_archive_path()
@@ -924,8 +921,7 @@ def rejection_feedback(spec_id: str, panel_id: str) -> list[str]:
         for d in sorted(paths.BOARDS_DIR.iterdir()):
             if not d.is_dir() or revisions.base_of(d.name) != base:
                 continue
-            for meta in sorted(d.glob("CAND-*.json")):
-                r = json.loads(meta.read_text(encoding="utf-8"))
+            for r in list_candidates(d.name):
                 if (r.get("status") == "REJECTED" and r.get("panel_id") == panel_id
                         and not r.get("feedback_retired")):
                     pairs.append((str(r.get("candidate_id", "")),
@@ -1996,10 +1992,30 @@ def list_candidates(spec_id: str) -> list[dict]:
     d = paths.BOARDS_DIR / paths.safe_id(spec_id)
     if not d.exists():
         return []
+    return [r for _, r in _take_records(d) if r is not None]
+
+
+def _take_records(d: Path) -> list[tuple[Path, dict | None]]:
+    """Every take in one folder, None where the file cannot be read. One
+    damaged record used to stop the whole panel page opening, every other
+    take with it."""
     out = []
     for meta in sorted(d.glob("CAND-*.json")):
-        out.append(json.loads(meta.read_text(encoding="utf-8")))
+        try:
+            rec = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = None
+        out.append((meta, rec if isinstance(rec, dict) else None))
     return out
+
+
+def unreadable_takes() -> list[dict]:
+    """The takes the lists above leave out, so Status can name them."""
+    if not paths.BOARDS_DIR.exists():
+        return []
+    return [{"spec_id": d.name, "candidate_id": p.stem}
+            for d in sorted(paths.BOARDS_DIR.iterdir()) if d.is_dir()
+            for p, r in _take_records(d) if r is None]
 
 
 def get_candidate(spec_id: str, cand_id: str) -> dict | None:
@@ -3107,6 +3123,8 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
         "candidate_id": new_id,
         "specification_id": spec_id,
         "spec_hash": stable_hash(spec) if spec else src.get("spec_hash", ""),
+        "rendered_spec": (src.get("rendered_spec")
+                          or approval_snapshot(spec, src.get("panel_id", ""))),
         "panel_id": src.get("panel_id", ""),
         "kind": "repair",
         "repaired_from": cand_id,
@@ -3125,8 +3143,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                         + (f" — {notes}" if notes else "")),
         "created_at": store.utcnow(),
     }
-    (d / f"{new_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{new_id}.json", record)
     return record
 
 
@@ -3244,6 +3261,8 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
         "candidate_id": new_id,
         "specification_id": spec_id,
         "spec_hash": stable_hash(spec) if spec else src.get("spec_hash", ""),
+        "rendered_spec": (src.get("rendered_spec")
+                          or approval_snapshot(spec, src.get("panel_id", ""))),
         "panel_id": src.get("panel_id", ""),
         "kind": "rerender",
         "rerendered_from": cand_id,
@@ -3260,8 +3279,7 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
                         f"({src_w}x{src_h} source)" + (f" — {notes}" if notes else "")),
         "created_at": store.utcnow(),
     }
-    (d / f"{new_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{new_id}.json", record)
     return record
 
 
@@ -3471,6 +3489,9 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         # Built from the text that was SENT, not from the panel's current
         # fields — those differ whenever a saved prompt is in force.
         "camera_recipe": _rec_stamp(panel, override or prompt),
+        # The sheet as it was when this was painted. Approving it later
+        # freezes THIS, not whatever the sheet says by then.
+        "rendered_spec": approval_snapshot(spec, panel_id),
         "panel_id": panel_id,
         "status": "CANDIDATE",
         "provider": provider,
@@ -3504,11 +3525,11 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         record["prompt_override_scope"] = (
             "panel" if override == str(panel.get("prompt_override", "")).strip()
             else "take")
-    (d / f"{cand_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{cand_id}.json", record)
     return record
 
 
+@store.writes
 def mark_promoted(spec_id: str, cand_id: str, ref_id: str) -> None:
     """Back-link a promoted take to the reference it became, so the judging
     room can badge it."""
@@ -3516,10 +3537,10 @@ def mark_promoted(spec_id: str, cand_id: str, ref_id: str) -> None:
     if record is None:
         return
     record["promoted_ref"] = ref_id
-    (paths.BOARDS_DIR / spec_id / f"{cand_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(paths.BOARDS_DIR / spec_id / f"{cand_id}.json", record)
 
 
+@store.writes
 def retire_feedback(spec_id: str, cand_id: str, retired: bool = True) -> dict:
     """Stop (or resume) a rejection reason carrying into future prompts.
     The rejection itself is untouched — status, reason and history stay;
@@ -3530,9 +3551,7 @@ def retire_feedback(spec_id: str, cand_id: str, retired: bool = True) -> dict:
     if record is not None:
         record["feedback_retired"] = bool(retired)
         d = _spec_board_dir(spec_id)
-        (d / f"{cand_id}.json").write_text(
-            json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8")
+        store._atomic_write_json(d / f"{cand_id}.json", record)
         touched = True
     p = _feedback_archive_path()
     if p.exists():
@@ -3543,8 +3562,7 @@ def retire_feedback(spec_id: str, cand_id: str, retired: bool = True) -> dict:
                 i["feedback_retired"] = bool(retired)
                 hit = True
         if hit:
-            p.write_text(json.dumps(items, indent=2, ensure_ascii=False) + "\n",
-                         encoding="utf-8")
+            store._atomic_write_json(p, items)
             touched = True
     if not touched:
         raise KeyError(cand_id)
@@ -3697,8 +3715,7 @@ def derive_palette(spec_id: str) -> dict:
                        + ", ".join(c["candidate_id"] for c in sources),
         "created_at": store.utcnow(),
     }
-    (d / f"{cand_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{cand_id}.json", record)
     return record
 
 
@@ -3794,8 +3811,7 @@ def derive_materials(spec_id: str, provider: str = DEFAULT_PROVIDER,
         "model_notes": notes,
         "created_at": store.utcnow(),
     }
-    (d / f"{cand_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{cand_id}.json", record)
     return record
 
 
@@ -3912,6 +3928,7 @@ def approval_snapshot(spec: dict, panel_id: str) -> dict:
     }
 
 
+@store.writes
 def set_candidate_status(spec_id: str, cand_id: str, status: str, reason: str = "") -> dict:
     if status not in CANDIDATE_STATUSES:
         raise GenerationError(f"invalid status: {status}")
@@ -3930,12 +3947,19 @@ def set_candidate_status(spec_id: str, cand_id: str, status: str, reason: str = 
         # Freeze the document that produced it. Everything downstream —
         # the as-approved reading view, the drift check, the amendment
         # ledger's "which takes did this invalidate" — reads this.
+        #
+        # The sheet may have been edited since the render, so the copy made
+        # AT the render wins. A take from before that copy existed gets
+        # today's sheet, marked when it is not the one it was painted from.
         _spec = store.get_spec(spec_id)
-        if _spec is not None:
+        if record.get("rendered_spec"):
+            record["approved_spec"] = record["rendered_spec"]
+        elif _spec is not None:
             record["approved_spec"] = approval_snapshot(_spec, record["panel_id"])
+            if record.get("spec_hash") != store.spec_version(_spec):
+                record["approved_spec"]["sheet_changed_since_render"] = True
     d = paths.BOARDS_DIR / spec_id
-    (d / f"{cand_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store._atomic_write_json(d / f"{cand_id}.json", record)
     if status == "APPROVED":
         store.append_approval_log(
             f"PANEL CANDIDATE {cand_id} ({spec_id} / {record['panel_id']}) approved. "
@@ -3943,6 +3967,7 @@ def set_candidate_status(spec_id: str, cand_id: str, status: str, reason: str = 
     return record
 
 
+@store.writes
 def unapprove_candidate(spec_id: str, cand_id: str) -> dict:
     """Withdraw an approval without rejecting the take (user ruling
     2026-08-16). "I want to change the brief" is not "this render was
@@ -3960,8 +3985,7 @@ def unapprove_candidate(spec_id: str, cand_id: str) -> dict:
     record["status"] = "CANDIDATE"
     record["unapproved_at"] = store.utcnow()
     record.pop("status_reason", None)
-    (paths.BOARDS_DIR / spec_id / f"{cand_id}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
+    store._atomic_write_json(paths.BOARDS_DIR / spec_id / f"{cand_id}.json", record)
     store.append_approval_log(
         f"PANEL CANDIDATE {cand_id} ({spec_id} / {record['panel_id']}) approval "
         "WITHDRAWN — not a rejection; the take stands as a candidate, carries "

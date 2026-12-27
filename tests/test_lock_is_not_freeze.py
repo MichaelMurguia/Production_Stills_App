@@ -37,7 +37,7 @@ def editor() -> str:
 class TheServerRuleIsPerPanel(unittest.TestCase):
     def test_a_locked_save_is_filtered_not_refused(self):
         i = STORE.index("def save_spec")
-        seg = STORE[i:i + 1500]
+        seg = STORE[i:STORE.index("def approve_spec", i)]
         self.assertIn("_refuse_frozen_edits(spec_id, current, spec)", seg)
         self.assertNotIn("is already approved and locked", seg,
                          "a locked sheet is amendable, not sealed")

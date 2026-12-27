@@ -81,17 +81,15 @@ def save_document(text: str) -> int:
     the world build (2026-10-04) — and a second copy of these three steps
     is how one of them gets forgotten."""
     from . import generate, store
-    generate.save_style_bible(text.strip() + "\n")
-    sync_from_anchors()
-    state = store.load_app_state()
-    state["bible_rev"] = int(state.get("bible_rev", 0)) + 1
-    store.save_app_state(state)
-    return state["bible_rev"]
+    with paths.SWITCH_LOCK:
+        generate.save_style_bible(text.strip() + "\n")
+        sync_from_anchors()
+        return store.bump_bible_rev()
 
 
 def save_text(text: str) -> None:
-    paths.BIBLE.parent.mkdir(parents=True, exist_ok=True)
-    paths.BIBLE.write_text(text.rstrip() + "\n", encoding="utf-8")
+    from . import store
+    store._atomic_write_text(paths.BIBLE, text.rstrip() + "\n")
 
 
 def parse_sections(text: str, level: int = 2) -> dict[str, str]:
@@ -808,11 +806,9 @@ def sync_from_anchors(answers: dict = None) -> list[dict]:
     if not done:
         return []
     save_text(text)
-    state = store.load_app_state()
-    state["bible_rev"] = int(state.get("bible_rev", 0)) + 1
-    store.save_app_state(state)
+    rev = store.bump_bible_rev()
     for d in done:
-        d["rev"] = state["bible_rev"]
+        d["rev"] = rev
     return done
 
 

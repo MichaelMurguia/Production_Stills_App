@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3152 tests** across 162 files.
+**3174 tests** across 163 files.
 
 
-## Product app — 2877 tests in 140 files
+## Product app — 2899 tests in 141 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -121,12 +121,13 @@ temp home and external services are faked.
 | `test_render_resilience.py` | 6 | A cut connection must not read as a failed render (user 2026-08-09). |
 | `test_required_object_refs.py` | 12 | A required object names a subject the way the SCRIPT does (user-caught 2026-08-16: "the script specifically mentions Sal — why would the required obje |
 | `test_rescan_and_questions.py` | 34 | Rescanning swatches, answered design questions, and the hour that wasn't. |
-| `test_revision_scope_ui.py` | 14 | One board across revisions — client wiring pins (2026-08-13). |
+| `test_revision_scope_ui.py` | 11 | One board across revisions — client wiring pins (2026-08-13). |
 | `test_revisions_are_inert.py` | 8 | After consolidation the revision machinery answers nothing. |
 | `test_revisions_board.py` | 32 | One board per creative unit (user model, 2026-08-13). |
 | `test_role_head_legacy.py` | 12 | A titled reference still belongs to its family (user 2026-08-07). |
 | `test_saved_panel_prompt.py` | 23 | A hand-edited prompt can be SAVED onto the panel (user 2026-08-16: "I need to be able to Save the prompt once I edit it — explicit button"). |
 | `test_saved_prompt_follows_art_direction.py` | 12 | Regression, user-hit 2026-08-22 and reproduced end to end. |
+| `test_saved_work_is_protected.py` | 25 | Saved work is never quietly replaced (app/PRODUCT_RULES.md, rule 21). |
 | `test_scan_screenplay.py` | 32 | Tell the app anything about a panel; it re-reads the screenplay. |
 | `test_scene_anchor.py` | 14 | Scene anchor regression (user-hit 2026-08-06): a breakdown run for "INT_BRIEFING_ROOM_DAY_V01" drafted the crash site. |
 | `test_screenplay_formats.py` | 9 | The five formats the app claims, actually read. |

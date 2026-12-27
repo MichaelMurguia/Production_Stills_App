@@ -140,9 +140,7 @@ def _require_rejected(spec_id: str, cand_id: str) -> tuple[dict, dict, dict]:
 
 def _save_record(spec_id: str, record: dict) -> None:
     d = generate._spec_board_dir(spec_id)
-    (d / f"{record['candidate_id']}.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8")
+    store._atomic_write_json(d / f"{record['candidate_id']}.json", record)
 
 
 def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
