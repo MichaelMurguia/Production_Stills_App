@@ -1,11 +1,60 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
-python-multipart>=0.0.9
-pillow>=10.4
-google-genai>=2.12
-openai>=2.0
-pypdf>=4.0
+# Every version is exact, including the packages these packages pull in: a
+# studio installs what was tested, never whatever was released that morning.
+# To upgrade: docs/DEPLOYMENT.md, "Upgrading packages".
+# A second line for a package is the last version that supports Python 3.10.
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+pillow==13.0.0; python_version >= "3.11"
+pillow==12.3.0; python_version < "3.11"
+google-genai==2.33.0
+openai==3.37.0
+pypdf==6.21.2
 # Credentials at rest on a cloud studio (AES-GCM). Already present
 # transitively via google-genai -> google-auth, but declared because
 # app/secrets_at_rest.py imports it directly.
-cryptography>=42
+cryptography==50.0.2
+
+# Pulled in by the packages above.
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.15.1
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.0
+distro==1.9.0
+exceptiongroup==1.3.2; python_version < "3.11"
+google-auth==2.62.0
+h11==0.16.0
+httpcore==1.0.9
+httpcore2==2.16.0; python_version >= "3.11"
+httpcore2==2.14.0; python_version < "3.11"
+httptools==0.9.0
+httpx==0.28.1
+httpx2==2.16.0; python_version >= "3.11"
+httpx2==2.14.0; python_version < "3.11"
+idna==3.20
+jiter==0.18.0
+opentelemetry-api==1.45.1
+pyasn1==0.6.4
+pyasn1-modules==0.4.2
+pycparser==3.12; python_version >= "3.11"
+pycparser==3.11; python_version < "3.11"
+pydantic==2.14.1
+pydantic-core==2.50.1
+python-dotenv==1.2.4
+pyyaml==6.0.3
+requests==2.34.2
+sniffio==1.3.1
+starlette==1.10.0; python_version >= "3.11"
+starlette==1.7.0; python_version < "3.11"
+tenacity==9.1.4
+truststore==0.10.5
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+urllib3==2.8.0
+uvloop==0.23.0; sys_platform != "win32"
+watchfiles==1.3.0
+websockets==17.3; python_version >= "3.11"
+websockets==16.1.1; python_version < "3.11"

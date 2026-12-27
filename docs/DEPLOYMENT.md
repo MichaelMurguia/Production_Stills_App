@@ -374,14 +374,17 @@ row's `detail`; the next update run retries it), 1 = timeout. `--once` does a
 single pass. Launch it in the background and report when it returns — a
 studio that never flips means the build died, not that the release shipped.
 
-## Upgrading the store's packages
+## Upgrading packages
 
-`storefront/requirements.txt` pins every package exactly, including the ones
-the others pull in, because an automatic SQLAlchemy upgrade took the store
+`requirements.txt` (the app, so every cloud studio and the download) and
+`storefront/requirements.txt` (the store) pin every package exactly,
+including the ones the others pull in, because an automatic SQLAlchemy upgrade took the store
 down in October 2026. Nothing upgrades by itself, security fixes included, so
 upgrades are a deliberate change: edit the versions, install the file into a
-fresh Python 3.12 environment (the version CI uses), run the storefront suite
-there, and commit the file on its own so it can be reverted on its own.
+fresh Python 3.12 environment (the version CI uses), run that app's suite
+there, and commit the file on its own so it can be reverted on its own. The
+app's file must also install on Python 3.10, which `INSTALL.md` promises;
+Pillow is pinned separately for it.
 
 ## Local development
 

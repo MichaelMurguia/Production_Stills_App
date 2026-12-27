@@ -197,9 +197,13 @@ class TheLauncherIntroducesTheRightProduct(unittest.TestCase):
         for module in ("fastapi", "uvicorn", "multipart", "PIL",
                        "google.genai", "openai", "pypdf", "cryptography"):
             self.assertIn(module, probe, module)
-        declared = [ln.split(">")[0].split("=")[0].split("[")[0].strip()
-                    for ln in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
-                    if ln.strip() and not ln.startswith("#")]
+        # What we ask for, not what those packages pull in; a package pinned
+        # per Python version is still one dependency.
+        ours = (ROOT / "requirements.txt").read_text(encoding="utf-8").split(
+            "# Pulled in by the packages above.")[0]
+        declared = {ln.split("=")[0].split("[")[0].strip()
+                    for ln in ours.splitlines()
+                    if ln.strip() and not ln.startswith("#")}
         self.assertEqual(len(declared), 8,
                          "a dependency changed — update the probe in run.bat")
 
