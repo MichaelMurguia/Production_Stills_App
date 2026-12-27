@@ -187,6 +187,15 @@ def _reconcile_on_start():
 
 
 @app.on_event("startup")
+def _clock_on_start():
+    """Trials lapse and failed builds need retrying whether or not anyone
+    visits the store."""
+    import threading
+    threading.Thread(target=provisioner.run_clock, args=(threading.Event(),),
+                     daemon=True).start()
+
+
+@app.on_event("startup")
 def _fleet_update_on_start():
     """Updates follow the push (user ruling 2026-08-12): this deploy IS
     the release event, so a boot on a commit the fleet has not seen

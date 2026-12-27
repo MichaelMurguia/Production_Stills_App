@@ -16,8 +16,9 @@ from __future__ import annotations
 import re
 import secrets
 import threading
+import time
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from . import db, railway as railway_client, settings
@@ -356,7 +357,77 @@ def reconcile(railway=railway_client) -> dict:
             return out
 
 
-def _reconcile(railway, out: dict) -> dict:
+# The clock (2026-12-27). Everything else that runs reconcile is an event —
+# a deploy, a purchase, a cancellation — so on a quiet week a lapsed code
+# trial kept its studio running, and a studio that failed to build waited.
+SWEEP_EVERY = 600            # seconds between looks at the table
+_RETRY_MAX = 3600            # a row that keeps failing is tried hourly
+_retry: dict[int, tuple[float, float]] = {}  # purchase id -> (not before, wait)
+
+
+def _due(s) -> list[int]:
+    """Cloud purchases whose studio is not in the state they call for.
+    A healthy live studio is never in this list."""
+    ended = db.Purchase.status.in_(("CANCELED", "REFUNDED", "EXPIRED"))
+    return list(s.scalars(
+        select(db.Purchase.id)
+        .outerjoin(db.Workspace, db.Workspace.purchase_id == db.Purchase.id)
+        .where(db.Purchase.kind == "cloud", or_(
+            and_(db.Purchase.status == "PAID",
+                 or_(db.Workspace.id.is_(None),
+                     db.Workspace.status.in_(("PENDING", "FAILED")))),
+            and_(ended,
+                 or_(db.Workspace.status.in_(("ACTIVE", "FAILED", "PENDING")),
+                     and_(db.Workspace.erase_volume == 1,
+                          db.Workspace.railway_volume_id != "")))))))
+
+
+def sweep_due(railway=railway_client) -> dict:
+    """One tick of the clock: end what has lapsed, build what is waiting,
+    and touch nothing else. Deliberately NOT a full reconcile — that
+    re-sends variables to every live studio, and doing so on a timer could
+    restart studios people are working in."""
+    from . import trials
+    out = {"provisioned": 0, "revoked": 0, "pending": 0, "failed": 0,
+           "expired": 0}
+    if not _reconcile_lock.acquire(blocking=False):
+        return {**out, "skipped": "reconcile already running"}
+    try:
+        now = time.monotonic()
+        with db.session() as s:
+            out["expired"] = len(trials.expire_due(s))
+            due = _due(s)
+        for gone in set(_retry) - set(due):
+            del _retry[gone]
+        ready = {i for i in due if _retry.get(i, (0.0, 0.0))[0] <= now}
+        if ready:
+            _reconcile(railway, out, only=ready)
+            with db.session() as s:
+                still = ready & set(_due(s))
+            for i in still:
+                wait = min(_RETRY_MAX,
+                           _retry.get(i, (0.0, SWEEP_EVERY / 2))[1] * 2)
+                _retry[i] = (now + wait, wait)
+    finally:
+        _reconcile_lock.release()
+    if _reconcile_again.is_set():
+        reconcile(railway)  # an event arrived mid-sweep and left it to us
+    return out
+
+
+def run_clock(stop: threading.Event, railway=railway_client) -> None:
+    """Sweep every SWEEP_EVERY seconds until `stop` is set. The first sweep
+    waits a full interval: startup runs its own reconcile."""
+    while not stop.wait(SWEEP_EVERY):
+        try:
+            out = sweep_due(railway)
+            if any(out.values()):
+                print(f"[clock] {out}", flush=True)
+        except Exception as e:  # a database blip must not end the clock
+            print(f"[clock] sweep failed, will retry: {e}", flush=True)
+
+
+def _reconcile(railway, out: dict, only: set[int] | None = None) -> dict:
     with db.session() as s:
         # Code trials have no external clock — nothing but this sweep will
         # ever end one. It runs FIRST so a trial that lapsed since the last
@@ -368,6 +439,8 @@ def _reconcile(railway, out: dict) -> dict:
         cloud = s.scalars(select(db.Purchase).where(
             db.Purchase.kind == "cloud")).all()
         for purchase in cloud:
+            if only is not None and purchase.id not in only:
+                continue
             ws = ensure_workspace_row(s, purchase)
             if purchase.status == "PAID" and ws.status in ("PENDING", "FAILED"):
                 if not settings.railway_configured():

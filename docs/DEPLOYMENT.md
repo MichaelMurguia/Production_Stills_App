@@ -214,8 +214,10 @@ account page; entitlement is unaffected either way.
    **Withdraw** disables a code without touching trials already redeemed
    from it.
 
-A code trial ends on our clock: `reconcile()` sweeps expired ones on every
-run (startup, webhook, `/admin/reconcile`, naming). A card trial ends on
+A code trial ends on our clock: the store checks every ten minutes, and
+`reconcile()` also sweeps on every run (startup, webhook,
+`/admin/reconcile`, naming). When a check does something the log says
+`[clock]` and what. A card trial ends on
 Stripe's — never end one from here; cancel it in Stripe if you must.
 
 ## Cancellation (2026-12-27)
@@ -371,6 +373,15 @@ if a build FAILS. Exit 0 = all live, 2 = a build failed (check the workspace
 row's `detail`; the next update run retries it), 1 = timeout. `--once` does a
 single pass. Launch it in the background and report when it returns — a
 studio that never flips means the build died, not that the release shipped.
+
+## Upgrading the store's packages
+
+`storefront/requirements.txt` pins every package exactly, including the ones
+the others pull in, because an automatic SQLAlchemy upgrade took the store
+down in October 2026. Nothing upgrades by itself, security fixes included, so
+upgrades are a deliberate change: edit the versions, install the file into a
+fresh Python 3.12 environment (the version CI uses), run the storefront suite
+there, and commit the file on its own so it can be reverted on its own.
 
 ## Local development
 

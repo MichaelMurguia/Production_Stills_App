@@ -95,7 +95,13 @@ objects specifically so it stays caught.
 table — one tenant Railway service per PAID cloud purchase (repo root,
 `uvicorn app.main:app`, volume at `/workspace`, generated domain), deleted
 on CANCELED. It runs at startup, after cloud fulfillment, and after
-subscription webhooks; it never raises, every step is idempotent, and
+subscription webhooks. Between those events a clock (`run_clock`, started
+with the store) calls `sweep_due()` every ten minutes: it ends lapsed code
+trials, builds waiting studios and finishes failed deletions, backing off to
+hourly for a row that keeps failing. **It never touches a healthy studio**:
+a full reconcile re-sends variables to every live one, so do not put
+`reconcile()` itself on a timer. Tests: `tests/test_clock.py`. Every step is
+idempotent, and
 every failure lands on the workspace row as `detail`. The Railway GraphQL
 client (`railway.py`) is **injected**, so `tests/test_provisioner.py`
 drives the whole machine with a fake — unconfigured-gate, provision-once,
@@ -226,8 +232,8 @@ shelf life. Codes are `SB-XXXX-XXXX` over an alphabet with no I/O/0/1 —
 they get read aloud and typed by hand. Redemption needs a signed-in
 account (a trial belongs to an identity), and one live studio per account
 is enforced. There is no payment method and no Stripe object, so **nothing
-external will ever end one**: `reconcile()` calls `trials.expire_due()`
-first on every run, past-date purchases become `EXPIRED`, and the existing
+external will ever end one**: `reconcile()` and the ten-minute
+`sweep_due()` both call `trials.expire_due()` first, past-date purchases become `EXPIRED`, and the existing
 revocation branch deletes the tenant service and releases the name.
 
 A visitor who submits a code while signed out does not lose it: it rides a

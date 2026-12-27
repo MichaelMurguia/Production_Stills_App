@@ -24,7 +24,7 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3135 tests** across 160 files.
+**3144 tests** across 161 files.
 
 
 ## Product app — 2875 tests in 139 files
@@ -172,7 +172,7 @@ temp home and external services are faked.
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 
 
-## Storefront — 260 tests in 21 files
+## Storefront — 269 tests in 22 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -181,7 +181,8 @@ temp home and external services are faked.
 | `test_admin_storage.py` | 23 | Fleet storage on the admin page (user 2026-08-07). |
 | `test_audit_fixes.py` | 14 | Regression tests for the 2026-08-02 storefront audit batch: unpaid sessions never fulfill, refunds close the door, canceled services are never abandon |
 | `test_cancellation.py` | 16 | Canceling offers the work first, then deletes at once. |
-| `test_db_driver.py` | 4 | The Postgres driver is named, never left to SQLAlchemy's default. |
+| `test_clock.py` | 7 | The clock: a lapsed trial ends and a failed build is retried without anyone visiting the store, and a healthy studio is never touched by it. |
+| `test_db_driver.py` | 6 | The Postgres driver is named, never left to SQLAlchemy's default. |
 | `test_door_preview.py` | 8 | The workspace door's render preview (TAKE_ACTIONS S1). |
 | `test_fleet_autoupdate.py` | 5 | The fleet updates itself when a push deploys the storefront (user ruling 2026-08-12: "update automatically when you push changes"). |
 | `test_fulfillment.py` | 3 | Fulfillment invariants: idempotency on stripe_session_id, detached-safe returns, and Stripe-shaped (attribute-only, no dict .get()) field access. |

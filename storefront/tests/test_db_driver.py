@@ -28,6 +28,40 @@ class TheDriverIsNamed(unittest.TestCase):
         reqs = (HERE.parent / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("psycopg2-binary", reqs)
 
+    def test_every_dependency_is_pinned_exactly(self):
+        # An unpinned SQLAlchemy upgrade took the store down in October 2026.
+        reqs = (HERE.parent / "requirements.txt").read_text(encoding="utf-8")
+        lines = [l for l in reqs.splitlines() if l.strip() and l[0] != "#"]
+        self.assertGreater(len(lines), 8)
+        for line in lines:
+            self.assertRegex(line, r"^[A-Za-z0-9_.\-]+(\[\w+\])?==[0-9][0-9A-Za-z.]*"
+                                   r"(; .+)?$")
+
+    def test_nothing_the_packages_need_is_left_unpinned(self):
+        # Only what the pinned packages themselves ask for, so a machine
+        # with other versions installed still checks the right list.
+        import re
+        from importlib import metadata
+        reqs = (HERE.parent / "requirements.txt").read_text(encoding="utf-8")
+        norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+        pinned = {norm(re.split(r"[\[=]", l)[0]): l.split("==")[1].split(";")[0]
+                  for l in reqs.splitlines() if "==" in l and l[0] != "#"}
+        for name, version in pinned.items():
+            try:
+                if metadata.version(name) != version:
+                    self.skipTest("not the pinned environment; CI is")
+            except metadata.PackageNotFoundError:
+                if name != "uvloop":  # not built for Windows
+                    self.skipTest("not the pinned environment; CI is")
+        for name in pinned:
+            if name == "uvloop":
+                continue
+            for need in metadata.requires(name) or []:
+                if ";" in need:
+                    continue  # extras and platform-only needs
+                dep = norm(re.match(r"[A-Za-z0-9_.\-]+", need).group())
+                self.assertIn(dep, pinned, f"{name} needs {dep}")
+
     def test_sqlalchemy_resolves_the_psycopg2_dialect(self):
         # Resolves the dialect without importing the driver, so it holds on
         # a machine with no Postgres driver installed, and on any SQLAlchemy.
