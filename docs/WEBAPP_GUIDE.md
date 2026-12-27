@@ -78,7 +78,8 @@ objects specifically so it stays caught.
 ### Data model (`storefront/app/db.py`)
 
 - `purchases` — one row per completed checkout: `kind` (download|cloud),
-  `tier` (personal|business), email, Stripe ids, `status` (PAID|CANCELED).
+  `tier` (personal|business), email (always lowercase: the model normalizes
+  it, and boot corrects older rows), Stripe ids, `status` (PAID|CANCELED).
   **This table is the source of truth for entitlements** — the
   provisioner grants/revokes cloud workspaces from it.
 - `licenses` — download credential: unique `token` gates the zip,

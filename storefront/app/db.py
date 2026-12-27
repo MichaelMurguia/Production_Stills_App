@@ -5,7 +5,8 @@ import math
 import secrets
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, create_engine, text
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+from sqlalchemy.orm import (DeclarativeBase, Mapped, Session, mapped_column,
+                            relationship, validates)
 
 from . import settings
 
@@ -52,6 +53,14 @@ class Purchase(Base):
 
     license: Mapped["License | None"] = relationship(back_populates="purchase", uselist=False)
     workspace: Mapped["Workspace | None"] = relationship(back_populates="purchase", uselist=False)
+
+    @validates("email")
+    def _one_spelling(self, _key, value):
+        """Sign-in lowercases an address and every lookup compares exactly,
+        so a purchase kept as the buyer typed it at checkout belonged to
+        nobody: no studio on their account page, no recovery mail, no way
+        to cancel (found 2026-12-27)."""
+        return (value or "").strip().lower()
 
     @property
     def trial_days_left(self) -> int:
@@ -266,6 +275,14 @@ def init_db() -> None:
         except Exception as e:
             if not _is_duplicate_ddl_error(e):
                 raise  # connectivity/permission problems must be loud
+    # Purchases stored before Purchase.email normalized itself. Runs on every
+    # boot and touches nothing once they are right.
+    with engine.begin() as conn:
+        n = conn.execute(text(
+            "UPDATE purchases SET email = lower(trim(email)) "
+            "WHERE email <> lower(trim(email))")).rowcount
+    if n:
+        print(f"[migrate] {n} purchase email(s) lowercased", flush=True)
 
 
 def session() -> Session:

@@ -24,7 +24,7 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3131 tests** across 159 files.
+**3135 tests** across 160 files.
 
 
 ## Product app — 2875 tests in 139 files
@@ -172,7 +172,7 @@ temp home and external services are faked.
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 
 
-## Storefront — 256 tests in 20 files
+## Storefront — 260 tests in 21 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -189,6 +189,7 @@ temp home and external services are faked.
 | `test_offline_guard.py` | 3 | Every storefront test file imports _offline, so no test reaches the network. |
 | `test_pipeline.py` | 3 | The /pipeline page: static, always 200, and its provenance claims stay tied to the real Beltminers record (STORE_DESIGN_SYSTEM §6 — true numbers). |
 | `test_provisioner.py` | 11 | Provisioning invariants: cloud fulfillment queues a workspace; reconcile converges PENDING → ACTIVE exactly once with a configured Railway; missing co |
+| `test_purchase_email_case.py` | 4 | A purchase belongs to its buyer however they typed their address. |
 | `test_recovery_and_export.py` | 9 | Tier A invariants: license recovery is anti-enumeration and env-gated, legal pages exist, the entitlement export hides without its token and never lea |
 | `test_seo.py` | 6 | SEO pass (user request 2026-08-03): public pages carry full head metadata and structured data; private/transactional pages and every tenant host say n |
 | `test_site_text.py` | 11 | Owner page-text rewrites (debug tool 2026-08-03): public reads — the overrides ARE the page copy — but writes exist only for signed-in OWNER_EMAILS ac |
