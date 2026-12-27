@@ -3914,6 +3914,7 @@ async function renderStorage() {
   let s;
   try { s = await api("/api/storage"); }
   catch { host.innerHTML = '<p class="mini">storage could not be read</p>'; return; }
+  if (!host.isConnected) return;   // they left Settings while it measured
   if (!s.total) {
     host.innerHTML = '<p class="mini mono">VOLUME NOT MEASURABLE</p>';
     $("#storage-cond").textContent = "";

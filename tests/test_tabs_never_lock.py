@@ -53,6 +53,10 @@ class TabsNeverLock(unittest.TestCase):
         self.assertIn("ws.consented && hasModel", body)
         self.assertIn('data-f="pd-run-model">Connect one', body)
 
+    def test_leaving_settings_while_storage_is_measured(self):
+        body = fn("renderStorage")
+        self.assertLess(body.index("host.isConnected"), body.index('$("#storage-cond")'))
+
     def test_the_tour_does_not_say_stages_lock(self):
         t = json.loads((ROOT / "app/content/tutorials/first-board.json")
                        .read_text(encoding="utf-8"))

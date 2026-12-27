@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3167 tests** across 164 files.
+**3168 tests** across 164 files.
 
 
-## Product app — 2892 tests in 142 files
+## Product app — 2893 tests in 142 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -152,7 +152,7 @@ temp home and external services are faked.
 | `test_suite_hygiene.py` | 3 | The suite checks itself for dead tests. |
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
 | `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
-| `test_tabs_never_lock.py` | 6 | Tabs never lock; an empty one is only empty (rule 22). |
+| `test_tabs_never_lock.py` | 7 | Tabs never lock; an empty one is only empty (rule 22). |
 | `test_take_bar.py` | 20 | The take action bar — one verdict, two lists, no wrap (mock 17a, 2026-08-08; supersedes the 14a comparison contract in this file's own history). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
 | `test_the_anchor_row_shows_what_was_chosen.py` | 42 | The anchor cards wear the look they were set to. |
