@@ -231,6 +231,18 @@ class StoreTokenTests(unittest.TestCase):
         self.assertIn(decl, block(sel), f"{sel}: missing '{decl}'")
 
 
+
+class TheCancelPageSellsNothing(unittest.TestCase):
+    """2026-12-27: no amber fill, and the state is never color alone."""
+
+    def test_no_fill_on_the_cancel_page(self):
+        html = (TEMPLATES / "cancel.html").read_text(encoding="utf-8")
+        self.assertNotIn("btn-primary", html)
+
+    def test_the_archive_row(self):
+        self.assertIn("border-top: 1px solid var(--line-soft)", block(".arch-row"))
+        self.assertIn("color: var(--ok)", block(".arch-row[data-sent] .arch-state"))
+
 if __name__ == "__main__":
     unittest.main()
 

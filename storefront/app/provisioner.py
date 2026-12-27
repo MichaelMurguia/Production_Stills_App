@@ -227,6 +227,14 @@ def _revoke(s, ws: db.Workspace, railway, reason: str = "") -> None:
     try:
         if ws.railway_service_id:
             railway.delete_service(ws.railway_service_id)
+            # Forgotten as soon as it is gone: a retry after the volume call
+            # fails must not trip over a service that no longer exists.
+            ws.railway_service_id = ""
+            s.commit()
+        if ws.erase_volume and ws.railway_volume_id:
+            railway.delete_volume(ws.railway_volume_id)
+            ws.railway_volume_id = ""
+            reason = "canceled by the owner — service and volume deleted"
         ws.status = "REVOKED"
         ws.subdomain = ""
         ws.detail = reason or "subscription canceled — service deleted"
@@ -320,8 +328,12 @@ def auto_update_tenants(railway=railway_client) -> dict:
 # reconcile() is spawned from startup, /success, the webhook, and studio
 # naming — often concurrently. Every step is idempotent, but two runs
 # interleaving through _provision can still double-create Railway
-# resources; one run at a time is enough, so overlapping calls just skip.
+# resources, so one runs at a time. An overlapping call does not wait, but it
+# is not lost either: it asks the running one to go round again. It used to
+# just skip, so a purchase or a cancellation that landed mid-run waited for
+# the next deploy to be noticed.
 _reconcile_lock = threading.Lock()
+_reconcile_again = threading.Event()
 
 
 def reconcile(railway=railway_client) -> dict:
@@ -329,12 +341,19 @@ def reconcile(railway=railway_client) -> dict:
     summary for logs/ops. Never raises."""
     out = {"provisioned": 0, "revoked": 0, "pending": 0, "failed": 0,
            "expired": 0}
-    if not _reconcile_lock.acquire(blocking=False):
-        return {**out, "skipped": "reconcile already running"}
-    try:
-        return _reconcile(railway, out)
-    finally:
-        _reconcile_lock.release()
+    while True:
+        # Set BEFORE trying the lock: if it is held, its holder has not yet
+        # looked at the flag and will see this.
+        _reconcile_again.set()
+        if not _reconcile_lock.acquire(blocking=False):
+            return {**out, "skipped": "reconcile already running"}
+        try:
+            _reconcile_again.clear()
+            _reconcile(railway, out)
+        finally:
+            _reconcile_lock.release()
+        if not _reconcile_again.is_set():
+            return out
 
 
 def _reconcile(railway, out: dict) -> dict:
@@ -398,8 +417,10 @@ def _reconcile(railway, out: dict) -> dict:
                         ws.domain_live = 1
                         s.commit()
             elif (purchase.status in ("CANCELED", "REFUNDED", "EXPIRED")
-                  and ws.status in ("ACTIVE", "FAILED", "PENDING")):
-                if ws.railway_service_id:
+                  and (ws.status in ("ACTIVE", "FAILED", "PENDING")
+                       or (ws.erase_volume and ws.railway_volume_id))):
+                if (ws.railway_service_id
+                        or (ws.erase_volume and ws.railway_volume_id)):
                     if settings.railway_configured():
                         _revoke(s, ws, railway,
                                 "trial ended — service deleted"

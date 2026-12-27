@@ -229,12 +229,16 @@ here and recorded as a dated `RULED (...)` changelog entry below.
 
 | Date | What it is | Where | What the designer should rule on |
 |---|---|---|---|
+| 2026-12-27 | **Canceling offers your work first** (user ruling): one row per production (name, Courier state, ghost `Download archive`), then `I have my files. Cancel and delete`, which opens only when the store has sent every archive in full, and a second box to leave without them. New pattern: `.arch-row`. No amber fill anywhere on the page: nothing here is an act we want taken. | `/studio/{id}/cancel`, linked from the cloud card on `/account` | The row pattern; whether a page with no fill is right; whether an irreversible act needs its own button style (`--bad` is not used here); placement of the `Cancel subscription` link under the door |
 | 2026-09-12 | **The legibility floor reaches the store** (app ruling 2026-09-12 + user ruling "no case — upper or lower — should be smaller than 10 px ever"): this system's first line is that the store inherits the app's tokens and type scale without change, so it inherits their correction. Measured on the booted store BEFORE: smallest rendered glyph **4px**, 54 elements under 10px, `.kicker` at 10px rendering 6px caps, a 13px body link rendering 7px of lowercase — worse than the app ever was, because the store had never had a legibility pass. Now: `--ink-dim` → `#c3c9ce`, `--ink-faint` → `#a3aab1`, new `--ink-body`, the old greys survive as `--line-strong` / `--line-bright` for lines only; `--mono` leads with Consolas because Courier New's cap height is hinted flat; the ladder is the app's 15/17/18/20/22/24/27/30/33/36/48 plus the store's own **60px hero**. `--hold` and `--bad` move off glyphs onto the rule beside them. 123 rules retiered | Every store surface | Review (1) the 60px hero is the one step the store keeps that the app does not — a sales headline is store-only and this system allows it, but it should be ruled rather than assumed; (2) the coming-soon hero was `clamp(34px, 5.5vw, 58px)` and is now a fixed 60px, because a fluid size cannot sit on a fixed ladder; (3) `.bd-row`'s three fixed column widths were measured against 9.5px type and are content-sized now; (4) the Google button's label is 20px, which departs from Google's own 14px spec — the floor governs a glyph a person reads, but that is a brand-compliance call |
 
 
 ---
 
 ## Changelog
+
+- **2026-12-27** — Cancellation page and its `.arch-row` pattern added,
+  uncanonized; queued in the table above.
 
 - **2026-08-07** — Admin gains a **fleet storage table**: every live studio's
   free space, largest consumer and state, read server-to-server the same way

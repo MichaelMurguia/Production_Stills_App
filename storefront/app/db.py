@@ -118,6 +118,11 @@ class Workspace(Base):
     railway_url: Mapped[str] = mapped_column(String(255), default="")
     domain_live: Mapped[int] = mapped_column(Integer, default=0)
     railway_volume_id: Mapped[str] = mapped_column(String(64), default="")
+    # The owner canceled on our own page, was offered every archive, and
+    # confirmed. Only then does ending the studio delete its volume too. A
+    # subscription ended anywhere else (Stripe, a lapsed trial) never asked
+    # them, so its volume is left alone.
+    erase_volume: Mapped[int] = mapped_column(Integer, default=0)
     url: Mapped[str] = mapped_column(String(255), default="")
     detail: Mapped[str] = mapped_column(String(600), default="")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.timezone.utc))
@@ -252,6 +257,7 @@ def init_db() -> None:
                 "ALTER TABLE workspaces ADD COLUMN domain_live INTEGER DEFAULT 0",
                 "ALTER TABLE workspaces ADD COLUMN prev_subdomain VARCHAR(63) DEFAULT ''",
                 "ALTER TABLE workspaces ADD COLUMN secret_key VARCHAR(64) DEFAULT ''",
+                "ALTER TABLE workspaces ADD COLUMN erase_volume INTEGER DEFAULT 0",
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_workspaces_subdomain "
                 "ON workspaces (subdomain) WHERE subdomain <> ''"):
         try:

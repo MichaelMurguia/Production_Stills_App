@@ -40,6 +40,7 @@ publicly or packaged into a release.**
 | `GET /success?session_id=` | Retrieves the session from Stripe; if paid, fulfills (idempotent) and shows license token / subscription confirmation. |
 | `GET /download/{token}` | Serves the CURRENT release for a PAID token; `?version=` serves any staged past version (resolved only through the file registry). 404 unknown token/version, 503 missing artifact. |
 | `POST /stripe/webhook` | Signature-verified. `checkout.session.completed` → fulfill; `customer.subscription.deleted` → mark purchase CANCELED. |
+| `GET/POST /studio/{id}/cancel`, `GET /studio/{id}/archive`, `GET /studio/{id}/archive/status` | The cancellation flow (2026-12-27). Offers every production's archive, streamed from the studio, then cancels in Stripe **first** and deletes the service and its volume. If Stripe refuses, nothing is deleted. `Workspace.erase_volume` marks that the owner confirmed here; a subscription ended anywhere else deletes the service and leaves the volume. |
 | `GET /healthz` | `{ok, rev}` — the git commit currently serving. First stop when asking "did my deploy land?" |
 | `GET`/`POST /recover` | License recovery. Anti-enumeration by construction: identical response either way; details only ever mail to the owning address. SMTP unset → stated gate. |
 | `GET /terms`, `GET /privacy` | Plain-language legal pages (Stripe activation expects them). |
@@ -214,7 +215,7 @@ them so a clock skew can never revoke a studio someone is paying for.
 extracted so it is testable without a signed event) keeps our copy honest:
 Stripe's `trial_end` corrects the date while trialing, and the move to
 `active` clears the window so the account page stops counting down.
-Cancellation is unchanged — `customer.subscription.deleted` → CANCELED →
+Cancellation in Stripe is unchanged — `customer.subscription.deleted` → CANCELED →
 revoked.
 
 **Code trial** (`trial_kind="code"`). An operator mints a code in

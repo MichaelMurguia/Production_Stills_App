@@ -322,3 +322,11 @@ def deploy_latest(service_id: str, commit_sha: str = "") -> None:
 def delete_service(service_id: str) -> None:
     _gql("""mutation($id: String!) { serviceDelete(id: $id) }""",
          {"id": service_id})
+
+
+def delete_volume(volume_id: str) -> None:
+    """Queue a volume for deletion. Railway purges it within 48 hours and
+    mails the account holder a restore link until then
+    (docs.railway.com/reference/volumes, read 2026-12-27)."""
+    _gql("""mutation($volumeId: String!) { volumeDelete(volumeId: $volumeId) }""",
+         {"volumeId": volume_id})

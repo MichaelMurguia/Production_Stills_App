@@ -767,3 +767,15 @@ body {
   color: var(--ink, #eceef0);
 }
 .fleet-headline:empty { display: none; }
+
+/* UNCANONIZED — 2026-12-27 — cancellation: one row per production archive.
+   The name takes the slack, the state is Courier, the act is a ghost. */
+.arch-list { margin: 14px 0 18px; }
+.arch-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.arch-row:last-child { border-bottom: 1px solid var(--line-soft); }
+.arch-name { flex: 1; min-width: 180px; color: var(--ink); font-size: var(--t-body); }
+.arch-state { color: var(--ink-faint); font-size: var(--t-kicker); letter-spacing: .06em; }
+.arch-row[data-sent] .arch-state { color: var(--ok); }
+.arch-leave { margin-top: 14px; }
+.arch-done .btn:disabled { color: var(--ink-faint); border-color: var(--line-soft); cursor: default; }

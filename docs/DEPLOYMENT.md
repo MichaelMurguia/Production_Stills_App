@@ -218,6 +218,18 @@ A code trial ends on our clock: `reconcile()` sweeps expired ones on every
 run (startup, webhook, `/admin/reconcile`, naming). A card trial ends on
 Stripe's — never end one from here; cancel it in Stripe if you must.
 
+## Cancellation (2026-12-27)
+
+Customers cancel from `/account`, which offers their archives before it
+deletes anything. **Turn off cancellation in the Stripe billing portal**
+(Settings → Billing → Customer portal): a customer who cancels there is never
+offered their work, and the studio is still taken down. A volume deleted by
+our flow can be restored for 48 hours from the link Railway mails to the
+account holder; after that it is gone. A volume left behind by a studio ended
+any other way stays in the tenants project, and is billed, until removed by
+hand. A partial refund changes nothing. A full refund ends a download
+license; it does not end a cloud subscription.
+
 ## House entitlements (decided 2026-08-03)
 
 Rows whose `stripe_session_id` starts `cs_test_` are the owner's sandbox-era

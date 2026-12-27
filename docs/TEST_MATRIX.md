@@ -24,7 +24,7 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3112 tests** across 158 files.
+**3131 tests** across 159 files.
 
 
 ## Product app — 2875 tests in 139 files
@@ -172,14 +172,15 @@ temp home and external services are faked.
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 
 
-## Storefront — 237 tests in 19 files
+## Storefront — 256 tests in 20 files
 
 | File | Tests | What it holds |
 |---|---:|---|
 | `test_account_keeps_its_promise.py` | 12 | Regression, user-hit 2026-08-22 on the live site. |
 | `test_accounts.py` | 14 | Account lifecycle: magic links are single-use and uniform, sessions come import _offline # noqa: F401 — no real network in tests from signed cookies,  |
 | `test_admin_storage.py` | 23 | Fleet storage on the admin page (user 2026-08-07). |
-| `test_audit_fixes.py` | 13 | Regression tests for the 2026-08-02 storefront audit batch: unpaid sessions never fulfill, refunds close the door, canceled services are never abandon |
+| `test_audit_fixes.py` | 14 | Regression tests for the 2026-08-02 storefront audit batch: unpaid sessions never fulfill, refunds close the door, canceled services are never abandon |
+| `test_cancellation.py` | 16 | Canceling offers the work first, then deletes at once. |
 | `test_db_driver.py` | 4 | The Postgres driver is named, never left to SQLAlchemy's default. |
 | `test_door_preview.py` | 8 | The workspace door's render preview (TAKE_ACTIONS S1). |
 | `test_fleet_autoupdate.py` | 5 | The fleet updates itself when a push deploys the storefront (user ruling 2026-08-12: "update automatically when you push changes"). |
@@ -192,7 +193,7 @@ temp home and external services are faked.
 | `test_seo.py` | 6 | SEO pass (user request 2026-08-03): public pages carry full head metadata and structured data; private/transactional pages and every tenant host say n |
 | `test_site_text.py` | 11 | Owner page-text rewrites (debug tool 2026-08-03): public reads — the overrides ARE the page copy — but writes exist only for signed-in OWNER_EMAILS ac |
 | `test_store_images.py` | 4 | Responsive marketing imagery — the storefront must not serve raw stills. |
-| `test_store_tokens.py` | 31 | Store token contracts (design-verify step 4 for `storefront/`). |
+| `test_store_tokens.py` | 33 | Store token contracts (design-verify step 4 for `storefront/`). |
 | `test_tenant_proxy.py` | 12 | The wildcard tenant router: studio hosts proxy to their tenant's railway service, storefront hosts pass through, unknown studios get a stated 404, and |
 | `test_trials.py` | 48 | Trials, both kinds. |
 

@@ -11,6 +11,9 @@
   {% if trial_started is defined and trial_started %}
   <p class="license-label" style="color:var(--ok)">TRIAL REDEEMED — YOUR STUDIO IS BEING BUILT, IT APPEARS BELOW WITHIN A MINUTE</p>
   {% endif %}
+  {% if just_canceled is defined and just_canceled %}
+  <p class="license-label" style="color:var(--ok)">CANCELED — YOUR STUDIO IS BEING DELETED AND YOU WILL NOT BE CHARGED AGAIN</p>
+  {% endif %}
   {% if purchases %}
   {% for p in purchases %}
   <div class="license-box">
@@ -80,6 +83,9 @@
     <p class="license-token" data-ws-wait>your studio is being set up — it appears right here the moment it's ready</p>
     {% else %}
     <p class="license-token">subscription ended</p>
+    {% endif %}
+    {% if p.status == "PAID" and p.workspace %}
+    <p class="hero-sub name-terms"><a href="/studio/{{ p.workspace.id }}/cancel">{{ "End trial" if p.on_trial else "Cancel subscription" }}</a></p>
     {% endif %}
     {% endif %}
   </div>

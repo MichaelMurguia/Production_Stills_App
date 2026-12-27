@@ -12,7 +12,7 @@ import hmac
 import stripe
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
 from fastapi.responses import (FileResponse, JSONResponse, RedirectResponse,
-                               Response)
+                               Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import delete as sa_delete, func, select
@@ -859,9 +859,203 @@ def studio_preview_image(request: Request, ws_id: int):
                     headers={"Cache-Control": "private, max-age=300"})
 
 
+# ------------------------------------------------------------ cancellation
+# Offer every production as an archive, then end the subscription and delete
+# the studio at once (user ruling 2026-12-27). Stripe's own portal cannot ask
+# the question, so canceling lives here.
+
+# Archives this process has sent to the last byte: (workspace, slug). In
+# memory on purpose — a restart asks for the download again, which is the
+# safe way to be wrong.
+_archives_sent: set[tuple[int, str]] = set()
+
+
+def _cancelable(request: Request, ws_id: int) -> dict | None:
+    """The studio this account can cancel: its own, and still paid for."""
+    email = request.state.account_email
+    if not email:
+        return None
+    with db.session() as s:
+        ws = s.get(db.Workspace, ws_id)
+        if not ws or ws.purchase.email != email or ws.purchase.status != "PAID":
+            return None
+        return {"id": ws.id, "live": ws.status == "ACTIVE",
+                "door": ws.railway_url or ws.url, "token": ws.access_token,
+                "name": ws.subdomain or "your studio",
+                "trial": ws.purchase.on_trial,
+                "code_trial": ws.purchase.trial_kind == "code",
+                "sub": ws.purchase.stripe_subscription_id}
+
+
+def _studio_productions(studio: dict) -> list[dict] | None:
+    """Every production in the studio, or None when it will not say. The
+    difference matters: "nothing to download" on a studio that merely failed
+    to answer would talk someone into deleting their work."""
+    if not studio["live"]:
+        return []   # never finished building, so nothing was ever made in it
+    import httpx
+    try:
+        r = httpx.get(f"{studio['door']}/api/projects",
+                      cookies={"sb_session": studio["token"]},
+                      timeout=10.0, follow_redirects=False)
+        if r.status_code != 200:
+            return None
+        d = r.json()
+        if d.get("first_run"):
+            return []
+        return [{"slug": str(p["slug"]), "name": str(p.get("name") or p["slug"]),
+                 "sent": (studio["id"], str(p["slug"])) in _archives_sent}
+                for p in d["projects"]]
+    except Exception:
+        return None
+
+
+@app.get("/studio/{ws_id}/cancel")
+def cancel_page(request: Request, ws_id: int, error: str = ""):
+    if not request.state.account_email:
+        return RedirectResponse("/signin", status_code=303)
+    studio = _cancelable(request, ws_id)
+    if not studio:
+        raise HTTPException(404)
+    productions = _studio_productions(studio)
+    return templates.TemplateResponse(request, "cancel.html", {
+        "ws_id": ws_id, "studio": studio["name"], "trial": studio["trial"],
+        "reachable": productions is not None, "productions": productions or [],
+        "all_sent": all(p["sent"] for p in productions or []),
+        "error": error[:200]})
+
+
+@app.get("/studio/{ws_id}/archive")
+def studio_archive(request: Request, ws_id: int, slug: str = ""):
+    """One production's archive, streamed through the store so the studio's
+    credential stays server-side. Counted as sent only when every byte the
+    studio promised has gone out."""
+    studio = _cancelable(request, ws_id)
+    if not studio or not studio["live"]:
+        raise HTTPException(404)
+    import httpx
+    client = httpx.Client(timeout=httpx.Timeout(15, read=600),
+                          cookies={"sb_session": studio["token"]})
+    try:
+        r = client.send(client.build_request(
+            "GET", f"{studio['door']}/api/projects/backup",
+            params={"slug": slug}), stream=True)
+        failed = r.status_code != 200
+    except httpx.HTTPError:
+        failed = True
+    if failed:
+        client.close()
+        return RedirectResponse(f"/studio/{ws_id}/cancel?error=" + quote(
+            "That archive could not be made. Nothing was deleted. Try again."),
+            status_code=303)
+    size = int(r.headers.get("content-length") or 0)
+
+    def body():
+        out = 0
+        try:
+            for chunk in r.iter_raw(1 << 20):
+                out += len(chunk)
+                yield chunk
+            if out and out == size:
+                _archives_sent.add((ws_id, slug))
+        finally:
+            r.close()
+            client.close()
+    return StreamingResponse(body(), media_type="application/zip", headers={
+        "Content-Disposition": r.headers.get(
+            "content-disposition", 'attachment; filename="screenboard-backup.zip"'),
+        "Cache-Control": "no-store",
+        **({"Content-Length": str(size)} if size else {})})
+
+
+@app.get("/studio/{ws_id}/archive/status")
+def studio_archive_status(request: Request, ws_id: int):
+    if not _cancelable(request, ws_id):
+        raise HTTPException(404)
+    return {"sent": [slug for w, slug in list(_archives_sent) if w == ws_id]}
+
+
+def _stop_billing(studio: dict) -> str:
+    """End the subscription now. Returns "" or the sentence to show. Nothing
+    may be deleted unless this succeeds: a customer billed for a studio that
+    no longer exists is the worst outcome available here."""
+    if studio["code_trial"]:
+        return ""   # no card, no Stripe object
+    refused = ("Your subscription could not be canceled just now, so nothing "
+               "was deleted. Try again, or write help@screenboardstudio.com.")
+    if not studio["sub"]:
+        return refused
+    try:
+        stripe.Subscription.cancel(studio["sub"])
+        return ""
+    except stripe.StripeError as e:
+        try:   # already ended there, which is all we wanted
+            if _sget(stripe.Subscription.retrieve(studio["sub"]), "status") == "canceled":
+                return ""
+        except stripe.StripeError:
+            pass
+        print(f"[cancel] workspace {studio['id']}: {e}", flush=True)
+        return refused
+
+
+@app.post("/studio/{ws_id}/cancel")
+def cancel_studio(request: Request, background: BackgroundTasks, ws_id: int,
+                  archived: str = Form("")):
+    if not request.state.account_email:
+        return RedirectResponse("/signin", status_code=303)
+    studio = _cancelable(request, ws_id)
+    if not studio:
+        # A second click, or a stale tab: the account page says where it is.
+        return RedirectResponse("/account", status_code=303)
+
+    def back(why: str):
+        return RedirectResponse(f"/studio/{ws_id}/cancel?error={quote(why)}",
+                                status_code=303)
+    if archived:
+        # "I have my files" is checked against what was really sent, on a
+        # fresh list: a production made since the page loaded counts too.
+        productions = _studio_productions(studio)
+        if productions is None or not all(p["sent"] for p in productions):
+            return back("Some archives have not been downloaded yet. "
+                        "Nothing was deleted.")
+    # Marked before Stripe is told, because its webhook can beat this
+    # request to the reconcile. Inert while the purchase is still PAID.
+    with db.session() as s:
+        s.get(db.Workspace, ws_id).erase_volume = 1
+        s.commit()
+    refused = _stop_billing(studio)
+    with db.session() as s:
+        ws = s.get(db.Workspace, ws_id)
+        if refused:
+            ws.erase_volume = 0
+        else:
+            ws.purchase.status = "CANCELED"
+        s.commit()
+    if refused:
+        return back(refused)
+    background.add_task(_delete_studio, ws_id)
+    return RedirectResponse("/account?canceled=1", status_code=303)
+
+
+def _delete_studio(ws_id: int) -> None:
+    """Reconcile until it is gone. Nothing else retries promptly, and this
+    is a promise made to someone who has just left."""
+    for wait in (0, 15, 60):
+        time.sleep(wait)
+        provisioner.reconcile()
+        with db.session() as s:
+            ws = s.get(db.Workspace, ws_id)
+            if ws.status == "REVOKED":
+                _archives_sent.difference_update(
+                    {k for k in _archives_sent if k[0] == ws_id})
+                return
+            detail = ws.detail
+    print(f"[cancel] workspace {ws_id} is still not deleted: {detail}", flush=True)
+
+
 @app.get("/account")
 def account_page(request: Request, name_error: str = "", named: int = 0,
-                 claim: str = "", trial: int = 0):
+                 claim: str = "", trial: int = 0, canceled: int = 0):
     # ?claim=<name> arrives from the router's unclaimed-address page (T1):
     # it prefills the naming form so "Claim this name" lands ready to go.
     claim = claim.strip().lower()[:63]
@@ -891,7 +1085,7 @@ def account_page(request: Request, name_error: str = "", named: int = 0,
         "purchase": None, "missed": False, "purchases": purchases,
         "email": email, "tenant_base": settings.TENANT_DOMAIN_BASE,
         "name_error": name_error[:120], "named": named, "claim": claim,
-        "trial_started": bool(trial),
+        "trial_started": bool(trial), "just_canceled": bool(canceled),
         "versions": [v for v, _ in available_versions()],
         "reserved_names": sorted(provisioner.RESERVED_SUBDOMAINS)})
 
@@ -1549,7 +1743,13 @@ async def stripe_webhook(request: Request, background: BackgroundTasks):
             if purchase.kind == "cloud":
                 background.add_task(provisioner.reconcile)
     elif event["type"] in ("charge.refunded", "charge.dispute.created"):
-        pi = _sget(event["data"]["object"], "payment_intent") or ""
+        obj = event["data"]["object"]
+        pi = _sget(obj, "payment_intent") or ""
+        # charge.refunded also fires for a PARTIAL refund, which is a
+        # goodwill gesture, not the end of the license. Stripe sets
+        # `refunded` only once the whole charge has gone back.
+        if event["type"] == "charge.refunded" and not _sget(obj, "refunded", False):
+            pi = ""
         if pi:
             with db.session() as s:
                 purchase = s.scalar(select(db.Purchase).where(

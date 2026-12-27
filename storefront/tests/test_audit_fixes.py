@@ -86,12 +86,25 @@ class WebhookMoneyGateTests(unittest.TestCase):
             self.assertIsNotNone(p)
             self.assertEqual(p.stripe_payment_intent, "pi_x")
 
+    def test_a_partial_refund_keeps_the_license(self):
+        """charge.refunded fires for any amount. A 5% goodwill refund used
+        to end the whole license (found 2026-12-27)."""
+        _fulfill(cloud_session("cs_audit_partial", "sub_au_p",
+                               payment_intent="pi_partial"))
+        self._post_webhook(webhook_event("charge.refunded", {
+            "payment_intent": "pi_partial", "amount": 10000,
+            "amount_refunded": 500, "refunded": False}))
+        with db.session() as s:
+            p = s.scalar(select(db.Purchase).where(
+                db.Purchase.stripe_payment_intent == "pi_partial"))
+            self.assertEqual(p.status, "PAID")
+
     def test_refund_closes_the_door(self):
         _fulfill(cloud_session("cs_audit_refund", "sub_au3",
                                payment_intent="pi_refund_me"))
         r = self._post_webhook(
             webhook_event("charge.refunded",
-                          {"payment_intent": "pi_refund_me"}))
+                          {"payment_intent": "pi_refund_me", "refunded": True}))
         self.assertEqual(r.status_code, 200)
         with db.session() as s:
             p = s.scalar(select(db.Purchase).where(
