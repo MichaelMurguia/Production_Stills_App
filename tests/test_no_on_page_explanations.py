@@ -21,6 +21,8 @@ are deliberately out of scope of these assertions — rules 3 and 4.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import unittest
 from pathlib import Path

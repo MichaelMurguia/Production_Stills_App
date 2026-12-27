@@ -23,6 +23,8 @@ entry, so it is derived here and kept derived.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import tempfile
 import unittest
@@ -90,14 +92,16 @@ NATURALISTIC = entry("cinematography", "Naturalistic / Observational")
 class TheBibleFollowsTheRenderingAnchor(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sb-medium-"))
-        self._bible, self._data = paths.BIBLE, paths.DATA
+        self._was = (paths.BIBLE, paths.DATA, paths.APP_STATE)
         paths.BIBLE = self.tmp / "bible.md"
         paths.DATA = self.tmp / "data"
+        # A Bible save bumps the revision here; without it, the real one.
+        paths.APP_STATE = paths.DATA / "app_state.json"
         paths.DATA.mkdir(parents=True, exist_ok=True)
         paths.BIBLE.write_text(BIBLE, encoding="utf-8")
 
     def tearDown(self):
-        paths.BIBLE, paths.DATA = self._bible, self._data
+        paths.BIBLE, paths.DATA, paths.APP_STATE = self._was
 
     def answer(self, medium):
         store._atomic_write_json(paths.DATA / "interview.json",
@@ -253,14 +257,15 @@ class TheOtherTwoAnchorsAreCheckedTheSameWay(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sb-anchors-"))
-        self._bible, self._data = paths.BIBLE, paths.DATA
+        self._was = (paths.BIBLE, paths.DATA, paths.APP_STATE)
         paths.BIBLE = self.tmp / "bible.md"
         paths.DATA = self.tmp / "data"
+        paths.APP_STATE = paths.DATA / "app_state.json"
         paths.DATA.mkdir(parents=True, exist_ok=True)
         paths.BIBLE.write_text(BIBLE, encoding="utf-8")
 
     def tearDown(self):
-        paths.BIBLE, paths.DATA = self._bible, self._data
+        paths.BIBLE, paths.DATA, paths.APP_STATE = self._was
 
     def answers(self, **kw):
         store._atomic_write_json(paths.DATA / "interview.json", kw)
@@ -452,16 +457,17 @@ class ABibleThatNamesNoStyleStillFollowsTheAnchor(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sb-live-"))
-        self._bible, self._data = paths.BIBLE, paths.DATA
+        self._was = (paths.BIBLE, paths.DATA, paths.APP_STATE)
         paths.BIBLE = self.tmp / "bible.md"
         paths.DATA = self.tmp / "data"
+        paths.APP_STATE = paths.DATA / "app_state.json"
         paths.DATA.mkdir(parents=True, exist_ok=True)
         paths.BIBLE.write_text(self.NAMELESS, encoding="utf-8")
         store._atomic_write_json(paths.DATA / "interview.json",
                                  {"medium": ANSWER})
 
     def tearDown(self):
-        paths.BIBLE, paths.DATA = self._bible, self._data
+        paths.BIBLE, paths.DATA, paths.APP_STATE = self._was
 
     def test_the_section_names_nothing_which_is_the_whole_problem(self):
         self.assertEqual(bible.stated_style("medium"), "")

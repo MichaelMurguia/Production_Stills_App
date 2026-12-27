@@ -20,6 +20,8 @@ render time.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import tempfile
 import unittest

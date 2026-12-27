@@ -12,6 +12,8 @@ rejection is a judgement that rides into every future prompt for the
 panel, and wanting to change a brief is not that."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import shutil
 import sys

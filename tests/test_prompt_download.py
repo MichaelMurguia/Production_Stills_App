@@ -10,6 +10,8 @@ the button exists, the handler builds the header from the candidate
 record, and the record actually carries what the header claims."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

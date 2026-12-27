@@ -19,6 +19,8 @@ can see the plates and must describe them, and every surface that offers
 an engine says which kind it is."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

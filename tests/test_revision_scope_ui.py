@@ -6,6 +6,8 @@ and Also revise act, and stage 05 speaks the unit's provenance grammar.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

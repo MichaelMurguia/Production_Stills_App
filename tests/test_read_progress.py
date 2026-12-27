@@ -6,6 +6,9 @@ number on it is measured from the file. These tests hold that line: the
 parse is real, the observations are arithmetic, and the model's phase
 never claims progress it cannot have.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import os
 import pathlib
 import re

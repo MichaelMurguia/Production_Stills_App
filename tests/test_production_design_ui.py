@@ -15,6 +15,8 @@ renders. The user's ruling on 2026-08-29 was to leave it retired.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

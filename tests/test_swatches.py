@@ -5,6 +5,8 @@ the mock engine derives groups from the Bible's own design languages.
 All against a throwaway home."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import io
 import sys
 import tempfile

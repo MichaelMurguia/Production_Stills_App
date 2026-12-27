@@ -12,6 +12,9 @@ re-applied:
     geometry reference — what the vehicle looks like. Nothing about it
     binds layout.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import unittest
 
 from app.generate import _reference_role_lines

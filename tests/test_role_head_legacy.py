@@ -17,6 +17,8 @@ line instead of the one written for its role.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

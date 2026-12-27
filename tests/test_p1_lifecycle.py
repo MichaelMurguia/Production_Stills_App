@@ -4,6 +4,8 @@ guard canon, driven through the real routes with fabricated takes (no
 model calls anywhere)."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import io
 import json
 import sys

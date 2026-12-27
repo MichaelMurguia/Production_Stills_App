@@ -24,6 +24,8 @@ composition check: a board set in "TERRA NOVA SECURE BAY" anchored to
 reader silently got the wrong scene."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

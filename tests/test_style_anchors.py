@@ -7,6 +7,8 @@ behind the anchors and lost. Role scoping, not position, binds style.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import unittest
 from pathlib import Path
 from unittest.mock import patch

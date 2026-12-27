@@ -18,6 +18,7 @@ SCRIPTS = ROOT / "scripts"
 # cloud workspaces point it at their persistent volume. Unset (every
 # standalone install), it is the repo root and nothing changes.
 HOME = Path(os.environ.get("SCREENBOARD_HOME") or ROOT)
+_START_HOME = HOME  # what this process booted on; the suite checks it
 
 # Install-level, project-independent: API keys / engine registry, the
 # active-project pointer, and the projects directory itself.

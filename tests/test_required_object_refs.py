@@ -12,6 +12,8 @@ On the user's own breakdown the score was 0 of 24. The failure was silent:
 no REF marker on the tile, and nothing anywhere saying why."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

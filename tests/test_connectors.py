@@ -2,6 +2,8 @@
 all against a temp install home; no network anywhere in this file."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import tempfile
 import unittest
 from pathlib import Path

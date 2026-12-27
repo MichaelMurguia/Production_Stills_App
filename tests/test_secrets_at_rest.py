@@ -19,6 +19,8 @@ hosted studio, because we hold that variable. Ruled 2026-08-23: nothing to
 be done there beyond honest disclosure."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import base64
 import json
 import os

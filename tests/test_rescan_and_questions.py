@@ -14,6 +14,8 @@ Three user reports, 2026-08-07:
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import shutil
 import sys
 import tempfile

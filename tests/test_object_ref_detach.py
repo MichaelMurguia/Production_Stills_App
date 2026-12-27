@@ -14,6 +14,8 @@ canon and is correctly attached to other objects; only THIS pairing is
 wrong."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile
@@ -248,8 +250,9 @@ class TheFlightRecorderCannotBeTheThingThatFails(unittest.TestCase):
         from app.main import app
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        old = paths.HOME
+        old, slug = paths.HOME, paths.ACTIVE_PROJECT
         paths.HOME = Path(tmp.name)
+        paths.set_project("")   # DATA, where the recorder writes, follows
         try:
             r = TestClient(app).post("/api/references/NOPE/rescope",
                                      content=b'{"role":"A ' + bytes([0x97]) + b' B"}',
@@ -257,6 +260,7 @@ class TheFlightRecorderCannotBeTheThingThatFails(unittest.TestCase):
             self.assertLess(r.status_code, 500, r.text)
         finally:
             paths.HOME = old
+            paths.set_project(slug)
 
 
 if __name__ == "__main__":

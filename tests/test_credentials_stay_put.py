@@ -26,6 +26,8 @@ in it, along with `.claude/settings.local.json`, 1716 files of `data/`, and
 boundary as hard, and the script pointed straight at it."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import subprocess
 import sys

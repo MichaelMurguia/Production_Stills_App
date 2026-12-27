@@ -21,6 +21,8 @@ Two kinds of exemption, both of which must be NAMED rather than inferred:
 Anything else with no caller is a feature that does not exist."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

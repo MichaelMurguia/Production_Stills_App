@@ -4,6 +4,9 @@ Restore has always made a new production. Import is the destructive twin:
 it sets a production the user already has to the version in a zip. The
 production keeps its identity; only what a backup carries is replaced.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import io
 import json
 import shutil

@@ -13,6 +13,8 @@ first sign of a full disk was a paid render dying half-written.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import shutil
 import sys
 import tempfile

@@ -3,6 +3,8 @@ pipeline scan → bible → breakdown → panels → board on static content,
 zero model calls — and the page-text override store."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import tempfile
 import unittest
@@ -111,6 +113,9 @@ class MockEngineTests(DebugToolsBase):
     def test_full_pipeline_at_zero_cost(self):
         """Scan → bible → breakdown → lock → panels → board, no model."""
         self._enable_mock()
+        # The upload gate wants a real engine configured, mock or not. The
+        # key is a stand-in; every call below names the mock engine.
+        self.client.post("/api/settings", json={"openai_api_key": "sk-test-not-real"})
         r = self.client.post("/api/screenplay", files={
             "file": ("mock_test.txt", SCREENPLAY.encode(), "text/plain")})
         self.assertEqual(r.status_code, 200, r.text)

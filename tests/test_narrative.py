@@ -3,6 +3,8 @@ on the stored Anthropic key or the OpenRouter connection — dispatch,
 gating, settings surface, and the test endpoint, all with fake HTTP."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile

@@ -20,6 +20,8 @@ cannot — it never reports success for an edit that reached one volume.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile
@@ -56,6 +58,8 @@ class TheTwoLayers(unittest.TestCase):
         self.home = Path(self.tmp.name)
         self._home = paths.HOME
         paths.HOME = self.home
+        self._slug = paths.ACTIVE_PROJECT
+        paths.set_project("")   # the activity log follows HOME only through this
         self.shipped = self.home / "shipped.json"
         self._shipped_fn = main._shipped_text_path
         main._shipped_text_path = lambda: self.shipped
@@ -63,6 +67,7 @@ class TheTwoLayers(unittest.TestCase):
     def tearDown(self):
         from app import main, paths
         paths.HOME = self._home
+        paths.set_project(self._slug)
         main._shipped_text_path = self._shipped_fn
         self.tmp.cleanup()
 
@@ -111,6 +116,8 @@ class PublishPromotesLocalToSource(unittest.TestCase):
         self._home = paths.HOME
         self._dbg = generate.debug_tools_enabled
         paths.HOME = self.home
+        self._slug = paths.ACTIVE_PROJECT
+        paths.set_project("")   # the activity log follows HOME only through this
         generate.debug_tools_enabled = lambda: True
         self.shipped = self.home / "src" / "ui_text.json"
         self._shipped_fn = main._shipped_text_path
@@ -119,6 +126,7 @@ class PublishPromotesLocalToSource(unittest.TestCase):
     def tearDown(self):
         from app import generate, main, paths
         paths.HOME = self._home
+        paths.set_project(self._slug)
         generate.debug_tools_enabled = self._dbg
         main._shipped_text_path = self._shipped_fn
         self.tmp.cleanup()

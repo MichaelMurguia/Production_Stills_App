@@ -5,6 +5,8 @@ staleness, /arrange's variant mapping and R4 strip, the fill tray — all
 against a throwaway home so the real install is never touched."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile

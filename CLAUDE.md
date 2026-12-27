@@ -227,7 +227,9 @@ Two suites, both green before any push:
 **Every new feature or bug fix updates or extends the unit and functional
 tests for what it touched, in the same commit.** A bug that reached
 production gets a regression test that reproduces it before the fix. Tests
-never touch the real install — redirect `app.paths` to a temp home (see
+never touch the real install: every test file starts with `import
+_isolated` (a throwaway home and no shell API keys; enforced by
+`tests/test_isolation_guard.py`). Redirect `app.paths` per test on top (see
 `tests/test_app_api.py`) and inject fakes for external services (see
 `storefront/tests/test_provisioner.py`).
 

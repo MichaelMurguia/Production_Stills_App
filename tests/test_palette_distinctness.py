@@ -27,6 +27,9 @@ Three layers, because prompting alone cannot be verified:
   2. the swatch pass is told the languages must be distinguishable
   3. the RESULT is measured, and says so when it repeats itself
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import sys
 import unittest

@@ -7,6 +7,8 @@ index.html edits; fixtures replay verbatim; the coverage report is
 honest about what a recording walk missed."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import importlib.util
 import json
 import re

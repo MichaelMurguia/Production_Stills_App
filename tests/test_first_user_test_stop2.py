@@ -15,6 +15,8 @@ across three factions — which is to say it would not have found either
 bug."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile

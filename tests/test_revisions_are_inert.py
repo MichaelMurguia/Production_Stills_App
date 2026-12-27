@@ -19,6 +19,8 @@ consolidate. No such chain has ever been recorded, and F23 made the
 failure visible, but the guard belongs here rather than in a comment."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile

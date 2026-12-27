@@ -3,6 +3,8 @@ auth gate, the projects lifecycle, and healthz — all against a throwaway
 home so the real install is never touched."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import os
 import sys
@@ -159,6 +161,9 @@ class ApiTests(unittest.TestCase):
         # User ruling 2026-08-02: $31 of "image gen" was 2.3M input tokens
         # of re-sent PDF. Import extracts once; model calls read the text.
         import io
+        # Stage 01 refuses a draft until an engine is connected. This leaned
+        # on the shell's OPENAI_API_KEY, so it passed here and failed in CI.
+        self.client.post("/api/settings", json={"openai_api_key": "sk-test-not-real"})
         content = b"INT. DINER - DAY\n\nA long counter. Twelve stools.\n"
         r = self.client.post("/api/screenplay",
                              files={"file": ("script.txt", io.BytesIO(content))})

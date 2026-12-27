@@ -10,6 +10,8 @@ a words half, and the interview keeps only what no anchor can hold: the
 touchstones, the never-list, and notes."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import re
 import sys

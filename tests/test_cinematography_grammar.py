@@ -14,6 +14,8 @@ render made with the switch off must be byte-identical to one made before
 the feature existed."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import shutil
 import sys

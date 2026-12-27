@@ -4,6 +4,9 @@ The oldest suite here, and the one that guards the command-line tools the
 app was built on top of — a spec validates or names its faults, a prompt
 compiles from it, and the audit reaches a decision with an evidence budget.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]

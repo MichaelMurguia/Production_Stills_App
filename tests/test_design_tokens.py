@@ -7,6 +7,8 @@ assertions IN THE SAME COMMIT; a red here means either your CSS or this
 contract is wrong, and the design system decides which."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

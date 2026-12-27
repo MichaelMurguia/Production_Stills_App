@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3103 tests** across 156 files.
+**3105 tests** across 157 files.
 
 
-## Product app — 2866 tests in 137 files
+## Product app — 2868 tests in 138 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -82,6 +82,7 @@ temp home and external services are faked.
 | `test_generate_units.py` | 5 | Engine-facing unit rules: size legality (×16, ≤3840, no upscaling), the ChatGPT-pipeline preset clamp, and deterministic keyword derivation. |
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
 | `test_image_variants.py` | 22 | Display-tier image serving (app.imaging + candidate/reference resolvers). |
+| `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
 | `test_ledger_ui.py` | 15 | Evidence ledger + workbench scope UX (user 2026-08-13) — JS pins. |
 | `test_loc_cap.py` | 20 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
 | `test_location_acts.py` | 27 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |

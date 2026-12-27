@@ -28,6 +28,8 @@ screenplay, and WEAK spends the CANON_EXTRACTION budget of 2, so a draft
 whose citations mostly cannot be found hits the cap and stops."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import tempfile

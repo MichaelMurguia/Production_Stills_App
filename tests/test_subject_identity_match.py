@@ -16,6 +16,8 @@ One rule that is NOT shared with the workbench, deliberately: photos are
 not required here. Identity text is worth sending on its own."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

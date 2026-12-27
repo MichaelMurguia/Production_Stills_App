@@ -9,6 +9,8 @@ paths to views, selections seed the persisted UI state, and history moves
 keep the address honest."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import tempfile
 import unittest

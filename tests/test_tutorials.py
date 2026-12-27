@@ -15,6 +15,8 @@ The interesting tests here are not the CRUD ones. They are:
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import re
 import sys

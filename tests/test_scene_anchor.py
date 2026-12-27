@@ -4,8 +4,11 @@ de-slugged and matched deterministically against the slugline parse, and
 the matched scenes' text is quoted into the instructions verbatim."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,6 +138,13 @@ class TheScanPrefersThePointer(unittest.TestCase):
         self._saved = insights.screenplay_text
         insights.screenplay_text = lambda: SCRIPT
         self.addCleanup(lambda: setattr(insights, "screenplay_text", self._saved))
+        # autofill reads the draft through its own door, and refuses first
+        # when there is none. Unstubbed, that was the developer's real
+        # screenplay — the test failed on any machine without one.
+        doc = mock.patch.object(autofill, "_screenplay_bytes",
+                                return_value=(SCRIPT.encode(), "text/plain"))
+        doc.start()
+        self.addCleanup(doc.stop)
 
     def test_a_stale_pointer_stops_the_run_instead_of_drafting_blind(self):
         with self.assertRaises(autofill.AutofillError) as e:

@@ -10,6 +10,8 @@ an approved take, its image, its snapshot, or the record of which
 revision it came from."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import shutil
 import sys

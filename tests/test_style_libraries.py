@@ -17,6 +17,9 @@ meant editing the client. They were precisely the second list that ruling
 was written against (user, 2026-08-22: "are there in depth prompts for
 each?" — there were not).
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import sys
 import unittest

@@ -9,6 +9,9 @@ The same rule the wizard's step numbers got: derive the fact, assert the
 document matches. A doc that cannot rot silently is worth more than one
 that is accurate today.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import sys
 import unittest

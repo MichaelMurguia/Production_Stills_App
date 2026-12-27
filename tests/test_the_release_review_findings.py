@@ -13,6 +13,8 @@ The regressions below each reproduce the failure, not the fix.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import tempfile

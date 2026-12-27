@@ -16,6 +16,8 @@ edit, which VOIDS the approval, or a whole revision.
 What is pinned here is the UI agreeing with the server."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

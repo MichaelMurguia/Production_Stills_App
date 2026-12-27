@@ -11,6 +11,8 @@ unnamed: `ACT I` with no title is honest, while a title we invented is a
 claim about the script we cannot support."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

@@ -8,6 +8,8 @@ control keeps its one implementation.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import unittest
 from pathlib import Path

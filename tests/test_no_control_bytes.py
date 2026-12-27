@@ -15,6 +15,9 @@ nothing, and silently never matches:
 Neither failed a test, because both failures are *silence*. This file
 makes the byte itself the failure.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import unittest
 

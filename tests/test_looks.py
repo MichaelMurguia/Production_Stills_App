@@ -5,6 +5,8 @@ persistence, identity, band math, freshness, readiness honesty, ink on
 pixels, API contract — all against a throwaway home."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import copy
 import json
 import sys

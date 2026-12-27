@@ -10,6 +10,8 @@ rules forbid, so most of what is pinned here is the STATE being readable
 before it is hit, not the storage."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import sys
 import unittest

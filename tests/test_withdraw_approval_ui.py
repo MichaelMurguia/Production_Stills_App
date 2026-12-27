@@ -14,6 +14,8 @@ prompt editor's Save, the prompt editor itself, this) — hence the last
 class here, which asserts the endpoint has a caller at all."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

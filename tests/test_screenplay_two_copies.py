@@ -14,6 +14,8 @@ extracted badly would quietly switch every future call to the expensive
 format with nothing on screen to say so."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import shutil
 import sys

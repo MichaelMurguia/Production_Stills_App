@@ -3,6 +3,8 @@ refused, restore never overwrites, traversal ids 404, headers present,
 and the reminder appears in the blocker feed."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import io
 import json
 import sys

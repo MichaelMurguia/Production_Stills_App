@@ -17,6 +17,8 @@ Measured on the user's own P02: 1 of 5 objects had a reference before,
 5 of 5 after."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

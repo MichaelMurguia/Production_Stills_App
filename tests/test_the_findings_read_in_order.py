@@ -30,6 +30,8 @@ stage now. A pass that "finishes the plan" must not bring it back.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

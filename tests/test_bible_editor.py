@@ -20,6 +20,9 @@ true thing, and Regenerate joins it only once a bible exists.
     saved                    Edit          + Regenerate
     editing                  Save          (Regenerate hidden)
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import re
 import unittest

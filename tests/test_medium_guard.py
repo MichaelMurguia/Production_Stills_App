@@ -6,6 +6,8 @@ non-negotiable whenever the board anchor rides — and stay silent when
 it doesn't (a photoreal Bible is a legitimate choice)."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import tempfile
 import unittest

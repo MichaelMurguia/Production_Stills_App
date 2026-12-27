@@ -29,6 +29,8 @@ started it again. The fix is that consideration cannot re-arm itself.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

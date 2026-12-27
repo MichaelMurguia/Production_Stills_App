@@ -11,6 +11,8 @@ Three rulings live here:
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import io
 import json
 import shutil

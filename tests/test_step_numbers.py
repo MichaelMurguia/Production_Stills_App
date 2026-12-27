@@ -22,6 +22,9 @@ rail's own labels and the panels' own `data-step` attributes are the
 authority; copy is checked against them. Renumber again and this file
 fails until the prose is brought along.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import re
 import unittest

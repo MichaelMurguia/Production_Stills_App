@@ -8,6 +8,8 @@ a misparse can only ever produce a bad proposal, never a bad spec.
 """
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import json
 import os
 import sys

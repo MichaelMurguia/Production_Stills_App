@@ -2,6 +2,8 @@
 ChatGPT-pipeline preset clamp, and deterministic keyword derivation."""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import sys
 import unittest
 from pathlib import Path

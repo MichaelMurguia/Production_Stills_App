@@ -21,6 +21,8 @@ and declared… two implementations of one geometry is a drift bug with a
 permanent maintenance cost."*"""
 from __future__ import annotations
 
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import re
 import sys
 import unittest

@@ -13,6 +13,9 @@ does not have.
 refuses rather than guesses: a mismapped plate is a picture of the wrong
 thing under the right label, which is worse than no picture at all.
 """
+
+import _isolated  # noqa: F401 — throwaway home, no real keys
+
 import pathlib
 import sys
 import unittest
