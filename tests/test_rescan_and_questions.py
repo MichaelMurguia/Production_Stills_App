@@ -43,18 +43,14 @@ class ContinuityIsNotAnHour(unittest.TestCase):
         self.assertEqual(autofill._real_hour(None), "")
 
     def test_the_dropdown_always_offers_the_hours(self):
-        """It was an <input list=…>; a datalist filters itself away against
-        a value like SAME, leaving the user nothing to pick."""
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        i = js.index('data-setf="tod"')
-        block = js[i:i + 900]
-        self.assertIn('<select id="sp-tod"', block)
-        self.assertIn("TIMES_OF_DAY", block)
-        self.assertNotIn('list="tod-list"', js,
-                         "the filtering datalist must be gone")
-        self.assertIn("spec.setting?.time_of_day ? [spec.setting.time_of_day]", block,
-                      "an unrecognised stored value must still be offered, "
-                      "or opening the sheet would silently change it")
+        """A datalist filters itself away against a value like SAME, and a
+        value the list does not know must still be offered, or opening the
+        sheet would silently change it."""
+        js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
+        seg = js[js.index("const tods ="):][:260]
+        self.assertIn("...TIMES_OF_DAY", seg)
+        self.assertIn('fieldNow(b, "time_of_day")', seg)
+        self.assertIn('pick("time_of_day", tods', js)
 
 
 class _IsolatedStyleContext(unittest.TestCase):
@@ -139,7 +135,7 @@ class AnsweredQuestionsReachThePrompt(_IsolatedStyleContext):
         self.assertNotIn("B?", out)
 
     def test_the_copy_no_longer_contradicts_itself(self):
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+        js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
         self.assertNotIn("decide them yourself or run a DESIGN_EXPLORATION board", js)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. The step's note
         # went; the mode-aware copy survives in the answer MODAL, which
@@ -153,7 +149,7 @@ class AnsweredQuestionsReachThePrompt(_IsolatedStyleContext):
         """.block-act is canonically the amber verb on a BLOCKING row; the
         questions STEP is a report, so its verb is a plain verb — ink and
         underlined since §1.4 (2026-08-14), never amber."""
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+        js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
         i = js.index('data-f="answer-qs"')
         self.assertIn('class="verb"', js[i - 60:i])
 

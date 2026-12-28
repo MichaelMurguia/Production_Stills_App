@@ -42,7 +42,7 @@ def _contrast(a: str, b: str) -> float:
 class TheRedrawnScreens(unittest.TestCase):
 
     def test_nothing_reaches_a_screen_that_was_not_redrawn(self):
-        ok = re.compile(r"\.sb\b|header\.sb\b|nav#nav\.sb\b|main\.sb\b|"
+        ok = re.compile(r"\.sb\b|\.modal-scrim\.sb\b|header\.sb\b|nav#nav\.sb\b|main\.sb\b|"
                         r"body\[data-view=(specs|boards)\]")
         for sel, _ in _rules():
             if sel == "@font-face":

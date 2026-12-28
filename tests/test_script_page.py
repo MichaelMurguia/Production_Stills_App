@@ -25,8 +25,10 @@ class TheScriptIsTheDoor(unittest.TestCase):
             self.assertNotIn(old, JS)
 
     def test_the_viewer_loads_before_the_app(self):
-        self.assertLess(HTML.index("/script_viewer.js"), HTML.index("/app.js"))
-        self.assertIn("/script_viewer.js?v=", (ROOT / "app/main.py").read_text(encoding="utf-8"))
+        from app import main
+        page = main._stamped_index().body.decode()
+        at = [page.index(f"/{f}.js?v=") for f in ("script_viewer", "breakdown", "app")]
+        self.assertEqual(at, sorted(at))
 
     def test_a_new_breakdown_is_always_one_scene(self):
         body = fn("draftScene")
@@ -57,7 +59,8 @@ class TheScriptIsTheDoor(unittest.TestCase):
         self.assertIn('toggle("hidden", what !== "list")', fn("underScript"))
         self.assertIn('if (what !== "sheet") $("#spec-editor")?.replaceChildren()',
                       fn("underScript"))
-        self.assertIn('underScript("sheet")', fn("openSpecEditor"))
+        self.assertIn('underScript("sheet")',
+                      (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8"))
 
     def test_the_address_decides_what_is_open(self):
         """Back to /breakdowns is the list, not the last one opened."""

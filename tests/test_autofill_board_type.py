@@ -82,7 +82,8 @@ class OneVocabularyReadTwice(unittest.TestCase):
         it was the one place the two undocumented types mattered — and
         two hand-written copies of one vocabulary is how that happened."""
         self.assertEqual(self.JS.count("const boardTypeTitle = "), 1)
-        self.assertEqual(self.JS.count("boardTypeTitle("), 1)
+        sheet = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
+        self.assertEqual((self.JS + sheet).count("boardTypeTitle("), 1)
         i = self.JS.index("const BOARD_TYPES = [")
         seg = self.JS[i:i + 900]
         for t in ("SCENE", "LOCATION", "ASSET", "LIGHTING_STUDY", "MASTER"):

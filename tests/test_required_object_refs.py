@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import _isolated  # noqa: F401 — throwaway home, no real keys
 
-import re
+import json
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -35,29 +37,24 @@ CAST = [
 ]
 
 
-def words(n):
-    return [w for w in re.split(r"[^a-z0-9]+", n.lower()) if len(w) >= 3]
-
-
-def word_in(needle, hay):
-    return bool(needle) and re.search(
-        rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", hay) is not None
-
-
 def subject_for(o, cast=CAST):
-    """The port of app.js's subjectFor — kept in step by the source
-    assertions at the bottom of this file."""
-    have = [s for s in cast if s["ref_ids"]]
-    exact = next((s for s in have
-                  if word_in(s["name"].lower(), o) or s["name"].lower() in o), None)
-    if exact:
-        return exact["name"]
-    named = [s for s in cast if any(word_in(w, o) for w in words(s["name"]))]
-    if len(named) != 1:
-        return None
-    return named[0]["name"] if named[0]["ref_ids"] else None
+    """breakdown.js's own referenceFor, run in node."""
+    sheet = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
+
+    def cut(text, a, b):
+        i = text.index(a)
+        return text[i:text.index(b, i) + len(b)]
+    code = (cut(JS, "const wordIn =", ";\n") + cut(JS, "let NAME_STOPWORDS", "]);\n")
+            + cut(JS, "const normName", "chamber\n") + cut(JS, "const nameWords", ";\n")
+            + cut(sheet, "function referenceFor(", "\n}\n")
+            + f"console.log(referenceFor({json.dumps({'subjects': cast, 'refs': []})},"
+              f"{json.dumps(o)}))")
+    got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True,
+                         encoding="utf-8", check=True).stdout.strip()
+    return got.split(":")[0] or None
 
 
+@unittest.skipUnless(shutil.which("node"), "node not installed")
 class TheScriptsWordingFindsTheCard(unittest.TestCase):
     def test_a_first_name_in_a_phrase_finds_the_card(self):
         for o in ("sal inside the cryochamber",
@@ -118,20 +115,6 @@ class TheSourceKeepsOneMatcher(unittest.TestCase):
         self.assertEqual(JS.count("const wordIn = (needle, hay)"), 1)
         self.assertIn("\nconst wordIn = (needle, hay)", JS,
                       "at module scope, so both callers see it")
-
-    def test_the_matcher_prefers_the_whole_name(self):
-        i = JS.index("const subjectFor = (o) =>")
-        seg = JS[i:i + 1100]
-        self.assertIn("const exact = withRefs.find", seg)
-        self.assertLess(seg.index("exact"), seg.index("named"))
-
-    def test_it_requires_photos_and_refuses_ambiguity(self):
-        i = JS.index("const subjectFor = (o) =>")
-        seg = JS[i:i + 1100]
-        self.assertIn("(s.ref_ids || []).length", seg)
-        self.assertIn("if (named.length !== 1) return null", seg)
-        self.assertIn("named[0].ref_ids", seg,
-                      "one candidate, but only if there is a photo to show")
 
     def test_short_words_are_not_matched_on(self):
         i = JS.index("const nameWords = n =>")

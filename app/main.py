@@ -3508,8 +3508,8 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    html = html.replace('src="/script_viewer.js"',
-                        f'src="/script_viewer.js?v={v}"')
+    for own in ("script_viewer", "breakdown"):
+        html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
     html = html.replace('href="/sb.css"', f'href="/sb.css?v={v}"')

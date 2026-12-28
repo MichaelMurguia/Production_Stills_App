@@ -98,8 +98,9 @@ class GatesAreALabelAndALink(unittest.TestCase):
         self.assertIn('data-f="analyze-gate-go">Connect one ↗</button>', JS)
 
     def test_cannot_lock_reasons_are_labels(self):
-        i = JS.index("const computeGate = () => {")
-        seg = JS[i:i + 2600]
+        js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
+        i = js.index("function lockReasons(")
+        seg = js[i:js.index("\n}\n", i)]
         self.assertIn("REQUIRED OBJECT(S) WITHOUT A PASS ROW", seg)
         self.assertNotIn("the model can't promote its own guesses", seg)
 

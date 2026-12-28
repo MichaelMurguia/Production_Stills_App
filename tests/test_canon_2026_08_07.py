@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+SHEET = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
 CSS = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
 # The design system is hard-wrapped prose, so a canon phrase can straddle
 # a line break. Assertions read the flattened text.
@@ -54,15 +55,15 @@ class R2_AReportHasNoAmber(unittest.TestCase):
     def test_the_questions_verb_never_spends_amber(self):
         """R2 stands; §1.4 (2026-08-14) changed WHICH non-amber treatment a
         verb wears — ink + underlined, on the step's shared right edge."""
-        i = JS.index('data-f="answer-qs"')
-        self.assertIn('class="verb"', JS[i - 60:i])
-        self.assertNotIn("accent", JS[i - 120:i + 60])
+        i = SHEET.index('data-f="answer-qs"')
+        self.assertIn('class="verb"', SHEET[i - 60:i])
+        self.assertNotIn("accent", SHEET[i - 120:i + 60])
 
     def test_the_count_reads_as_a_fact(self):
         """The answered count is the step's meta line — Courier, faint, and
         never coloured: a report has no amber."""
-        i = JS.index("OF ${qAll.length} ANSWERED")
-        window = JS[i - 220:i + 90]
+        i = SHEET.index("OF ${q.all.length} ANSWERED")
+        window = SHEET[i - 220:i + 90]
         self.assertIn("meta:", window)
         self.assertNotIn("accent", window)
         self.assertNotIn("--bad", window)

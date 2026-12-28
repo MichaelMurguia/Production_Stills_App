@@ -19,39 +19,6 @@ JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 CSS = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
 
 
-class LedgerRowPins(unittest.TestCase):
-    def test_panel_and_object_are_selects(self):
-        i = JS.index("function addLedgerRow")
-        block = JS[i:i + 3000]
-        self.assertIn('<select data-f="panel_id"', block)
-        self.assertIn('<select data-f="object"', block)
-        self.assertNotIn('<input type="text" data-f="panel_id"', block)
-
-    def test_object_offers_only_unrowed_required_objects(self):
-        self.assertIn("— every required object has a row —", JS)
-        self.assertIn("const syncObjects = keep", JS)
-
-    def test_object_offer_recomputes_every_open(self):
-        """Rows created earlier could only see rows that existed before
-        them (user-hit 2026-08-13) — the offer recomputes on open."""
-        self.assertIn('objSel.addEventListener("mousedown", () => syncObjects(objSel.value))',
-                      JS)
-
-    def test_citation_searches_the_reference_library(self):
-        """A real visible suggestion list — the native datalist proved
-        inert (user-hit 2026-08-13). Typing stays free."""
-        self.assertNotIn("sp-ref-list", JS)
-        self.assertIn("const paintSug = () => {", JS)
-        self.assertIn('srcInput.addEventListener("input", paintSug)', JS)
-
-    def test_a_locked_ledger_reads_as_a_document(self):
-        css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-        self.assertIn("#sp-ledger select:disabled, #sp-ledger input:disabled",
-                      css)
-        i = css.index("#sp-ledger select:disabled")
-        self.assertIn("border-color: transparent", css[i:i + 300])
-
-
 class WorkbenchScopePins(unittest.TestCase):
     def test_lands_on_the_revised_panel(self):
         self.assertIn("revisedFirst || pids[0]", JS)

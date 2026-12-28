@@ -292,7 +292,7 @@ function mountScript(host, opts) {
   drawPage(true);
 
   return {
-    scenes,
+    scenes, paged: data.paged,
     goLine: line => { const i = scenes.findIndex(s => s.line === line);
       if (i >= 0) { state.sel = i; goScene(i); drawList(); } },
     find: q => { search.value = q; look(); },

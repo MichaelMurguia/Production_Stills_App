@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 from app import scan  # noqa: E402
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+SHEET = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
 MAIN = (ROOT / "app/main.py").read_text(encoding="utf-8")
 INS = (ROOT / "app/insights.py").read_text(encoding="utf-8")
 STORE = (ROOT / "app/store.py").read_text(encoding="utf-8")
@@ -195,16 +196,17 @@ class TheUiOffersIt(unittest.TestCase):
         says, which an approved take settles."""
         i = JS.index('${step({ n: "01", id: "brief", label: "BRIEF"')
         self.assertIn('${frozen ? "disabled" : ""}', JS[i:i + 900])
-        j = JS.index('<span class="f-label" style="display:flex;align-items:center;gap:10px">Purpose')
-        self.assertIn('${ro ? "" : `', JS[j:j + 200])
+        j = SHEET.index('f-verb">Purpose')
+        self.assertIn('${ro || isNew ? ""', SHEET[j:j + 60])
 
     def test_the_breakdown_row_offers_it_beside_purpose_too(self):
         """It began beside Required objects on both surfaces, which framed
         it as an object scan; the user asked for "next to the purpose
         field on the right"."""
-        self.assertEqual(JS.count("Tell me about this panel"), 2)
-        j = JS.index('<span class="f-label" style="display:flex;align-items:center;gap:10px">Purpose')
-        self.assertIn('data-f="scan-scene"', JS[j:j + 400])
+        self.assertEqual(JS.count("Tell me about this panel"), 1)
+        j = SHEET.index('f-verb">Purpose')
+        self.assertIn("Tell me about this panel", SHEET[j:j + 200])
+        self.assertIn("scanScreenplayDialog({ specId: b.id, panelId: pid", SHEET)
 
     def test_the_modal_says_what_actually_happens(self):
         """Copy set by the user 2026-08-17: "Any info provided will be

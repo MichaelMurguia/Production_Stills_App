@@ -1119,13 +1119,6 @@ class ProductionsIsASettingsTab(unittest.TestCase):
         self.assertIn("openTab || uiGet(", JS[i:i + 900])
 
 
-class AnInertFrameKeepsTheNoSymbol(unittest.TestCase):
-    def test_the_genuinely_inert_things_keep_the_no_symbol(self):
-        """A frame that states a gate and does nothing on click is a
-        different case, and keeps not-allowed."""
-        self.assertIn("cursor: not-allowed", block(".made-gated"))
-
-
 class CastingIsOneGestureIntoTheSubjectsScreen(unittest.TestCase):
     """User 2026-08-16: "When you click a character to cast, currently it
     pops open a file explorer. Too jarring... instead of adding that to

@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+SHEET = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
 CSS = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
 
 
@@ -67,13 +68,6 @@ class TheImageIsTheHero(unittest.TestCase):
         self.assertIn("repeat-x", roll)
         self.assertIn("left bottom", roll, "perfs run along BOTH edges")
 
-    def test_one_roll_serves_every_strip_of_frames(self):
-        """The treatment belongs to "a row of frames", not to one page. It
-        went on the takes strip alone and the user was looking at the
-        BOARD strip on the breakdown the whole time (2026-08-15)."""
-        self.assertIn('class="takes-row filmroll"', JS)
-        self.assertIn('class="made-grid filmroll"', JS)
-
     def test_the_roll_carries_no_stock_branding(self):
         """The edge marking was retired 2026-08-15 (it cost two lines of
         height on a strip whose job is the pictures), but the rule that
@@ -86,12 +80,10 @@ class TheImageIsTheHero(unittest.TestCase):
 
     def test_the_roll_hides_its_scrollbar_and_stays_reachable(self):
         """A bar drawn across a piece of film is chrome (user 2026-08-15).
-        Hiding it is only honest if the strip can still be moved — both
-        rolls drag."""
+        Hiding it is only honest if the strip can still be moved."""
         b = block(".filmroll")
         self.assertIn("scrollbar-width: none", b)
         self.assertIn(".filmroll::-webkit-scrollbar", CSS)
-        self.assertIn("dragScroll(madeStrip)", JS)
         self.assertIn("dragScroll(takesRoll)", JS)
 
     def test_a_drag_does_not_fire_a_click(self):
@@ -120,8 +112,8 @@ class TheImageIsTheHero(unittest.TestCase):
     def test_strips_ask_for_the_thumbnail_tier(self):
         """Never pull a bigger file than the frame can show (user
         2026-08-15). The board strip was requesting md for a 300px cell."""
-        i = JS.index('class="made-frame"')
-        self.assertIn("image?size=thumb", JS[i:i + 300])
+        i = SHEET.index('class="made-frame"')
+        self.assertIn("image?size=thumb", SHEET[i:i + 300])
         j = JS.index('class="take-frame"')
         self.assertIn("image?size=thumb", JS[j:j + 300])
 
@@ -535,7 +527,8 @@ class TheVocabularyStaysInsideItsSurface(unittest.TestCase):
 
     def test_both_sequence_surfaces_supply_that_container(self):
         """The scope only holds if every seqStep() lands inside it."""
-        self.assertGreaterEqual(JS.count('<div class="steps">'), 2)
+        self.assertIn('<div class="steps">', JS)
+        self.assertIn('<div class="steps">', SHEET)
 
 
 class GreenMeansApproved(unittest.TestCase):
@@ -614,7 +607,7 @@ class SettledIsNotConfirmed(unittest.TestCase):
 
     def test_the_head_does_not_report_an_act_nobody_took(self):
         self.assertIn('approvedTakes.length ? "SETTLED" : "CONFIRMED"', JS)
-        self.assertIn('boardFrozen ? "SETTLED" : "CONFIRMED"', JS)
+        self.assertIn('b.settled ? "SETTLED" : "CONFIRMED"', SHEET)
 
     def test_settled_offers_its_explanation(self):
         self.assertIn("cursor: help", block(".step-settled"))

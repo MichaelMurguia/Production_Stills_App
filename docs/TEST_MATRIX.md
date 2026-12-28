@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3116 tests** across 167 files.
+**3091 tests** across 168 files.
 
 
-## Product app — 2842 tests in 145 files
+## Product app — 2817 tests in 146 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -36,7 +36,7 @@ temp home and external services are faked.
 | `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 8 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 128 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 127 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 28 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
@@ -50,6 +50,7 @@ temp home and external services are faked.
 | `test_bible_reader.py` | 28 | The Bible is written as markdown and read as a document. |
 | `test_bible_selection.py` | 22 | R1 — selection, not truncation. |
 | `test_bible_self_check.py` | 23 | R2 — does the Art Direction Bible agree with itself? |
+| `test_breakdown_page.py` | 17 | One open breakdown: what each save sends, and what is refused. |
 | `test_brief_amend.py` | 9 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 37 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
@@ -84,10 +85,10 @@ temp home and external services are faked.
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
 | `test_image_variants.py` | 22 | Display-tier image serving (app.imaging + candidate/reference resolvers). |
 | `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
-| `test_ledger_ui.py` | 15 | Evidence ledger + workbench scope UX (user 2026-08-13) — JS pins. |
+| `test_ledger_ui.py` | 10 | Evidence ledger + workbench scope UX (user 2026-08-13) — JS pins. |
 | `test_loc_cap.py` | 20 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
 | `test_location_acts.py` | 27 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |
-| `test_lock_is_not_freeze.py` | 13 | A LOCK is not a FREEZE. |
+| `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
 | `test_looks.py` | 19 | Board looks (2026-08-13): a look is a persisted sheet-level property that survives arrangement commits; dress is PURE DERIVATION resolved from canon a |
 | `test_medium_guard.py` | 4 | Regression (user-hit 2026-08-06): a bake-off sample rendered photo-real past an attached BOARD_RENDERING_STYLE anchor. |
 | `test_name_acts.py` | 16 | Naming the acts is its own small call (user 2026-08-16: "No Act Titles", reported on an analysis that predates the field). |
@@ -119,9 +120,9 @@ temp home and external services are faked.
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |
 | `test_rejection_notes.py` | 13 | Rejection notes survive their takes (user ruling 2026-08-13). |
 | `test_render_resilience.py` | 6 | A cut connection must not read as a failed render (user 2026-08-09). |
-| `test_required_object_refs.py` | 12 | A required object names a subject the way the SCRIPT does (user-caught 2026-08-16: "the script specifically mentions Sal — why would the required obje |
+| `test_required_object_refs.py` | 10 | A required object names a subject the way the SCRIPT does (user-caught 2026-08-16: "the script specifically mentions Sal — why would the required obje |
 | `test_rescan_and_questions.py` | 34 | Rescanning swatches, answered design questions, and the hour that wasn't. |
-| `test_revision_scope_ui.py` | 11 | One board across revisions — client wiring pins (2026-08-13). |
+| `test_revision_scope_ui.py` | 7 | One board across revisions — client wiring pins (2026-08-13). |
 | `test_revisions_are_inert.py` | 8 | After consolidation the revision machinery answers nothing. |
 | `test_revisions_board.py` | 32 | One board per creative unit (user model, 2026-08-13). |
 | `test_role_head_legacy.py` | 12 | A titled reference still belongs to its family (user 2026-08-07). |
@@ -140,8 +141,8 @@ temp home and external services are faked.
 | `test_stage_one_needs_no_engine.py` | 28 | Uploading a screenplay costs nothing, so it does not wait for a key. |
 | `test_stamp_reports_what_was_sent.py` | 11 | A take's framing badge must describe the text that was SENT. |
 | `test_step_numbers.py` | 8 | Copy that names a wizard step names the right one. |
-| `test_step_sequence.py` | 60 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
-| `test_step_sequence_03.py` | 26 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
+| `test_step_sequence.py` | 59 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
+| `test_step_sequence_03.py` | 5 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
 | `test_storage_guard.py` | 14 | Disk space is a gate, not a 502 (user 2026-08-07). |
 | `test_story_anchor_examples.py` | 19 | Style anchor examples drawn from the story. |
 | `test_story_references.py` | 13 | References: supporting documents beside the screenplay. |

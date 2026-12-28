@@ -416,8 +416,7 @@ input[type=text], input[type=number], input[type=password], select, textarea {
   text-transform: none; letter-spacing: normal; font-weight: 400;
 }
 /* IDs and codes are typed, so type them in Courier. */
-input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
-input[type=text]#ref-role, input[type=text]#sp-location {
+input[type=text]#ref-role {
   font-family: var(--mono); letter-spacing: .04em;
 }
 input::placeholder, textarea::placeholder { color: var(--ink-faint); }
@@ -558,10 +557,6 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
   display: flex; flex-direction: column; gap: 13px;
 }
 .panel-card .head { display: flex; gap: 12px; align-items: center; }
-/* UNCANONIZED — 2026-08-13 — collapsible panel rows: folding hides the
-   detail sections but keeps them in the DOM, so saving reads unchanged.
-   Carried panels of a scoped revision open collapsed. */
-.panel-card.pc-collapsed > :not(.head) { display: none; }
 /* Panel ID is an identifier — Courier, bordered, but not amber-filled. */
 .pid-badge, .pid {
   flex: none; color: var(--ink); border: 1px solid var(--line);
@@ -636,19 +631,15 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
   text-transform: uppercase; color: var(--ink-faint); font-weight: 700;
 }
 .grid-head.ledger-row { padding: 4px 9px 3px; }
-#sp-ledger .ledger-row:nth-child(odd) { background: var(--bg2); }
-#sp-ledger .ledger-row input[type=text] { font-size: var(--t-body); }
 /* UNCANONIZED — 2026-08-13 — a locked sheet reads as a DOCUMENT, not a
    form: disabled controls drop their dropdown/field affordance and read
    as plain values (a greyed dropdown invites a click it will not honor,
    user-hit). Values stay in real controls so nothing else changes. */
-#sp-ledger select:disabled, #sp-ledger input:disabled,
 .panel-card select:disabled {
   appearance: none; -webkit-appearance: none;
   background: transparent; border-color: transparent;
   opacity: 1; color: var(--ink-dim);
 }
-#sp-ledger { margin-bottom: 9px; }
 
 /* Prose inside a form group is PROSE (user-caught 2026-08-17: "the
    description font is a strange choice"). `.grid-form label, .fgroup` puts
@@ -4723,21 +4714,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
 }
 .spec-editor.seq .step-content > .grid-form { margin-top: 0; }
 
-/* §3.15 — the breakdown opens on what it has made. Reviewing a
-   specification without seeing the pictures it produced is reviewing it
-   blind, and this surface's whole job is describing pictures. */
-.made { display: flex; gap: 20px; padding: 0 22px 18px; align-items: flex-start; }
-/* One strip, not a wrapping grid (user 2026-08-15): nine panels wrapped
-   to three rows and pushed the specification off the screen. The board's
-   panels are a sequence, and a sequence reads along one line. */
-.made-grid {
-  flex: 1; min-width: 0; display: flex; gap: 16px;
-  overflow-x: auto; overflow-y: hidden; cursor: grab;
-  scrollbar-width: thin; padding-bottom: 4px;
-}
-.made-grid.dragging { cursor: grabbing; user-select: none; }
-.made-grid.dragging img { pointer-events: none; }
-.made-item { flex: 0 0 300px; }
 /* One window shape for every panel (user 2026-08-15): frames that took
    each take's own ratio made a ragged strip that would not line up. The
    frame is a 35mm window; the take is fitted into it. */
@@ -4753,11 +4729,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
   background: var(--panel); display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 10px;
 }
-/* an empty frame is the way to the work that fills it, and says so —
-   unless the sheet is not signed off yet, when there is nowhere to go */
-.made-empty:not(.made-gated):hover { border-color: var(--line-strong); }
-.made-empty:not(.made-gated):hover .made-none { color: var(--ink-dim); }
-.made-gated { cursor: not-allowed; }
 .made-id {
   position: absolute; left: 8px; top: 8px; font-size: var(--t-body); letter-spacing: .1em;
   background: rgba(11, 12, 14, .82); color: var(--ink-dim); padding: 3px 7px;
@@ -4777,23 +4748,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
 .made-state.hold { color: var(--ink-faint);
   border-left: 2px solid var(--hold); padding-left: 7px; }
 .made-none { font-size: var(--t-body); letter-spacing: .12em; color: var(--ink-faint); }
-/* The sanctioned exception to "never reserve the shape of the missing
-   thing" — so the sentence stating the blocker has to be readable. The
-   state is on the rule, the words are in ink. */
-.made-blocker {
-  font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint);
-  background: rgba(11, 12, 14, .82); padding: 3px 7px;
-  border-left: 2px solid var(--bad);
-}
-
-.made-cap {
-  display: flex; justify-content: space-between; align-items: baseline;
-  gap: 10px; margin-top: 7px; font-size: var(--t-body); color: var(--ink-dim);
-}
-.made-cap .mono { font-size: var(--t-body); color: var(--ink-faint); }
-.made-stake { flex: 0 0 260px; }
-.made-stake .step-prose { margin: 8px 0 10px; font-size: var(--t-body); }
-
 .q-list { margin: 8px 0 0; padding-left: 18px; }
 .q-list li { font-size: var(--t-body); color: var(--ink-dim); margin: 3px 0; max-width: 720px; }
 .q-list li.answered { color: var(--ink-faint); }
@@ -4885,13 +4839,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
 }
 .filmstrip .take.shown .take-cap { color: var(--ink); }
 .filmstrip .take.rejected .take-cap { color: var(--ink-faint); }
-
-/* the board strip — the same roll, one frame per panel */
-.made-grid.filmroll { gap: 0; }
-.made-grid.filmroll .made-item {
-  flex: 0 0 300px; padding: 0 9px; border-right: 1px solid var(--roll-perf);
-}
-.made-grid.filmroll .made-item:last-child { border-right: none; }
 
 /* ============================================================ TUTORIALS
    UNCANONIZED — 2026-08-17 — authored onboarding (tutorial.js + the CMS).
