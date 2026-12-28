@@ -4,10 +4,12 @@ import copy
 import json
 import os
 import re
+import threading
+import time
 import uuid
 from pathlib import Path
 
-from . import (bible, imaging, mockflow, palette_plate, paths, revisions,
+from . import (bible, imaging, mockflow, openai_models, palette_plate, paths, revisions,
                secrets_at_rest, storage, store)
 
 MODEL = "gemini-3-pro-image"  # default provider's model (Gemini / Nano Banana Pro)
@@ -29,11 +31,11 @@ PROVIDERS = {
     # same recognizable man established by the approved likeness reference",
     # which instructs the tool to match nothing at all.
     "gemini": {"model": MODEL, "label": "Gemini (Nano Banana Pro)",
-               "plates": True},
-    "openai": {"model": OPENAI_MODEL, "label": "OpenAI (GPT Image 2, direct)",
-               "plates": True},
+               "plates": True, "edits": True},
+    "openai": {"model": OPENAI_MODEL, "label": "GPT Image 2 (OpenAI)",
+               "plates": True, "edits": True},
     "openai-chat": {"model": f"{OPENAI_CHAT_IMAGE_MODEL} via {OPENAI_CHAT_MODEL}",
-                    "label": "OpenAI (ChatGPT pipeline)",
+                    "label": "ChatGPT pipeline (OpenAI)",
                     "plates": False},
 }
 
@@ -124,10 +126,24 @@ def mock_enabled() -> bool:
 
 
 def all_providers() -> dict:
-    """Built-in engines plus every user-added one (ids 'custom:<id>'),
+    """Built-in engines plus every OpenAI image model the user's key can use
+    (ids 'openai:<model>'), plus every user-added one (ids 'custom:<id>'),
     plus every ENABLED connector model (ids 'or:<id>' / 'fal:<id>'),
     plus the mock engine while the debug toggle is on."""
     providers = dict(PROVIDERS)
+    key = openai_key()
+    offered = openai_models.usable(key)
+    if offered is not None:
+        # "openai" is GPT Image 2: the default, and what every older take says.
+        if OPENAI_MODEL not in offered:
+            del providers["openai"]
+        if OPENAI_CHAT_IMAGE_MODEL not in openai_models.listed(key):
+            del providers["openai-chat"]
+        for m in offered:
+            if m != OPENAI_MODEL:
+                providers[f"openai:{m}"] = {
+                    "model": m, "label": f"{openai_models.label(m)} (OpenAI)",
+                    "plates": True, "edits": True}
     for e in custom_engines():
         providers[f"custom:{e['id']}"] = {
             "model": e["model"], "label": e.get("label") or e["id"],
@@ -151,6 +167,61 @@ def all_providers() -> dict:
             "model": mockflow.MODEL_NAME, "label": mockflow.LABEL,
             "mock": True}
     return providers
+
+
+def openai_key() -> str:
+    return (load_settings().get("openai_api_key", "").strip()
+            or env_key("OPENAI_API_KEY"))
+
+
+def openai_image_model(provider: str) -> str:
+    """The OpenAI model behind a provider id, or "" when it is not one that
+    OpenAI's Images API serves directly."""
+    if provider == "openai":
+        return OPENAI_MODEL
+    return provider[7:] if provider.startswith("openai:") else ""
+
+
+def can_edit(provider: str) -> bool:
+    """Can it change part of a picture, or redraw one from itself?"""
+    return bool(all_providers().get(provider, {}).get("edits"))
+
+
+_ASKING = threading.Lock()
+_no_answer: dict[str, float] = {}     # key -> when asking last failed
+
+
+def refresh_openai_models() -> None:
+    """Ask OpenAI which models this key can use, when the answer is missing or
+    old. It costs nothing. A first answer is waited for, a newer one is not,
+    and one that does not come changes nothing."""
+    import os
+    key = openai_key()
+    if not key or os.environ.get("SCREENBOARD_OFFLINE") or openai_models.is_fresh(key) \
+            or time.time() - _no_answer.get(key, 0) < 600:
+        return
+
+    def ask():
+        with _ASKING:
+            if openai_models.is_fresh(key) or time.time() - _no_answer.get(key, 0) < 600:
+                return
+            try:
+                list_openai_models()
+            except Exception:
+                _no_answer[key] = time.time()
+    if openai_models.listed(key) is None:
+        ask()
+    elif not _ASKING.locked():
+        threading.Thread(target=ask, daemon=True).start()
+
+
+def list_openai_models(key: str = "") -> list[str]:
+    """Ask now. An unsaved `key` is only proved: what it can use is not kept."""
+    client = _openai_client(timeout_s=8.0, key=key).with_options(max_retries=0)
+    ids = [m.id for m in client.models.list()]
+    if not key:
+        openai_models.remember(openai_key(), ids)
+    return ids
 
 
 def engine_credentials() -> dict:
@@ -232,6 +303,9 @@ def engine_credentials() -> dict:
                         "last_test": test_of("openai-chat", bool(openai_src)),
                         "suppressed": "openai-chat" in suppressed},
     }
+    for pid in all_providers():
+        if pid.startswith("openai:"):
+            eng[pid] = dict(eng["openai"])     # one key, one test
     if mock_enabled():
         # The debug dry-run engine: always "configured" while the toggle is
         # on — it has no key and no test because it never calls anything.
@@ -291,10 +365,12 @@ def capability() -> dict:
         narr.append("openrouter")
         narr_configured.append("openrouter")
 
-    image = [p for p in eng if p not in ("anthropic", "mock") and live(p)]
+    # A key can be connected and not have a given image model.
+    offered = all_providers()
+    image = [p for p in eng if p in offered and p != "mock" and live(p)]
     image_configured = [p for p in eng
-                        if p not in ("anthropic", "mock") and configured(p)]
-    connector_models = [p for p in all_providers()
+                        if p in offered and p != "mock" and configured(p)]
+    connector_models = [p for p in offered
                         if p.startswith(("or:", "fal:"))]
     image += connector_models
     image_configured += connector_models
@@ -657,8 +733,7 @@ def _openai_client(timeout_s: float = 300.0, key: str = ""):
     nothing and reads the studio's own."""
     import os
     from openai import OpenAI
-    key = (key or "").strip() or (load_settings().get("openai_api_key", "").strip()
-           or env_key("OPENAI_API_KEY"))
+    key = (key or "").strip() or openai_key()
     if not key:
         raise GenerationError(
             "No OpenAI API key configured. Add it under Settings on the Dashboard.")
@@ -749,10 +824,15 @@ def test_connection(provider: str = DEFAULT_PROVIDER, key: str = "") -> dict:
                 f"{pub['last_error'].get('detail', 'see Settings')}")
         return {"ok": True, "provider": provider, "model": rec["provider_model_id"]}
     if provider in ("openai", "openai-chat"):
+        if provider == "openai":
+            # The list proves the key whichever models it can use, and keeps
+            # the app's own list of them up to date.
+            list_openai_models(key)
+            return {"ok": True, "provider": provider, "model": "OpenAI"}
         client = _openai_client(timeout_s=20.0, key=key)
-        want = OPENAI_MODEL if provider == "openai" else OPENAI_CHAT_MODEL
-        model = client.models.retrieve(want)
-        return {"ok": True, "provider": provider, "model": getattr(model, "id", want)}
+        model = client.models.retrieve(OPENAI_CHAT_MODEL)
+        return {"ok": True, "provider": provider,
+                "model": getattr(model, "id", OPENAI_CHAT_MODEL)}
     client = _client(timeout_ms=20_000, key=key)
     model = client.models.get(model=MODEL)
     return {"ok": True, "provider": "gemini", "model": getattr(model, "name", MODEL)}
@@ -2332,7 +2412,7 @@ def legal_openai_size(width: int, height: int) -> str:
 
 def _render_openai(prompt: str, ref_paths: list[Path],
                    image_size: str, aspect_ratio: str, out_path: Path,
-                   quality: str = "high") -> str:
+                   quality: str = "high", model: str = OPENAI_MODEL) -> str:
     import base64
 
     client = _openai_client()
@@ -2344,14 +2424,14 @@ def _render_openai(prompt: str, ref_paths: list[Path],
             files = [p.open("rb") for p in ref_paths]
             try:
                 response = client.images.edit(
-                    model=OPENAI_MODEL, image=files, prompt=prompt,
+                    model=model, image=files, prompt=prompt,
                     size=size, quality=quality)
             finally:
                 for f in files:
                     f.close()
         else:
             response = client.images.generate(
-                model=OPENAI_MODEL, prompt=prompt, size=size, quality=quality)
+                model=model, prompt=prompt, size=size, quality=quality)
     except Exception as e:
         raise _wrap_engine_error("OpenAI", e) from e
 
@@ -2520,7 +2600,11 @@ def preferred_provider() -> str:
     import os
     if load_settings().get("openai_api_key", "").strip() or \
             env_key("OPENAI_API_KEY"):
-        return "openai"
+        offered = all_providers()
+        # GPT Image 2 stays the default for as long as OpenAI offers it to
+        # this key. After that, the newest one it does.
+        return "openai" if "openai" in offered else next(
+            (p for p in offered if p.startswith("openai:")), DEFAULT_PROVIDER)
     return DEFAULT_PROVIDER
 
 
@@ -3016,9 +3100,6 @@ def sample_image_path(provider: str, run: str = "a") -> Path | None:
 
 # ------------------------------------------------------------- region repair
 
-REPAIR_PROVIDERS = {"openai", "gemini"}  # openai-chat has no masked-edit path
-
-
 def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                   instruction: str, ref_ids: list[str] | None = None,
                   provider: str = "openai") -> dict:
@@ -3034,10 +3115,11 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
     from PIL import Image
     import io
 
-    if provider not in REPAIR_PROVIDERS and not (
+    if not can_edit(provider) and not (
             provider == "mock" and mock_enabled()):
         raise GenerationError(
-            f"repair provider must be one of {sorted(REPAIR_PROVIDERS)}")
+            "That model cannot change part of a picture. Use an OpenAI image "
+            "model or Gemini.")
     instruction = (instruction or "").strip()
     if not instruction:
         raise GenerationError("describe what should change in the masked region")
@@ -3176,7 +3258,8 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
             # silently downscaling AND re-encoding the whole canvas — the
             # compounding texture-mush artifact of chained repairs.
             response = client.images.edit(
-                model=OPENAI_MODEL, image=files if len(files) > 1 else files[0],
+                model=openai_image_model(provider),
+                image=files if len(files) > 1 else files[0],
                 mask=("mask.png", mask_png, "image/png"),
                 prompt=prompt, quality="high",
                 size=legal_openai_size(src_w, src_h))
@@ -3189,7 +3272,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
         if not getattr(response, "data", None) or not response.data[0].b64_json:
             raise GenerationError("OpenAI returned no image for the repair.")
         out_path.write_bytes(base64.b64decode(response.data[0].b64_json))
-        model_used = OPENAI_MODEL
+        model_used = openai_image_model(provider)
 
     # THE MASK IS ENFORCED HERE, NOT TRUSTED THERE (user-confirmed 2026-07-30:
     # the masked edit itself introduces speckle/crackle — the API re-encodes
@@ -3276,10 +3359,10 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
     from common import stable_hash
     from PIL import Image
 
-    if provider not in ("gemini", "openai") and not (
+    if not can_edit(provider) and not (
             provider == "mock" and mock_enabled()):
-        raise GenerationError("re-render supports gemini or openai — the "
-                              "source image is the only anchor either gets")
+        raise GenerationError("That model cannot redraw a take. Use an OpenAI "
+                              "image model or Gemini.")
     if image_size not in IMAGE_SIZES:
         raise GenerationError(f"image_size must be one of {sorted(IMAGE_SIZES)}")
     src = get_candidate(spec_id, cand_id)
@@ -3304,13 +3387,14 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
         notes = mockflow.render(RERENDER_PROMPT, [src_path], image_size,
                                 aspect, out_path)
         model_used = mockflow.MODEL_NAME
-    elif provider == "openai":
+    elif openai_image_model(provider):
         import base64
         client = _openai_client()
         with src_path.open("rb") as f:
             try:
                 response = client.images.edit(
-                    model=OPENAI_MODEL, image=f, prompt=RERENDER_PROMPT,
+                    model=openai_image_model(provider), image=f,
+                    prompt=RERENDER_PROMPT,
                     quality="high", size=openai_size(image_size, aspect))
             except Exception as e:
                 raise _named_failure(provider, e) or GenerationError(
@@ -3318,7 +3402,7 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
         if not getattr(response, "data", None) or not response.data[0].b64_json:
             raise GenerationError("OpenAI returned no image for the re-render.")
         out_path.write_bytes(base64.b64decode(response.data[0].b64_json))
-        model_used = OPENAI_MODEL
+        model_used = openai_image_model(provider)
     else:
         from google.genai import types
         with Image.open(src_path) as s:
@@ -3481,11 +3565,11 @@ def _render_to(provider: str, prompt: str, ref_paths: list[Path],
     if provider.startswith(("or:", "fal:")):
         return _render_connector(provider, prompt, ref_paths, image_size,
                                  aspect_ratio, out)
-    if provider == "openai":
+    if openai_image_model(provider):
         # `quality` is the one OpenAI-only lever: thumbnails ask for
         # "medium"; panels keep the default, "high".
         return _render_openai(prompt, ref_paths, image_size, aspect_ratio, out,
-                              **({"quality": quality} if quality else {}))
+                              model=openai_image_model(provider), **({"quality": quality} if quality else {}))
     return _render_gemini(prompt, ref_paths, image_size, aspect_ratio, out)
 
 
@@ -3581,7 +3665,8 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
     if provider == "gemini" and aspect_ratio not in GEMINI_RATIOS:
         raise GenerationError(
             f"Gemini cannot render {aspect_ratio} — its API accepts a fixed "
-            "set of ratios. Use GPT Image 2 or a custom engine for film formats.")
+            "set of ratios. Use an OpenAI image model or a custom engine for "
+            "film formats.")
     if provider == "openai-chat" and aspect_ratio not in CHAT_RATIOS:
         raise GenerationError(
             f"The ChatGPT pipeline cannot render {aspect_ratio} — its image "
@@ -3940,8 +4025,9 @@ def derive_materials(spec_id: str, provider: str = DEFAULT_PROVIDER,
     elif provider == "openai-chat":
         notes = _render_openai_chat(prompt, src_paths, image_size, "21:9", img_path,
                                     verbatim=True)
-    elif provider == "openai":
-        notes = _render_openai(prompt, src_paths, image_size, "21:9", img_path)
+    elif openai_image_model(provider):
+        notes = _render_openai(prompt, src_paths, image_size, "21:9", img_path,
+                               model=openai_image_model(provider))
     elif provider.startswith("custom:"):
         notes = _render_custom(provider, prompt, src_paths, image_size, "21:9", img_path)
     else:

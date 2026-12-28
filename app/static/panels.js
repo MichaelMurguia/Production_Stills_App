@@ -25,7 +25,6 @@ const oncePrompt = {};         // same key → prompt text for the next take onl
 const editDrafts = {};         // take id → { text, paint } not made yet
 
 const DERIVED = { PALETTE: "Palette", MATERIALS: "Materials" };
-const EDITORS = ["openai", "gemini"];   // the models that can change part of a picture
 const narrowPage = matchMedia("(max-width:1160px)");
 const AXIS_WORDS = { camera_angle: "Angle", camera_orientation: "View",
   camera_lens: "Lens", camera_tilt: "Tilt", scale: "Shot size" };
@@ -520,7 +519,7 @@ function nextPanel(p) {
   return [...all.slice(i + 1), ...all.slice(0, i)].find(x => !approvedOf(x.id) && !heldPanel(x.id));
 }
 
-const COMPANY = { gemini: "Google", openai: "OpenAI", "openai-chat": "OpenAI" };
+const companyOf = v => v === "gemini" ? "Google" : /^openai\b/.test(v) ? "OpenAI" : "";
 // Why nothing can be rendered, or null.
 function noModel() {
   const { usable, failed } = modelsNow(), want = uiGet("gen", {}).model;
@@ -533,7 +532,7 @@ function noModel() {
   const key = /valid key|refused|did not accept|401/i.test(`${test.detail || test.error || ""}`);
   return { title: `${name} needs attention`, act: "Open Settings", other: usable[0] || "",
     line: key ? `${name}’s key was refused` : `${name} did not pass its test`,
-    text: `${key ? `${COMPANY[down] || name} refused its key. Update the key` : `${name} did not pass its last test. Check it`} in Settings${
+    text: `${key ? `${companyOf(down) || name} refused its key. Update the key` : `${name} did not pass its last test. Check it`} in Settings${
       usable.length ? ", or use another model" : ""}.` };
 }
 
@@ -1018,7 +1017,7 @@ function openFullSize() {
       <div class="pp-3"><label class="pp-f"><span>Size</span><select class="pp-sel" data-x="size"><option value="4K">4K, final</option><option value="2K">2K, for review</option></select></label>
       <label class="pp-f"><span>Model</span><select class="pp-sel" data-x="model" ${can.length ? "" : "disabled"}>${
         can.map(v => `<option value="${v}"${v === on ? " selected" : ""}>${esc(shortModel(v))}</option>`).join("") || "<option>None connected</option>"}</select></label></div></div>
-      <div class="pp-df">${can.length ? "" : `<p class="pp-dim">Connect GPT Image 2 or Gemini in Settings first.</p>`}
+      <div class="pp-df">${can.length ? "" : `<p class="pp-dim">Connect OpenAI or Gemini in Settings first.</p>`}
       <button type="button" class="pp-b main" data-x="go" ${can.length ? "" : "disabled"}>Make it</button></div>`;
     $("[data-x=close]", box).onclick = close;
     $("[data-x=go]", box).onclick = () => {
@@ -1409,7 +1408,10 @@ function openTakeSettings() {
 /* ------------------------------------------------- editing part of a take */
 
 function editorsNow(settings) {
-  const can = EDITORS.filter(v => providerUsable(settings, v));
+  // Which ones can change part of a picture is the server's to say.
+  const can = Object.keys(settings.providers || {}).filter(v =>
+    settings.provider_meta?.[v]?.edits && providerUsable(settings, v));
+  can.sort((a, b) => (b === "openai") - (a === "openai"));
   return can.length || !modelsNow(settings).usable.includes("mock") ? can : ["mock"];
 }
 
@@ -1433,7 +1435,7 @@ async function openEdit({ id, src, title, text = "", model = "", settings = null
         <div class="pp-fixw"><div class="pp-fix"><img src="${src}" alt="" draggable="false"></div></div></div>
       <div class="pp-sec"><label class="pp-h2" for="pp-words">2. Say what you want there</label>
         <textarea id="pp-words" class="pp-area" rows="2" placeholder="Example: a clear red stripe across the left wing">${esc(kept.text || text)}</textarea>
-        ${!engine ? `<p class="pp-warn">Only GPT Image 2 and Gemini can edit a take. Connect one in Settings.</p>`
+        ${!engine ? `<p class="pp-warn">Only OpenAI and Gemini models can edit a take. Connect one in Settings.</p>`
           : model && engine !== model ? `<p class="pp-dim">${esc(name(engine))} makes this edit. ${esc(name(model))} can’t change part of a picture.</p>` : ""}</div></div>
       <div class="pp-df pp-dfw"><p class="pp-dim" data-x="says" role="status"></p>
         <button type="button" class="pp-b main" data-x="go">Make this edit</button></div>`;

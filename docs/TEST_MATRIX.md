@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3000 tests** across 174 files.
+**3018 tests** across 175 files.
 
 
-## Product app — 2726 tests in 152 files
+## Product app — 2744 tests in 153 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -100,6 +100,7 @@ temp home and external services are faked.
 | `test_object_ref_detach.py` | 16 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
 | `test_object_ref_matching.py` | 9 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
 | `test_one_resolved_manifest.py` | 11 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
+| `test_openai_models.py` | 18 | One OpenAI key offers every image model OpenAI lists for it (rule 32). |
 | `test_p1_lifecycle.py` | 12 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
 | `test_palette_distinctness.py` | 25 | Four design languages must not share one palette. |
 | `test_palette_order.py` | 24 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |

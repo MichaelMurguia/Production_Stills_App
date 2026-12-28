@@ -419,7 +419,7 @@ app puts just that patch into your picture, so everything else stays exactly as
 it was. **Whole picture** paints all of it, for a change to the light or mood.
 The result is a new take, and the one you edited is kept.
 
-GPT Image 2 and Gemini can edit. If one keeps missing a detail, choose the other
+OpenAI's image models and Gemini can edit. If one keeps missing a detail, choose the other
 in Take settings and try again.
 
 ## 8. Stage 05 — Boards: assembly
@@ -565,14 +565,15 @@ approved image to harvest a region as a new narrow-role reference.
 ## 11. Settings
 
 - **Engines & keys** — a card per engine: Gemini (`gemini-3-pro-image`),
-  OpenAI (`gpt-image-2`), and the **ChatGPT pipeline** (GPT-5.6 rewrites the
-  spec into render prose under zero-invention rules, then calls the same
-  image model ChatGPT uses — runs on the OpenAI key, no separate
-  credential). Status chips are honest: CONNECTED appears only after *your*
+  and OpenAI. One OpenAI key gives you every image model OpenAI offers your
+  account: the app asks OpenAI for the list, so a new model appears by itself
+  and a retired one goes. Choose one in **Take settings** on Panels, or as the
+  starting engine here. GPT Image 2 stays the default until you choose another,
+  or OpenAI retires it. Status chips are honest: CONNECTED appears only after *your*
   Test passed, otherwise KEY SET / ENV VAR / NO KEY; LAST TEST shows
   PASS/FAIL and when. Note: OpenAI flags output above 2560×1440 as
   experimental — prefer Gemini for 4K.
-- **Default engine** — GEMINI / GPT IMAGE 2 / PIPELINE; pre-selected in
+- **Default engine** — any connected image model; pre-selected in
   every Model dropdown, always overridable per render.
 - **Tutorials** *(owner installs only)* — the tutorial CMS. See §11a.
 - The footer states the privacy facts: everything lives in `data/`; the

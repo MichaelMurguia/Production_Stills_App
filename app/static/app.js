@@ -3780,7 +3780,9 @@ async function renderSettings(openTab = "") {
     { key: "openai", tile: "OAI", icon: "openai", name: "OpenAI",
       connected: !!engAll.openai?.configured,
       account: "https://platform.openai.com/api-keys",
-      facts: esc(settings.openai_api_key_hint || settings.openai_env_key_hint || ""),
+      facts: esc([settings.openai_api_key_hint || settings.openai_env_key_hint,
+        (n => n && `${n} IMAGE MODEL${n === 1 ? "" : "S"}`)(Object.keys(settings.providers)
+          .filter(v => v === "openai" || v.startsWith("openai:")).length)].filter(Boolean).join(" · ")),
       state: keyState("openai"), actions: keyActs("openai") },
     { key: "gemini", tile: "GGL", icon: "gemini-color", name: "Google Gemini",
       connected: !!engAll.gemini?.configured,
@@ -5123,7 +5125,7 @@ async function renderWizard() {
     const keyFor = p => p === "gemini" ? s.gemini_api_key_set : s.openai_api_key_set;
     const failedP = p => keyFor(p) && eng[p]?.last_test?.ok === false;
     const avail = ["gemini", "openai", "openai-chat"]
-      .filter(p => keyFor(p) && !failedP(p));
+      .filter(p => s.providers?.[p] && keyFor(p) && !failedP(p));
     if (eng.mock?.configured) avail.push("mock");  // debug dry-run engine
     const failedList = ["gemini", "openai", "openai-chat"].filter(failedP);
     for (const p of failedList) {
@@ -5218,7 +5220,7 @@ async function renderWizard() {
     const keyFor = p => p === "gemini" ? s.gemini_api_key_set : s.openai_api_key_set;
     const failedP = p => keyFor(p) && eng[p]?.last_test?.ok === false;
     const avail = ["gemini", "openai", "openai-chat"]
-      .filter(p => keyFor(p) && !failedP(p));
+      .filter(p => s.providers?.[p] && keyFor(p) && !failedP(p));
     if (eng.mock?.configured) avail.push("mock");  // debug dry-run engine
     const failedList = ["gemini", "openai", "openai-chat"].filter(failedP);
     // Failed-key columns are renderSamples' job — this handler only

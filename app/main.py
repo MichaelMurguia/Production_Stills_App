@@ -1333,6 +1333,7 @@ def api_previous_scene_image(spec_id: str) -> dict:
 @app.get("/api/settings")
 def api_get_settings() -> dict:
     import os
+    generate.refresh_openai_models()
     s = generate.load_settings()
     gkey = s.get("gemini_api_key", "")
     okey = s.get("openai_api_key", "")
@@ -1427,7 +1428,7 @@ async def api_save_settings(body: dict) -> dict:
             raise HTTPException(400, generate.NOT_A_KEY)
     with paths.SWITCH_LOCK:   # two saves at once must not drop a key
         _apply_settings(body)
-    return api_get_settings()
+    return await run_in_threadpool(api_get_settings)
 
 
 def _apply_settings(body: dict) -> None:
@@ -1856,7 +1857,7 @@ async def api_add_engine(body: dict) -> dict:
                     "prompt_limit": limit})
     s["custom_engines"] = engines
     generate.save_settings(s)
-    return api_get_settings()
+    return await run_in_threadpool(api_get_settings)
 
 
 @app.delete("/api/settings/engines/{eid}")

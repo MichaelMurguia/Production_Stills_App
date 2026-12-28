@@ -319,6 +319,18 @@ Enforced by: `app/static/breakdown.js::function drawBar`, `app/static/breakdown.
 
 Tested by: `tests/test_prepare_and_render.py`
 
+## 32. OpenAI says which of its models a key can use
+
+One connected OpenAI key offers every image model OpenAI lists for it. None is
+written into the app as the only one, a new one appears by itself, and one that
+OpenAI no longer lists is not offered. The default does not move because
+something newer exists: only the user changes it, or OpenAI retiring it. Asking
+costs nothing, and no answer changes nothing.
+
+Enforced by: `app/openai_models.py::def usable`, `app/generate.py::def refresh_openai_models`, `app/generate.py::def all_providers`, `app/generate.py::def preferred_provider`
+
+Tested by: `tests/test_openai_models.py`
+
 ---
 
 ## The dev key-guard

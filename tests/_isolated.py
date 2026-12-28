@@ -38,3 +38,5 @@ for _k in [k for k in os.environ if k.startswith("SCREENBOARD_")] + [
         "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "REPLICATE_API_TOKEN"]:
     os.environ.pop(_k, None)
 os.environ["SCREENBOARD_HOME"] = HOME
+# A test key must never be shown to OpenAI: Settings asks what a key can use.
+os.environ["SCREENBOARD_OFFLINE"] = "1"

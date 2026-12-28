@@ -356,7 +356,7 @@ def render(name: str, kind: str = "language") -> dict:
         store._atomic_write_json(_record_path(s, base), {
             "name": item["name"], "kind": kind, "basis": b["kind"], "key": b["key"],
             "provider": provider, "size": size, "aspect_ratio": ASPECT,
-            "quality": QUALITY if provider == "openai" else "",
+            "quality": QUALITY if generate.openai_image_model(provider) else "",
             "prompt": prompt,
             "references": [r.get("id", "palette-plate") for r in refs],
             "rendered_at": store.utcnow(),
