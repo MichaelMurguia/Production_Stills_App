@@ -111,7 +111,7 @@ class OpeningABreakdownLandsOnIt(unittest.TestCase):
         (user: "'Unlock and Edit' needs to appear at the top")."""
         e = editor()
         self.assertIn("openSpecEditor._last !== specId", e)
-        self.assertIn('panel.scrollIntoView({ block: "start" })', e)
+        self.assertIn('toSheetTop(panel)', e)
 
     def test_a_rerender_does_not_scroll(self):
         """Confirming a step re-renders; scrolling then would throw the

@@ -88,45 +88,6 @@ class TheModelTestSaysWhatItIs(unittest.TestCase):
         self.assertNotIn("<h2>Model Test:", HTML)
 
 
-class TheSpecIdNamesItself(unittest.TestCase):
-    """S2.3 — "I don't have the vocabulary to understand what this should
-    actually be."
-
-    It already filled itself from a picked scene and from a pasted
-    section's location. What it SAID was `A NAME ONLY` beside a placeholder
-    that looked like an example to copy — so on the call it was dictated by
-    hand, one word at a time, by the person who wrote the auto-fill."""
-
-    def test_the_field_says_it_fills_itself(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The Courier note
-        # went; the placeholder (a field's own hint) still says it.
-        self.assertNotIn("NAMED FROM YOUR SCENE", HTML)
-        self.assertIn("fills itself when you pick or paste a scene", HTML)
-
-    def test_it_no_longer_reads_as_a_blank_to_invent(self):
-        i = HTML.index('id="spec-auto-id"')
-        seg = HTML[i - 400:i + 200]
-        self.assertNotIn("A NAME ONLY", seg)
-        self.assertNotIn("GENETICS_FACTION_V001", seg)
-
-    def test_the_manual_door_keeps_its_example(self):
-        """The OTHER Spec ID field is the hand-built door, where there is
-        no scene to name the board after and the user genuinely is
-        inventing one. An example belongs there."""
-        i = HTML.index('id="spec-new-id"')
-        seg = HTML[i - 400:i + 200]
-        self.assertIn("GENETICS_FACTION_V001", seg)
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. "A NAME ONLY" was
-        # an explanatory note; the ? help card still carries it.
-        self.assertNotIn("A NAME ONLY", seg)
-        self.assertIn('data-help="spec-id"', seg)
-
-    def test_the_autofill_still_exists_and_still_yields(self):
-        """Filling itself must never overwrite what the user typed."""
-        self.assertIn("if (idEl && !idEl.value.trim())", JS)
-        self.assertIn("if (id && !id.value.trim())", JS)
-
-
 class TheCinematographyAxisIsFindable(unittest.TestCase):
     """User, 2026-08-24: "I want to be able to change the cinematography
     style when rendering the panel. How? If thats not possible now, add the

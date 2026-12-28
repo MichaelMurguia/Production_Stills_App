@@ -3603,22 +3603,50 @@ nav#nav.sb {
 .sb .vw .full {
   --hx:28px;
   --hr:9px;
-  position:absolute;
-  left:0;
   width:757px;
-  height:972px;
+  min-height:972px;
   aspect-ratio:auto;
   overflow:visible;
   box-sizing:border-box;
-  padding:34px 0 0 70px;
+  margin-bottom:12px;
+  padding:34px 0 34px 70px;
+  content-visibility:auto;
+  contain-intrinsic-size:757px 972px;
   font-family:"Courier Prime","Courier New",monospace;
   font-size:17px;
   line-height:1.05;
 }
+.sb .vw .ln {
+  position:relative;
+  display:flex;
+}
+.sb .vw .ln.open::before {
+  content:"";
+  position:absolute;
+  left:-20px;
+  top:-2px;
+  bottom:-2px;
+  width:6px;
+  background:#121212;
+}
+.sb .vw .pg-n {
+  position:absolute;
+  right:40px;
+  top:10px;
+}
+.sb .vw .fit {
+  width:757px;
+}
+.sb .vw .bd:disabled {
+  color:#6a6a6a;
+  border-color:#8c8c8c;
+  background:#f2f2f2;
+}
 .sb .vw .el {
   position:relative;
   display:block;
-  white-space:pre;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
   color:#121212;
 }
 .sb .vw .el mark {
@@ -3887,3 +3915,39 @@ nav#nav.sb .no-engine-chip.mono,
 /* The band scrolls inside itself when it is wider than the page. On the
    tool pages #main is not .sb, so the page must not grow with it. */
 nav#nav.sb { min-width: 0; max-width: 100vw; }
+
+/* ---- Around the script ---- */
+.sb .vw-why {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  letter-spacing: .05em;
+  color: var(--bad);
+}
+.sb .vw-why[hidden],
+.sb .gate-strip[hidden] { display: none; }
+.sb .vw-why { white-space: nowrap; }
+.sb .vw-why .verb {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  font: 400 19px/28px var(--sans);
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.sb #spec-editor:empty { display: none; }
+@media (max-width: 1360px) {
+  .sb .vwhead:has(.vw-why:not([hidden])) { flex-wrap: wrap; }
+  .sb .vwhead:has(.vw-why:not([hidden])) h2 { flex: 1 0 100%; }
+  .sb .vwhead .vw-why { flex: 1; }
+}
+.sb .read-t { margin: 0; font: 600 29px/36px var(--wide); }
+.sb .sc-w2 { margin: 0; }
+.sb .panel.gate-strip { margin: 0; padding: 18px 22px; }
+
+/* The heading's row runs to the page's own edge. */
+.sb .vw .ln .bd { right: 20px; }

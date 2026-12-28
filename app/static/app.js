@@ -1555,7 +1555,8 @@ const noModelSentence = () =>
     ? KEYS_SUPPRESSED_SENTENCE : NO_MODEL_SENTENCE;
 /* A stage with nothing in it yet: one label, and the way to the stage that
    fills it. Every tab opens; an empty one is only empty (user, 2026-12-27). */
-const EMPTY_FROM = { specs: ["wizard", "Production Design"],
+const EMPTY_FROM = { script: ["screenplay", "Screenplay"],
+                     specs: ["wizard", "Production Design"],
                      boards: ["specs", "Breakdowns"],
                      assembly: ["boards", "Panels"] };
 const stageEmpty = (label, stage) =>
@@ -1864,7 +1865,7 @@ function applyRoute(pathname) {
   if (!view) return null;
   const sel = segs[1] || "";
   const sub = segs[2] || "";
-  if (view === "specs" && sel) uiSet("openSpec", sel);
+  if (view === "specs") uiSet("openSpec", sel);
   if (view === "boards" && sel) {
     uiSet("boardSpec", sel);
     _routePanel = sub;
@@ -2045,7 +2046,12 @@ async function showView(name, { push = true } = {}) {
   syncUrl(push);
   _roleCtx = null;  // suggestion sources refresh per navigation
   $$("#tools-nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
-  updateBand();  // fire and forget — the band must never block the view
+  // Fire and forget — the band must never block the view. On a narrow
+  // screen it then slides to the stage you are on.
+  Promise.resolve(updateBand()).then(() => {
+    const nav = $("#nav"), on = $(`#nav [data-view="${activeView}"]`);
+    if (on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 65;
+  });
   _routedPath = location.pathname;
   try { await views[name](); }
   catch (err) { toast(err.message, true); }
@@ -2401,10 +2407,8 @@ async function renderStatus() {
 }
 
 function openSheet(specId) {
-  activeView = "specs";
-  $$("#tools-nav button").forEach(b => b.classList.remove("active"));
-  updateBand();
-  renderSpecs(specId);
+  uiSet("openSpec", specId);
+  showView("specs");
 }
 
 /* References beside the screenplay (2026-10-17): any documents, several
@@ -3510,8 +3514,8 @@ function buildLocFinder(host, cfg) {
     $("[data-f=loc-list]", host).innerHTML = cfg.rows(q.trim().toUpperCase(), q);
     $$(".loc-draft", host).forEach(btn => {
       btn.onclick = () => {
-        sessionStorage.setItem("draftLocationHint", btn.dataset.loc);
-        showView("specs");
+        goToScript(btn.dataset.line ? { line: +btn.dataset.line }
+                                    : { location: btn.dataset.loc });
       };
     });
     $$("[data-open]", host).forEach(btn => {
@@ -3583,7 +3587,7 @@ async function renderLocations(state = null, langs = 0, older = false) {
           .map(s => `
             <div class="scene-row">
               <span class="loc-slug" style="color:var(--ink-dim)">${esc(s.heading)}</span>
-              ${pdReady ? `<button class="text-act loc-draft" data-loc="${esc(s.heading)}">Create breakdown</button>` : PD_LOCK_TAG}
+              ${pdReady ? `<button class="text-act loc-draft" data-line="${s.line}">Create breakdown</button>` : PD_LOCK_TAG}
             </div>`).join("") : "";
         return `
           <div class="loc-row" data-exp="${esc(l.location)}" style="cursor:pointer" title="click to ${open ? "collapse" : "list"} this location's scenes">
@@ -10581,616 +10585,99 @@ function bindHelpButtons(root, texts) {
   window.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
 }
 
-async function renderSpecs(openId = null) {
-  useTemplate("tpl-specs");
+/* Scene Breakdowns (2026-12-28): the script on top, and below it either
+   the list or the breakdown that is open. Never both. */
+const scriptPlace = {};        // production -> where its script was left
+let drafting = null;           // the scene being read into a breakdown
+let scriptView = null;         // the mounted viewer, while the page is up
 
-  // No Bible: nothing here can be created yet (the server refuses with
-  // 423), so the New breakdown doors stay away. Sheets that already exist
-  // are listed as ever.
-  const gateState = await api("/api/state").catch(() => null);
-  if (gateState && !gateState.stage_summary?.production_design?.bible_saved) {
-    const have = (await api("/api/specs").catch(() => [])).length > 0;
-    const intake = $("#main .intake");
-    intake.classList.add("hidden");
-    intake.insertAdjacentHTML("beforebegin",
-      stageEmpty(have ? "NEEDS THE ART DIRECTION BIBLE" : "NO BREAKDOWNS YET", "specs"));
-    bindStageEmpty($("#main"), "specs");
-    if (!have) {
-      $("#spec-table").closest(".panel").classList.add("hidden");
-      return;
-    }
-  }
-
-  // Work-in-progress survives re-renders, errors, and tab switches: both forms
-  // auto-save to localStorage on every keystroke and restore here; the
-  // breakdown draft clears only after a successful run.
-  const persistForm = (key, ids) => {
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
-    for (const id of ids) {
-      const el = $("#" + id);
-      if (!el) continue;
-      if (saved && saved[id] !== undefined) el.value = saved[id];
-      el.addEventListener("input", () => localStorage.setItem(key, JSON.stringify(
-        Object.fromEntries(ids.map(i => [i, $("#" + i)?.value ?? ""])))));
-    }
-  };
-  // The board's shape is a STATED input, from the same vocabulary the
-  // blank-sheet form offers (user-hit 2026-08-07).
-  // C1 (RULE_PASS_2 C): one door. The board's shape is a STATED input
-  // (user-hit 2026-08-07).
-  const autoBtype = $("#spec-auto-btype");
-  /* THE DOOR'S SOURCE, in one variable rather than inferred in three
-     places. It is exactly one of: a picked scene or location, a pasted
-     section, or free text in the brief field — and every control that
-     cares (the two rows, the disable state, the verb, the submit) reads
-     these. `pasting` is explicit because the search list can now switch
-     the door into paste mode while the box is still empty, and "has text"
-     could not tell that apart from "not chosen yet". */
-  let scenePick = null;        // {kind, label, brief, heading?, line?, scenes?}
-  let pasting = false;
-  let clearPick = () => {};    // wired by the search block below
-  window.__scenePick = () => scenePick;
-  // One draft per door — the two hold different fields, and a single key
-  // would restore half a form into the wrong one.
-  persistForm("autoSpecDraft", ["spec-auto-id", "spec-auto-subject",
-                                "spec-auto-source", "spec-auto-panels",
-                                "spec-auto-mode", "spec-auto-btype",
-                                "spec-auto-provider"]);
-  persistForm("blankSpecDraft", ["spec-new-id", "spec-new-subject",
-                                 "spec-new-mode", "spec-new-btype"]);
-
-  await fillNarrativeSelect($("#spec-auto-provider"));
-
-  // The instruction example speaks this production's screenplay, never a
-  // hardcoded film's (user ruling 2026-08-01); the same fetch powers the
-  // Create Breakdown pre-population.
-  /* One composer per kind of board, shared by the deep link from the
-     coverage map and by the scene search below it. Two copies of this
-     drifted once already — the search wrote its own scene sentence while
-     the deep link wrote another, and a brief is not decoration: it is what
-     the deterministic scene anchor matches on. */
-  const titleCaseName = t => String(t).toLowerCase()
-    .replace(/(^|[\s/#-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
-  const sceneBrief = (rec, scene) =>
-    `${scene.heading} — a scene board for this single scene at `
-    + `${titleCaseName(rec?.location || scene.location || "")}. Extract the `
-    + "set, dressing, props and atmosphere the script gives this scene.";
-  const locationBrief = rec => {
-    const heads = (rec.scene_list || []).map(x => x.heading);
-    const n = rec.scenes ?? heads.length;
-    return `${titleCaseName(rec.location)} — `
-      + `${rec.int_ext ? "an " + rec.int_ext + " " : "a "}location board covering `
-      + `the ${n} scene${n === 1 ? "" : "s"} the script sets there`
-      + (heads.length ? `: ${heads.slice(0, 4).join("; ")}`
-        + (heads.length > 4 ? ` (+${heads.length - 4} more)` : "") : "")
-      + ". Focus on the location itself — its set, dressing and atmosphere "
-      + "as the script establishes them.";
-  };
-
-  Promise.all([api("/api/screenplay/locations"), api("/api/specs")])
-    .then(([d, allSpecs]) => {
-      const locs = d.locations || [];
-      const titleCase = t => String(t).toLowerCase()
-        .replace(/(^|[\s/#-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
-
-      /* FIND A SCENE — a real search, not a datalist (user, 2026-08-22:
-         "Find a scene needs to be GOOD. If I type in Terra Nova, or Terra,
-         it will return all scenes with the name Terra in it").
-
-         A native <datalist> filters however the browser feels like it —
-         prefix in some, substring in others — cannot rank, and cannot show
-         that TERRA NOVA is a location holding nine scenes. So the matching
-         is ours: every typed word must appear somewhere in the heading or
-         its location, in any order, so "terra bridge" finds
-         "INT. TERRA NOVA BRIDGE - NIGHT".
-
-         LOCATIONS lead the results, because "Terra Nova" is usually a
-         request for the place rather than one scene in it — and picking a
-         location composes a location board over all of its scenes, while
-         picking a scene composes a single-scene board. Both write the
-         brief, which is what the scene anchor matches on. */
-      const sceneIn = $("#spec-auto-subject");   // the brief IS the search
-      const hits = $("#spec-auto-scene-hits");
-      const note = $("#spec-auto-scene-note");
-
-      const seenHead = new Set();
-      const scenes = locs.flatMap(l => (l.scene_list || []).map(sc => ({
-        heading: String(sc.heading || "").replace(/\s+/g, " ").trim(),
-        line: sc.line, loc: l })))
-        .filter(x => x.heading && !seenHead.has(x.heading)
-                     && seenHead.add(x.heading));
-
-      const lc = t => String(t || "").toLowerCase();
-      const search = q => {
-        const words = lc(q).split(/\s+/).filter(Boolean);
-        if (!words.length) return [];
-        const hitsAll = words.every.bind(words);
-        const out = [];
-        for (const l of locs) {
-          const hay = lc(l.location);
-          if (hitsAll(w => hay.includes(w))) {
-            out.push({ kind: "loc", loc: l, label: l.location,
-                       sub: `${l.scenes} scene${l.scenes === 1 ? "" : "s"}` });
-          }
-        }
-        for (const sc of scenes) {
-          const hay = lc(sc.heading + " " + sc.loc.location);
-          if (hitsAll(w => hay.includes(w))) {
-            out.push({ kind: "scene", loc: sc.loc, scene: sc,
-                       label: sc.heading, sub: "one scene" });
-          }
-        }
-        return out;
-      };
-
-      let marked = -1;
-      const closeHits = () => {
-        if (hits) { hits.hidden = true; hits.innerHTML = ""; }
-        marked = -1;
-      };
-      /* What the pick SAVES (user, 2026-08-22: "a reference is saved to
-         that page and section including the scene name"). A scene carries
-         the line its slugline sits on, so Scan Screenplay goes straight
-         there instead of working out which scene the brief meant — which
-         has landed on the wrong one twice. A location has no single line,
-         so it keeps the matched-by-name path, which is what a location
-         board wants anyway. */
-      const showPick = () => {
-        if (note) {
-          note.textContent = !scenePick
-            ? (scenes.length
-               ? `${scenes.length} SCENE HEADINGS ACROSS ${locs.length} LOCATIONS`
-               : "NO SCENE HEADINGS")
-            : scenePick.kind === "scene"
-              ? `SCENE SAVED · LINE ${scenePick.line + 1}`
-              : `LOCATION SAVED · ${scenePick.scenes} SCENE`
-                + (scenePick.scenes === 1 ? "" : "S");
-          note.classList.toggle("scene-ref", !!scenePick);
-        }
-        // The heading is IN the field now, so the row below states only
-        // what the field cannot: where the scan lands, and how exactly.
-        const lab = $("#spec-auto-picked-lab");
-        const pnote = $("#spec-auto-picked-note");
-        if (scenePick && lab && pnote) {
-          lab.firstChild.nodeValue = scenePick.kind === "scene"
-            ? "The scene\n                " : "The location\n                ";
-          pnote.textContent = scenePick.kind === "scene"
-            ? `READ EXACTLY — LINE ${scenePick.line + 1}`
-            : `MATCHED BY NAME — ${scenePick.scenes} SCENE`
-              + (scenePick.scenes === 1 ? "" : "S");
-        }
-        syncAlternatives();
-      };
-      // Two questions, two functions: typing over the title DROPS the
-      // pointer and leaves the words alone, while removing the selection
-      // empties the field as well. Conflating them meant the field kept a
-      // title that was no longer selected.
-      const dropPick = () => {
-        scenePick = null;
-        // The brief belongs to the selection: a hand-edited one that
-        // outlived its scene would be sent, unseen, with the next pick.
-        const box = $("#spec-auto-brief");
-        if (box) box.value = "";
-        showPick();
-      };
-      clearPick = () => {
-        dropPick();
-        if (sceneIn) { sceneIn.value = ""; sceneIn.focus(); }
-        closeHits();
-        syncAlternatives();
-      };
-
-      const choose = row => {
-        /* The two standing rows at the head of the list are the door's
-           source switch (user, 2026-08-22) — with a selection made, the
-           paste row is not on screen, so this list is the only way to
-           reach it. */
-        if (row.kind === "none") { clearPick(); return; }
-        if (row.kind === "paste") {
-          dropPick();
-          if (sceneIn) sceneIn.value = "";
-          pasting = true;
-          closeHits();
-          syncAlternatives();
-          $("#spec-auto-source")?.focus();
-          return;
-        }
-        /* Only the TITLE lands in the field (user, 2026-08-22: "whatever
-           lands in that What should I get field is awkward — just put the
-           scene title in there"). The composed brief is still what the
-           scan asks for and what the anchor matches on, so it moves to
-           the row below, where it is editable and visibly attached to the
-           scene it came from. */
-        scenePick = row.kind === "scene"
-          ? { kind: "scene", label: row.scene.heading,
-              heading: row.scene.heading, line: row.scene.line,
-              brief: sceneBrief(row.loc, row.scene) }
-          : { kind: "loc", label: row.loc.location,
-              scenes: row.loc.scenes ?? (row.loc.scene_list || []).length,
-              brief: locationBrief(row.loc) };
-        if (sceneIn) sceneIn.value = scenePick.label;
-        const box = $("#spec-auto-brief");
-        if (box) box.value = scenePick.brief;
-        showPick();
-        const bt = $("#spec-auto-btype");
-        if (bt && !bt.dataset.touched) {
-          bt.value = row.kind === "scene" ? "SCENE" : "LOCATION";
-        }
-        const id = $("#spec-auto-id");
-        if (id && !id.value.trim()) {
-          const base = slugSpecId(row.loc?.location || row.label)
-            .replace(/^_+|_+$/g, "").slice(0, 40) || "BOARD";
-          id.value = `${base}_V001`;
-        }
-        closeHits();
-      };
-
-      /* A composed brief is not a query (user, 2026-08-22: "if I pick a
-         scene and then click into the field I get strange text"). Picking
-         writes a 150-character sentence into this field; focusing it then
-         searched for that sentence, found nothing, and shouted the whole
-         brief back in caps.
-
-         Length is the honest test rather than a "was picked" flag: a
-         search query is short, and the moment the field holds a written
-         brief — picked or typed — there is nothing to look up. Clearing
-         it and typing `terra` searches again. */
-      const QUERY_MAX = 80;
-      const isQuery = v => {
-        const t = String(v || "").trim();
-        return t.length > 0 && t.length <= QUERY_MAX;
-      };
-
-      /* The head of the list is the door's SOURCE SWITCH (user,
-         2026-08-22). `None` drops the selection; `Paste a section` turns
-         the door over to the paste box and takes the search out of play.
-         They stand above the matches because with a selection made the
-         paste row is off screen, and a switch you cannot reach is not
-         one. */
-      const STANDING = [
-        { kind: "none", label: "None", sub: "" },
-        { kind: "paste", label: "Paste a section", sub: "" },
-      ];
-
-      let found = [];
-      const draw = () => {
-        if (!hits || !sceneIn) return;
-        if (!isQuery(sceneIn.value)) { closeHits(); return; }
-        const matches = search(sceneIn.value).slice(0, 40);
-        // Nothing to show and nothing selected is the no-match case, which
-        // says nothing at all. With a selection made, the list opens even
-        // on no matches — it is the only way back out of the selection.
-        if (!matches.length && !scenePick) { closeHits(); return; }
-        found = STANDING.concat(matches);
-        const row = (r, i) => `
-          <button type="button" class="scene-hit${
-            r.kind === "loc" ? " is-loc" : ""}${
-            r.kind === "none" || r.kind === "paste" ? " is-act" : ""}"
-            data-i="${i}" role="option">
-            <span class="scene-hit-label">${esc(r.label)}</span>
-            <span class="scene-hit-sub mono">${esc(r.sub)}</span>
-          </button>`;
-        // The count line sits BELOW the two switches and above the
-        // matches, because it describes the matches and neither switch is
-        // in the screenplay.
-        hits.innerHTML = STANDING.map(row).join("")
-          + (matches.length
-             ? `<p class="scene-ask mono">${matches.length} IN THE SCREENPLAY</p>`
-             : "")
-          + matches.map((r, i) => row(r, i + STANDING.length)).join("");
-        hits.hidden = false;
-        marked = -1;
-        $$(".scene-hit", hits).forEach(b =>
-          b.onclick = () => choose(found[+b.dataset.i]));
-      };
-
-      /* The search runs when the SUBMIT is pressed, not while typing (user,
-         2026-08-22). Results appearing under the caret interrupted writing
-         a brief, which is the commoner act — so the door asks the question
-         at the moment it is about to spend money instead: "you typed
-         `terra`, and the screenplay has seven places called that — did you
-         mean one of them?"
-
-         Pressing it again drafts. So does choosing a result, or saying use
-         what I typed: the question is asked once per brief, never as a
-         gate you have to argue with. */
-      /* The pointer may not outlive the TITLE it came from: type over
-         the field and the saved scene goes with it, rather than quietly
-         aiming the scan somewhere else. Editing the brief below is not
-         that — the brief is the ask, the title is the reference, and they
-         are two fields now precisely so one can change without the
-         other. */
-      showPick();
-
-      if (sceneIn) {
-        sceneIn.addEventListener("input", () => {
-          if (scenePick) dropPick();
-          draw();
-          syncAlternatives();
-        });
-        sceneIn.addEventListener("focus", draw);
-        sceneIn.addEventListener("keydown", e => {
-          if (hits?.hidden || !found.length) return;
-          const rows = $$(".scene-hit", hits);
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            marked = (marked + (e.key === "ArrowDown" ? 1 : -1) + rows.length)
-                     % rows.length;
-            rows.forEach((r, i) => r.classList.toggle("on", i === marked));
-            rows[marked]?.scrollIntoView({ block: "nearest" });
-          } else if (e.key === "Enter" && marked >= 0) {
-            e.preventDefault();
-            choose(found[marked]);
-          } else if (e.key === "Escape") {
-            closeHits();
-          }
-        });
-        document.addEventListener("click", e => {
-          if (!hits?.contains(e.target) && e.target !== sceneIn) closeHits();
-        });
-      }
-
-      if (!locHint) return;
-      const norm = x => String(x).toUpperCase().trim();
-      let rec = locs.find(l => norm(l.location) === norm(locHint));
-      let scene = null;
-      if (!rec) {
-        for (const l of locs) {
-          const hit = (l.scene_list || []).find(s2 => norm(s2.heading) === norm(locHint));
-          if (hit) { rec = l; scene = hit; break; }
-        }
-      }
-      const idEl = $("#spec-auto-id");
-      if (idEl && !idEl.value.trim()) {
-        const base = slugSpecId(rec?.location || locHint)
-          .replace(/^_+|_+$/g, "").slice(0, 40) || "BOARD";
-        const taken = new Set(allSpecs.map(x => x.specification_id));
-        let n = 1, id = `${base}_V001`;
-        while (taken.has(id)) { n += 1; id = `${base}_V${String(n).padStart(3, "0")}`; }
-        idEl.value = id;
-      }
-      // The same branch that writes the brief knows which it is, so the
-      // control arrives already saying what the click meant.
-      if (autoBtype && !autoBtype.dataset.touched) {
-        autoBtype.value = scene ? "SCENE" : "LOCATION";
-      }
-      const promptEl = $("#spec-auto-subject");
-      if (!promptEl || promptEl.value.trim()) return;
-      promptEl.value = scene ? sceneBrief(rec, scene)
-        : rec ? locationBrief(rec)
-        : `${titleCase(locHint)} — the scenes the script sets there. Focus on `
-          + "the location's set, dressing and atmosphere as established.";
-    }).catch(() => { /* the neutral example stands */ });
-
-  // Sheet IDs are CAPS_WITH_UNDERSCORES — enforce as you type, spaces become
-  // underscores.
-  for (const idSel of ["#spec-auto-id", "#spec-new-id"]) {
-    const el = $(idSel);
-    if (el) el.addEventListener("input", () => {
-      const pos = el.selectionStart;
-      el.value = el.value.toUpperCase().replace(/ /g, "_");
-      el.setSelectionRange(pos, pos);
-    });
-  }
-
-  // Blank sheets seed their board grammar (panel count + allocations only).
-  // Both doors carry a board type — it is a property of the SHEET, not of
-  // how the sheet was made — so both get filled. Filling only one left the
-  // blank door's select empty and its sheets untyped.
-  for (const sel of ["#spec-auto-btype", "#spec-new-btype"]) {
-    const el = $(sel);
-    if (el && !el.options.length) {
-      // The LABEL, not the value: `LIGHTING_STUDY` put a machine token in
-      // front of the user, which was ruled out on 2026-08-22 ("that
-      // underscore is not for end users, has no meaning"). The list has
-      // carried the label all along — this select was the one rendering
-      // around it.
-      el.innerHTML = BOARD_TYPES.map(t =>
-        `<option value="${t.value}">${esc(t.label)}</option>`).join("");
-      el.title = boardTypeTitle("What kind of board this is — it governs the "
-        + "scene heading, the panel template and how the scenes are read. Your "
-        + "choice, not the model's: it is sent as an absolute rule.");
-    }
-  }
-  const btypeSel = $("#spec-auto-btype");
-
-  // Arriving from the dashboard's location map: seed the draft subject.
-  // Create Breakdown arrives with a real pre-population (user ruling
-  // 2026-08-02): a deduped Spec ID and a genuine brief composed from
-  // what the read already knows about the location — never just the raw
-  // hint string. Filled by the locations fetch below.
-  const locHint = sessionStorage.getItem("draftLocationHint");
-  if (locHint) sessionStorage.removeItem("draftLocationHint");
-
-  // Spec IDs must match the backend's [A-Za-z0-9._-] and by convention are
-  // CAPS_WITH_UNDERSCORES. The tooltip states this, but a tooltip is invisible
-  // at the moment of choice — the field itself turns whatever is typed into a
-  // legal ID as it is typed ("Charlie's cabin v1" → CHARLIES_CABIN_V1).
+// Spec IDs are made from the place: CAPS_WITH_UNDERSCORES, the next
+// version number that is free.
+function newSpecId(place, taken) {
   const slugSpecId = raw => raw.toUpperCase().replace(/\s+/g, "_")
     .replace(/[^A-Z0-9._-]/g, "").replace(/_{2,}/g, "_");
-  // B3 (BREAKDOWN_INTAKE) — the Spec ID help. The copy leads with the
-  // reassurance and then states the permanence: users were stalling on a
-  // pure-bookkeeping field because the old text opened with "used in
-  // filenames, prompts, and the audit trail", which reads as though it
-  // steers the render. It does not — the brief and the anchors do.
-  //
-  // Deviation from mock 13a, reported: the mock's card ends "Auto-filled
-  // from the subject if left blank." This install only auto-fills the id
-  // from a LOCATION hint (arriving via a location's Create Breakdown),
-  // never from the subject field — so that sentence would be false here
-  // and is left out rather than shipped as a promise.
-  const HELP_TEXT = {
-    "spec-id": "<b>Just a name. Does not affect generation.</b> The filing "
-      + "label this breakdown, its panels, and its boards sort under — pick "
-      + "something you'll recognise in a list. CAPS_WITH_UNDERSCORES, "
-      + "versioned. It cannot be renamed later.",
+  const base = slugSpecId(place).replace(/^[_.-]+|[_.-]+$/g, "").slice(0, 40) || "SCENE";
+  const used = new Set(taken.map(x => x.toUpperCase()));
+  let n = 1, id;
+  do id = `${base}_V${String(n++).padStart(3, "0")}`; while (used.has(id));
+  return id;
+}
+
+async function renderSpecs(openId = null) {
+  useTemplate("tpl-specs");
+  const page = $("#main .view");
+  const [state, script, specs] = await Promise.all([
+    api("/api/state").catch(() => null), api("/api/screenplay/scenes"),
+    api("/api/specs"), fillNarrativeSelect($("#spec-model"))]);
+  if (!page.isConnected) return;
+  const mode = $("#spec-mode");
+  mode.value = uiGet("specMode", "CANON_EXTRACTION");
+  mode.onchange = () => uiSet("specMode", mode.value);
+
+  // Why nothing can be created, said once beside Mode and Model. Reading
+  // the script and opening what exists never wait for it.
+  const noBible = !state?.stage_summary?.production_design?.bible_saved;
+  const noModel = $("#spec-model").disabled;
+  const why = $("#spec-why");
+  const say = (text, label, go) => {
+    why.hidden = false;
+    why.innerHTML = `<span class="mono">${esc(text)}</span>
+      <button type="button" class="verb">${esc(label)}</button>`;
+    $("button", why).onclick = go;
   };
-  const closeHelp = () => {
-    $$(".q-card").forEach(c => c.remove());
-    $$(".q-help[aria-expanded=true]").forEach(b => b.setAttribute("aria-expanded", "false"));
-  };
-  $$(".q-help").forEach(btn => {
-    btn.setAttribute("aria-expanded", "false");
-    btn.onclick = e => {
-      e.preventDefault();
-      e.stopPropagation();
-      const open = btn.getAttribute("aria-expanded") === "true";
-      closeHelp();
-      if (open) return;
-      const card = document.createElement("div");
-      card.className = "q-card";
-      card.innerHTML = HELP_TEXT[btn.dataset.help] || "";
-      document.body.append(card);
-      const r = btn.getBoundingClientRect();
-      card.style.top = `${r.bottom + window.scrollY + 8}px`;
-      card.style.left =
-        `${Math.min(r.left + window.scrollX, window.innerWidth - card.offsetWidth - 16)}px`;
-      btn.setAttribute("aria-expanded", "true");
-    };
-  });
-  document.addEventListener("click", e => {
-    if (!e.target.closest(".q-card") && !e.target.closest(".q-help")) closeHelp();
-  });
-  window.addEventListener("keydown", e => { if (e.key === "Escape") closeHelp(); });
+  if (noBible) say("NEEDS THE ART DIRECTION BIBLE", "Production Design",
+                   () => showView("wizard"));
+  else if (noModel) say("NO AI MODEL", "Connect a model",
+                        () => showView("settings"));
 
-  const bindSpecIdField = el => el && el.addEventListener("input", () => {
-    const slug = slugSpecId(el.value);
-    if (slug === el.value) return;
-    const caret = slugSpecId(el.value.slice(0, el.selectionStart)).length;
-    el.value = slug;
-    el.setSelectionRange(caret, caret);
-  });
-  // Once the user has chosen, the hint never overwrites them.
-  $("#spec-auto-btype")?.addEventListener("change", e => {
-    e.target.dataset.touched = "1";
-  });
-  bindSpecIdField($("#spec-auto-id"));
-  bindSpecIdField($("#spec-new-id"));
+  scriptView = null;
+  if (script.available) {
+    const key = tabProduction;
+    scriptView = mountScript($("#spec-script"), {
+      data: script, state: scriptPlace[key] ||= {}, canCreate: !noBible && !noModel,
+      onOpen: id => openSpecEditor(id), onCreate: draftScene });
+  } else {
+    $("#spec-script").innerHTML = stageEmpty("NO SCREENPLAY YET", "script");
+    bindStageEmpty($("#spec-script"), "script");
+  }
 
-  // Three fields, three ways to fill them (user 2026-08-16). A brief means
-  // "read the screenplay for it"; a pasted section means "this IS the
-  // material, do not go looking"; typed panels pin the panels, and an
-  // empty panels box means the model decides what the content needs.
-  // Nothing typed at all still makes a genuinely blank sheet, which is
-  // what this door used to be and is still worth having.
-  $("#spec-auto-open-screenplay").onclick = () =>
-    window.open("/api/screenplay/file", "_blank", "noopener");
+  listSpecs(specs);
+  if (drafting) { showDrafting(); return; }
 
-  /* The brief and the pasted section are ALTERNATIVES (user, 2026-08-22:
-     "should act as radio buttons — you can't do both"). Not literal radio
-     buttons: the choice is made by typing, so the one you are not using
-     goes unavailable and says so through the verb rather than asking you
-     to declare an intent first.
+  // "Create breakdown" on Screenplay and Production Design lands here,
+  // with the script at that scene, or at a location's first scene.
+  const hint = JSON.parse(sessionStorage.getItem("scriptAt") || "null");
+  sessionStorage.removeItem("scriptAt");
+  if (hint && scriptView) {
+    uiSet("openSpec", "");
+    syncUrl();
+    if (hint.location) scriptView.find(hint.location);
+    const at = scriptView.scenes.find(s => (hint.location
+      ? s.location === hint.location : s.line === hint.line));
+    if (at) scriptView.goLine(at.line);
+    return;
+  }
+  const remembered = openId || uiGet("openSpec", null);
+  if (remembered && specs.some(x => x.specification_id === remembered))
+    await openSpecEditor(remembered, { move: true });
+}
 
-     They are genuinely exclusive downstream — `source_text` REPLACES the
-     screenplay, so a brief alongside it would name material the model has
-     been told not to look at. */
-  const syncAlternatives = () => {
-    const brief = $("#spec-auto-subject");
-    const paste = $("#spec-auto-source");
-    if (!brief || !paste) return;
-    const usingPaste = pasting || !!paste.value.trim();
-    const usingBrief = !usingPaste && (!!scenePick || !!brief.value.trim());
-    // One slot, two occupants: a selection states itself where the paste
-    // box would be, and the paste box comes back the moment it is cleared.
-    const pasteRow = paste.closest(".door-row");
-    const pickRow = $("#spec-auto-picked-row");
-    if (pickRow) pickRow.hidden = !scenePick;
-    if (pasteRow) pasteRow.hidden = !!scenePick;
-    brief.closest(".door-row")?.classList.toggle("is-off", usingPaste);
-    pasteRow?.classList.toggle("is-off", usingBrief);
-    brief.disabled = usingPaste;
-    paste.disabled = usingBrief;
-    const go = $("#spec-auto-go");
-    if (go) {
-      go.textContent = usingPaste ? "Break down the pasted section"
-                                  : "Scan Screenplay";
-    }
-  };
-  $("#spec-auto-source")?.addEventListener("input", () => {
-    // Emptying the box is how you leave paste mode. The row that put you
-    // in it lives in the search list, and this is the only way back —
-    // one rule, so there is nothing to keep in step.
-    if (!$("#spec-auto-source").value.trim()) pasting = false;
-    syncAlternatives();
-  });
-  $("#spec-auto-unpick")?.addEventListener("click", () => clearPick());
-  syncAlternatives();
+function goToScript(at) {
+  sessionStorage.setItem("scriptAt", JSON.stringify(at));
+  showView("specs");
+}
 
+// One of three things sits under the script.
+function underScript(what) {
+  $("#spec-list")?.classList.toggle("hidden", what !== "list");
+  $("#spec-reading")?.classList.toggle("hidden", what !== "reading");
+  if (what !== "sheet") $("#spec-editor")?.replaceChildren();
+}
 
-  /* TWO handlers, because there are two acts and they call different
-     endpoints. The merged form branched on which boxes were empty; the
-     doors make that branch visible before it is committed, which is what
-     the user asked for by asking for two columns. */
-  $("#spec-auto-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    const btn = $("#spec-auto-go");
-    // The brief is the picked row's box when something is picked, and the
-    // field itself when nothing is — one question, answered once.
-    const pick = window.__scenePick?.() || null;
-    const brief = pick
-      ? ($("#spec-auto-brief")?.value.trim() || pick.brief)
-      : $("#spec-auto-subject").value.trim();
-    const source = $("#spec-auto-source")?.value.trim() || "";
-    const panels = $("#spec-auto-panels")?.value.trim() || "";
-    if (!brief && !source) {
-      toast("No brief and no pasted section", true);
-      return;
-    }
-    // Only a scene carries a line to point at; a location board wants all
-    // of its scenes, which is the matched-by-name path.
-    const ref = pick && pick.kind === "scene" ? pick : null;
-    btn.disabled = true;
-    const status = $("#spec-auto-status");
-    const busy = status && startBusy(status,
-      source ? "Breaking down the section you pasted…"
-             : pick ? `Reading ${pick.label} and drafting the breakdown…`
-             : "Reading the screenplay and drafting the breakdown…");
-    try {
-      const spec = await api("/api/specs/autofill", { method: "POST", json: {
-        specification_id: slugSpecId($("#spec-auto-id").value),
-        mode: $("#spec-auto-mode").value,
-        board_type: $("#spec-auto-btype")?.value || "LOCATION",
-        prompt: brief,
-        source_text: source,
-        panels,
-        // The saved pointer, when the brief came from a picked scene.
-        scene_line: ref ? ref.line : "",
-        scene_heading: ref ? ref.heading : "",
-        provider: $("#spec-auto-provider")?.value || "gemini",
-      } });
-      busy?.done();
-      toast(`${spec.specification_id} drafted: ${spec.panels.length} panels, `
-            + `${spec.evidence_ledger.length} evidence rows`);
-      localStorage.removeItem("autoSpecDraft");
-      renderSpecs(spec.specification_id);
-    } catch (err) {
-      busy?.done();
-      toast(err.message, true);
-      btn.disabled = false;
-    }
-  });
-
-  $("#spec-new-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    try {
-      const id = slugSpecId($("#spec-new-id").value);
-      const spec = await api("/api/specs", { method: "POST", json: {
-        specification_id: id,
-        mode: $("#spec-new-mode").value,
-        board_type: $("#spec-new-btype")?.value || "LOCATION",
-        subject: $("#spec-new-subject").value.trim() || id,
-      } });
-      toast(`${spec.specification_id} created`);
-      localStorage.removeItem("blankSpecDraft");
-      renderSpecs(spec.specification_id);
-    } catch (err) { toast(err.message, true); }
-  });
-
-  const specs = await api("/api/specs");
+function listSpecs(specs) {
+  underScript("list");
   const tbody = $("#spec-table tbody");
-  const countEl = $("#spec-count");
-  if (countEl) countEl.textContent = specs.length || "";
+  $("#spec-count").textContent = specs.length || "";
   tbody.innerHTML = specs.length ? "" :
     `<tr><td colspan="6" class="mini mono">NO BREAKDOWNS YET</td></tr>`;
   for (const s of specs) {
@@ -11207,7 +10694,7 @@ async function renderSpecs(openId = null) {
            carries the danger at length. -->
         <button class="ghost" data-f="del" title="Permanently delete this breakdown and its candidates">Delete</button>
       </td>`;
-    $("[data-f=open]", tr).onclick = () => openSpecEditor(s.specification_id);
+    $("[data-f=open]", tr).onclick = () => openSpecEditor(s.specification_id, { move: true });
     $("[data-f=del]", tr).onclick = async () => {
       const warn = s.locked
         ? `${s.specification_id} is APPROVED and LOCKED. Deleting it anyway removes all its candidate images. Refused automatically if it has any approved candidates or boards.`
@@ -11217,21 +10704,90 @@ async function renderSpecs(openId = null) {
       try {
         const r = await api(`/api/specs/${s.specification_id}`, { method: "DELETE" });
         toast(`${r.deleted} deleted — ${r.candidates_removed} candidate record(s), ${r.images_removed} image(s) removed.`);
-        renderSpecs();
+        refreshSpecs();
       } catch (err) { toast(err.message, true); }
     };
     tbody.append(tr);
   }
+}
 
-  const remembered = openId || uiGet("openSpec", null);
-  if (remembered && specs.some(x => x.specification_id === remembered))
-    openSpecEditor(remembered);
+// The list and the script's buttons, after one is made, changed or
+// deleted. The script itself stays where it is.
+async function refreshSpecs(show = true) {
+  const [specs, script] = await Promise.all([api("/api/specs"),
+                                             api("/api/screenplay/scenes")]);
+  if (!$("#spec-list")) return;
+  scriptView?.covered(Object.fromEntries(script.scenes.map(s => [s.line, s.spec_id])));
+  if (show) listSpecs(specs);
+  return specs;
+}
+
+function closeBreakdown() {
+  uiSet("openSpec", "");
+  syncUrl(true);
+  scriptView?.open(null);
+  refreshSpecs().catch(err => toast(err.message, true));
+}
+
+function toSheetTop(el, smooth = true) {
+  const head = $("header"), top = (getComputedStyle(head).position === "sticky"
+    ? head.offsetHeight : 0) + $("nav#nav").offsetHeight + 16;
+  scrollTo({ top: scrollY + el.getBoundingClientRect().top - top,
+    behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "smooth" : "auto" });
+}
+
+function showDrafting() {
+  underScript("reading");
+  scriptView?.busy(true);
+  $("#spec-reading [data-f=what]").textContent = drafting.page
+    ? `${drafting.heading}, page ${drafting.page}` : drafting.heading;
+  toSheetTop($("#spec-reading"));
+}
+
+async function draftScene(scene) {
+  if (drafting) return;
+  const mode = $("#spec-mode").value, provider = $("#spec-model").value;
+  drafting = scene;
+  $("#spec-failed").hidden = true;
+  uiSet("openSpec", "");
+  syncUrl(true);
+  scriptView?.open(null);
+  showDrafting();
+  try {
+    const taken = (await api("/api/specs")).map(s => s.specification_id);
+    const spec = await api("/api/specs/autofill", { method: "POST", json: {
+      specification_id: newSpecId(scene.location, taken),
+      mode, board_type: "SCENE", provider,
+      prompt: `${scene.heading} — a scene board for this single scene. Extract `
+        + "the set, dressing, props and atmosphere the script gives this scene.",
+      scene_line: scene.line, scene_heading: scene.heading } });
+    drafting = null;
+    toast(`${spec.specification_id} drafted: ${spec.panels.length} panels, `
+          + `${spec.evidence_ledger.length} evidence rows`);
+    updateBand();
+    if (!$("#spec-list")) return;        // they went to another page
+    scriptView?.busy(false);
+    await refreshSpecs(false);
+    await openSpecEditor(spec.specification_id);
+  } catch (err) {
+    drafting = null;
+    if (!$("#spec-list")) { toast(err.message, true); return; }
+    scriptView?.busy(false);
+    underScript("list");
+    const box = $("#spec-failed");
+    box.hidden = false;
+    $("[data-f=why]", box).textContent = err.message;
+    toSheetTop(box);
+  }
 }
 
 
-async function openSpecEditor(specId) {
+async function openSpecEditor(specId, { move = false } = {}) {
   uiSet("openSpec", specId);
   syncUrl(true);
+  underScript("sheet");
+  scriptView?.open(specId);
   // §3.15: the breakdown opens on what it has MADE. Reviewing a
   // specification without seeing the pictures it produced is reviewing it
   // blind, and this surface's whole job is describing two pictures.
@@ -11533,6 +11089,7 @@ async function openSpecEditor(specId) {
         esc(spec.status), locked ? "LOCKED" : "", `R${spec.revision || 1}`,
       ].filter(Boolean).join("  ·  ")}  ·  ${confCountSpec} OF ${SPEC_STEPS.length} ${
         boardFrozen ? "SETTLED" : "CONFIRMED"}</span>
+      <button type="button" class="verb" data-f="close-sheet">Close breakdown</button>
     </div>
     ${spec.autofilled ? '<div class="step-note mono seq-autofill">AUTO-FILLED</div>' : ""}
     ${spec.autofill ? `<p class="mini">Drafted by ${esc(spec.autofill.model)} from: “${esc(spec.autofill.prompt)}”</p>` : ""}
@@ -11692,9 +11249,14 @@ async function openSpecEditor(specId) {
   // needs to appear at the top"). Opening a breakdown should put you at
   // the top of it. A re-render from a step confirmation must NOT scroll,
   // or every tick throws the reader back up.
+  $("[data-f=close-sheet]", panel).onclick = closeBreakdown;
   if (openSpecEditor._last !== specId) {
     openSpecEditor._last = specId;
-    requestAnimationFrame(() => panel.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => toSheetTop(panel));
+  }
+  if (move) {
+    const first = scriptView?.scenes.find(x => x.spec_id === specId);
+    if (first) scriptView.goLine(first.line);
   }
 
   // Step confirmations — same two-state model as stage 04, same advisory

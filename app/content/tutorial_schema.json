@@ -184,8 +184,8 @@
     { "name": "wizard.draft", "selector": "#wiz-draft",
       "label": "Stage 02 — Draft Art Direction Bible" },
 
-    { "name": "specs.autoform", "selector": "#spec-new-form",
-      "label": "Stage 03 — the breakdown door" },
+    { "name": "specs.autoform", "selector": "#spec-script",
+      "label": "Stage 03 — the script" },
     { "name": "specs.table", "selector": "#spec-table",
       "label": "Stage 03 — the breakdown list" },
 

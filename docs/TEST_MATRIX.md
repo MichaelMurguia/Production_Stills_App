@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3152 tests** across 166 files.
+**3116 tests** across 167 files.
 
 
-## Product app — 2878 tests in 144 files
+## Product app — 2842 tests in 145 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -36,13 +36,13 @@ temp home and external services are faked.
 | `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 8 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 161 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 128 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 28 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
 | `test_assemble_layout.py` | 8 | Board layout invariants: the aspect variant honors take ratios with a uniform minimal residual, variants resolve per the ruling, and geometry stays in |
 | `test_audit_fixes.py` | 14 | Regression tests for the 2026-08-02 product-app audit batch: path traversal guards, canvas bounds, corrupt-state resilience, model-JSON shape, quarant |
-| `test_autofill_board_type.py` | 27 | The board's shape is the user's decision (user-hit 2026-08-07). |
+| `test_autofill_board_type.py` | 20 | The board's shape is the user's decision (user-hit 2026-08-07). |
 | `test_backup_import.py` | 22 | Importing a backup INTO an existing production (2026-08-06). |
 | `test_backup_security.py` | 7 | Backup roundtrip + security invariants: no keys in backups, zip-slip refused, restore never overwrites, traversal ids 404, headers present, and the re |
 | `test_bible.py` | 5 | Bible section model: every non-system ## section is a design language, environments ride the level-3 container, and render_context injects in the docu |
@@ -78,7 +78,7 @@ temp home and external services are faked.
 | `test_first_pass_is_the_pipeline.py` | 16 | The first pass is the product's pipeline, under the real Bible. |
 | `test_first_user_test_stop1.py` | 36 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
 | `test_first_user_test_stop2.py` | 39 | Stop 2: the panel renders what the panel says. |
-| `test_first_user_test_stop4.py` | 31 | Stop 4: the app fills it in, and says so. |
+| `test_first_user_test_stop4.py` | 27 | Stop 4: the app fills it in, and says so. |
 | `test_framing_selection.py` | 19 | A3 — the pass that read the scene names the shot. |
 | `test_generate_units.py` | 5 | Engine-facing unit rules: size legality (×16, ≤3840, no upscaling), the ChatGPT-pipeline preset clamp, and deterministic keyword derivation. |
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
@@ -134,6 +134,7 @@ temp home and external services are faked.
 | `test_scenes.py` | 14 | The script by page and scene, and the scenes a breakdown covers. |
 | `test_screenplay_formats.py` | 9 | The five formats the app claims, actually read. |
 | `test_screenplay_two_copies.py` | 6 | Two copies of the screenplay, and only one of them costs money (user rule, 2026-08-16). |
+| `test_script_page.py` | 9 | The Scene Breakdowns page: the script on top, one thing below it. |
 | `test_secrets_at_rest.py` | 30 | Credentials are wrapped on disk, and the app never lies about whether. |
 | `test_sheet.py` | 70 | The sheet grammar (SHEET_SYSTEM_PLAN §12 + tech spec §7, amended by the Lookbook rollback 2026-08-12): the size ladder with the R1 elastic/fixed rulin |
 | `test_stage_one_needs_no_engine.py` | 28 | Uploading a screenplay costs nothing, so it does not wait for a key. |
@@ -154,7 +155,7 @@ temp home and external services are faked.
 | `test_suite_hygiene.py` | 3 | The suite checks itself for dead tests. |
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
 | `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
-| `test_tabs_never_lock.py` | 7 | Tabs never lock; an empty one is only empty (rule 22). |
+| `test_tabs_never_lock.py` | 6 | Tabs never lock; an empty one is only empty (rule 22). |
 | `test_take_bar.py` | 20 | The take action bar — one verdict, two lists, no wrap (mock 17a, 2026-08-08; supersedes the 14a comparison contract in this file's own history). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
 | `test_the_anchor_row_shows_what_was_chosen.py` | 42 | The anchor cards wear the look they were set to. |

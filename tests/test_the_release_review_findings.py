@@ -121,7 +121,7 @@ class TheBibleGateAsksALiveQuestion(unittest.TestCase):
         """The wizard's own gates, not the unrelated readers elsewhere in
         the file — `renderWizard` is the long-lived surface."""
         i = JS.index("async function renderWizard()")
-        seg = JS[i:]
+        seg = JS[i:JS.index("\n}\n", i)]
         # Everything AFTER the one declaration that seeds the live answer.
         # That declaration is the only legitimate reader of the snapshot.
         decl = "let bibleSaved = !!state?.stage_summary?.production_design?.bible_saved;"

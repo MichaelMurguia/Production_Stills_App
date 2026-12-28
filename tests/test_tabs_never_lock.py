@@ -40,13 +40,10 @@ class TabsNeverLock(unittest.TestCase):
                 self.assertNotIn(word, src, f"{word} in {name}")
 
     def test_each_empty_stage_says_so_and_links_back(self):
-        self.assertIn('"NO BREAKDOWNS YET", "specs"', fn("renderSpecs"))
+        self.assertIn("NO BREAKDOWNS YET", JS)
+        self.assertIn('stageEmpty("NO SCREENPLAY YET", "script")', fn("renderSpecs"))
         self.assertIn('stageEmpty("NO PANELS YET", "boards")', fn("renderBoards"))
         self.assertIn('stageEmpty("NO BOARDS YET", "assembly")', fn("renderAssembly"))
-
-    def test_existing_breakdowns_show_without_a_bible(self):
-        """Only an empty list returns early."""
-        self.assertRegex(fn("renderSpecs"), r"if \(!have\) \{[^}]*return;")
 
     def test_opening_production_design_without_a_model_starts_nothing(self):
         body = fn("renderWizard")

@@ -435,155 +435,34 @@
 
 <template id="tpl-specs">
   <section class="view">
-    <!-- TWO DOORS AGAIN (user, 2026-08-22: "I want two separate columns").
-         This REVERSES C1 (RULE_PASS_2 C, ruled 2026-08-18), which merged
-         them; a user instruction outranks a design ruling, and the reversal
-         is logged in DESIGN_SYSTEM.md so the next pass does not re-merge
-         them from the same reasoning.
-
-         That reasoning was sound about what it saw, so its three faults are
-         FIXED here rather than reintroduced:
-           * "the second was a strict superset of the first" — no longer
-             true. The blank door has no brief, no paste and no panel list;
-             it makes an empty sheet and nothing else, and the two call
-             different endpoints. That is what makes them two acts.
-           * "amber sat on the superseded one" — amber is on the AUTO door,
-             which is the stronger one.
-           * "at 1440 the grid stacked" — .intake-doors stacks at 980, so
-             1440 is two columns. -->
-    <div class="panel panel-lead intake">
-      <h2>New breakdown</h2>
-      <div class="intake-doors">
-        <div class="door door-auto">
-          <p class="door-head">Break it down for me</p>
-          <form id="spec-auto-form">
-            <!-- "What should I get?" IS the search (user, 2026-08-22). A
-                 match lists; no match is simply the brief, typed. It and the
-                 pasted section are ALTERNATIVES — filling one disables the
-                 other, because the screenplay is either read or replaced. -->
-            <div class="door-row">
-              <span class="door-lab">What should I get?</span>
-              <div class="door-field">
-                <input type="text" id="spec-auto-subject" autocomplete="off"
-                  placeholder="terra — start typing to find a scene, or describe the board">
-                <div class="scene-find" id="spec-auto-scene-hits" hidden></div>
-                <span class="f-note mono" id="spec-auto-scene-note"></span>
-              </div>
-            </div>
-
-            <div class="door-row">
-              <span class="door-lab">Or paste a section</span>
-              <div class="door-field">
-                <textarea id="spec-auto-source" rows="3" placeholder="paste the scene — scene headings, action, dialogue"></textarea>
-                <button type="button" class="text-act" id="spec-auto-open-screenplay"
-                  title="Open the screenplay to copy from">Open screenplay ↗</button>
-              </div>
-            </div>
-
-            <!-- A selection TAKES the paste slot (user, 2026-08-22). The
-                 field above holds the scene's title and nothing else; what
-                 the scan will ask for lands here, where the pasted section
-                 would otherwise be. The two are alternatives anyway: a
-                 pasted section replaces the screenplay, a picked scene
-                 points into it. Clearing the selection brings the paste
-                 row back. -->
-            <div class="door-row" id="spec-auto-picked-row" hidden>
-              <span class="door-lab" id="spec-auto-picked-lab">The scene
-                <span class="f-note mono" id="spec-auto-picked-note"></span></span>
-              <div class="door-field">
-                <textarea id="spec-auto-brief" rows="3"
-                  placeholder="what to extract from it"></textarea>
-                <button type="button" class="text-act" id="spec-auto-unpick"
-                  title="Drop the saved scene and search again">Clear selection</button>
-              </div>
-            </div>
-
-            <div class="door-row">
-              <span class="door-lab">Panels to include</span>
-              <div class="door-field">
-                <textarea id="spec-auto-panels" rows="3" placeholder="one per line — or leave empty"></textarea>
-              </div>
-            </div>
-
-            <div class="door-row">
-              <span class="door-lab">Spec ID <button type="button" class="q-help" data-help="spec-id" aria-label="What is a Spec ID?">?</button></span>
-              <div class="door-field">
-                <input type="text" id="spec-auto-id" placeholder="fills itself when you pick or paste a scene" required>
-              </div>
-            </div>
-
-            <div class="door-row">
-              <span class="door-lab">Mode &middot; type</span>
-              <div class="door-field door-two">
-                <select id="spec-auto-mode" title="CANON_EXTRACTION: an official board — only what the screenplay actually supports, tight budget for guesses. DESIGN_EXPLORATION: you are deciding new visual canon — looser budget for inferences, but unsupported inventions are still zero.">
-                  <option value="CANON_EXTRACTION">CANON_EXTRACTION</option>
-                  <option value="DESIGN_EXPLORATION">DESIGN_EXPLORATION</option>
-                </select>
-                <select id="spec-auto-btype"></select>
-              </div>
-            </div>
-
-            <div class="door-row">
-              <span class="door-lab">Model</span>
-              <div class="door-field door-two">
-                <select id="spec-auto-provider" title="Which model reads the screenplay and drafts the specification. Both get the identical instructions and evidence rules — the draft always lands as an editable DRAFT for your review.">
-                  <option value="gemini">Gemini (research pass)</option>
-                  <option value="openai">OpenAI GPT-5.6</option>
-                </select>
-                <button type="submit" class="primary" id="spec-auto-go">Scan Screenplay</button>
-              </div>
-            </div>
-            <span id="spec-auto-status" class="mini"></span>
-          </form>
-        </div>
-
-        <div class="door door-blank">
-          <p class="door-head">Blank sheet</p>
-          <form id="spec-new-form">
-            <div class="door-row">
-              <span class="door-lab">Subject</span>
-              <div class="door-field">
-                <input type="text" id="spec-new-subject" placeholder="what this sheet covers" required>
-              </div>
-            </div>
-            <div class="door-row">
-              <span class="door-lab">Spec ID <button type="button" class="q-help" data-help="spec-id" aria-label="What is a Spec ID?">?</button></span>
-              <div class="door-field">
-                <input type="text" id="spec-new-id" placeholder="GENETICS_FACTION_V001" required>
-              </div>
-            </div>
-            <div class="door-row">
-              <span class="door-lab">Mode &middot; type</span>
-              <div class="door-field door-two">
-                <select id="spec-new-mode" title="CANON_EXTRACTION: an official board — only what the screenplay actually supports, tight budget for guesses. DESIGN_EXPLORATION: you are deciding new visual canon — looser budget for inferences, but unsupported inventions are still zero.">
-                  <option value="CANON_EXTRACTION">CANON_EXTRACTION</option>
-                  <option value="DESIGN_EXPLORATION">DESIGN_EXPLORATION</option>
-                </select>
-                <select id="spec-new-btype"></select>
-              </div>
-            </div>
-            <div class="door-row">
-              <span class="door-lab"></span>
-              <div class="door-field">
-                <button type="submit" class="ghost" id="spec-new-go">Create an empty sheet</button>
-                <span id="spec-new-status" class="mini"></span>
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
+    <div class="panel panel-lead vwbox">
+      <div class="vwhead"><h2>New breakdown</h2>
+        <span id="spec-why" class="vw-why" hidden></span>
+        <label title="CANON_EXTRACTION: an official board — only what the screenplay actually supports, tight budget for guesses. DESIGN_EXPLORATION: you are deciding new visual canon — looser budget for inferences, but unsupported inventions are still zero.">Mode
+          <select id="spec-mode">
+            <option value="CANON_EXTRACTION">CANON_EXTRACTION</option>
+            <option value="DESIGN_EXPLORATION">DESIGN_EXPLORATION</option>
+          </select></label>
+        <label title="Which model reads the scene and drafts the breakdown.">Model
+          <select id="spec-model"></select></label></div>
+      <div id="spec-script"></div>
     </div>
-
-    <!-- B4: the table holds data. The create form no longer masquerades
-         as its last rows. -->
-    <div class="panel">
+    <div class="panel gate-strip" id="spec-failed" role="alert" hidden>
+      <span class="sc-w1">The breakdown wasn't made</span>
+      <span class="gate-text" data-f="why"></span>
+    </div>
+    <div class="panel hidden" id="spec-reading"><div class="readbox" role="status">
+      <p class="read-t">Reading the scene</p>
+      <p class="sc-w2" data-f="what"></p>
+      <div class="readbar"><i></i></div></div></div>
+    <div id="spec-editor"></div>
+    <div class="panel" id="spec-list">
       <h2>Breakdowns <span class="sheet-count mono" id="spec-count"></span></h2>
       <table class="table spec-table" id="spec-table">
         <thead><tr><th>SPEC ID</th><th>SUBJECT</th><th>MODE</th><th>PANELS</th><th>STATUS</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
-    <div id="spec-editor"></div>
   </section>
 </template>
 
@@ -823,6 +702,7 @@
     document.write('<script src="/recorder.js"><\/script>');
   }
 </script>
+<script src="/script_viewer.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

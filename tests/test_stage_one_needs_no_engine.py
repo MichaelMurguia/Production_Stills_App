@@ -287,7 +287,7 @@ class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
         NO AI MODEL CONNECTED already. A band and a dropdown disagreeing
         about the name of the missing thing is how one missing thing
         reads as two."""
-        self.assertEqual(JS.count("NO AI MODEL"), 7)
+        self.assertEqual(JS.count("NO AI MODEL"), 8)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. Every site is the
         # same label now; where a link fits, it follows ("Connect one").
         for phrasing in ("NO AI MODEL — ADD A KEY IN SETTINGS",

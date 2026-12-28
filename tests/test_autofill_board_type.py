@@ -76,36 +76,18 @@ class OneVocabularyReadTwice(unittest.TestCase):
     JS = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
     HTML = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
 
-    def test_the_intake_shows_the_label_not_the_machine_token(self):
-        """`LIGHTING_STUDY` reached the screen. The user had already ruled
-        on that exact shape (2026-08-22, on BOARD_LAYOUT_STYLE): "that
-        underscore is not for end users, has no meaning". The list carried
-        `label: "LIGHTING STUDY"` all along — this select rendered around
-        it while the sheet editor rendered through it."""
-        i = self.JS.index('for (const sel of ["#spec-auto-btype", "#spec-new-btype"])')
-        seg = self.JS[i:i + 800]
-        self.assertIn("esc(t.label)", seg)
-        self.assertNotIn("esc(t.value)", seg)
-
-    def test_both_selects_read_the_same_definitions(self):
+    def test_every_type_defines_itself_once(self):
         """The intake's tooltip named three of the five; the sheet
         editor's named all five. The intake is where a sheet is MADE, so
         it was the one place the two undocumented types mattered — and
         two hand-written copies of one vocabulary is how that happened."""
         self.assertEqual(self.JS.count("const boardTypeTitle = "), 1)
-        self.assertEqual(self.JS.count("boardTypeTitle("), 2,
-                         "both selects, and no third copy")
+        self.assertEqual(self.JS.count("boardTypeTitle("), 1)
         i = self.JS.index("const BOARD_TYPES = [")
         seg = self.JS[i:i + 900]
         for t in ("SCENE", "LOCATION", "ASSET", "LIGHTING_STUDY", "MASTER"):
             self.assertIn(t, seg)
         self.assertEqual(seg.count("hint:"), 5, "every type defines itself")
-
-    def test_the_static_title_is_gone_from_the_markup(self):
-        """A title attribute in index.html cannot read the list, so it
-        would drift again the moment a type is added."""
-        i = self.HTML.index('id="spec-auto-btype"')
-        self.assertNotIn("SCENE:", self.HTML[max(0, i - 400):i + 400])
 
     def test_the_client_list_and_the_server_set_agree(self):
         """The server refuses anything outside `BOARD_TYPES`, so an option
@@ -205,36 +187,6 @@ class TheAnchorSuppliesEvidenceNotShape(unittest.TestCase):
         self.assertIn("(4 scenes)", autofill._anchor_block(ANCHOR, "LOCATION"))
         self.assertIn("(1 scene)", autofill._anchor_block(
             {**ANCHOR, "scenes": 1}, "LOCATION"))
-
-
-class TheIntakeStatesIt(unittest.TestCase):
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-    HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
-
-    def test_both_doors_have_a_board_type_control(self):
-        """RULE_PASS_2 C1 collapsed the two intake doors into one on
-        2026-08-18 and `#spec-auto-*` retired; the user reversed that on
-        2026-08-22 ("I want two separate columns") and it came back. Board
-        type is a property of the sheet, not of how the sheet was made, so
-        BOTH doors carry it."""
-        self.assertIn('id="spec-auto-btype"', self.HTML)
-        self.assertIn('id="spec-new-btype"', self.HTML)
-
-    def test_it_offers_the_same_vocabulary_everywhere(self):
-        self.assertIn("BOARD_TYPES.map", self.JS)
-
-    def test_it_is_posted(self):
-        self.assertIn('board_type: $("#spec-new-btype")?.value', self.JS)
-
-    def test_it_survives_a_reload_like_the_other_fields(self):
-        i = self.JS.index('persistForm("blankSpecDraft"')
-        self.assertIn("spec-new-btype", self.JS[i:i + 260])
-
-    def test_the_hint_defaults_it_and_then_stops(self):
-        """A scene row means SCENE, a location row LOCATION — but once the
-        user has chosen, the hint never overwrites them."""
-        self.assertIn('autoBtype.value = scene ? "SCENE" : "LOCATION"', self.JS)
-        self.assertIn("!autoBtype.dataset.touched", self.JS)
 
 
 if __name__ == "__main__":

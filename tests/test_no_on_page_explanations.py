@@ -68,7 +68,7 @@ class NoLedesOrHintsInTheTemplates(unittest.TestCase):
     def test_the_labels_stay(self):
         t = templates()
         for label in ("STAGE 01 OF 5", "Script Inventory", "Current screenplay",
-                      "Break it down for me", "Blank sheet", "Spec ID",
+                      "New breakdown",
                       "<th>SPEC ID</th>", "SET DEFAULT MODELS", "YOUR ACCOUNTS"):
             self.assertIn(label, t, label)
 
