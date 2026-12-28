@@ -368,13 +368,10 @@ class APanelCanSetItsOwnGrammar(unittest.TestCase):
     def test_the_control_offers_inherit_none_and_every_grammar(self):
         JS = self.JS
         self.assertIn("function grammarSelect", JS)
-        self.assertIn('None — no grammar', JS)
+        self.assertIn('>None</option>', JS)
         self.assertIn('data-f="${prefix}-grammar"', JS)
-        # only where a blank exists — the defaults card would point at itself
         i = JS.index("function cameraRow")
-        seg = " ".join(JS[i:i + 500].split())
-        self.assertIn("${blank ? grammarSelect(prefix, obj?.cinematography, blank, disabled)", seg)
-        self.assertIn(': ""}', seg)
+        self.assertIn("${grammarSelect(prefix, panel, cam,", JS[i:i + 500])
 
     def test_the_picker_says_it_is_only_a_default(self):
         JS = self.JS

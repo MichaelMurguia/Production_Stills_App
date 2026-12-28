@@ -344,8 +344,6 @@ class TheThreeSurfacesWireUp(unittest.TestCase):
         block = JS[i:i + 3200]
         self.assertIn("cam-stated", block)
         self.assertIn("Change camera", block)
-        self.assertIn("PRODUCTION DEFAULT", block)
-        self.assertIn("THIS PANEL", block)
         self.assertIn("Frozen by an approved take", block)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. The JOURNALED line
         # under the camera editor was explanation.
@@ -420,8 +418,8 @@ class TheInheritLabelNamesTheRightPlace(unittest.TestCase):
         self.assertIn('"— production default —"', JS)
 
     def test_the_step_meta_says_it_too(self):
-        self.assertIn('"— PRODUCTION DEFAULT"', JS)
-        self.assertIn("VIEW NOT FIXED — PRODUCTION DEFAULT", JS)
+        """Only a camera set by hand is marked; the rest follows the framing."""
+        self.assertIn('meta: cam.override ? "OVERRIDE" : ""', JS)
 
     def test_the_default_really_does_live_there(self):
         st = (ROOT / "app/store.py").read_text(encoding="utf-8")

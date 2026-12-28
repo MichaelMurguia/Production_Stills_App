@@ -71,10 +71,37 @@ class TheLibraryIsTheScenes(unittest.TestCase):
         self.assertEqual(set(self.names("TOM meets VANN.", cast=cast)),
                          {"TOM MCGUIRE"})
 
+    def test_a_cutaway_does_not_bring_its_people(self):
+        """One breakdown, two scenes: the script of both is not the panels'."""
+        two = ["EXT. SALT PAN", "INT. RESISTANCE BASE"]
+        self.assertEqual(self.names("MARK PAYNE paces.", "SALT PAN", two), {})
+        self.assertIn("MARK PAYNE", self.names("MARK PAYNE paces.", "SALT PAN", two[:1]))
+        self.assertIn("MARK PAYNE", self.names("", "SALT PAN", two, scene="MARK PAYNE paces."))
+
+    def test_a_word_two_things_share_names_neither(self):
+        trucks = [{"role": f"VEHICLE_GEOMETRY — {n}", "status": "APPROVED"}
+                  for n in ("FARM LIGHT TRUCK", "FARM HEAVY TRUCK")]
+        with mock.patch(__name__ + ".REFS", trucks):
+            self.assertEqual(self.names("A truck idles."), {})
+            self.assertEqual(set(self.names("The light truck idles.")), {"FARM LIGHT TRUCK"})
+        with mock.patch(__name__ + ".REFS", trucks[:1]):
+            self.assertEqual(set(self.names("A truck idles.")), {"FARM LIGHT TRUCK"})
+
+    def test_it_knows_no_production(self):
+        """Any film: the rule reads names, and holds none of its own."""
+        src = (ROOT / "app/scenes.py").read_text(encoding="utf-8").lower()
+        self.assertNotIn("beltminer", src)
+        refs = [{"role": r, "status": "APPROVED"} for r in (
+            "CHARACTER_LIKENESS — ELEANOR VANCE", "PROP_REFERENCE — BRASS TELESCOPE",
+            "LOCATION_GEOMETRY — LIGHTHOUSE", "VEHICLE_GEOMETRY — ROWING BOAT")]
+        with mock.patch(__name__ + ".REFS", refs):
+            got = self.names("ELEANOR lifts the telescope.", "LIGHTHOUSE", ["INT. LIGHTHOUSE – NIGHT"])
+        self.assertEqual(set(got), {"ELEANOR VANCE", "BRASS TELESCOPE", "LIGHTHOUSE"})
+
     def test_the_page_uses_this_list(self):
         js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
         self.assertIn("library: got.library", js)
-        self.assertIn("b.library.filter(", js)
+        self.assertIn("new Set(b.library.map(", js)
         self.assertNotIn("libraryOf", js)
 
 

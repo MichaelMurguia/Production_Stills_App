@@ -339,6 +339,24 @@ def camera_recipes() -> list[dict]:
     return out
 
 
+def camera_settings() -> dict[str, dict]:
+    """What each framing sets the five camera controls to, by framing ID,
+    with the shot sizes it can hold and the words that call for it."""
+    p = camera_doc_path()
+    if not p.exists():
+        return {}
+    out = {}
+    for cells in _rows(p.read_text(encoding="utf-8"), "Camera settings"):
+        if len(cells) < 7:
+            continue
+        key, angle, view, lens, tilt, shots, words = (_plain(c) for c in cells[:7])
+        split = lambda s: [x.strip() for x in s.split(",") if x.strip()]
+        out[key] = {"camera_angle": angle, "camera_orientation": view,
+                    "camera_lens": lens, "camera_tilt": tilt,
+                    "shots": split(shots), "words": split(words.lower())}
+    return out
+
+
 def camera_recipe(key: str) -> dict | None:
     key = str(key or "").strip()
     return next((r for r in camera_recipes() if r["key"] == key), None)

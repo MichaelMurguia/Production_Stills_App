@@ -151,8 +151,8 @@ features but nothing else.)
 
 **The cinematography grammar is a default, not a decree.** Stage 02 picks
 one for the production; any panel can then name a different grammar or
-refuse one entirely (`Grammar` in the panel's camera row: *— production
-default —*, *None — no grammar*, or one of the eight). Every take records which grammar it rendered under and where that choice
+refuse one entirely (**Cinematography** in the panel's camera: the
+production's, *None*, or one of the eight). Every take records which grammar it rendered under and where that choice
 came from — the production or the panel.
 
 **One button runs the Bible**, at the top of the section, and its label is
@@ -217,31 +217,24 @@ lessons, and the sheet's own ATMOSPHERE wins where they overlap). The
 Drift Prevention Rule is enforced on the prose rewriter, which acts as the
 Art Direction Guardian.
 
-### Camera grammar — the production's default shot language
+### A panel's camera
 
-At the top of the **Look interview** sits the **Camera grammar** bar: four
-dropdowns that set the camera every panel is shot with unless it says otherwise.
+**Cinematography** and **Framing** sit above the camera and set it. The first
+choice in each is made for you: the production's cinematography, and the
+framing that suits what the panel says. Change either and the camera follows.
 
-- **Angle** — Eye level · Low (looks up, makes the subject powerful) · High
-  (looks down, makes it small) · Bird's-eye (top-down) · Worm's-eye (straight up).
-- **Lens** — a focal length: 18 · 24 · 35 · 50 · 85 · 135 mm, or **Custom…** to
-  type any focal length. Wide lenses exaggerate depth and space; long lenses
-  compress it and isolate the subject.
-- **Tilt** — Level, or Dutch (a deliberately tilted, unsettled horizon).
-- **Shot** — how much fills the frame: Aerial · Extreme wide · Wide · Medium ·
-  Close · Extreme close · Macro · Micro.
+- **Angle**: Eye level, Low, High, Bird's-eye, Worm's-eye.
+- **View**: which side of the subject the camera sees, or free.
+- **Lens**: 18, 24, 35, 50, 85 or 135 mm, or **Custom…** for any other.
+- **Tilt**: Level or Dutch.
+- **Shot**: Aerial, Extreme wide, Wide, Medium, Close, Extreme close, Macro, Micro.
 
-A new production starts at **Eye level · 24 mm · Level · Wide**. Change any
-dropdown and it saves immediately — the app writes a proper cinematography
-directive into every render prompt from then on, and it is stated to **override
-the framing of any reference image** you attach (references still control who and
-what and the medium — never the camera).
+Tick **Override** to set those five yourself. Cinematography and Framing then
+switch off: the render uses your camera, and the cinematography still gives the
+light and mood. Untick it to go back.
 
-**Overriding per shot.** Every panel inherits this grammar but can set its own:
-on the **breakdown sheet** each panel row has the same four dropdowns (leave one
-"— from bible —" to inherit), and in the **Panels** workbench you can change a
-panel's camera **between takes** — it re-stamps the lock and the next take is shot
-that way. A panel with an approved take is frozen (reject it first to reframe).
+The controls are in **Panel details** and in step 03 of **Panels**. A panel with
+an approved take is frozen.
 
 ### The four style anchors, and where their vocabularies come from
 
@@ -315,6 +308,11 @@ languages, atmosphere, forbidden elements, lessons and open questions.
 
 **Panel details** holds one panel: its purpose, camera, light, required and
 forbidden objects, share of the board, and its evidence.
+
+**Required objects.** Green means the library has a reference for it. Click the
+name to open that reference; what you change there is used by the next render.
+Click one that is not green to add a reference. **Add object** lists what this
+scene names, and its search covers the whole library.
 
 **Nothing changes until you press Save.** Closing a panel with unsaved
 changes asks you first. Scene details keep what you typed while the app is

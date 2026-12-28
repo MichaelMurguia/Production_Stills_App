@@ -10519,6 +10519,12 @@ async function renderReferences() {
   drawShelves();
 }
 
+// Opens the library on one thing, by name. Back returns to where you were.
+function openReference(name) {
+  (renderReferences.q ??= { v: "" }).v = name;
+  return showView("references");
+}
+
 async function setRefStatus(id, status, reason = "") {
   try {
     await api(`/api/references/${id}/status`, { method: "POST", json: { status, reason } });
@@ -11432,103 +11438,52 @@ function cameraSelect(prefix, axis, value, blank, disabled = false) {
       ${axis.opts.map(([ov, ol]) => `<option value="${ov}" ${uv === ov ? "selected" : ""}>${esc(ol)}</option>`).join("")}
     </select></label>`;
 }
-function cameraRow(prefix, obj, blank, disabled = false) {
-  return `<div class="cam-row" data-f="${prefix}-row">${
-    CAMERA_AXES.map(a => cameraSelect(prefix, a, obj?.[a.key], blank, disabled)).join("")
-  }${blank ? grammarSelect(prefix, obj?.cinematography, blank, disabled)
-            + framingSelect(prefix, obj, blank, disabled) : ""}</div>`;
+// A panel's camera (rule 27). Cinematography and framing lead and set the five
+// controls under them; Override hands those five to the user and rests the two.
+// `cam` is the server's answer, the same one the prompt is written from.
+function cameraRow(prefix, panel, cam, disabled = false) {
+  const own = !!cam?.override;
+  return `<div class="cam-set" data-f="${prefix}-row">
+    <div class="cam-lead">${grammarSelect(prefix, panel, cam, disabled || own)
+      }${framingSelect(prefix, panel, cam, disabled || own)}</div>
+    <div class="cam-head"><span class="f-label k">Camera</span>
+      <label class="mini check"><input type="checkbox" data-f="${prefix}-override" ${
+        own ? "checked" : ""} ${disabled ? "disabled" : ""}> Override</label></div>
+    <div class="cam-row">${CAMERA_AXES.map(a => cameraSelect(prefix, a, cam?.camera?.[a.key],
+      a.unset || "", disabled || !own)).join("")}</div></div>`;
 }
 
-/* The cinematography grammar as a per-panel axis (user, 2026-08-22: "check
-   that we can actually set it when rendering a panel, including None").
-   Three states, the same shape the camera axes already use — inherit the
-   production's choice, name one, or refuse one for this panel alone.
+const cinemaByKey = k => CINEMA_STYLES.find(x => x.key === String(k || ""));
 
-   Only where there IS a blank option: the production defaults card sets
-   the default itself, and "— production default —" there would point at
-   itself. */
-function grammarSelect(prefix, value, blank, disabled = false) {
-  const v = String(value || "");
-  const opts = (CINEMA_STYLES.length ? CINEMA_STYLES : [])
-    .map(st => `<option value="${esc(st.key)}" ${v === st.key ? "selected" : ""}
-      >${esc(st.name)}</option>`).join("");
-  // Labelled "Grammar" until 2026-08-24, when the person who ASKED for
-  // this axis could not find it and asked for it again: "I want to be able
-  // to change the cinematography style when rendering the panel." The
-  // control was there; the word was not one anyone reaches for. The
-  // concept is still the production's cinematography grammar — the field
-  // just answers to the name people use for it.
+function grammarSelect(prefix, panel, cam, disabled = false) {
+  const v = String(panel?.cinematography || "");
+  const from = cinemaByKey(cam?.production);
   return `<label class="cam-field mini"><span>Cinematography</span>
     <select data-f="${prefix}-grammar" ${disabled ? "disabled" : ""}>
-      <option value="">${esc(blank)}</option>
-      <option value="NONE" ${v.toUpperCase() === "NONE" ? "selected" : ""}
-        >None — no grammar</option>
-      ${opts}
+      <option value="">${esc(from ? `${from.name} (production)` : "None chosen")}</option>
+      <option value="NONE" ${v.toUpperCase() === "NONE" ? "selected" : ""}>None</option>
+      ${CINEMA_STYLES.map(st => `<option value="${esc(st.key)}" ${
+        v === st.key ? "selected" : ""}>${esc(st.name)}</option>`).join("")}
     </select></label>`;
 }
-/* The framing as a per-panel axis (A2).
 
-   The one control in this row written in optics rather than adjectives.
-   Everything else here is a word the model may interpret; a framing is
-   `85–135mm, f/1.4–2, very shallow`, which it cannot satisfy by doing
-   nothing — the failure that made this necessary.
-
-   Options are the framings the panel's grammar SANCTIONS, in the grammar's
-   own order, not all twenty. A grammar constrains the family without
-   determining the row, and offering an Epic environmental wide under
-   Subjective/Poetic would offer a contradiction as a menu item. With no
-   grammar chosen, nothing has been narrowed and all twenty are offered.
-
-   The blank option names the row it would inherit, with its settings,
-   rather than saying "default" — the whole point is that the decision is
-   readable BEFORE the render, not inferable from the picture after. */
-function framingSelect(prefix, panel, blank, disabled = false) {
-  if (!CAMERA_RECIPES.length) return "";
+/* The first option is the framing the scene calls for, by name. The rest are
+   the ones this cinematography uses, then every other: a framing outside the
+   style is a choice, so it is offered and labelled, never hidden. */
+function framingSelect(prefix, panel, cam, disabled = false) {
   const v = String(panel?.camera_recipe || "");
-  const st = CINEMA_STYLES.find(x => x.key === String(panel?.cinematography || ""));
-  const ids = (String(panel?.cinematography || "").toUpperCase() === "NONE" ? [] : (st?.recipes || []));
-  const rows = ids.length ? ids.map(recipeByKey).filter(Boolean) : CAMERA_RECIPES;
-  /* The rest of the twenty, offered under their own label rather than
-     withheld (user-caught 2026-08-26: "why only 8 options?").
-
-     They were hidden on the reasoning that a menu containing a
-     contradiction will eventually be used to pick one. That is true and
-     it is not this app's rule: A4.3 kept the manual camera axes exactly
-     so a director can overrule the recipe on one shot, and `conflict()`
-     was built to STATE a disagreement rather than prevent it. Hiding the
-     option made that note unreachable — the only way to see it was to
-     choose a framing and then change the grammar underneath it.
-
-     Gates are readable as state, never enforced by absence. */
-  const others = ids.length
-    ? CAMERA_RECIPES.filter(r => !ids.includes(r.key)) : [];
-  const inherit = ids.length ? recipeByKey(ids[0]) : null;
-  /* A framing the grammar does not sanction still has to APPEAR here when
-     the panel holds one — otherwise the select shows "inherit", and the
-     first save of any camera axis silently replaces a framing the
-     director chose on purpose. Which is this week's failure exactly: a
-     decision the app changes without saying so. It is labelled, and the
-     note below says what it disagrees with. */
-
-  const opt = (r, tail = "") => `<option value="${esc(r.key)}" ${
-    v === r.key ? "selected" : ""}>${esc(r.name)} — ${esc(r.focal)}, ${
-    esc(r.aperture)}${esc(tail)}</option>`;
-  const opts = rows.map(r => opt(r)).join("")
-    + (others.length
-      ? `<optgroup label="Outside this grammar — a choice, not an error">${
-          others.map(r => opt(r)).join("")}</optgroup>`
-      : "");
-  return `<label class="cam-field cam-field-wide mini"><span>Framing</span>
-    <select data-f="${prefix}-framing" ${disabled ? "disabled" : ""}
-      title="The lens, aperture and focus this panel renders at. Read live from docs/CAMERA_RECIPES.md.">
-      <option value="">${esc(inherit
-        ? `${inherit.name} — ${inherit.focal}, ${inherit.aperture} (from the grammar)`
-        : blank)}</option>
-      <option value="NONE" ${v.toUpperCase() === "NONE" ? "selected" : ""}
-        >None — no framing</option>
-      ${opts}
+  const ids = cinemaByKey(cam?.cinematography)?.recipes || [];
+  const auto = recipeByKey(cam?.automatic);
+  const opt = r => `<option value="${esc(r.key)}" ${v === r.key ? "selected" : ""}>${esc(r.name)}</option>`;
+  const others = CAMERA_RECIPES.filter(r => !ids.includes(r.key));
+  return `<label class="cam-field mini"><span>Framing</span>
+    <select data-f="${prefix}-framing" ${disabled ? "disabled" : ""}>
+      <option value="">${esc(auto ? `${auto.name} (automatic)` : "None chosen")}</option>
+      ${ids.map(recipeByKey).filter(Boolean).map(opt).join("")}
+      ${ids.length ? `<optgroup label="Outside this cinematography">${others.map(opt).join("")}</optgroup>`
+                   : others.map(opt).join("")}
     </select>
-    <span class="cam-note mini" data-f="${prefix}-framing-note">${framingNote(panel)}</span></label>`;
+    <span class="cam-note mini" data-f="${prefix}-framing-note">${framingNote(panel, cam)}</span></label>`;
 }
 
 /* What the note under the framing says (A3.2 and A3.3).
@@ -11589,68 +11544,65 @@ function bibleSelectionHtml(sel) {
     · ${sel.carried} carried</div>`;
 }
 
-function framingNote(panel) {
+function framingNote(panel, cam) {
   const pick = String(panel?.camera_recipe || "");
-  const gk = String(panel?.cinematography || "");
-  const st = CINEMA_STYLES.find(x => x.key === gk);
-  const ids = gk.toUpperCase() === "NONE" ? [] : (st?.recipes || []);
-  const key = pick && pick.toUpperCase() !== "NONE" ? pick : (pick ? "" : ids[0] || "");
+  const st = cinemaByKey(cam?.cinematography);
   const out = [];
-  if (key && ids.length && !ids.includes(key)) {
-    const r = recipeByKey(key);
-    out.push(`${r ? r.name : key} is not a ${st.name} framing`);
-  }
+  if (!cam?.override && recipeByKey(pick) && st?.recipes?.length && !st.recipes.includes(pick))
+    out.push(`${recipeByKey(pick).name} is not a ${st.name} framing`);
   const why = String(panel?.camera_recipe_why || "").trim();
   if (why && !pick) out.push(why);
   return out.map(esc).join(" ");
 }
-// Read the five axes back off a rendered row. The lens resolves its Custom
-// number field to a focal length like "28MM"; a blank select stays "".
+// What the row says. The five controls count only when they are the user's.
+// The lens resolves its Custom number field to a focal length like "28MM".
 function readCameraFields(prefix, root) {
   const val = f => $(`[data-f=${prefix}-${f}]`, root)?.value || "";
+  const own = !!$(`[data-f=${prefix}-override]`, root)?.checked;
+  const out = { camera_override: own, cinematography: val("grammar"),
+                camera_recipe: val("framing") };
+  if (!own) return { ...out, camera_angle: "", camera_orientation: "",
+                     camera_lens: "", camera_tilt: "" };
   let lens = val("lens");
   if (lens === "CUSTOM") {
     const mm = ($(`[data-f=${prefix}-lens-mm]`, root)?.value || "").trim();
     lens = mm ? `${mm}MM` : "";
   }
-  const out = { camera_angle: val("angle"), camera_orientation: val("orient"),
-                camera_lens: lens, camera_tilt: val("tilt"), scale: val("scale") };
-  // Only sent when the row actually drew the control — the amend route
-  // touches a field only if the caller names it, so a surface without the
-  // grammar select must not silently clear a panel's choice.
-  if ($(`[data-f=${prefix}-grammar]`, root)) out.cinematography = val("grammar");
-  if ($(`[data-f=${prefix}-framing]`, root)) out.camera_recipe = val("framing");
-  return out;
+  return { ...out, camera_angle: val("angle"), camera_orientation: val("orient"),
+           camera_lens: lens, camera_tilt: val("tilt"), scale: val("scale") };
 }
-// Toggle the Custom focal-length input as the lens select changes, and run
-// `onChange` after any axis changes (each surface persists differently).
-function wireCameraRow(prefix, root, onChange) {
-  const lensSel = $(`[data-f=${prefix}-lens]`, root);
-  const mm = $(`[data-f=${prefix}-lens-mm]`, root);
-  const toggle = () => { if (mm) mm.classList.toggle("hidden", !lensSel || lensSel.value !== "CUSTOM"); };
-  /* A grammar decides WHICH framings are on the menu, so changing it has
-     to redraw them — otherwise the select keeps offering the previous
-     grammar's rows and the inherited default names a row the new grammar
-     does not sanction. Redrawn in place; the panel is not re-fetched. */
-  const gram = $(`[data-f=${prefix}-grammar]`, root);
-  const fram = $(`[data-f=${prefix}-framing]`, root);
-  if (gram && fram) gram.addEventListener("change", () => {
-    const keep = fram.value;
-    const holder = document.createElement("div");
-    holder.innerHTML = framingSelect(prefix, { cinematography: gram.value,
-                                               camera_recipe: keep }, "");
-    const next = $(`[data-f=${prefix}-framing]`, holder);
-    if (next) fram.innerHTML = next.innerHTML;
-    note();
-  });
-  const note = () => {
-    const el = $(`[data-f=${prefix}-framing-note]`, root);
-    if (el && gram && fram) el.textContent = framingNote(
-      { cinematography: gram.value, camera_recipe: fram.value });
+// Any change asks the server what the camera is now and draws the answer.
+// `panel()` gives the words being edited; the returned function asks again.
+function wireCameraRow(prefix, root, panel) {
+  let turn = 0;
+  const at = f => $(`[data-f=${prefix}-${f}]`, root);
+  const lens = () => at("lens-mm")?.classList.toggle("hidden", at("lens")?.value !== "CUSTOM");
+  const ask = async () => {
+    const mine = ++turn, asked = { ...panel(), ...readCameraFields(prefix, root) };
+    let cam;
+    try { cam = await api("/api/panel-camera", { method: "POST", json: asked }); }
+    catch (err) { toast(err.message, true); return; }
+    const row = at("row");
+    if (mine !== turn || !row) return;
+    const had = document.activeElement?.dataset?.f;
+    row.outerHTML = cameraRow(prefix, asked, cam);
+    if (had?.startsWith(`${prefix}-`)) $(`[data-f=${had}]`, root)?.focus({ preventScroll: true });
   };
-  if (fram) fram.addEventListener("change", note);
-  root.querySelectorAll(`[data-f^="${prefix}-"]`).forEach(el =>
-    el.addEventListener("change", () => { toggle(); if (onChange) onChange(); }));
+  root.addEventListener("change", e => {
+    const f = String(e.target.dataset?.f || "");
+    if (!f.startsWith(`${prefix}-`)) return;
+    lens();
+    // A new cinematography picks its own framing for the scene.
+    if (f === `${prefix}-grammar`) at("framing").value = "";
+    if ([`${prefix}-grammar`, `${prefix}-framing`].includes(f)) ask();
+    if (f === `${prefix}-override`) {
+      if (!e.target.checked) { ask(); return; }
+      turn++;
+      for (const x of $$(".cam-row select, .cam-row input", at("row"))) x.disabled = false;
+      at("grammar").disabled = at("framing").disabled = true;
+    }
+  });
+  return ask;
 }
 
 // Engine options come from settings (built-ins plus user-added custom
@@ -12038,14 +11990,13 @@ async function renderBoardPanels(specId) {
   const isRedraw = !!host.querySelector(".wb-card");
   const keepY = window.scrollY;
   if (!isRedraw) host.innerHTML = `<div class="panel mini">Loading…</div>`;
-  const [{ spec, lock_hash: lockHash }, refs, candidates, appSettings, slotMap, boards, camDefaults, carriedFb] = await Promise.all([
+  const [{ spec, lock_hash: lockHash, cameras }, refs, candidates, appSettings, slotMap, boards, carriedFb] = await Promise.all([
     api(`/api/specs/${specId}`),
     api("/api/references"),
     api(`/api/specs/${specId}/candidates`),
     api("/api/settings"),
     api(`/api/specs/${specId}/slot-map`).catch(() => null),
     api(`/api/specs/${specId}/boards`).catch(() => []),
-    api("/api/camera-defaults").catch(() => ({})),
     api(`/api/specs/${specId}/carried-feedback`).catch(() => ({ items: [] })),
   ]);
   // Approve and Generate act on what is painted here: a slow answer for the
@@ -12366,11 +12317,17 @@ async function renderBoardPanels(specId) {
     // deliberately unticked everything, which must not silently revert to
     // whatever the last render happened to use.
     const savedRefIds = Array.isArray(p.ref_ids) ? new Set(p.ref_ids) : null;
-    buildWorkbench.isChecked = g => savedRefIds
+    // Its picture was deleted and a new one supplied: the object keeps its
+    // reference instead of losing it without a word.
+    const liveRefs = new Set(refs.filter(r => r.status === "APPROVED").map(r => r.id));
+    const replaced = g => (lastTake?.references || []).some(r => !liveRefs.has(r.id)
+      && (!savedRefIds || savedRefIds.has(r.id))
+      && String(r.role).split("—")[1]?.trim().toUpperCase() === g.name.toUpperCase());
+    buildWorkbench.isChecked = g => replaced(g) || (savedRefIds
       ? g.ids.some(id => savedRefIds.has(id))
       : lastTake
         ? g.ids.some(id => lastRefIds.has(id))
-        : reqObjs.some(o => matches(o, g.name));
+        : reqObjs.some(o => matches(o, g.name)));
     // §2.3: references are not a free choice — the app has already ticked
     // them and can say why, so every row states its reason AND the off rows
     // state theirs. The two rules never both fire (matches-an-object is the
@@ -12404,78 +12361,14 @@ async function renderBoardPanels(specId) {
         : "",
     });
 
-    const camAxes = ["camera_angle", "camera_orientation", "camera_lens",
-                     "camera_tilt", "scale"];
-    // The grammar is an axis of this step too — it is set in this editor
-    // and saved by this button. Leaving it out of `camOwn` meant a panel
-    // that named its OWN cinematography still read "— PRODUCTION DEFAULT".
-    const camOwn = camAxes.some(k => p[k]) || !!p.cinematography;
-    const camRv = k => String(p[k] || camDefaults?.[k] || "—").replace(/_/g, " ");
-    // Orientation states itself only when set — it has no baseline, and a
-    // standing "—" would read as a missing value rather than a free axis.
-    const camOrient = String(p.camera_orientation
-      || camDefaults?.camera_orientation || "").replace(/_/g, " ");
-    // The axes are stored uppercase (EYE_LEVEL); §1.2 makes this line prose,
-    // and prose is sentence case — the Courier caps beside it are the
-    // machine facts, this is what a person reads.
-    // User-caught 2026-08-24: "It did not update the cinematography style
-    // on the new take after I changed it." It did — it saved, and it rode.
-    // But this line listed the five camera axes and NOT the grammar, and
-    // this line is the whole of what the step shows once the editor
-    // closes. So changing the cinematography left the panel looking
-    // byte-identical, and the only place the change surfaced was a tag on
-    // a take that had not been rendered yet.
-    // Three renders were spent on panels that did not carry the setting the
-    // user had made on a DIFFERENT panel (2026-08-25). The take's stamp
-    // knew — "from": "panel" vs "production" — and no screen showed it, so
-    // "my grammar is live here" and "this panel inherits" looked identical
-    // both before and after paying. The axis is per-panel; the screen has
-    // to say so on the panel.
-    const camGrammar = (() => {
-      const v = String(p.cinematography || "");
-      if (!v) return "";
-      if (v.toUpperCase() === "NONE") return "no cinematography grammar";
-      const st = (CINEMA_STYLES || []).find(x => x.key === v);
-      return st ? st.name.toLowerCase() : "";
-    })();
-    /* The one line the step shows once the editor closes, so it has to be
-       what the next take will actually paint from.
-
-       It was not. It listed the five axes resolved against the PRODUCTION
-       DEFAULT, and A2 made the compiler stop using that default the
-       moment a framing resolves — so a panel on Subjective / Poetic read
-       "Low · 24mm · level · wide" while its render would use 50–100mm at
-       f/1.4–2.8, and the word Framing appeared nowhere (user-caught
-       2026-08-26). A step that states a camera the render will not use is
-       the failure this whole week was about.
-
-       So: the framing leads when there is one, only axes THIS PANEL set
-       follow it, and the production default is named as a fallback only
-       when nothing has displaced it. */
-    const camFraming = (() => {
-      const v = String(p.camera_recipe || "");
-      if (v.toUpperCase() === "NONE") return null;
-      const gk = String(p.cinematography || "");
-      const st = CINEMA_STYLES.find(x => x.key === gk);
-      const key = v || (gk.toUpperCase() === "NONE" ? "" : (st?.recipes || [])[0] || "");
-      return key ? recipeByKey(key) : null;
-    })();
+    // The camera the next take will be sent, from the code that sends it.
+    const cam = cameras[p.id] || {};
     const camSummary = (() => {
-      const own = k => String(p[k] || "").replace(/_/g, " ");
-      const axes = camFraming
-        ? [own("camera_angle"), own("camera_orientation"), own("camera_lens"),
-           own("camera_tilt"), own("scale")].filter(Boolean)
-        : [camRv("camera_angle"), camOrient, camRv("camera_lens"),
-           camRv("camera_tilt"), camRv("scale")].filter(Boolean);
-      const lead = camFraming
-        ? `${camFraming.name} · ${camFraming.focal} · ${camFraming.aperture} · ${
-            camFraming.focus.toLowerCase()} focus`
-        : "";
-      const s = [lead, axes.join(" · ").toLowerCase()].filter(Boolean).join(" · ");
-      const head = camFraming ? s : s.charAt(0).toUpperCase() + s.slice(1);
-      return camGrammar
-        ? `${head} — ${camGrammar} (this panel)`
-        : `${head} — cinematography inherited from the production`;
+      const axes = CAMERA_AXES.map(a => String(cam.camera?.[a.key] || "")
+        .replace(/_/g, " ").toLowerCase().replace(/^(\d+)mm$/, "$1mm")).filter(Boolean);
+      const look = cinemaByKey(cam.cinematography)?.name || "No cinematography";
+      return [look, cam.override ? "" : recipeByKey(cam.framing)?.name, ...axes]
+        .filter(Boolean).join(" · ");
     })();
 
     // Which PLATES of a group ride (user ruling 2026-08-15). Precedence:
@@ -12485,11 +12378,14 @@ async function renderBoardPanels(specId) {
     const pickKey = `refpick.${specId}.${p.id}`;
     const picks = () => uiGet(pickKey, {});
     const pickFor = g => {
-      const saved = picks()[g.name];
-      if (Array.isArray(saved)) return g.ids.filter(id => saved.includes(id));
+      const saved = picks()[g.name], left = g.ids.filter(id => saved?.includes(id));
+      // Every picked plate deleted is a replacement, not a refusal.
+      if (left.length || (Array.isArray(saved) && !saved.length)) return left;
       if (lastTake) {
         const rode = g.ids.filter(id => lastRefIds.has(id));
-        if (rode.length) return rode;
+        // A picture added since that take is one the user means to see used.
+        if (rode.length) return g.ids.filter(id => lastRefIds.has(id)
+          || String(refs.find(r => r.id === id)?.added_at || "") > String(lastTake.created_at || ""));
       }
       return g.ids;
     };
@@ -12574,7 +12470,7 @@ async function renderBoardPanels(specId) {
           // 'from Bible' mean?"). The default is the production's camera
           // grammar, set on the Cinematography anchor in Production
           // Design — nothing to do with the Art Direction Bible.
-          meta: camOwn ? "— THIS PANEL" : "— PRODUCTION DEFAULT",
+          meta: cam.override ? "OVERRIDE" : "",
           verbs: `<button type="button" class="verb" data-f="cam-open"
             ${frozen ? `disabled title="Frozen by an approved take — it was composed at this camera; the setting unfreezes if the take is rejected"` : ""}>Change camera</button>`,
           body: `
@@ -12584,14 +12480,12 @@ async function renderBoardPanels(specId) {
               </div>
               ${(() => {
                 const notes = [
-                  camFraming ? "" : camOrient ? "" : "VIEW NOT FIXED — PRODUCTION DEFAULT",
-                  camFraming ? "FRAMING SET" : "",
                   scopeBits.length ? `SETTING ${esc(scopeBits.slice(-2).join(" "))}` : "",
                 ].filter(Boolean);
                 return notes.length ? `<div class="step-note mono">${notes.join("  ·  ")}</div>` : "";
               })()}
               <div class="cam-editor hidden" data-f="cam-editor">
-                ${cameraRow("cam", p, "— production default —", false)}
+                ${cameraRow("cam", p, cam)}
                 <div class="cam-editor-acts">
                   <button type="button" class="primary" data-f="cam-save">Save camera</button>
                   <button type="button" class="verb" data-f="cam-cancel">Cancel</button>
@@ -13182,7 +13076,7 @@ async function renderBoardPanels(specId) {
       // the two live in different halves of the step.
       const openBtn = $("[data-f=cam-open]", card);
       const editor = $("[data-f=cam-editor]", camInline);
-      wireCameraRow("cam", camInline, null);  // Custom-lens reveal only
+      wireCameraRow("cam", camInline, () => p);
       if (openBtn && !openBtn.disabled) openBtn.onclick = () => {
         editor.classList.remove("hidden");
         $(".cam-stated", camInline).classList.add("hidden");
@@ -13695,6 +13589,8 @@ async function renderBoardPanels(specId) {
           // prefilled with the suggestion merged over the current values —
           // the user reviews and hits the same journaled Save camera.
           camOpen.click();
+          const own = $("[data-f=cam-override]", camInl);
+          if (!own.checked) own.click();
           for (const a of CAMERA_AXES) {
             const want = v.suggested_camera[a.key];
             if (!want) continue;

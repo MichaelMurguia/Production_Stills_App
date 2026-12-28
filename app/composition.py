@@ -29,22 +29,9 @@ MAX_TEXT = 400  # per note/suggestion — a finding is a verdict, not an essay
 
 
 def _resolved_camera(panel: dict) -> dict:
-    """The camera the render would actually use — the same
-    panel-value-or-production-default resolution _camera_block performs,
-    with the legacy vocabularies migrated."""
-    defaults = store.camera_defaults()
-    out = {}
-    for field in store.CAMERA_FIELDS:
-        for source in (panel.get(field), defaults.get(field)):
-            v = str(source or "").strip().upper()
-            if field == "camera_lens":
-                v = generate._LEGACY_LENS.get(v, v)
-            elif field == "scale":
-                v = store.LEGACY_SCALE.get(v, v)
-            if v and store._camera_valid(field, v):
-                out[field] = v
-                break
-    return out
+    """The camera the render would actually use."""
+    from . import camera_recipes
+    return camera_recipes.camera_for(panel)
 
 
 def _camera_vocabulary() -> str:

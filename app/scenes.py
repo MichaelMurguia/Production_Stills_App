@@ -343,7 +343,8 @@ def _core(name: str) -> list[str]:
     return [w for w in words if w not in NAME_STOPWORDS]
 
 
-def _named(kind: str, name: str, text: str, places: list[str]) -> bool:
+def _named(kind: str, name: str, text: str, places: list[str],
+           shared: frozenset = frozenset()) -> bool:
     core = _core(name)
     if not core:
         return False
@@ -352,21 +353,26 @@ def _named(kind: str, name: str, text: str, places: list[str]) -> bool:
                    for p in places)
     if kind == "CHARACTER":
         # As a name is written, Sal or SAL. "mark" and "craft" are words.
-        return any(re.search(rf"\b({w.capitalize()}|{w.upper()})(?![a-z0-9])",
+        return any(re.search(rf"\b({w.capitalize()}|{w.upper()})(?![A-Za-z0-9])",
                              text) for w in core if len(w) > 2)
     said = norm_name(text)          # GRM HOVER JET: "jet", or "hoverjet"
+    # Two trucks in the library: "truck" is neither, "light truck" is one.
+    last = " ".join(core[-2:]) if core[-1] in shared else core[-1]
     return any(word_in(w, said) or word_in(w + "s", said)
-               for w in (core[-1], "".join(core[-2:])))
+               for w in (last, "".join(core[-2:])))
 
 
 def library_for(spec: dict) -> list[dict]:
-    """The approved references this breakdown's scenes name: in the script,
+    """The approved references this breakdown's scene names: in the script,
     the description or any of its panels. A place only when the breakdown is
-    set there: a chase that cuts once to the base is not set at the base."""
+    set there: a chase that cuts once to the base is not set at the base.
+
+    A breakdown that covers several scenes speaks for itself. Its script
+    holds every cutaway, and with them people who are never in its panels."""
     mine = of_spec(spec["specification_id"])
     where = str((spec.get("setting") or {}).get("location") or "").strip()
     places = [where] if where else [s["heading"] for s in mine]
-    said = [scene_text(mine) if mine else "", *places, spec.get("scene"),
+    said = [scene_text(mine) if len(mine) == 1 else "", *places, spec.get("scene"),
             spec.get("subject")]
     for p in spec.get("panels") or []:
         said += [p.get("title"), p.get("purpose"),
@@ -381,5 +387,7 @@ def library_for(spec: dict) -> list[dict]:
         if s.get("ref_ids"):
             found.setdefault(s["name"].strip().upper(),
                              "CHARACTER" if s.get("kind") == "CHARACTER" else "")
+    lasts = [c[-1] for n, k in found.items() if not k and (c := _core(n))]
+    shared = frozenset(w for w in lasts if lasts.count(w) > 1)
     return [{"name": n, "kind": k} for n, k in found.items()
-            if _named(k, n, text, places)]
+            if _named(k, n, text, places, shared)]

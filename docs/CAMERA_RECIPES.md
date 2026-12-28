@@ -102,6 +102,40 @@ restatement of the row it already named.
 
 ---
 
+## 3. Camera settings
+
+What each framing sets the panel's camera to. The lens sits inside the
+framing's own focal range. The first shot size is the framing's own; the rest
+are sizes it can also hold. With no framing picked, the app takes the one from
+the panel's cinematography that holds the panel's shot size and whose words
+the panel uses. Words match from their start: `chas` finds chase and chasing.
+An empty view leaves the side of the subject open.
+
+| ID | Angle | View | Lens | Tilt | Shot sizes | Words |
+|---|---|---|---|---|---|---|
+| `epic-environmental-wide` | EYE_LEVEL | | 24MM | LEVEL | EXTREME_WIDE, AERIAL, WIDE | vast, horizon, landscape, vista, desert |
+| `character-inside-a-large-environment` | EYE_LEVEL | | 24MM | LEVEL | WIDE, EXTREME_WIDE | alone, dwarf, crosses, small against |
+| `classic-cinematic-medium-wide` | EYE_LEVEL | | 35MM | LEVEL | WIDE, MEDIUM | |
+| `deep-space-mise-en-scene` | EYE_LEVEL | | 24MM | LEVEL | WIDE, EXTREME_WIDE | foreground, background, beyond, layers |
+| `subjective-poetic-character` | EYE_LEVEL | | 85MM | LEVEL | MEDIUM, CLOSE, EXTREME_CLOSE, MACRO, MICRO | memory, dream, remember, detail |
+| `immersive-inside-the-action` | EYE_LEVEL | | 24MM | LEVEL | MEDIUM, WIDE, CLOSE | inside, cockpit, driver, cabin, impact, swerv |
+| `natural-human-observation` | EYE_LEVEL | | 50MM | LEVEL | MEDIUM, WIDE | watch, waits, everyday, quiet |
+| `character-focused-medium-shot` | EYE_LEVEL | | 50MM | LEVEL | MEDIUM | expression, reacts, listens, decides |
+| `flat-graphic-composition` | EYE_LEVEL | FRONT | 135MM | LEVEL | WIDE, MEDIUM, CLOSE | symmetr, pattern, facade, graphic |
+| `intimate-close-up` | EYE_LEVEL | | 85MM | LEVEL | CLOSE, EXTREME_CLOSE | face, eyes, tear, whisper |
+| `extreme-emotional-isolation` | EYE_LEVEL | | 135MM | LEVEL | CLOSE, EXTREME_CLOSE | grief, isolat, lonel, despair |
+| `elegant-portrait` | EYE_LEVEL | THREE_QUARTER_FRONT | 85MM | LEVEL | CLOSE, MEDIUM | portrait, poise, elegan |
+| `three-character-dramatic-staging` | EYE_LEVEL | | 35MM | LEVEL | WIDE, MEDIUM | three, trio, argue, standoff |
+| `over-the-shoulder-dialogue` | EYE_LEVEL | | 50MM | LEVEL | MEDIUM | over the shoulder, conversation, dialogue, tells, asks, replies |
+| `claustrophobic-interior` | EYE_LEVEL | | 24MM | LEVEL | MEDIUM, CLOSE | cramped, trapped, tight, narrow, confined |
+| `low-angle-heroic` | LOW | | 24MM | LEVEL | WIDE, MEDIUM | hero, towers, triumph, looms, rises |
+| `threatening-confrontational-proximity` | EYE_LEVEL | FRONT | 24MM | LEVEL | MEDIUM, CLOSE | threat, confront, menac, gun |
+| `compressed-crowd-city-pursuit` | EYE_LEVEL | | 135MM | LEVEL | WIDE, MEDIUM | crowd, traffic, convoy, pursuers, street |
+| `distant-observational` | EYE_LEVEL | | 135MM | LEVEL | WIDE, EXTREME_WIDE, MEDIUM | spying, hidden, surveil, from afar |
+| `fast-readable-action` | EYE_LEVEL | | 24MM | LEVEL | WIDE, MEDIUM, EXTREME_WIDE | chas, race, racing, speed, explo, escape, jump, crash, pursu, drift, fires |
+
+---
+
 ## Changelog
 
 - **2026-08-25** — Created. Sections 2 and 3 lifted verbatim from

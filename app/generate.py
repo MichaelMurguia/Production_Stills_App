@@ -1295,34 +1295,13 @@ def _camera_block(panel: dict) -> list[str]:
     right). Empty axes are omitted; an all-empty camera contributes nothing."""
     from . import camera_recipes as _rec
     framing = _rec.lines(panel)
-    # The production default is a value the app needed, not one anybody
-    # chose: `Eye level · 24mm · Level · Wide`. Against a framing row it is
-    # a straight contradiction — 24mm deep-focus wide under a line asking
-    # for 50–100mm at f/1.4–2.8 — and it is the contradiction that
-    # defeated the cinematography axis for two days. Where a framing
-    # resolves, only axes THIS panel set survive; the fallback yields.
-    # With no framing, nothing changes and renders stay byte-identical.
-    defaults = {} if framing else store.camera_defaults()
+    # One camera, never two: either the framing sets all five controls, or
+    # the panel's own camera does and no framing is sent (rule 27).
+    cam = _rec.camera_for(panel)
 
     def resolve(field):
-        # An unrecognized persisted value (a pre-enum autofill draft, a
-        # hand-edited file) falls back to the production default instead of
-        # silently deleting the axis from the prompt; legacy vocabularies
-        # migrate here so old sheets keep speaking.
-        for source in (panel.get(field), defaults.get(field)):
-            v = str(source or "").strip().upper()
-            if field == "camera_lens":
-                v = _LEGACY_LENS.get(v, v)
-            elif field == "scale":
-                v = store.LEGACY_SCALE.get(v, v)
-            if v and store._camera_valid(field, v):
-                return v
-        return ""
+        return cam.get(field, "")
 
-    # The framing leads, because it is the only part of this block written
-    # in optics rather than adjectives. The panel's own axes follow and
-    # win where they disagree: that is the director overruling the recipe
-    # on one shot, which is the point of keeping them.
     directives = [d for d in (
         SCALE_PHRASING.get(resolve("scale")),
         _lens_phrasing(resolve("camera_lens")),
@@ -1336,9 +1315,6 @@ def _camera_block(panel: dict) -> list[str]:
             "attached reference shows a different angle, lens, or framing, follow "
             "THIS, not the reference's composition. References anchor identity, "
             "materials, colour and medium, never the camera.")
-    if framing and directives:
-        head += (" Where the FRAMING line and a directive below it disagree, "
-                 "the directive wins — it was set on this panel deliberately.")
     return [head] + framing + [f"- {d}" for d in directives] + [""]
 
 

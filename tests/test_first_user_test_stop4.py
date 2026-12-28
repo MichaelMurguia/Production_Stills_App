@@ -111,16 +111,19 @@ class TheCinematographyAxisIsFindable(unittest.TestCase):
         """The one surface the request was about. `cameraRow` only draws
         the axis when it has a blank option, so this asserts the call the
         panel makes, not merely that the function exists."""
-        i = JS.index('cameraRow("cam", p, "— production default —", false)')
+        i = JS.index('cameraRow("cam", p, cam)')
         self.assertGreater(i, 0)
-        self.assertIn("blank ? grammarSelect(prefix, obj?.cinematography", JS)
+        self.assertIn("${grammarSelect(prefix, panel, cam,", JS)
 
-    def test_a_surface_without_the_control_cannot_clear_the_choice(self):
-        """Pre-existing guard, pinned because relabelling touched this
-        code: an editor that never drew the axis must not send a blank and
-        silently delete a panel's grammar."""
-        self.assertIn('if ($(`[data-f=${prefix}-grammar]`, root)) '
-                      'out.cinematography = val("grammar");', JS)
+    def test_every_camera_row_draws_the_control_it_reads(self):
+        """An editor that never drew the axis must not send a blank and
+        silently delete a panel's grammar: there is one row, and it always
+        draws both."""
+        i = JS.index("function cameraRow")
+        seg = JS[i:JS.index("function grammarSelect", i)]
+        self.assertIn("grammarSelect(", seg)
+        self.assertIn("framingSelect(", seg)
+        self.assertNotIn("function cameraRow", JS[i + 10:])
 
 
 class AFrozenStepSaysWhyOnScreen(unittest.TestCase):
@@ -185,8 +188,7 @@ class ThePanelShowsTheGrammarItWillRenderUnder(unittest.TestCase):
         # (2026-08-26) and a fixed window stopped covering its own tail.
         i = JS.index("const camSummary = (() => {")
         seg = JS[i:JS.index("})();", i) + 6]
-        self.assertIn("(this panel)", seg)
-        self.assertIn("inherited from the production", seg)
+        self.assertIn("cinemaByKey(cam.cinematography)?.name", seg)
 
     def test_the_summary_states_the_camera_the_render_will_use(self):
         """It listed the five axes resolved against the PRODUCTION
@@ -198,20 +200,16 @@ class ThePanelShowsTheGrammarItWillRenderUnder(unittest.TestCase):
         this whole week was about."""
         i = JS.index("const camSummary = (() => {")
         seg = " ".join(JS[i:JS.index("})();", i)].split())
-        self.assertIn("camFraming.focal", seg)
-        self.assertIn("camFraming.aperture", seg)
-        # only axes THIS panel set join it — never the default it displaced
-        self.assertIn('const own = k => String(p[k] || "")', seg)
+        # The server's own answer, not a second working-out here.
+        self.assertIn("const cam = cameras[p.id]", JS)
+        self.assertIn("cam.camera?.[a.key]", seg)
+        self.assertNotIn("p[", seg)
 
     def test_a_refusal_reads_as_a_refusal(self):
         """NONE is a choice, not an absence — it must not render blank and
         look like the production default."""
-        i = JS.index("const camGrammar = (() => {")
-        self.assertIn("no cinematography grammar", JS[i:i + 500])
-
-    def test_the_panel_claims_the_axis_as_its_own(self):
-        i = JS.index("const camOwn =")
-        self.assertIn("|| !!p.cinematography", JS[i:i + 120])
+        i = JS.index("const camSummary = (() => {")
+        self.assertIn("No cinematography", JS[i:i + 500])
 
     def test_the_amend_confirms_what_it_set(self):
         """The response omitted the one field the call had changed, so

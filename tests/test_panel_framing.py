@@ -111,12 +111,12 @@ class ItReachesTheRender(unittest.TestCase):
         self.assertNotIn("24mm", block)
         self.assertNotIn("WIDE SHOT", block)
 
-    def test_but_an_axis_this_panel_set_survives_and_is_said_to_win(self):
-        """A4.3 — the director disagreeing with the recipe on one shot is
-        the point of keeping the manual axes."""
+    def test_an_axis_this_panel_set_replaces_the_framing(self):
+        """The director disagreeing with the recipe on one shot is the point
+        of the manual axes, and then only one camera is sent (rule 27)."""
         block = generate._camera_block({"cinematography": POETIC, "camera_angle": "LOW"})
         self.assertIn("LOW ANGLE", " ".join(block))
-        self.assertIn("the directive wins", block[0])
+        self.assertNotIn("FRAMING —", " ".join(block))
 
     def test_with_no_framing_nothing_changes_at_all(self):
         """What makes this reversible: a production that has chosen no
@@ -170,10 +170,13 @@ class TheAmendRouteValidates(unittest.TestCase):
 
 
 class ItIsReadableBeforeTheSpend(unittest.TestCase):
-    def test_the_picker_names_the_optics_in_every_option(self):
+    def test_the_picker_names_no_lens(self):
+        """"28–35mm, f/4–5.6" beside a lens control reading 18mm said two
+        cameras at once (user, 2026-12-28). The control below shows one."""
         i = JS.index("function framingSelect")
-        seg = " ".join(JS[i:JS.index("function framingNote")].split())
-        self.assertIn("${esc(r.name)} — ${esc(r.focal)}, ${ esc(r.aperture)}", seg)
+        seg = JS[i:JS.index("function framingNote")]
+        self.assertNotIn("focal", seg)
+        self.assertNotIn("aperture", seg)
 
     def test_every_framing_is_offered_somewhere(self):
         """Hidden non-sanctioned rows made `conflict()` unreachable — the
@@ -183,7 +186,7 @@ class ItIsReadableBeforeTheSpend(unittest.TestCase):
         absence."""
         i = JS.index("function framingSelect")
         seg = " ".join(JS[i:JS.index("function framingNote")].split())
-        self.assertIn("Outside this grammar — a choice, not an error", seg)
+        self.assertIn("Outside this cinematography", seg)
         self.assertIn("CAMERA_RECIPES.filter(r => !ids.includes(r.key))", seg)
 
     def test_the_inherit_option_names_the_row_it_would_inherit(self):
@@ -191,12 +194,12 @@ class ItIsReadableBeforeTheSpend(unittest.TestCase):
         decision for two days."""
         i = JS.index("function framingSelect")
         seg = " ".join(JS[i:JS.index("function framingNote")].split())
-        self.assertIn("(from the grammar)", seg)
+        self.assertIn("(automatic)", seg)
 
     def test_changing_the_grammar_redraws_the_framings(self):
         i = JS.index("function wireCameraRow")
         seg = " ".join(JS[i:i + 1200].split())
-        self.assertIn("framingSelect(prefix", seg)
+        self.assertIn("row.outerHTML = cameraRow(prefix, asked, cam)", seg)
 
     def test_the_take_badge_states_the_optics_not_just_the_name(self):
         i = JS.index("shot-tag-framing")

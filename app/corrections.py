@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 
-from . import generate, store
+from . import camera_recipes, generate, store
 from .autofill import AutofillError, _draft, narrative_choices
 
 KINDS = ("camera", "require", "forbid", "purpose_append")
@@ -48,7 +48,7 @@ The panel currently has:
 - purpose: {str(panel.get('purpose', '')).strip()}
 - required content: {', '.join(str(x) for x in panel.get('required_objects', [])) or 'none'}
 - forbidden content: {', '.join(str(x) for x in panel.get('forbidden_objects', [])) or 'none'}
-- camera: {'  '.join(f"{f}={panel.get(f)}" for f in store.CAMERA_FIELDS if panel.get(f)) or 'inherited'}
+- camera: {'  '.join(f"{f}={v}" for f, v in camera_recipes.camera_for(panel).items()) or 'inherited'}
 
 Delta kinds:
 - camera: set one camera axis. Values MUST come from exactly this vocabulary:
@@ -100,7 +100,7 @@ def _coerce_deltas(draft: dict, panel: dict) -> list[dict]:
                 v = store.LEGACY_SCALE.get(v, v)
             if not store._camera_valid(field, v):
                 continue
-            if str(panel.get(field, "")).upper() == v:
+            if camera_recipes.camera_for(panel).get(field) == v:
                 continue  # already set — nothing to propose
             key = ("camera", field)
             row = {"kind": "camera", "field": field, "value": v}

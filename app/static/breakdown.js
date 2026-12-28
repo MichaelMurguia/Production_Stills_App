@@ -50,6 +50,7 @@ async function readSheet(id) {
     id, spec, locked, version: got.version, subjects, refs, takes, frozen, image,
     key: `${tabProduction}/${id}`,
     bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
+    cameras: got.cameras || {},
     usedIds: got.used_panel_ids || [],
     // One approval settles the board-level fields for the whole sheet.
     settled: approved.length > 0,
@@ -749,12 +750,74 @@ function referenceFor(b, obj) {
     const named = b.subjects.filter(s => nameWords(s.name).some(w => wordIn(w, o)));
     if (named.length === 1 && (named[0].ref_ids || []).length) who = named[0];
   }
-  if (who) return `${who.name}: ${who.ref_ids.length} image(s) in the cast & subjects collection`;
+  if (who) return { name: who.name };
   const ref = b.refs.filter(r => r.status === "APPROVED").find(r => {
     const tail = String(r.role).split("—")[1]?.trim().toLowerCase();
     return tail && (o.includes(tail) || tail.includes(o));
   });
-  return ref ? `${ref.id} (${ref.role})` : "";
+  return ref ? { name: String(ref.role).split("—")[1].trim() } : null;
+}
+
+// Everything that can be named as an object: the cast and subjects, and every
+// approved reference that has a name.
+function objectsOf(b) {
+  const all = new Map(), kind = k => String(k || "").split("_")[0].toUpperCase();
+  for (const s of b.subjects)
+    all.set(s.name.toUpperCase(), { name: s.name, kind: kind(s.kind), ref: s.ref_ids?.[0] || "" });
+  for (const r of b.refs) {
+    const [head, name] = String(r.role).split("—").map(x => x.trim());
+    if (r.status !== "APPROVED" || !name) continue;
+    const old = all.get(name.toUpperCase());
+    if (old) old.ref ||= r.id;
+    else all.set(name.toUpperCase(), { name, ref: r.id,
+      kind: ["SCENE_REFERENCE", "LOCATION_GEOMETRY"].includes(head) ? "LOCATION" : kind(head) });
+  }
+  return [...all.values()];
+}
+
+// Opens on what this scene names. Typing searches everything, and anything
+// typed can be added as it is.
+function openAddObject(b, has, add) {
+  return popUp({ url: "add-object", label: "Add object", mount: (box, close) => {
+    const all = objectsOf(b);
+    const inScene = new Set(b.library.map(x => x.name.toUpperCase()));
+    const names = namesIn(fieldNow(b, "scene")).filter(t => !all.some(x => x.name.toUpperCase() === t.toUpperCase()));
+    box.closest(".modal").classList.add("pop-small");
+    box.innerHTML = `<div class="pop-body add-object">
+      <input type="text" data-f="find" aria-label="Search or type an object" placeholder="Search or type an object" autocomplete="off">
+      <div data-f="found"></div></div>`;
+    const input = $("[data-f=find]", box);
+    const draw = () => {
+      const typed = input.value.trim(), q = typed.toLowerCase();
+      const hits = q ? all.filter(x => `${x.name} ${x.kind}`.toLowerCase().includes(q))
+                     : all.filter(x => inScene.has(x.name.toUpperCase()));
+      const loose = names.filter(t => t.toLowerCase().includes(q)).map(name => ({ name, kind: "", ref: "" }));
+      const rows = [...hits, ...loose].filter(x => !has(x.name)).slice(0, 40);
+      const exact = rows.some(x => x.name.toLowerCase() === q) || has(typed);
+      $("[data-f=found]", box).innerHTML =
+        (typed && !exact ? `<button type="button" class="add-row" data-pick="${esc(typed)}"><span class="add-pic"></span>
+          <span>Add “${esc(typed)}”</span></button>` : "")
+        + (rows.length && !q ? `<span class="f-label k">In this scene</span>` : "")
+        + rows.map(x => `<button type="button" class="add-row" data-pick="${esc(x.name)}"><span class="add-pic">${x.ref
+            ? `<img src="/api/references/${encodeURIComponent(x.ref)}/image?size=thumb" alt="" loading="lazy">` : ""}</span>
+          <span>${esc(x.name)}</span><span class="k add-kind">${esc(x.kind)}</span></button>`).join("")
+        + (typed && has(typed) ? `<p class="mini">Already on this panel.</p>` : "");
+    };
+    const take = name => { close(); add(name); };
+    input.addEventListener("input", draw);
+    input.addEventListener("keydown", e => {
+      if (e.key !== "Enter" || !input.value.trim()) return;
+      e.preventDefault();
+      const typed = input.value.trim();
+      if (!has(typed)) take(all.find(x => x.name.toLowerCase() === typed.toLowerCase())?.name || typed);
+    });
+    box.addEventListener("click", e => {
+      const t = e.target.closest("[data-pick]");
+      if (t) take(t.dataset.pick);
+    });
+    draw();
+    input.focus();
+  } });
 }
 
 // Names in the scene paragraph: runs of two or more capitalised words.
@@ -787,6 +850,7 @@ function openPanelDetails(b, panelId) {
   // Rows of a locked sheet are its record; only a new object adds one.
   const canCite = !ro && !b.locked;
   const take = takeOf(b, pid);
+  let askCamera = () => {};
   const p = d.panel;
   p.required_objects ||= [];
   let owns = !!((p.design_languages || []).length || p.environment);
@@ -810,7 +874,7 @@ function openPanelDetails(b, panelId) {
     }
   };
   let first = "";
-  const now = () => { read(); return JSON.stringify([d, $("[data-f=typed]", box)?.value || ""]); };
+  const now = () => { read(); return JSON.stringify(d); };
   const dirty = () => !ro && now() !== first;
 
   const has = o => p.required_objects.some(x => x.toLowerCase() === o.toLowerCase());
@@ -830,21 +894,10 @@ function openPanelDetails(b, panelId) {
   const drawObjects = () => {
     $("[data-f=chips]", box).innerHTML = p.required_objects.map((o, i) => {
       const ref = referenceFor(b, o);
-      return `<span class="chip k${ref ? " has-ref" : ""}"${ref ? ` title="${esc(ref)}"` : ""}>${esc(o)}${
-        ro ? "" : `<button type="button" class="k" data-drop="${i}" aria-label="Remove ${esc(o)}">×</button>`}</span>`;
+      return `<span class="chip k${ref ? " has-ref" : ""}"><button type="button" class="chip-go k" data-ref-of="${i}"
+          title="${esc(ref ? `Open ${ref.name} in Reference` : "Add a reference")}">${esc(o)}</button>${
+        ro ? "" : `<button type="button" class="chip-del" data-drop="${i}" aria-label="Remove ${esc(o)}" title="Remove">${TRASH}</button>`}</span>`;
     }).join("");
-    if (!ro) {
-      const lib = b.library.filter(s => !has(s.name));
-      const names = namesIn(fieldNow(b, "scene"))
-        .filter(t => !has(t) && !lib.some(s => s.name === t.toUpperCase())).slice(0, 8);
-      const group = (label, list) => (list.length ? `<div class="suggest-group">
-        <div class="suggest-label k">${label}</div><div class="chips">${list.join("")}</div></div>` : "");
-      $("[data-f=suggest]", box).innerHTML =
-        group("IN THE LIBRARY", lib.map(s => `<button type="button" class="vchip k" data-add="${esc(s.name)}">+ ${
-          esc(s.name)}${s.kind === "LOCATION" ? `<span class="suffix k">· LOCATION</span>` : ""}</button>`))
-        + group("IN THE SCENE PARAGRAPH", names.map(t =>
-          `<button type="button" class="vchip loose k" data-add="${esc(t)}">+ ${esc(t)}</button>`));
-    }
     drawEvidence();
   };
 
@@ -875,19 +928,18 @@ function openPanelDetails(b, panelId) {
   const drawScope = () => {
     const host = $("[data-f=pscope]", box);
     if (!host) return;
-    $("[data-f=scope-flag]", box).classList.toggle("hidden", !owns);
     host.classList.toggle("ovr", owns);
     const env = fieldNow(b, "environments")[0];
-    host.innerHTML = !owns ? `<span class="pscope-line k">${esc(["SCOPE — INHERITS BOARD",
-        "RENDERING LANGUAGE", ...fieldNow(b, "design_languages").map(x => x.toUpperCase()),
-        ...(env ? [`ENV: ${env.toUpperCase()}`] : [])].join(" · "))}</span>${
-        ro ? "" : `<button type="button" class="text-act" data-f="own">Override</button>`}` : `
-      <div class="fgroup"><span class="f-label k">Panel design languages ${
-        ro ? "" : `<button type="button" class="text-act" data-f="disown">Revert to board</button>`}</span>
+    host.innerHTML = !owns ? `<div class="fgroup"><span class="f-label k f-verb">Design languages ${
+        ro ? "" : `<button type="button" class="text-act" data-f="own">Change for this panel</button>`}</span>
+        <div class="pscope-now">${esc([fieldNow(b, "design_languages").join(", ") || "None", env].filter(Boolean).join(" · "))
+          } <span class="pscope-same">(same as the scene)</span></div></div>` : `
+      <div class="fgroup"><span class="f-label k f-verb">Design languages, this panel only ${
+        ro ? "" : `<button type="button" class="text-act" data-f="disown">Use the scene’s</button>`}</span>
         <div class="chips">${b.bible.design_languages.map(n => `<button type="button" class="vchip k${
           (p.design_languages || []).includes(n) ? " set" : ""}" data-plang="${esc(n)}" ${off}>${esc(n)}</button>`).join("")}</div></div>
-      <div class="fgroup"><span class="f-label k">Panel environment</span>
-        <select data-f="penv" aria-label="Panel environment" ${off}><option value="">— board's environment —</option>${
+      <div class="fgroup"><span class="f-label k">Environment, this panel only</span>
+        <select data-f="penv" aria-label="Panel environment" ${off}><option value="">Same as the scene</option>${
           [...new Set([...environmentsOf(b).names, ...(p.environment ? [p.environment] : [])])].map(n =>
             `<option value="${esc(n)}"${p.environment === n ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
   };
@@ -906,8 +958,6 @@ function openPanelDetails(b, panelId) {
   const leave = then => { if (dirty()) { unsaved(then); return; } quit(); then?.(); };
 
   const save = async () => {
-    addObject($("[data-f=typed]", box).value);
-    $("[data-f=typed]", box).value = "";
     read();
     const btn = $("[data-f=save]", box);
     if (btn.disabled) return;
@@ -932,6 +982,7 @@ function openPanelDetails(b, panelId) {
     mayClose: () => { if (!dirty()) return true; unsaved(); return false; },
     mount: (host, close) => {
       box = host; quit = close;
+      const cam = b.cameras[pid] || {};
       const light = [...new Set([...(b.bible?.atmospheres || []),
         ...(p.time_of_day && !TIMES_OF_DAY.includes(p.time_of_day) ? [p.time_of_day] : [])])];
       const lit = t => `<option value="${esc(t)}"${p.time_of_day === t ? " selected" : ""}>${esc(t)}</option>`;
@@ -952,27 +1003,22 @@ function openPanelDetails(b, panelId) {
             ${HAS_PANEL_LIGHT.includes(fieldNow(b, "board_type")) ? `<span class="alloc ptod-wrap"><select data-f="ptod" aria-label="Light" ${off}>
               <option value="">— light —</option><optgroup label="Time of day">${TIMES_OF_DAY.map(lit).join("")}</optgroup>
               <optgroup label="Atmosphere studies (Bible)">${light.map(lit).join("")}</optgroup></select></span>` : ""}
-            <span class="scope-flag k hidden" data-f="scope-flag">SCOPE OVERRIDE</span>
             <span class="alloc"><input type="number" class="kb" data-f="share" min="1" max="100" aria-label="Share of the board, percent" value="${esc(d.share)}" ${ro || b.settled ? "disabled" : ""}><span class="unit k">%</span></span>
             ${ro || isNew ? "" : `<button type="button" class="danger" data-f="delete" aria-label="Delete panel">${TRASH}</button>`}</div>
           <div class="fgroup"><span class="f-label k f-verb">Purpose ${ro || isNew ? ""
             : `<button type="button" class="text-act" data-f="tell">Tell me about this panel</button>`}</span>
             <textarea data-f="purpose" aria-label="Purpose" rows="2" placeholder="The production question this panel answers" ${off}>${esc(p.purpose || "")}</textarea></div>
-          <div class="fgroup"><span class="f-label k">Camera</span>${cameraRow("pcam", p, "— production default —", ro)}</div>
-          <div class="two-col"><div class="fgroup"><span class="f-label k">Required objects</span><div class="chips" data-f="chips"></div></div>
+          ${cameraRow("pcam", p, cam, ro)}
+          <div class="two-col"><div class="fgroup"><span class="f-label k">Required objects</span><div class="chips" data-f="chips"></div>
+              ${ro ? "" : `<div><button type="button" class="ghost" data-f="add-object">Add object</button></div>`}</div>
             <div class="fgroup"><span class="f-label k">Forbidden objects</span>
               <textarea data-f="forbidden" aria-label="Forbidden objects" rows="2" placeholder="comma-separated…" ${off}>${esc((p.forbidden_objects || []).join(", "))}</textarea></div></div>
-          ${b.bible?.exists ? `<div class="pscope" data-f="pscope"></div>` : `<span class="hidden" data-f="scope-flag"></span>`}
-          ${ro ? "" : `<div class="obj-suggest"><div data-f="suggest"></div>
-            <div class="chip-add"><input type="text" data-f="typed" aria-label="New required object" placeholder="or type an object — it also gets its evidence-ledger row…">
-              <button type="button" class="ghost" data-f="add-typed">+ Object</button>
-              ${b.subjects.length ? `<select data-f="cast" aria-label="Cast and subjects"><option value="">+ cast &amp; subjects…</option>${b.subjects.map(s =>
-                `<option value="${esc(s.name)}">${esc(s.name)} (${esc(s.kind)} · ${(s.ref_ids || []).length || "no"} ref)</option>`).join("")}</select>` : ""}</div></div>`}
+          ${b.bible?.exists ? `<div class="pscope" data-f="pscope"></div>` : ""}
         </div>
         <section class="pev" aria-label="Evidence"><div class="step-head"><span class="step-label mono k">EVIDENCE</span>
           <span class="step-meta mono k" data-f="ev-count"></span></div><div data-f="ev"></div></section></div>
         ${ro ? "" : `<div class="pop-foot"></div>`}`;
-      wireCameraRow("pcam", box);
+      askCamera = wireCameraRow("pcam", box, () => { read(); return p; });
       drawScope(); drawObjects(); drawFoot();
       if (!ro) first = now();
 
@@ -982,15 +1028,9 @@ function openPanelDetails(b, panelId) {
           if (c === "source") citeFrom(e.target); }
         if (ask) question(null);
       });
+      // The words choose the automatic framing, so new words ask again.
       box.addEventListener("change", e => {
-        if (e.target.dataset.f === "cast") { addObject(e.target.value); e.target.value = ""; }
-      });
-      box.addEventListener("keydown", e => {
-        if (e.key === "Enter" && e.target.dataset.f === "typed") {
-          e.preventDefault();
-          addObject(e.target.value);
-          e.target.value = "";
-        }
+        if (["title", "purpose"].includes(e.target.dataset.f)) askCamera();
       });
       // An approved reference can be cited by picking it.
       const citeFrom = input => {
@@ -1021,7 +1061,15 @@ function openPanelDetails(b, panelId) {
           const [gone] = p.required_objects.splice(+t.dataset.drop, 1);
           d.rows = d.rows.filter(x => String(x.row.object || "").toLowerCase() !== gone.toLowerCase());
           drawObjects();
-        } else if (t.dataset.add) addObject(t.dataset.add);
+          askCamera();
+        } else if (t.dataset.refOf !== undefined) {
+          const o = p.required_objects[+t.dataset.refOf], ref = referenceFor(b, o);
+          if (ref) leave(() => openReference(ref.name));
+          else addReferenceDialog({ head: "PROP_REFERENCE", title: o }, { approve: true, onDone: async () => {
+            b.refs = await api("/api/references");
+            drawObjects();
+          } });
+        } else if (f === "add-object") openAddObject(b, has, o => { if (addObject(o)) askCamera(); });
         else if (t.dataset.unrow !== undefined) { d.rows.splice(+t.dataset.unrow, 1); drawEvidence(); }
         else if (t.dataset.rowFor) { addRow(t.dataset.rowFor); drawEvidence(); }
         else if (t.dataset.plang) t.classList.toggle("set");
@@ -1029,9 +1077,7 @@ function openPanelDetails(b, panelId) {
           read();
           owns = f === "own";
           drawScope();
-        } else if (f === "add-typed") { const i = $("[data-f=typed]", box);
-          addObject(i.value); i.value = ""; i.focus(); }
-        else if (f === "save") save();
+        } else if (f === "save") save();
         else if (f === "delete") question({ text: "Delete this panel?", go: "Delete panel", keep: true,
           then: () => deletePanel(b, pid).catch(err => toast(err.message, true)) });
         else if (f === "ask-keep") question(null);
@@ -1056,7 +1102,7 @@ function openPanelDetails(b, panelId) {
             openPanelDetails(b, pid);
           } catch (err) { toast(err.message, true); }
         }
-        if (ask && f !== "save" && f !== "delete" && f !== "to-panels" && f !== "ask-go") question(null);
+        if (ask && t.dataset.refOf === undefined && f !== "save" && f !== "delete" && f !== "to-panels" && f !== "ask-go") question(null);
       });
     } });
 }

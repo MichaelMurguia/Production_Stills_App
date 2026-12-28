@@ -12,7 +12,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
                                RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
 
-from . import (activity, assemble, autofill, backup, bible, composition,
+from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition,
                scan, scene_images, scenes,
                connectors, generate, insights, looks, paths, sheet,
                secrets_at_rest, sheet_render, store, tutorials, wizard)
@@ -600,6 +600,8 @@ async def activity_middleware(request: Request, call_next):
     duration, and — on failure — the error detail."""
     if request.method not in ("POST", "PUT", "DELETE") or not request.url.path.startswith("/api/"):
         return await call_next(request)
+    if request.url.path == "/api/panel-camera":     # a question, not an act
+        return await call_next(request)
 
     import time as _time
     ctype = request.headers.get("content-type", "")
@@ -1160,7 +1162,15 @@ def api_get_spec(spec_id: str) -> dict:
             "used_panel_ids": sorted(store.panel_ids_with_takes(spec_id)),
             "bible_catalog": bible.sections_catalog(),
             "bible_inferred": scene_images.inferred(spec),
+            "cameras": {p["id"]: camera_recipes.describe(p)
+                        for p in spec.get("panels") or [] if p.get("id")},
             "library": scenes.library_for(spec)}
+
+
+@app.post("/api/panel-camera")
+def api_panel_camera(panel: dict) -> dict:
+    """The camera a panel would render with, before it is saved. Free."""
+    return camera_recipes.describe(panel)
 
 
 @app.put("/api/specs/{spec_id}")

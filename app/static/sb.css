@@ -791,27 +791,34 @@ main.sb {
 .sb .chip button:hover {
   color:var(--ink);
 }
-.sb .chip-add {
-  display:flex;
-  gap:8px;
-  flex-wrap:wrap;
-  margin-top:10px;
+.sb .chip .chip-go { color:inherit; font-size:15px; text-align:left; }
+.sb .chip .chip-go:hover { text-decoration:underline; }
+.sb .chip .chip-del { display:inline-flex; padding:4px; margin:-4px -4px -4px 2px; color:var(--ink-dim); }
+.sb .chip .chip-del:hover { color:var(--bad); }
+.sb .pop.pop-small { width:min(620px,calc(100% - 48px)); }
+.sb .pop-body.add-object { display:flex; flex-direction:column; align-items:stretch; gap:14px; }
+.sb .add-object input { width:100%; box-sizing:border-box; font-size:var(--t-body); padding:10px 12px; background:var(--field); border:1px solid var(--line); color:var(--ink); }
+.sb .add-object [data-f=found] { display:flex; flex-direction:column; gap:4px; }
+.sb .add-row {
+  display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:14px; align-items:center;
+  width:100%; padding:6px 10px 6px 6px; text-align:left;
+  background:none; border:1px solid transparent; color:var(--ink); font-size:var(--t-body);
 }
-.sb .chip-add input {
-  flex:2 1 280px;
-  min-width:240px;
-}
-.sb .chip-add select {
-  flex:1 1 200px;
-  min-width:0;
-  max-width:340px;
-}
-.sb .chip-add button {
-  flex:none;
-  white-space:nowrap;
-  font-size:var(--t-body);
-  padding:7px 12px;
-}
+.sb .add-row:hover, .sb .add-row:focus-visible { background:var(--field); border-color:var(--line); }
+.sb .add-pic { display:block; width:64px; height:42px; background:var(--field); }
+.sb .add-pic img { display:block; width:100%; height:100%; object-fit:cover; }
+.sb .add-kind { color:var(--ink-dim); }
+.sb [data-f=add-object] { font-size:var(--t-body); }
+.sb .cam-set { display:flex; flex-direction:column; gap:12px; }
+.sb .cam-lead { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; align-items:start; }
+.sb .cam-lead select { width:100%; min-width:0; }
+.sb .cam-set .cam-row { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.sb .cam-set .cam-row select { width:100%; min-width:0; }
+@media (max-width:1500px) { .sb .cam-set .cam-row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:640px) { .sb .cam-lead { grid-template-columns:minmax(0,1fr); } .sb .cam-set .cam-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.sb .cam-head { display:flex; align-items:center; gap:18px; }
+.sb .pscope-now { font-family:var(--sans); font-size:var(--t-body); font-weight:400; letter-spacing:normal; text-transform:none; color:var(--ink); }
+.sb .pscope-same { color:var(--ink-dim); }
 .sb .chip.has-ref {
   border-color:var(--ok);
   color:var(--ink);
@@ -892,21 +899,6 @@ main.sb {
   background:repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px);
   border:1px solid var(--line);
 }
-.sb .obj-suggest {
-  display:flex;
-  flex-direction:column;
-  gap:8px;
-  margin:10px 0 2px;
-}
-.sb .suggest-group .chips {
-  margin-top:4px;
-}
-.sb .suggest-label {
-  font-family:var(--mono);
-  font-size:15px;
-  letter-spacing:.05em;
-  color:var(--ink-faint);
-}
 .sb .vchip .suffix {
   color:var(--ink-faint);
   font-size:var(--t-body);
@@ -962,12 +954,6 @@ main.sb {
   display:flex;
   align-items:center;
   gap:14px;
-}
-.sb .pscope-line {
-  font-family:var(--mono);
-  font-size:15px;
-  letter-spacing:.05em;
-  color:var(--ink-faint);
 }
 .sb .scope-flag {
   font-family:var(--mono);
@@ -4034,7 +4020,7 @@ nav#nav.sb { min-width: 0; max-width: 100vw; }
 /* States the mocks did not show. The rules above set a plain look for
    these and load after styles.css, so each state is said again here. */
 .sb nav.tools button.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
-.sb .act-zone:empty, .sb .chips:empty, .sb .obj-suggest:empty { display: none; }
+.sb .act-zone:empty, .sb .chips:empty { display: none; }
 .sb .chip.open { color: var(--ink); border-color: var(--line-strong); background: var(--panel2); }
 .sb .chip.more, .sb .chip.proposed { color: var(--ink-faint); }
 .sb .vchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }

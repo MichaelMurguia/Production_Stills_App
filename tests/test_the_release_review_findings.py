@@ -197,7 +197,7 @@ class TheSpinnerStopsOnSuccessToo(unittest.TestCase):
     def test_every_startbusy_caller_still_disposes(self):
         for m in re.finditer(r"(?:const|let|var)\s+(\w+)\s*=\s*startBusy\(", JS):
             name = m.group(1)
-            seg = JS[m.end():m.end() + 4000]
+            seg = JS[m.end():m.end() + 4400]
             self.assertTrue(f"{name}.done()" in seg or f"{name}?.done()" in seg,
                             f"{name} at line {JS[:m.start()].count(NL) + 1}")
 

@@ -48,10 +48,10 @@ def subject_for(o, cast=CAST):
             + cut(JS, "const normName", "chamber\n") + cut(JS, "const nameWords", ";\n")
             + cut(sheet, "function referenceFor(", "\n}\n")
             + f"console.log(referenceFor({json.dumps({'subjects': cast, 'refs': []})},"
-              f"{json.dumps(o)}))")
+              f"{json.dumps(o)})?.name || '')")
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True,
                          encoding="utf-8", check=True).stdout.strip()
-    return got.split(":")[0] or None
+    return got or None
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")

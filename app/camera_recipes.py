@@ -20,13 +20,15 @@ the take, and paid for once.
 
 Resolution, four states, the same shape the grammar already uses:
 
-    panel says NONE      → no framing; the manual camera axes alone
+    camera overridden    → no framing; the panel's own camera alone
     panel names a row    → that row
-    panel says nothing   → the grammar's first sanctioned row
+    panel says nothing   → the grammar's row that suits the panel's words
     no grammar at all    → nothing, and renders are byte-identical to
                            before, which is what makes this reversible
 """
 from __future__ import annotations
+
+import re
 
 from . import style_docs
 
@@ -80,17 +82,100 @@ def panel_choice(panel: dict | None) -> str:
     return v if by_key(v) else ""
 
 
+OVERRIDE_FIELD = "camera_override"
+AXES_OF_OVERRIDE = ("camera_angle", "camera_orientation", "camera_lens",
+                    "camera_tilt")
+
+
+def overridden(panel: dict | None) -> bool:
+    """Whether this panel's camera is set by hand instead of by its framing.
+
+    A panel from before the switch says so by what it holds: nothing but a
+    person ever filled in an angle, a view, a lens or a tilt."""
+    p = panel or {}
+    if p.get(OVERRIDE_FIELD) is not None:
+        return bool(p[OVERRIDE_FIELD])
+    return (panel_choice(p) == PANEL_NONE
+            or any(str(p.get(f) or "").strip() for f in AXES_OF_OVERRIDE))
+
+
+def _scale(panel: dict | None) -> str:
+    from . import store
+    v = str((panel or {}).get("scale") or "").strip().upper()
+    v = store.LEGACY_SCALE.get(v, v)
+    return v if v and store._camera_valid("scale", v) else ""
+
+
+def automatic(panel: dict | None = None) -> dict | None:
+    """The framing the panel's own words and shot size call for, from the
+    ones its cinematography uses. No model, so it costs nothing and gives
+    the same answer on the screen and in the prompt."""
+    from . import cinematography as _cine
+    if not (_cine.resolve(panel) or {}).get("recipes"):
+        return None
+    p, table, rows = panel or {}, style_docs.camera_settings(), sanctioned(panel)
+    text = " ".join(str(x) for x in (p.get("title"), p.get("purpose"),
+                                     *(p.get("required_objects") or [])) if x).lower()
+    size = _scale(p)
+
+    def holds(r):
+        return size in table.get(r["key"], {}).get("shots", [])
+
+    if size:
+        # The shot size is the panel's own and stands. Where nothing in this
+        # style frames a detail that small, borrow a framing that does.
+        known = {r["key"]: r for r in recipes()}
+        rows = ([r for r in rows if holds(r)]
+                or [known[k] for k in table if k in known and holds(known[k])] or rows)
+
+    def score(r):
+        words = table.get(r["key"], {}).get("words", [])
+        return min(2, sum(bool(re.search(rf"\b{re.escape(w)}", text)) for w in words))
+    return max(rows, key=score, default=None)    # a tie keeps the style's order
+
+
 def resolve(panel: dict | None = None) -> dict | None:
     """The framing row this panel actually renders at."""
-    pick = panel_choice(panel)
-    if pick == PANEL_NONE:
+    if overridden(panel):
         return None
-    if pick:
-        return by_key(pick)
+    return by_key(panel_choice(panel)) or automatic(panel)
+
+
+def camera_for(panel: dict | None = None) -> dict:
+    """The five camera settings this panel renders with. The screen and the
+    prompt both ask here, so neither can show a camera the other lacks."""
+    from . import generate, store
+    p, row = panel or {}, resolve(panel)
+    got = style_docs.camera_settings().get(row["key"]) if row else None
+    if got:
+        size, shots = _scale(p), got["shots"]
+        source = [{**got, "scale": size if size in shots else (shots or [""])[0]}]
+    else:
+        source = [p, store.camera_defaults()]
+    out = {}
+    for field in store.CAMERA_FIELDS:
+        for src in source:
+            v = str(src.get(field) or "").strip().upper()
+            if field == "camera_lens":
+                v = generate._LEGACY_LENS.get(v, v)
+            elif field == "scale":
+                v = store.LEGACY_SCALE.get(v, v)
+            if v and store._camera_valid(field, v):
+                out[field] = v
+                break
+    return out
+
+
+def describe(panel: dict | None = None) -> dict:
+    """Everything the camera controls show for this panel."""
     from . import cinematography as _cine
-    st = _cine.resolve(panel)
-    ids = (st or {}).get("recipes") or []
-    return by_key(ids[0]) if ids else None
+    row, auto = resolve(panel), automatic(panel)
+    return {"override": overridden(panel),
+            "cinematography": (_cine.resolve(panel) or {}).get("key", ""),
+            "production": (_cine.active() or {}).get("key", ""),
+            "framing": row["key"] if row else "",
+            "automatic": auto["key"] if auto else "",
+            "camera": camera_for(panel)}
 
 
 def mods(panel: dict | None = None) -> list[dict]:
@@ -166,7 +251,8 @@ def stamp(panel: dict | None = None, sent: str = "") -> dict:
                 "why": "the prompt this take was rendered from carries its "
                        "own CAMERA block, saved before this framing was set"}
     if not r:
-        return {"rides": False, "refused": pick == PANEL_NONE}
+        out = {"rides": False, "refused": pick == PANEL_NONE}
+        return {**out, "override": True} if overridden(panel) and pick != PANEL_NONE else out
     return {"rides": True, "key": r["key"], "name": r["name"],
             "focal": r["focal"], "aperture": r["aperture"], "focus": r["focus"],
             "from": "panel" if pick else "grammar",

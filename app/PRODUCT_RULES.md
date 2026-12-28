@@ -255,12 +255,24 @@ Tested by: `tests/test_scene_images.py`
 
 ## 26. A panel is offered what its scene names
 
-Panel details lists a library reference only when this breakdown's script,
-description or panels name it. A place is listed only when the breakdown is
-set there. Any other name can still be typed.
+Add object opens on the library references this breakdown's description or
+panels name, and its script when it covers a single scene. A place is listed
+only when the breakdown is set there. Two references that share a word, two
+trucks, are told apart by the words that differ. Search finds the rest of the
+library, and any other name can be typed.
 
 Enforced by: `app/scenes.py::def library_for`
 Tested by: `tests/test_scene_library.py`
+
+## 27. A panel has one camera
+
+Cinematography and framing set the angle, view, lens, tilt and shot. Until
+someone picks a framing, the app takes the one the panel's own words and shot
+size call for. Override hands the five controls to the user, and then no
+framing is sent. The screen and the prompt read the same answer.
+
+Enforced by: `app/camera_recipes.py::def camera_for`
+Tested by: `tests/test_panel_camera.py`
 
 ---
 

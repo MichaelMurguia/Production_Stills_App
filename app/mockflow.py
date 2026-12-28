@@ -278,8 +278,8 @@ def composition_check(spec: dict, panel: dict, prompt: str,
     AERIAL/EXTREME_WIDE scale earns a genuine SUBJECT_PROMINENCE warning
     (that combination is exactly the GT40 failure this check exists for),
     so the flow test exercises both the clean and the warned branch."""
-    resolved = str(panel.get("scale")
-                   or store.camera_defaults().get("scale") or "").upper()
+    from . import camera_recipes
+    resolved = camera_recipes.camera_for(panel).get("scale", "")
     findings = []
     suggested = {}
     if panel.get("composition_role") == "hero" and resolved in (

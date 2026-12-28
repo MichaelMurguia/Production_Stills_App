@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3118 tests** across 170 files.
+**3137 tests** across 171 files.
 
 
-## Product app — 2844 tests in 148 files
+## Product app — 2863 tests in 149 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -79,7 +79,7 @@ temp home and external services are faked.
 | `test_first_pass_is_the_pipeline.py` | 16 | The first pass is the product's pipeline, under the real Bible. |
 | `test_first_user_test_stop1.py` | 36 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
 | `test_first_user_test_stop2.py` | 39 | Stop 2: the panel renders what the panel says. |
-| `test_first_user_test_stop4.py` | 27 | Stop 4: the app fills it in, and says so. |
+| `test_first_user_test_stop4.py` | 26 | Stop 4: the app fills it in, and says so. |
 | `test_framing_selection.py` | 19 | A3 — the pass that read the scene names the shot. |
 | `test_generate_units.py` | 5 | Engine-facing unit rules: size legality (×16, ≤3840, no upscaling), the ChatGPT-pipeline preset clamp, and deterministic keyword derivation. |
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
@@ -104,6 +104,7 @@ temp home and external services are faked.
 | `test_p1_lifecycle.py` | 13 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
 | `test_palette_distinctness.py` | 25 | Four design languages must not share one palette. |
 | `test_palette_order.py` | 24 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
+| `test_panel_camera.py` | 17 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
 | `test_panel_framing.py` | 26 | A2 — the framing a panel renders at, chosen before the spend. |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
@@ -133,7 +134,7 @@ temp home and external services are faked.
 | `test_scan_screenplay.py` | 32 | Tell the app anything about a panel; it re-reads the screenplay. |
 | `test_scene_anchor.py` | 14 | Scene anchor regression (user-hit 2026-08-06): a breakdown run for "INT_BRIEFING_ROOM_DAY_V01" drafted the crash site. |
 | `test_scene_images.py` | 17 | The scene card's picture: when it is made, what it is made from, and what can never happen to it (rule 24, rule 25). |
-| `test_scene_library.py` | 9 | Panel details offered the whole library: a character from another film half and a base the scene never visits (user, 2026-12-28). |
+| `test_scene_library.py` | 12 | Panel details offered the whole library: a character from another film half and a base the scene never visits (user, 2026-12-28). |
 | `test_scenes.py` | 14 | The script by page and scene, and the scenes a breakdown covers. |
 | `test_screenplay_formats.py` | 9 | The five formats the app claims, actually read. |
 | `test_screenplay_two_copies.py` | 6 | Two copies of the screenplay, and only one of them costs money (user rule, 2026-08-16). |

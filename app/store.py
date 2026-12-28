@@ -1930,7 +1930,8 @@ def save_camera_defaults(fields: dict) -> dict:
 # same place, between takes, under the same contract: journaled, lock
 # re-stamped, refused once a take is approved (user, 2026-08-22 — "check
 # that we can actually set it when rendering a panel, including None").
-PANEL_GRAMMAR_FIELDS = ("cinematography", "camera_recipe", "camera_recipe_mods")
+PANEL_GRAMMAR_FIELDS = ("cinematography", "camera_recipe", "camera_recipe_mods",
+                        "camera_override")
 
 
 def _clean_panel_grammar(fields: dict) -> dict:
@@ -2004,7 +2005,11 @@ def amend_panel_camera(spec_id: str, panel_id: str, fields: dict) -> dict:
     workbench between takes, without unlocking. Same controlled-edit contract as
     amend_panel_purpose: an APPROVED take was composed at its camera and freezes
     it; otherwise the lock re-stamps and the change is journaled. A present field
-    with an empty value clears it (back to the bible default)."""
+    with an empty value clears it (back to the bible default).
+
+    Setting one control by hand overrides the camera, and the other four stay
+    where the framing had them. Leaving override clears what was set by hand."""
+    from . import camera_recipes
     clean = _clean_camera_fields(fields)  # validates before any mutation
     clean.update(_clean_panel_grammar(fields))
     clean.update(_clean_panel_recipe(fields))
@@ -2016,7 +2021,20 @@ def amend_panel_camera(spec_id: str, panel_id: str, fields: dict) -> dict:
         raise KeyError(f"{spec_id} has no panel {panel_id}")
     _refuse_carried(spec, panel_id)
     refuse_if_panel_approved(spec_id, panel_id, "camera")
+    if "camera_override" in fields:
+        clean["camera_override"] = bool(fields["camera_override"])
+    elif any(clean.get(f) for f in CAMERA_FIELDS):
+        if camera_recipes.resolve(panel):
+            panel.update(camera_recipes.camera_for(panel))
+        panel["camera_override"] = True
+    if clean.get("camera_override") is False:
+        panel["camera_override"] = False
+        for field in camera_recipes.AXES_OF_OVERRIDE:
+            panel.pop(field, None)
     for field in (*CAMERA_FIELDS, *PANEL_GRAMMAR_FIELDS):
+        if clean.get("camera_override") is False and field in (
+                "camera_override", *camera_recipes.AXES_OF_OVERRIDE):
+            continue
         if field in fields:  # only touch fields the caller sent
             v = clean.get(field, "")
             if v:
@@ -2041,7 +2059,7 @@ def amend_panel_camera(spec_id: str, panel_id: str, fields: dict) -> dict:
     # without confirmation" this month.
     # Modifier deltas are a dict; the rest are strings. Defaulting a dict
     # field to "" would hand the client a shape it has to test for.
-    blank = {"camera_recipe_mods": {}}
+    blank = {"camera_recipe_mods": {}, "camera_override": False}
     return {"spec_id": spec_id, "panel_id": panel_id,
             **{f: panel.get(f, blank.get(f, ""))
                for f in (*CAMERA_FIELDS, *PANEL_GRAMMAR_FIELDS)}}

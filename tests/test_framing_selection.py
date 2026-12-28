@@ -161,8 +161,8 @@ class TheDirectorCanReadTheReasoning(unittest.TestCase):
 
     def test_it_redraws_when_either_select_changes(self):
         i = JS.index("function wireCameraRow")
-        seg = " ".join(JS[i:i + 1600].split())
-        self.assertIn('fram.addEventListener("change", note)', seg)
+        seg = " ".join(JS[i:i + 2200].split())
+        self.assertIn("[`${prefix}-grammar`, `${prefix}-framing`].includes(f)) ask()", seg)
 
     def test_the_note_is_never_amber(self):
         """Amber marks the current stage, the one primary action, and
