@@ -57,7 +57,7 @@ const ref = (id, role, more = {}) => ({ id, role, status: "APPROVED", ...more })
 
 def run(body):
     pulled = "".join(_const(n) for n in ("esc", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
-                                         "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW"))
+                                         "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW", "pictureQuery"))
     code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert got.returncode == 0, got.stderr[:1500]
@@ -157,6 +157,14 @@ class WhatEachStateOffers(unittest.TestCase):
         self.assertIn("Your words are not in the prompt", got[2])
         self.assertIn("A jet", got[3])
         self.assertEqual(got[4], "")
+
+    def test_a_replaced_picture_has_a_new_address(self):
+        got = run("""room({ takes: takes("CANDIDATE", "APPROVED") }); const c = panelRoom.takes[0], a = [takeUrl(c), takeUrl(c, "md")];
+          c.pixels = 2; c.has_previous = true; const more = moreHtml(c), done = moreHtml({ ...c, status: "APPROVED" });
+          return [...a.map(x => x.split("/").pop()), takeUrl(c).split("/").pop(), takeUrl(c, "md").split("/").pop(),
+            more.includes("Previous picture"), done.includes("Previous picture"), askedHtml({ uploaded: "a<b>.png" })];""")
+        self.assertEqual(got[:6], ["image", "image?size=md", "image?v=2", "image?v=2&size=md", True, False])
+        self.assertIn("a&lt;b&gt;.png", got[6])
 
     def test_what_came_from_the_user_is_escaped(self):
         got = run("""room({ takes: takes("CANDIDATE"), notes: [{ panel_id: "P01", source: "C1", reason: "<img src=x>" }] });

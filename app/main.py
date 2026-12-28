@@ -2348,15 +2348,49 @@ async def api_repair_region(request: Request, spec_id: str, cand_id: str,
     request.state.activity = {"instruction": instruction, "ref_ids": ids}
     try:
         mask_bytes = await mask.read()
-        return await run_in_threadpool(
-            generate.repair_region, spec_id, cand_id, mask_bytes, instruction,
-            ids, provider, job)
+        with generate.reading_take(cand_id):
+            return await run_in_threadpool(
+                generate.repair_region, spec_id, cand_id, mask_bytes,
+                instruction, ids, provider, job)
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
         raise HTTPException(422, str(e))
     except Exception as e:
         raise HTTPException(502, f"region repair failed: {e}")
+
+
+@app.post("/api/specs/{spec_id}/candidates/{cand_id}/replace")
+async def api_replace_picture(spec_id: str, cand_id: str,
+                              file: UploadFile = File(...),
+                              withdraw: bool = False) -> dict:
+    """The user's own picture in this take's place. The old one is kept."""
+    content = await file.read()
+
+    def work() -> dict:
+        out = generate.replace_picture(spec_id, cand_id, content,
+                                       file.filename or "", withdraw)
+        # Its small copies now, so the page does not go black for them.
+        generate.warm_candidate_variants(spec_id, cand_id)
+        return out
+    try:
+        return await run_in_threadpool(work)
+    except KeyError as e:
+        raise _err(e)
+    except generate.GenerationError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/specs/{spec_id}/candidates/{cand_id}/previous-picture")
+def api_previous_picture(spec_id: str, cand_id: str) -> dict:
+    try:
+        out = generate.previous_picture(spec_id, cand_id)
+        generate.warm_candidate_variants(spec_id, cand_id)
+        return out
+    except KeyError as e:
+        raise _err(e)
+    except generate.GenerationError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/specs/{spec_id}/candidates/{cand_id}/rerender")
@@ -2389,7 +2423,8 @@ async def api_link_subject_ref(sid: str, body: dict) -> dict:
 
 
 @app.get("/api/specs/{spec_id}/candidates/{cand_id}/image")
-def api_candidate_image(spec_id: str, cand_id: str, size: str = "full", thumb: bool = False):
+def api_candidate_image(request: Request, spec_id: str, cand_id: str,
+                        size: str = "full", thumb: bool = False):
     try:
         p = generate.candidate_variant_path(spec_id, cand_id, "thumb" if thumb else size)
         if p is None:
@@ -2408,7 +2443,14 @@ def api_candidate_image(spec_id: str, cand_id: str, size: str = "full", thumb: b
         raise _err(e)
     if p is None:
         raise HTTPException(404, f"no image for {cand_id}")
-    return FileResponse(p)
+    # A take's picture can be replaced, so a browser asks before it reuses
+    # one. The answer is almost always "the same", and costs nothing.
+    out = FileResponse(p, stat_result=p.stat(),
+                       headers={"Cache-Control": "no-cache"})
+    if request.headers.get("if-none-match") == out.headers.get("etag"):
+        return Response(status_code=304, headers={
+            "etag": out.headers["etag"], "Cache-Control": "no-cache"})
+    return out
 
 
 @app.post("/api/specs/{spec_id}/candidates/{cand_id}/status")

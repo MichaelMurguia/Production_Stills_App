@@ -498,6 +498,9 @@ async function makeImage(b) {
   finally { b.asked = false; }
 }
 
+// A take whose picture was replaced has a new address, so the old one is never shown from memory.
+const pictureQuery = (c, size = "") => [c.pixels ? `v=${c.pixels}` : "", size ? `size=${size}` : ""].filter(Boolean).join("&").replace(/^(?=.)/, "?");
+
 // Scene details that the picture is made from.
 const IN_THE_PICTURE = ["subject", "int_ext", "location", "time_of_day", "atmosphere",
   "scene", "render_intent", "forbidden", "design_languages", "environments"];
@@ -507,7 +510,7 @@ function leadPicture(b) {
   const ok = b.takes.filter(c => c.status === "APPROVED");
   const c = ok.find(x => x.panel_id === lead?.id) || ok[0]
     || takeOf(b, lead?.id) || b.takes[0];
-  return c ? `/api/specs/${b.id}/candidates/${encodeURIComponent(c.candidate_id)}/image` : "";
+  return c ? `/api/specs/${b.id}/candidates/${encodeURIComponent(c.candidate_id)}/image${pictureQuery(c)}` : "";
 }
 
 const answersOf = b => {
@@ -558,7 +561,7 @@ function panelCardHtml(b, p) {
   const objects = (p.required_objects || []).join(", ") || "No required objects";
   const face = take ? `
       <span class="made-frame">
-        <img src="/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image?size=thumb" loading="lazy" alt="">
+        <img src="/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image${pictureQuery(take, "thumb")}" loading="lazy" alt="">
         <span class="made-id k">${esc(p.id)}</span>
         <span class="made-foot"><span class="made-state k ${take.status === "APPROVED" ? "ok" : "hold"}">${esc(take.status)}</span></span>
       </span>
@@ -1436,7 +1439,7 @@ function openPanelDetails(b, panelId) {
       <div class="pn-notice" data-f="band"></div>
       <div class="pn-body"><div class="pn-l">
         ${take ? `<button type="button" class="pn-pic" data-f="look" aria-label="View full size"${shape}><img src="/api/specs/${b.id}/candidates/${
-            encodeURIComponent(take.candidate_id)}/image?size=md" alt="${esc(p.title || pid)}"><span class="pn-zoom">${ZOOM}</span></button>`
+            encodeURIComponent(take.candidate_id)}/image${pictureQuery(take, "md")}" alt="${esc(p.title || pid)}"><span class="pn-zoom">${ZOOM}</span></button>`
           : `<div class="pn-pic pn-none"><b>No take yet</b><span>${b.locked ? "Render this panel to make the first one" : "Approve the breakdown first"}</span></div>`}
         <div class="pn-under">${take ? `<span class="pn-state ${tone}">${esc(word)}</span><span class="pn-dim">${takeName(b, take)}</span>` : ""}</div>
         <section class="pn-cam" aria-label="Camera" data-f="camera"></section>
@@ -1496,7 +1499,7 @@ function openPanelDetails(b, panelId) {
     },
     approve: () => leave(async () => { await windowsClosed(); openSceneDetails(b, { approve: true }); }),
     look: () => openLightbox([{ caption: `${takeName(b, take)} — ${pid} ${take.width}×${take.height}`,
-      src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image` }], 0),
+      src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image${pictureQuery(take)}` }], 0),
     tell: () => scanScreenplayDialog({ specId: b.id, panelId: pid,
       brief: at("purpose").value,
       acceptBrief: text => { at("purpose").value = text; changed(); askCamera(); },

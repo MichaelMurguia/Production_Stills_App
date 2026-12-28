@@ -1018,7 +1018,27 @@ function closeLightbox() {
 // pulls the raw 20–40 MB full image only when the user zooms to 100% (user
 // 2026-08-09: loading full on open was slow and sometimes stalled). Only our
 // image endpoints take ?size=; anything else loads unchanged.
-const lbSize = (s, sz) => /\/image$/.test(String(s || "")) ? `${s}?size=${sz}` : s;
+const lbSize = (s, sz) => /\/image(\?v=\d+)?$/.test(String(s || "")) ? `${s}${s.includes("?") ? "&" : "?"}size=${sz}` : s;
+
+// The picture on screen, at full size, as a file.
+async function lbDownload(btn) {
+  const item = lb.items[lb.index], src = String(item.src).replace(/([?&])size=\w+/, "$1size=full");
+  btn.disabled = true;
+  btn.textContent = "Downloading";
+  try {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(`The picture could not be read (${res.status})`);
+    const blob = await res.blob(), url = URL.createObjectURL(blob);
+    const ext = { "image/jpeg": "jpg", "image/svg+xml": "svg" }[blob.type] || blob.type.split("/")[1] || "png";
+    const name = String(item.caption || "").replace(/[\\/:*?"<>|\s]+/g, " ").trim().slice(0, 80) || "picture";
+    const a = Object.assign(document.createElement("a"), { href: url, download: `${name}.${ext}` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (err) { btn.title = err.message; toast(`Not downloaded. ${err.message}`, true); }
+  finally { btn.disabled = false; btn.textContent = "Download"; }
+}
 
 function lbShow() {
   const item = lb.items[lb.index];
@@ -1079,6 +1099,7 @@ function initLightbox() {
   const img = $("#lb-img");
 
   $(".lb-close", box).onclick = closeLightbox;
+  $(".lb-get", box).onclick = e => lbDownload(e.currentTarget);
   $(".lb-prev", box).onclick = () => lbStep(-1);
   $(".lb-next", box).onclick = () => lbStep(1);
   box.addEventListener("click", e => { if (e.target === stage) closeLightbox(); });

@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3023 tests** across 175 files.
+**3033 tests** across 176 files.
 
 
-## Product app — 2749 tests in 153 files
+## Product app — 2759 tests in 154 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -109,7 +109,7 @@ temp home and external services are faked.
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
 | `test_panels_page.py` | 19 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
 | `test_panels_page_server.py` | 7 | What the Panels page asks the server for since 2026-12-28: a count that answers when there are too many, a crop that says what to copy, and failures t |
-| `test_panels_screen.py` | 47 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
+| `test_panels_screen.py` | 48 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
@@ -126,6 +126,7 @@ temp home and external services are faked.
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |
 | `test_rejection_notes.py` | 9 | Rejection notes survive their takes (user ruling 2026-08-13). |
 | `test_render_resilience.py` | 2 | A cut connection must not read as a failed render (user 2026-08-09). |
+| `test_replace_a_take.py` | 9 | A take's picture replaced by the user's own (2026-12-28, rule 20): the take keeps its place, the picture it had is kept, and swapping loses neither. |
 | `test_required_object_refs.py` | 10 | A required object names a subject the way the SCRIPT does (user-caught 2026-08-16: "the script specifically mentions Sal — why would the required obje |
 | `test_rescan_and_questions.py` | 34 | Rescanning swatches, answered design questions, and the hour that wasn't. |
 | `test_revision_scope_ui.py` | 6 | One board across revisions — client wiring pins (2026-08-13). |

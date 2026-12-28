@@ -195,10 +195,11 @@ Tested by: `tests/test_world_fidelity.py`
 
 A card's picture replaced by a redraw, by hand or by a re-run, is kept,
 and Previous picture puts it back. Swapping back keeps the other, so
-nothing is lost either way.
+nothing is lost either way. The same holds for a take whose picture the user
+replaces with their own: an approved one first asks to withdraw the approval.
 
-Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/app.js::Previous picture`
-Tested by: `tests/test_world_fidelity.py`
+Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/app.js::Previous picture`, `app/generate.py::def replace_picture`, `app/generate.py::def previous_picture`
+Tested by: `tests/test_world_fidelity.py`, `tests/test_replace_a_take.py`
 
 ## 21. Saved work is never quietly replaced
 

@@ -31,7 +31,7 @@ const AXIS_WORDS = { camera_angle: "Angle", camera_orientation: "View",
 
 const takeKey = pid => `${panelRoom.id}/${pid}`;
 const takeUrl = (c, size = "") => `/api/specs/${encodeURIComponent(c.spec_id)}/candidates/${
-  encodeURIComponent(c.candidate_id)}/image${size ? `?size=${size}` : ""}`;
+  encodeURIComponent(c.candidate_id)}/image${pictureQuery(c, size)}`;
 const takePath = (c, act = "") => `/api/specs/${encodeURIComponent(c.spec_id)}/candidates/${
   encodeURIComponent(c.candidate_id)}${act ? `/${act}` : ""}`;
 const refUrl = id => `/api/references/${encodeURIComponent(id)}/image?size=thumb`;
@@ -398,7 +398,7 @@ function panelHtml(p) {
         <img src="${takeUrl(c, "md")}" alt="${esc(p.title || p.id)}"></button>
        <div class="pp-u"><span class="pp-s b ${chip[0]}">${chip[1]}</span>
         ${own ? `<span class="pp-dim">Take ${takeNo(c)} of ${all.length}</span>` : ""}
-        <span class="pp-sp"></span>${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
+        <span class="pp-sp"></span>${own ? jobsOf(p.id).some(j => j.of === own.candidate_id) ? `<span class="pp-dim">Being edited</span>` : textBtn("replace", "Replace") : ""}${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
         ${own && moreOpen ? moreHtml(c) : ""}</div>
        ${own ? askedHtml(c) : ""}`
     : `<div class="pp-pic pp-none${wait ? " busy" : ""}" data-keep="stage"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
@@ -478,6 +478,7 @@ function askedHtml(c) {
     const from = of(c.rerendered_from);
     return `<p class="pp-asked"><b>Full-size version${from ? ` of take ${takeNo(from)}` : ""}</b></p>`;
   }
+  if (c.uploaded) return `<p class="pp-asked" title="${esc(c.uploaded)}"><b>You uploaded:</b> ${esc(c.uploaded)}</p>`;
   if (!c.asked_for) return "";
   const from = c.repaired_from && of(c.repaired_from);
   const says = !c.repaired_from ? "You asked for:" : from ? `Edit of take ${takeNo(from)}:` : "Edit:";
@@ -492,6 +493,7 @@ function moreHtml(c) {
     ${ok ? "" : `<p>Approve this take first to use these</p>`}
     ${item("to-ref", "Save as a reference", off)}${item("crop", "Crop part of it as a reference", off)}
     ${item("light", "Try other lighting", off)}
+    ${c.has_previous && !ok ? item("previous", "Previous picture") : ""}
     ${c.status === "REJECTED" ? item("delete", "Delete this take", `class="pp-del"`) : ""}
     ${rejected ? item("purge", "Delete all rejected takes", `class="pp-del"`) : ""}</div>`;
 }
@@ -704,14 +706,14 @@ function troubleFrom(err, { engine = "", n = 0, edit = false }) {
 /* Everything that ends in a new picture goes through here. One new take at a
    time for each panel, though another take can be edited meanwhile. It carries on whatever the user moves to: when it is done
    it is shown only to someone still looking at its place in the strip. */
-async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null, said = null } = {}) {
+async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null, said = null, of = "" } = {}) {
   const specId = panelRoom.id, key = `${specId}/${pid}`;
   if (takesUnderway[key] && !edit) return null;
   const before = new Set(panelRoom.takes.map(c => c.candidate_id));
   const pick = boardRoomSel[specId], staged = pick.staged ??= {}, was = staged[pid];
   const p = panelRoom.spec.panels.find(x => x.id === pid), n = takesOf(pid).length + 1 + jobsOf(pid).length;
   const name = DERIVED[pid] || `Take ${n} of ${p?.title || pid}`;
-  const ctrl = new AbortController(), mine = { id: `new-${++_job}`, ctrl, slow: false, said, engine, sent: null };
+  const ctrl = new AbortController(), mine = { id: `new-${++_job}`, ctrl, slow: false, said, engine, of, sent: null };
   const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
   (takesUnderway[key] ??= []).push(mine);
   const slow = () => { if (!mine.slow) { mine.slow = true; drawRoom(); } };
@@ -836,7 +838,7 @@ const editThisTake = () => {
       const reopen = () => { showTake(c.spec_id, p.id, c.candidate_id); drawRoom(); editThisTake(); };
       makeTake(p.id, (signal, job) => api(`${takePath(c, "repair")}?provider=${encodeURIComponent(provider)}&job=${job}`,
         { method: "POST", signal, body }), {
-        engine: provider, edit: true, said: words, match: x => x.repaired_from === c.candidate_id, again: reopen, verb: "Open the edit again", kept: () => "Your paint and text are saved.",
+        engine: provider, edit: true, said: words, of: c.candidate_id, match: x => x.repaired_from === c.candidate_id, again: reopen, verb: "Open the edit again", kept: () => "Your paint and text are saved.",
         landed: () => {
           // Painted on since it was sent: that is the next edit, not this one.
           if (editDrafts[c.candidate_id] === draft) delete editDrafts[c.candidate_id];
@@ -920,6 +922,25 @@ const roomActs = {
     act(() => api(`/api/specs/${encodeURIComponent(panelRoom.id)}/revision-scope`, { method: "POST", json: { panel_id: p.id } }), updateBand);
   },
 
+  replace: async () => {
+    const c = shownTake(roomPick().panel), n = takeNo(c), ok = c.status === "APPROVED";
+    if (ok && !(await askSure({ title: `Replace take ${n}?`, yes: "Choose a picture", danger: false,
+      text: "This take is approved. Replacing its picture withdraws the approval, so the board loses it until you approve it again." }))) return;
+    const file = await pickPicture();
+    if (!file) return;
+    const body = new FormData();
+    body.append("file", file);
+    showTake(c.spec_id, c.panel_id, c.candidate_id);
+    toast("Uploading your picture");
+    act(() => api(`${takePath(c, "replace")}${ok ? "?withdraw=true" : ""}`, { method: "POST", body }),
+      () => { toast(`Take ${n} is now your picture. The old one is under More, Previous picture.`); updateBand(); });
+  },
+  previous: () => {
+    const c = shownTake(roomPick().panel);
+    moreOpen = false; drawRoom();
+    act(() => api(takePath(c, "previous-picture"), { method: "POST" }));
+  },
+
   bigger: () => { moreOpen = false; drawRoom(); openFullSize(); },
   "to-ref": () => { moreOpen = false; drawRoom(); openSaveReference(); },
   crop: () => { moreOpen = false; drawRoom(); openSaveReference(true); },
@@ -976,6 +997,16 @@ const roomActs = {
       landed: async () => { for (const c of old) await setStatus(c, "REJECTED").catch(() => {}); } });
   },
 };
+// One picture from the user's computer, or null.
+const pickPicture = () => new Promise(done => {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+  input.dataset.f = "own-picture";
+  const end = file => { input.remove(); done(file); };
+  input.onchange = () => end(input.files[0] || null);
+  input.oncancel = () => end(null);
+  document.body.append(input);
+  input.click();
+});
 // The take a note came from may belong to an older revision.
 const noteCall = (n, what, json) => api(`/api/specs/${encodeURIComponent(n.spec_id || panelRoom.id)}/candidates/${
   encodeURIComponent(n.source)}/${what}`, { method: "POST", json });

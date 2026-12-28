@@ -367,7 +367,9 @@ place on the board needs. Choose **Make a full-size version**.
 
 **The picture** is the take you are looking at. Click it for full size. The
 takes below it are numbered from the oldest. **Details** shows how a take was
-made: its size, model, references and prompt.
+made: its size, model, references and prompt. **Replace** puts a picture of your
+own in the take's place. The old one is kept: **More**, then **Previous
+picture** swaps them. At full size, **Download** saves the picture as a file.
 
 **The decision** is at the bottom right:
 

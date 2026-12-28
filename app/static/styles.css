@@ -779,6 +779,7 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
 }
 .lb-btn:hover { border-color: var(--line-strong); color: var(--ink); }
 .lb-close { top: 14px; right: 14px; }
+.lb-get { top: 14px; right: 70px; width: auto; padding: 0 16px; font: 600 19px/1 var(--sans); color: var(--ink); }
 .lb-prev { top: 50%; left: 14px; transform: translateY(-50%); }
 .lb-next { top: 50%; right: 14px; transform: translateY(-50%); }
 

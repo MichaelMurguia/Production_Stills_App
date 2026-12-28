@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -3848,6 +3851,140 @@ def retire_feedback(spec_id: str, cand_id: str, retired: bool = True) -> dict:
     return {"candidate_id": cand_id, "feedback_retired": bool(retired)}
 
 
+# ------------------------------------------------------- the user's own picture
+# A take's picture replaced by one the user uploads. The take keeps its id, so
+# its place in the strip and on a board stay. The picture it had is kept in
+# replaced/ with its record, newest last, and Previous picture swaps the two.
+
+_READING: list[str] = []
+
+
+@contextlib.contextmanager
+def reading_take(cand_id: str):
+    """An edit reads the picture at its start and again at its end."""
+    _READING.append(cand_id)
+    try:
+        yield
+    finally:
+        _READING.remove(cand_id)
+
+
+def _replaced(spec_id: str, cand_id: str) -> list[Path]:
+    """The pictures this take had before, oldest first."""
+    d = _spec_board_dir(spec_id) / "replaced"
+    return sorted((p for p in d.glob(f"{paths.safe_id(cand_id)}-*.png")
+                   if p.with_suffix(".json").exists()),
+                  key=lambda p: int(p.stem.rsplit("-", 1)[1]))
+
+
+def _swap_in(spec_id: str, record: dict, new: dict, picture: Path,
+             old_at: Path) -> dict:
+    """Put `picture` in the take's place. The one there goes to `old_at`."""
+    cid = record["candidate_id"]
+    full = candidate_image_path(spec_id, cid)
+    if full is None:
+        raise GenerationError("The picture of this take is missing.")
+    old_at.parent.mkdir(parents=True, exist_ok=True)
+    kept = old_at.with_suffix(".tmp")
+    shutil.copy2(full, kept)
+    store._atomic_write_json(old_at.with_suffix(".json"), record)
+    # `picture` may be the very file kept at old_at: it moves out first.
+    os.replace(picture, full)
+    os.replace(kept, old_at)
+    new = {**new, "status": "CANDIDATE", "has_previous": True,
+           # Counts up, so a page never shows the old picture from its cache.
+           "pixels": int(record.get("pixels") or 0) + 1,
+           "updated_at": store.utcnow()}
+    store._atomic_write_json(full.with_suffix(".json"), new)
+    for size in imaging.VARIANTS:
+        _candidate_variant_cache(full, size).unlink(missing_ok=True)
+    return new
+
+
+def _take_to_change(spec_id: str, cand_id: str) -> dict:
+    record = get_candidate(spec_id, cand_id)
+    if record is None:
+        raise KeyError(cand_id)
+    if record.get("panel_id") in DERIVED_PANELS:
+        raise GenerationError("The palette and materials are made from your "
+                              "approved panels, so they cannot be replaced.")
+    if record.get("status") == "APPROVED":
+        raise GenerationError("This take is approved. Withdraw its approval "
+                              "before you replace the picture.")
+    if cand_id in _READING:
+        raise GenerationError("This take is being edited. Replace it when "
+                              "the edit is done.")
+    if record.get("status") == "REJECTED":
+        # The old picture was rejected, not this one. Its note is kept.
+        record = set_candidate_status(spec_id, cand_id, "CANDIDATE")
+    return record
+
+
+def _as_png(content: bytes) -> tuple[bytes, int, int]:
+    """The upload as the PNG every take is, upright, at its own size."""
+    from PIL import Image, ImageOps
+    try:
+        with Image.open(io.BytesIO(content)) as im:
+            im.load()
+            turned = im.getexif().get(0x0112, 1) != 1
+            if im.format == "PNG" and not turned:
+                return content, *im.size
+            icc = im.info.get("icc_profile")
+            im = ImageOps.exif_transpose(im)
+            im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+            buf = io.BytesIO()
+            im.save(buf, "PNG", **({"icc_profile": icc} if icc else {}))
+            return buf.getvalue(), *im.size
+    except Exception as e:  # noqa: BLE001 — whatever it is, it is no picture
+        raise GenerationError("The app can’t read that file as a picture. "
+                              "Use a JPG, PNG or WebP.") from e
+
+
+@store.writes
+def replace_picture(spec_id: str, cand_id: str, content: bytes,
+                    name: str = "", withdraw: bool = False) -> dict:
+    """`withdraw` is the user's yes to losing the approval with the picture.
+    Nothing changes until the upload has been read."""
+    png, width, height = _as_png(content)
+    _require_room("this picture")
+    record = get_candidate(spec_id, cand_id)
+    if withdraw and record and record.get("status") == "APPROVED" \
+            and cand_id not in _READING:
+        unapprove_candidate(spec_id, cand_id)
+    record = _take_to_change(spec_id, cand_id)
+    spec = store.get_spec(spec_id) or {}
+    old = _replaced(spec_id, cand_id)
+    n = int(old[-1].stem.rsplit("-", 1)[1]) + 1 if old else 1
+    at = _spec_board_dir(spec_id) / "replaced" / f"{cand_id}-{n}.png"
+    at.parent.mkdir(parents=True, exist_ok=True)
+    tmp = at.with_suffix(".new")
+    tmp.write_bytes(png)
+    # Nothing about how the old one was made is true of this one.
+    new = {"candidate_id": cand_id, "specification_id": spec_id,
+           "spec_hash": store.spec_version(spec),
+           "rendered_spec": approval_snapshot(spec, record["panel_id"]),
+           "panel_id": record["panel_id"], "provider": "upload",
+           "model": "Your own picture", "uploaded": name[:120] or "picture",
+           "width": width, "height": height, "references": [], "prompt": "",
+           "model_notes": "", "created_at": store.utcnow()}
+    new = _swap_in(spec_id, record, new, tmp, at)
+    store.append_approval_log(
+        f"PANEL CANDIDATE {cand_id} ({spec_id} / {record['panel_id']}) picture "
+        "REPLACED by an upload. The one it had is kept.")
+    return new
+
+
+@store.writes
+def previous_picture(spec_id: str, cand_id: str) -> dict:
+    """Swap with the picture before it. Asked again, it swaps back."""
+    record = _take_to_change(spec_id, cand_id)
+    old = _replaced(spec_id, cand_id)
+    if not old:
+        raise GenerationError("This take has no previous picture.")
+    was = json.loads(old[-1].with_suffix(".json").read_text(encoding="utf-8"))
+    return _swap_in(spec_id, record, was, old[-1], old[-1])
+
+
 def delete_candidate(spec_id: str, cand_id: str) -> dict:
     """Permanently delete a rejected candidate's image and record. Guarded:
     only REJECTED candidates can be deleted — reject first, then delete. The
@@ -3879,6 +4016,9 @@ def delete_candidate(spec_id: str, cand_id: str) -> dict:
         (d / f"{cand_id}.{size}.webp").unlink(missing_ok=True)
     (d / f"{cand_id}.thumb.jpg").unlink(missing_ok=True)  # legacy pre-WebP thumb
     (d / f"{cand_id}.json").unlink(missing_ok=True)
+    for p in _replaced(spec_id, cand_id):
+        p.unlink(missing_ok=True)
+        p.with_suffix(".json").unlink(missing_ok=True)
     return {"deleted": cand_id}
 
 
