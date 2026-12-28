@@ -2027,6 +2027,8 @@ async function showView(name, { push = true } = {}) {
   // measure (§1.11: the workbench is authored at 1920 with fixed rails;
   // every other view keeps the standing 1560px measure).
   document.body.dataset.view = name;
+  // The redrawn screens wear sb.css; the others keep styles.css alone.
+  $("#main").classList.toggle("sb", ["specs", "boards"].includes(name));
   /* The cast screen is a body-level flag, and it had no teardown. Open
      the cast, go to stage 01, come back to stage 02: `data-cast` was
      still "1", so `styles.css` hid `.panel.step`, `.wiz-logline` and

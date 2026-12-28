@@ -3503,6 +3503,7 @@ def _stamped_index() -> HTMLResponse:
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
+    html = html.replace('href="/sb.css"', f'href="/sb.css?v={v}"')
     # The tab remembers what it booted with, so a long-lived SPA tab can
     # notice the studio moving on beneath it (stale-tab bar, 2026-08-05).
     html = html.replace(

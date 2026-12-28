@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3132 tests** across 164 files.
+**3138 tests** across 165 files.
 
 
-## Product app — 2858 tests in 142 files
+## Product app — 2864 tests in 143 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -128,6 +128,7 @@ temp home and external services are faked.
 | `test_saved_panel_prompt.py` | 23 | A hand-edited prompt can be SAVED onto the panel (user 2026-08-16: "I need to be able to Save the prompt once I edit it — explicit button"). |
 | `test_saved_prompt_follows_art_direction.py` | 12 | Regression, user-hit 2026-08-22 and reproduced end to end. |
 | `test_saved_work_is_protected.py` | 25 | Saved work is never quietly replaced (app/PRODUCT_RULES.md, rule 21). |
+| `test_sb_styles.py` | 6 | sb.css: the styles of the redrawn screens (2026-12-27). |
 | `test_scan_screenplay.py` | 32 | Tell the app anything about a panel; it re-reads the screenplay. |
 | `test_scene_anchor.py` | 14 | Scene anchor regression (user-hit 2026-08-06): a breakdown run for "INT_BRIEFING_ROOM_DAY_V01" drafted the crash site. |
 | `test_screenplay_formats.py` | 9 | The five formats the app claims, actually read. |

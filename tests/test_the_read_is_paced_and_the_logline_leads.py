@@ -158,7 +158,7 @@ class TheRouteIsTheBandNotASecondButton(unittest.TestCase):
     def test_the_band_still_carries_the_route(self):
         """It is the navigation, so it has to be there and it has to be
         reachable while stage 02 is open."""
-        self.assertIn('<nav id="nav">', HTML)
+        self.assertIn('<nav id="nav" class="sb">', HTML)
         self.assertIn('<button data-view="wizard"', HTML)
         self.assertIn('<span class="stage-l">Prod. Design</span>', HTML)
 
