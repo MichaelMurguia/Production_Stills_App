@@ -188,7 +188,7 @@ class TheUiOffersIt(unittest.TestCase):
         i = JS.index('${step({ n: "01", id: "brief", label: "BRIEF"')
         seg = JS[i:i + 900]
         self.assertIn('data-f="scan-scene"', seg)
-        self.assertIn("Tell me about this panel", seg)
+        self.assertIn("Refine with AI", seg)
 
     def test_it_is_not_offered_on_a_frozen_panel(self):
         """Both surfaces gate it — the workbench on `frozen`, the breakdown
@@ -196,28 +196,28 @@ class TheUiOffersIt(unittest.TestCase):
         says, which an approved take settles."""
         i = JS.index('${step({ n: "01", id: "brief", label: "BRIEF"')
         self.assertIn('${frozen ? "disabled" : ""}', JS[i:i + 900])
-        j = SHEET.index('f-verb">Purpose')
-        self.assertIn('${ro || isNew ? ""', SHEET[j:j + 60])
+        j = SHEET.index('data-f="tell">Refine with AI')
+        self.assertIn('ro || isNew ? ""', SHEET[j - 80:j])
 
     def test_the_breakdown_row_offers_it_beside_purpose_too(self):
         """It began beside Required objects on both surfaces, which framed
         it as an object scan; the user asked for "next to the purpose
         field on the right"."""
-        self.assertEqual(JS.count("Tell me about this panel"), 1)
-        j = SHEET.index('f-verb">Purpose')
-        self.assertIn("Tell me about this panel", SHEET[j:j + 200])
+        self.assertEqual(JS.count(">Refine with AI<"), 1)
+        j = SHEET.index('<h2 class="pn-h">Description</h2>')
+        self.assertIn("Refine with AI", SHEET[j:j + 200])
         self.assertIn("scanScreenplayDialog({ specId: b.id, panelId: pid", SHEET)
 
     def test_the_modal_says_what_actually_happens(self):
-        """Copy set by the user 2026-08-17: "Any info provided will be
-        considered during script rescan, because that is what is
-        happening." The earlier draft listed the KINDS of thing you could
-        say, which sold the idea rather than describing the mechanism."""
+        """Worded by the Panel details design, 2026-12-28."""
         i = JS.index("function scanScreenplayDialog")
-        seg = " ".join(JS[i:i + 2200].split())
-        self.assertIn("Any info provided will be considered during script rescan", seg)
-        self.assertIn("In your own words", seg)
-        self.assertIn("Nothing changes until you accept it", seg)
+        seg = " ".join(JS[i:JS.index("\n}\n", i)].split())
+        self.assertIn("Refine ${esc(panelId)} with AI", seg)
+        self.assertIn("Add your notes. The AI rereads the scene and suggests changes "
+                      "for you to accept or skip.", seg)
+        for gone in ("Tell me about", "Any info provided", "In your own words",
+                     "Consider this", "already required", "Use this brief"):
+            self.assertNotIn(gone, seg)
         self.assertNotIn("Ask one question", seg,
                          "the original framing asked for a query")
         self.assertNotIn("Say anything.", seg)
@@ -231,13 +231,12 @@ class TheUiOffersIt(unittest.TestCase):
     def test_a_proposal_states_whose_fact_it_is(self):
         """Drawn, not implied: the screenplay's own line, or plainly that
         it came from you."""
-        self.assertIn("THE SCREENPLAY SAYS", JS)
-        self.assertIn("FROM WHAT YOU SAID", JS)
+        self.assertIn("From the script\" : \"From your notes", JS)
         self.assertIn('<blockquote class="scan-quote">', JS)
 
     def test_the_brief_can_be_accepted_on_its_own(self):
         self.assertIn('data-f="use-brief"', JS)
-        self.assertIn("PROPOSED BRIEF", JS)
+        self.assertIn("Suggested description", JS)
         self.assertIn("await acceptBrief(r.brief)", JS)
 
     def test_the_brief_goes_through_the_journaled_endpoint(self):
@@ -249,7 +248,7 @@ class TheUiOffersIt(unittest.TestCase):
         i = JS.index("function scanScreenplayDialog")
         seg = JS[i:i + 6500]
         self.assertIn("const added = await accept(b.dataset.add, b.dataset.quote", seg)
-        self.assertIn("Nothing changes until you accept it", seg)
+        self.assertIn("for you to accept or skip", seg)
 
     def test_the_quote_travels_with_the_object(self):
         self.assertIn('data-quote="${esc(f.quote)}"', JS)

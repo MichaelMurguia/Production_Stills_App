@@ -119,7 +119,8 @@ class SavingBetweenTakes(unittest.TestCase):
 
 class TheScreen(unittest.TestCase):
     def test_both_screens_show_the_servers_answer(self):
-        self.assertIn('cameraRow("pcam", p, cam, ro)', SHEET)
+        self.assertIn("cam = b.cameras[pid]", SHEET)
+        self.assertIn('api("/api/panel-camera", { method: "POST", json: p })', SHEET)
         self.assertIn('cameraRow("cam", p, cam)', JS)
         self.assertIn('"/api/panel-camera"', JS)
 
@@ -141,13 +142,10 @@ class TheObjectTags(unittest.TestCase):
     def test_a_tag_opens_its_reference_and_the_bin_removes_it(self):
         self.assertIn("data-ref-of=", SHEET)
         self.assertIn("leave(() => openReference(ref.name))", SHEET)
-        self.assertNotIn('">×</button>', SHEET)
-        # The click must not wipe the "not saved" question it just raised.
-        self.assertIn("if (ask && t.dataset.refOf === undefined &&", SHEET)
 
     def test_one_way_to_add(self):
-        self.assertIn('data-f="add-object">Add object</button>', SHEET)
-        for gone in ("add-typed", 'data-f="cast"', "data-f=suggest", "INHERITS BOARD"):
+        self.assertIn('placeholder="Add an object"', SHEET)
+        for gone in ("openAddObject", "add-typed", 'data-f="cast"', "data-f=suggest", "INHERITS BOARD"):
             self.assertNotIn(gone, SHEET)
 
     def test_a_new_picture_reaches_the_next_render(self):

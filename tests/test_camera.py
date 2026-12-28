@@ -269,10 +269,10 @@ class TheThreeSurfacesWireUp(unittest.TestCase):
 
     def test_sheet_editor_row_and_serialize(self):
         sheet = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
-        self.assertIn('cameraRow("pcam"', sheet)
-        # the row serialises through readCameraFields, which resolves a Custom
-        # focal length to e.g. "28MM" (a plain v("pcam-lens") would read "CUSTOM")
-        self.assertIn('readCameraFields("pcam", box)', sheet)
+        # Panel details has its own layout over the same axes and vocabulary; a
+        # custom focal length is stored as "28MM", never as "CUSTOM".
+        self.assertIn("CAMERA_AXES.map(a =>", sheet)
+        self.assertIn("p.camera_lens = t.value.trim() ? `${t.value.trim()}MM`", sheet)
 
     def test_lens_is_focal_lengths_with_a_custom_option(self):
         self.assertIn('["24MM", "24mm"]', JS)

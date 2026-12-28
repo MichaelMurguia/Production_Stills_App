@@ -1204,7 +1204,7 @@ def api_approve_spec(spec_id: str) -> dict:
 
 @app.post("/api/specs/{spec_id}/revision-scope")
 def api_upgrade_revision_panel(spec_id: str, body: dict) -> dict:
-    """'Also revise this panel' — a carried panel joins the draft
+    """'Add to revision' — a carried panel joins the draft
     revision. One-way, journaled."""
     try:
         return store.upgrade_revision_panel(spec_id,

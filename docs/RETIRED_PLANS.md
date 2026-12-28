@@ -489,3 +489,6 @@ delta as new instructions.
   BUILD_PLAN, RULES, FUNCTIONS, mocks) — implemented 2026-12-28. It holds the
   full screenplay, so it never goes in the repo or a release: if a folder
   sync brings it back, delete it.
+- `panel-details-build-bundle.zip` / `panel-details/` (START_HERE, BUILD, design,
+  mocks) — implemented 2026-12-28. It holds script lines and artwork, so it never
+  goes in the repo or a release: if a folder sync brings it back, delete it.

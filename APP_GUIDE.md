@@ -96,7 +96,7 @@ Your browser opens at `http://127.0.0.1:8765`. Close the console window to stop 
    to a generation again.
 3. **Breakdowns** — create a breakdown (Production Generation
    Specification) per board:
-   panels (purpose, required/forbidden objects, layout %), forbidden elements,
+   panels (description, what must be included or excluded, share of the board), forbidden elements,
    and the object-level evidence ledger. **Validate** runs the same
    deterministic canon checks as `scripts/validate_spec.py` and
    `scripts/audit_spec.py`. **Approve & lock** freezes the spec with a content

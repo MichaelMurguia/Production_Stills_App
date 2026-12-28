@@ -268,7 +268,7 @@ Tested by: `tests/test_scene_library.py`
 
 Cinematography and framing set the angle, view, lens, tilt and shot. Until
 someone picks a framing, the app takes the one the panel's own words and shot
-size call for. Override hands the five controls to the user, and then no
+size call for. Manual (Override on Panels) hands the five to the user, and then no
 framing is sent. The screen and the prompt read the same answer.
 
 Enforced by: `app/camera_recipes.py::def camera_for`

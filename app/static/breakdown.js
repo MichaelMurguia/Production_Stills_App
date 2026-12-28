@@ -66,7 +66,9 @@ const panelsOf = b => b.spec.panels || [];
 const isFrozen = (b, pid) => b.frozen.has(String(pid).toUpperCase());
 const takeOf = (b, pid) => {
   const list = b.takes.filter(c => c.panel_id === pid);
-  return list.find(c => c.status === "APPROVED") || list[0] || null;
+  // Nothing approved: the newest take still in the running, not the first made.
+  return list.find(c => c.status === "APPROVED")
+    || list.findLast(c => c.status === "CANDIDATE") || list.at(-1) || null;
 };
 const shareOf = (b, pid) =>
   (b.spec.layout?.panels || []).find(p => p.id === pid)?.allocation_percent ?? "";
@@ -510,12 +512,13 @@ function goToPanel(specId, pid) {
 
 /* The shell both pop-ups share: a top bar with Close, then `draw` fills
    the rest. mayClose() answers for Close, Escape, a click outside and the
-   browser's Back alike. */
-function popUp({ url, label, mayClose = null, mount }) {
+   browser's Back alike. `bare` leaves the whole window to `mount`, its top
+   bar too; `home` is where the keyboard goes when nothing had it before. */
+function popUp({ url, label, mayClose = null, mount, bare = false, home = "" }) {
   const back = document.activeElement;
   const card = back?.dataset.panel ? `[data-panel="${back.dataset.panel}"]`
-    : back?.dataset.f ? `#spec-editor [data-f="${back.dataset.f}"]` : "";
-  return modal({ custom: `
+    : back?.dataset.f ? `#spec-editor [data-f="${back.dataset.f}"]` : home;
+  return modal({ custom: bare ? "<div></div>" : `
       <div class="pop-top"><span class="k">${esc(label.toUpperCase())}</span>
         <button type="button" class="ghost pop-x" data-pop-close>Close</button></div>
       <div class="pop-fill"></div>`,
@@ -524,10 +527,11 @@ function popUp({ url, label, mayClose = null, mount }) {
       ov.dataset.url = url;
       ov.classList.add("sb");
       const box = $(".modal", ov);
-      box.classList.add("pop");
+      if (bare) ov.classList.add("pn");
+      box.classList.add(bare ? "pn-box" : "pop");
       box.setAttribute("aria-label", label);
       const close = () => { if (!mayClose || mayClose()) done(null); };
-      $("[data-pop-close]", box).onclick = close;
+      if (!bare) $("[data-pop-close]", box).onclick = close;
       box.addEventListener("keydown", e => {
         if (e.key !== "Tab") return;
         const all = $$("button, input, select, textarea", box)
@@ -538,10 +542,10 @@ function popUp({ url, label, mayClose = null, mount }) {
           (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
         }
       });
-      mount($(".pop-fill", box), () => done(null));
+      mount(bare ? box : $(".pop-fill", box), () => done(null));
     } }).then(() => {
     // The page behind may have been drawn again since.
-    (back?.isConnected ? back : card && $(card))?.focus?.({ preventScroll: true });
+    (back?.isConnected && back !== document.body ? back : (card && $(card)) || (home && $(home)))?.focus?.({ preventScroll: true });
   });
 }
 
@@ -750,12 +754,12 @@ function referenceFor(b, obj) {
     const named = b.subjects.filter(s => nameWords(s.name).some(w => wordIn(w, o)));
     if (named.length === 1 && (named[0].ref_ids || []).length) who = named[0];
   }
-  if (who) return { name: who.name };
+  if (who) return { name: who.name, id: who.ref_ids[0] };
   const ref = b.refs.filter(r => r.status === "APPROVED").find(r => {
     const tail = String(r.role).split("—")[1]?.trim().toLowerCase();
     return tail && (o.includes(tail) || tail.includes(o));
   });
-  return ref ? { name: String(ref.role).split("—")[1].trim() } : null;
+  return ref ? { name: String(ref.role).split("—")[1].trim(), id: ref.id } : null;
 }
 
 // Everything that can be named as an object: the cast and subjects, and every
@@ -775,49 +779,19 @@ function objectsOf(b) {
   return [...all.values()];
 }
 
-// Opens on what this scene names. Typing searches everything, and anything
-// typed can be added as it is.
-function openAddObject(b, has, add) {
-  return popUp({ url: "add-object", label: "Add object", mount: (box, close) => {
-    const all = objectsOf(b);
-    const inScene = new Set(b.library.map(x => x.name.toUpperCase()));
-    const names = namesIn(fieldNow(b, "scene")).filter(t => !all.some(x => x.name.toUpperCase() === t.toUpperCase()));
-    box.closest(".modal").classList.add("pop-small");
-    box.innerHTML = `<div class="pop-body add-object">
-      <input type="text" data-f="find" aria-label="Search or type an object" placeholder="Search or type an object" autocomplete="off">
-      <div data-f="found"></div></div>`;
-    const input = $("[data-f=find]", box);
-    const draw = () => {
-      const typed = input.value.trim(), q = typed.toLowerCase();
-      const hits = q ? all.filter(x => `${x.name} ${x.kind}`.toLowerCase().includes(q))
-                     : all.filter(x => inScene.has(x.name.toUpperCase()));
-      const loose = names.filter(t => t.toLowerCase().includes(q)).map(name => ({ name, kind: "", ref: "" }));
-      const rows = [...hits, ...loose].filter(x => !has(x.name)).slice(0, 40);
-      const exact = rows.some(x => x.name.toLowerCase() === q) || has(typed);
-      $("[data-f=found]", box).innerHTML =
-        (typed && !exact ? `<button type="button" class="add-row" data-pick="${esc(typed)}"><span class="add-pic"></span>
-          <span>Add “${esc(typed)}”</span></button>` : "")
-        + (rows.length && !q ? `<span class="f-label k">In this scene</span>` : "")
-        + rows.map(x => `<button type="button" class="add-row" data-pick="${esc(x.name)}"><span class="add-pic">${x.ref
-            ? `<img src="/api/references/${encodeURIComponent(x.ref)}/image?size=thumb" alt="" loading="lazy">` : ""}</span>
-          <span>${esc(x.name)}</span><span class="k add-kind">${esc(x.kind)}</span></button>`).join("")
-        + (typed && has(typed) ? `<p class="mini">Already on this panel.</p>` : "");
-    };
-    const take = name => { close(); add(name); };
-    input.addEventListener("input", draw);
-    input.addEventListener("keydown", e => {
-      if (e.key !== "Enter" || !input.value.trim()) return;
-      e.preventDefault();
-      const typed = input.value.trim();
-      if (!has(typed)) take(all.find(x => x.name.toLowerCase() === typed.toLowerCase())?.name || typed);
-    });
-    box.addEventListener("click", e => {
-      const t = e.target.closest("[data-pick]");
-      if (t) take(t.dataset.pick);
-    });
-    draw();
-    input.focus();
-  } });
+/* What "Add an object" offers. Nothing typed: what this scene names. Typing
+   searches everything, and anything typed can be added as it is. */
+function suggestObjects(b, typed, has) {
+  const all = objectsOf(b), q = typed.trim().toLowerCase();
+  const inScene = new Set(b.library.map(x => x.name.toUpperCase()));
+  const hits = q ? all.filter(x => `${x.name} ${x.kind}`.toLowerCase().includes(q))
+                 : all.filter(x => inScene.has(x.name.toUpperCase()));
+  const loose = namesIn(fieldNow(b, "scene"))
+    .filter(t => t.toLowerCase().includes(q) && !all.some(x => x.name.toUpperCase() === t.toUpperCase()))
+    .map(name => ({ name, kind: "", ref: "" }));
+  const rows = [...hits, ...loose].filter(x => !has(x.name)).slice(0, 40);
+  const exact = rows.some(x => x.name.toLowerCase() === q) || has(typed.trim());
+  return (q && !exact ? [{ name: typed.trim(), kind: "", ref: "", typed: true }] : []).concat(rows);
 }
 
 // Names in the scene paragraph: runs of two or more capitalised words.
@@ -833,276 +807,610 @@ function namesIn(text) {
   return [...out];
 }
 
+/* ------------------------------------------------------- panel details */
+
+// What is stored, and what it is called on screen.
+const SOURCE_WORDS = {
+  SCRIPT_EXPLICIT: "From the script", SCRIPT_NECESSARY_INFERENCE: "Implied by the script",
+  VISUAL_CANON_LOCKED: "Locked design", USER_DIRECTED: "Added by you",
+  STRONG_INFERENCE: "Strong inference", WEAK_INFERENCE: "Weak inference",
+  PROPOSED_NOT_CANON: "Proposed", UNSUPPORTED: "Unsupported" };
+const STATUS_WORDS = { PASS: "Include", HOLD: "On hold", REMOVE: "Remove" };
+const TAKE_WORDS = { APPROVED: "Approved", CANDIDATE: "To review", REJECTED: "Rejected" };
+const PANEL_AXES = ["camera_angle", "camera_orientation", "camera_lens", "camera_tilt", "scale"];
+const PLUS = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 1v14M1 8h14"></path></svg>`;
+const CROSS = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"></path></svg>`;
+const ZOOM = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"></path></svg>`;
+const lowered = x => String(x || "").trim().toLowerCase();
+const sentence = x => { const s = String(x || ""); return s && s[0].toUpperCase() + s.slice(1); };
+const takeName = id => `Take ${String(id).replace(/^CAND-/, "")}`;
+
+// Two records that say the same thing, whatever order their fields are in and
+// whether an empty one is written down.
+const saysSame = x => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.entries(v).filter(([, y]) => y !== undefined && y !== "")
+      .sort(([m], [n]) => (m < n ? -1 : 1))) : v);
+
+/* A citation reads "EXT. PIER – DAY: “The gulls lift.”" Only the script's own
+   words are set as script; anything else is a note. */
+function citationOf(row) {
+  const src = String(row.source || "").trim();
+  if (String(row.evidence_class).startsWith("SCRIPT_")) {
+    const m = src.match(/^([^:“"]+):\s*([“"][\s\S]*)$/);
+    if (m) return { where: m[1].trim(), quote: m[2], note: "" };
+    if (/^[“"]/.test(src)) return { where: "", quote: src, note: "" };
+    if (src && src === String(row.quote || "").trim()) return { where: "", quote: `“${src}”`, note: "" };
+  }
+  return { where: "", quote: "", note: /^user direction\.?$/i.test(src) ? "" : src };
+}
+
+/* One line for each object with everything that is cited for it, then the
+   evidence that matches no object. Nothing cited is left out. */
+function includedRows(objects, rows) {
+  const names = new Set(objects.map(lowered));
+  const at = rows.map((x, i) => ({ ...x, i }));
+  return [...objects.map((name, n) => ({ key: `o${n}`, name, n,
+      rows: at.filter(x => lowered(x.row.object) === lowered(name)) })),
+    ...at.filter(x => !names.has(lowered(x.row.object))).map(x => ({ key: `r${x.i}`,
+      name: x.row.object || "Unnamed", n: -1, rows: [x] }))];
+}
+
+const axisWord = (key, v) => {
+  if (!v) return "Any";
+  const axis = CAMERA_AXES.find(a => a.key === key);
+  return axis.opts.find(([o]) => o === v)?.[1].split(" — ")[0] || String(v).toLowerCase();
+};
+
 function openPanelDetails(b, panelId) {
   const isNew = !panelId;
   const pid = panelId || nextPanelId(b);
-  const saved = panelsOf(b).find(p => p.id === pid);
-  if (!isNew && !saved) return;
-  const fixed = isFrozen(b, pid), held = b.carried.has(pid), ro = fixed || held;
-  const off = ro ? "disabled" : "";
-  const d = {
-    panel: saved ? copyOf(saved) : { id: pid, title: "", purpose: "", required_objects: [],
-      forbidden_objects: [], evidence: ["USER_DIRECTED"],
-      composition_role: panelsOf(b).length ? "support" : "hero" },
-    share: shareOf(b, pid),
-    rows: rowsFor(b.spec, pid).map((row, from) => ({ row: copyOf(row), from })),
+  if (!isNew && !panelsOf(b).some(p => p.id === pid)) return;
+  let fixed, held, ro, canCite, take, d, p, cam, first, box, quit;
+  let ask, open, turn = 0, busy = false, withdrawing, bandSays;
+  let hand, auto, custom;             // the camera each side of the switch had
+
+  const load = () => {
+    const saved = panelsOf(b).find(x => x.id === pid);
+    fixed = isFrozen(b, pid); held = b.carried.has(pid); ro = fixed || held;
+    // Rows of a locked sheet are its record; only a new object adds one.
+    canCite = !ro && !b.locked;
+    // The picture on screen stays when its approval is withdrawn.
+    take = b.takes.find(c => c.candidate_id === take?.candidate_id) || takeOf(b, pid);
+    d = {
+      panel: saved ? copyOf(saved) : { id: pid, title: "", purpose: "", required_objects: [],
+        forbidden_objects: [], evidence: ["USER_DIRECTED"],
+        composition_role: panelsOf(b).length ? "support" : "hero" },
+      share: shareOf(b, pid),
+      rows: rowsFor(b.spec, pid).map((row, from) => ({ row: copyOf(row), from })),
+    };
+    p = d.panel;
+    p.required_objects ||= [];
+    p.forbidden_objects ||= [];
+    if (!p.design_languages?.length) delete p.design_languages;
+    if (!p.environment) delete p.environment;
+    cam = b.cameras[pid] || {};
+    ask = null; open = ""; hand = auto = null; custom = false; withdrawing = false; bandSays = "";
   };
-  // Rows of a locked sheet are its record; only a new object adds one.
-  const canCite = !ro && !b.locked;
-  const take = takeOf(b, pid);
-  let askCamera = () => {};
-  const p = d.panel;
-  p.required_objects ||= [];
-  let owns = !!((p.design_languages || []).length || p.environment);
-  let ask = null, box, quit;
+  load();
+  const at = f => $(`[data-f=${f}]`, box);
+  const owns = () => !!(p.design_languages || p.environment !== undefined);
+  const own = () => !!cam.override;
 
   const read = () => {
     if (ro) return;
-    const v = f => $(`[data-f=${f}]`, box);
-    p.title = v("title").value.trim();
-    p.purpose = v("purpose").value.trim();
-    p.forbidden_objects = v("forbidden").value.split(",").map(x => x.trim()).filter(Boolean);
-    if (v("ptod")) p.time_of_day = v("ptod").value;
-    if (!b.settled) d.share = v("share").value;
-    Object.assign(p, readCameraFields("pcam", box));
-    delete p.environment;
-    delete p.design_languages;
-    if (owns) {
-      const langs = $$(".vchip.set[data-plang]", box).map(c => c.dataset.plang);
-      if (langs.length) p.design_languages = langs;
-      if (v("penv")?.value) p.environment = v("penv").value;
-    }
+    p.title = at("title").value.trim();
+    p.purpose = at("purpose").value.trim();
+    if (at("share")) d.share = at("share").value;
   };
-  let first = "";
-  const now = () => { read(); return JSON.stringify(d); };
-  const dirty = () => !ro && now() !== first;
+  const now = () => { read(); return saysSame({ ...d, share: String(d.share) }); };
+  const dirty = () => !ro && (now() !== first || !!at("exclude").value.trim());
+  const mark = () => {
+    const btn = $("[data-f=save]", box);
+    if (!btn) return;
+    const on = !!ask || dirty();
+    btn.classList.toggle("pn-off", !on);
+    btn.setAttribute("aria-disabled", String(!on));
+  };
 
-  const has = o => p.required_objects.some(x => x.toLowerCase() === o.toLowerCase());
-  const rowOf = o => d.rows.find(x => String(x.row.object || "").toLowerCase() === o.toLowerCase());
-  const addRow = o => d.rows.push({ from: -1, row: { object_id: "", panel_id: pid, object: o,
-    evidence_class: "USER_DIRECTED", source: "User direction", confidence: 1.0,
+  /* ---- the bottom bar: Delete and Save, or a question ---- */
+  const drawFoot = () => {
+    if (ro) return;
+    const verb = (f, [label, , cls = ""]) =>
+      `<button type="button" class="pn-btn ${cls}" data-f="${f}">${esc(label)}</button>`;
+    at("foot").innerHTML = ask
+      ? `<span class="pn-ask" role="alert">${esc(ask.text)}</span><span class="pn-sp"></span>${
+          verb("no", ask.no)}${verb("yes", ask.yes)}`
+      : `${isNew ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete">Delete panel</button>`}
+        <span class="pn-sp"></span><button type="button" class="pn-btn pn-main" data-f="save">Save</button>`;
+    mark();
+  };
+  const question = (q, focus) => { ask = q; drawFoot(); if (focus) at(focus)?.focus(); };
+  const unsaved = then => question({ text: "You have unsaved changes.",
+    no: ["Discard changes", () => { quit(); then?.(); }],
+    yes: ["Save", () => save(then), "pn-main"] }, "yes");
+  const leave = then => { if (dirty()) { unsaved(then); return; } quit(); then?.(); };
+
+  const save = async then => {
+    addExclusions();
+    read();
+    if (busy) return;
+    busy = true;
+    if (p.design_languages && !p.design_languages.length) delete p.design_languages;
+    if (!p.environment) delete p.environment;
+    try {
+      await putSheet(b, () => withPanel(b, d));
+      await rereadSheet(b);
+      quit();
+      then?.();
+    } catch (err) {
+      question(err.status === 409
+        ? { text: "This breakdown was changed somewhere else, so nothing was saved.",
+            no: ["Cancel", () => question(null, "save")],
+            yes: ["Show the newer one", async () => {
+              await rereadSheet(b);
+              quit();
+              openPanelDetails(b, isNew ? null : pid);
+            }] }
+        : { text: err.message, no: ["Discard changes", () => quit()],
+            yes: ["Save", () => save(then), "pn-main"] }, "yes");
+    } finally { busy = false; }
+  };
+
+  /* ---- the notice: why this panel cannot be changed ---- */
+  const approved = () => b.takes.filter(c => c.status === "APPROVED"
+    && String(c.panel_id).toUpperCase() === String(pid).toUpperCase());
+  const drawBand = () => {
+    const n = approved().length;
+    const says = bandSays || (!fixed ? "This panel is not part of the current revision."
+      : !withdrawing ? "This panel is locked because its take is approved."
+      : n > 1 ? `Withdraw the approval of ${n} takes? They go back to review, and you can edit this panel.`
+      : `Withdraw the approval of ${takeName(take.candidate_id)}? It goes back to review, and you can edit this panel.`);
+    at("band").innerHTML = !ro ? "" : `<div class="pn-band"><p role="status">${esc(says)}</p>${
+      !fixed ? `<button type="button" class="pn-btn" data-f="revise">Add to revision</button>`
+      : `${withdrawing ? `<button type="button" class="pn-btn" data-f="stay">Cancel</button>` : ""}
+        <button type="button" class="pn-btn" data-f="withdraw">Withdraw approval</button>`}</div>`;
+  };
+  // Read again and drawn again, in the same window.
+  const refresh = async (says = "") => {
+    await rereadSheet(b);
+    load();
+    bandSays = says;
+    draw();
+    box.focus();
+  };
+  const withdraw = async () => {
+    if (!withdrawing) { withdrawing = true; bandSays = ""; drawBand(); at("withdraw").focus(); return; }
+    if (busy) return;
+    busy = true;
+    let refused = "";
+    try {
+      for (const c of approved())
+        await api(`/api/specs/${b.id}/candidates/${encodeURIComponent(c.candidate_id)}/unapprove`, { method: "POST" });
+    } catch (err) { refused = err.message; }
+    try { await refresh(refused); updateBand(); }
+    catch (err) { withdrawing = false; bandSays = refused || err.message; drawBand(); }
+    finally { busy = false; }
+  };
+  const revise = async () => {
+    if (!(await askConfirm(`Add ${pid} to this revision`,
+      "You can edit this panel from now on, and the board will ask for a new take for its slot. This can’t be undone.",
+      "Add to revision"))) return;
+    try {
+      await api(`/api/specs/${b.id}/revision-scope`, { method: "POST", json: { panel_id: pid } });
+      await refresh();
+    } catch (err) { bandSays = err.message; drawBand(); }
+  };
+
+  /* ---- the camera: the server's answer, or the user's own five ---- */
+  const kept = () => Object.fromEntries(PANEL_AXES.concat("camera_override").map(k => [k, p[k]]));
+  const shown = () => ({ ...(cam.camera || {}), ...Object.fromEntries(
+    PANEL_AXES.filter(k => own() && p[k]).map(k => [k, p[k]])) });
+  const askCamera = async () => {
+    if (ro || own()) return;
+    const mine = ++turn;
+    read();
+    let got;
+    try { got = await api("/api/panel-camera", { method: "POST", json: p }); }
+    catch (err) { toast(err.message, true); return; }
+    if (mine !== turn || !box.isConnected || own()) return;
+    cam = got;
+    drawCamera();
+  };
+  const switchCamera = toHand => {
+    if (toHand === own()) return;
+    turn++;
+    if (toHand) {
+      const was = shown();
+      auto = kept();
+      Object.assign(p, hand || { ...Object.fromEntries(PANEL_AXES.map(k => [k, was[k] || ""])),
+                                 camera_override: true });
+      cam = { ...cam, override: true };
+    } else {
+      hand = kept();
+      Object.assign(p, auto || { camera_override: false, camera_angle: "", camera_orientation: "",
+                                 camera_lens: "", camera_tilt: "" });
+      custom = false;
+      cam = { ...cam, override: false };
+      askCamera();
+    }
+    drawCamera();
+  };
+  const drawCamera = () => again(() => {
+    const pick = (label, attrs, options, more = "") => `<label class="pn-f"><span>${label}</span>
+      <select ${attrs}>${options}</select>${more}</label>`;
+    const opt = (v, t, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(t)}</option>`;
+    const v = shown(), hands = own() && !ro;
+    const lens = lensValue(v.camera_lens);
+    const mm = custom || (!!lens && !CAMERA_LENSES.some(([o]) => o === lens));
+    const axes = CAMERA_AXES.map(a => {
+      const label = a.key === "scale" ? "Shot size" : a.label;
+      const val = a.key === "camera_lens" ? lens : a.key === "scale" ? scaleValue(v.scale)
+        : String(v[a.key] || "").toUpperCase();
+      if (!hands) return `<div class="pn-f"><span>${label}</span><b>${esc(axisWord(a.key, val))}</b></div>`;
+      const isLens = a.key === "camera_lens";
+      return pick(label, `data-axis="${a.key}" data-k="ax-${a.key}" aria-label="${label}"`,
+        (a.key === "camera_orientation" || (!val && !(isLens && mm)) ? opt("", "Any", !val) : "")
+        + a.opts.map(([o, t]) => opt(o, t.split(" — ")[0], o === val)).join("")
+        + (isLens ? opt("CUSTOM", "Custom…", mm) : ""),
+        isLens && mm ? `<input type="number" class="pn-in" data-f="lens-mm" data-k="lens-mm" min="8" max="800" step="1"
+          placeholder="mm" aria-label="Lens, millimeters" value="${custom && !p.camera_lens ? "" : esc(lens.replace(/MM$/, ""))}">` : "");
+    }).join("");
+    let lead = "";
+    if (!ro && !own()) {
+      const g = String(p.cinematography || ""), r = String(p.camera_recipe || "");
+      const from = cinemaByKey(cam.production), auto1 = recipeByKey(cam.automatic);
+      const ids = cinemaByKey(cam.cinematography)?.recipes || [];
+      const rows = list => list.map(x => opt(x.key, x.name, x.key === r)).join("");
+      const others = CAMERA_RECIPES.filter(x => !ids.includes(x.key));
+      const note = framingNote(p, cam);
+      lead = `<div class="pn-two">${pick("Cinematography", `data-f="grammar" data-k="grammar"`,
+          opt("", from ? `${from.name} (production default)` : "None chosen", !g)
+          + opt("NONE", "None", g.toUpperCase() === "NONE")
+          + CINEMA_STYLES.map(x => opt(x.key, x.name, x.key === g)).join(""))}${
+        pick("Framing", `data-f="framing" data-k="framing"`,
+          opt("", auto1 ? `${auto1.name} (automatic)` : "None chosen", !r)
+          + rows(ids.map(recipeByKey).filter(Boolean))
+          + (ids.length ? `<optgroup label="Outside this cinematography">${rows(others)}</optgroup>` : rows(others)),
+          note ? `<span class="pn-note">${note}</span>` : "")}</div>`;
+    }
+    let light = "";
+    if (HAS_PANEL_LIGHT.includes(fieldNow(b, "board_type"))) {
+      const t = p.time_of_day || "";
+      const studies = [...new Set([...(b.bible?.atmospheres || []),
+        ...(t && !TIMES_OF_DAY.includes(t) ? [t] : [])])];
+      const word = x => (TIMES_OF_DAY.includes(x) ? sentence(x.toLowerCase()) : sentence(x));
+      light = ro ? `<div class="pn-f"><span>Lighting</span><b class="pn-plain">${esc(t ? word(t) : "Same as scene")}</b></div>`
+        : pick("Lighting", `data-f="light" data-k="light"`, opt("", "Same as scene", !t)
+          + `<optgroup label="Time of day">${TIMES_OF_DAY.map(x => opt(x, word(x), x === t)).join("")}</optgroup>`
+          + (studies.length ? `<optgroup label="Atmosphere studies">${studies.map(x => opt(x, word(x), x === t)).join("")}</optgroup>` : ""));
+    }
+    at("camera").innerHTML = `<div class="pn-head"><h2 class="pn-h">Camera</h2><span class="pn-sp"></span>${ro ? "" : `
+        <div class="pn-seg" role="group" aria-label="Camera settings">
+          <button type="button" data-hand="0" data-k="hand0" aria-pressed="${!own()}">Automatic</button>
+          <button type="button" data-hand="1" data-k="hand1" aria-pressed="${own()}">Manual</button></div>`}</div>
+      ${lead}<div class="pn-five${hands ? "" : " pn-read"}">${axes}</div>${light}`;
+  });
+  const setAxis = (key, value) => {
+    const was = shown();
+    for (const k of PANEL_AXES) p[k] = was[k] || "";
+    p.camera_override = true;
+    if (key === "camera_lens") {
+      custom = value === "CUSTOM";
+      if (custom) value = "";
+    }
+    p[key] = value;
+    // What the server last said no longer applies to what was just set.
+    cam = { ...cam, camera: { ...cam.camera, [key]: value } };
+    if (key === "camera_lens") { drawCamera(); if (custom) at("lens-mm").focus(); }
+  };
+
+  /* ---- must be included: each object with what it rests on ---- */
+  const has = o => p.required_objects.some(x => lowered(x) === lowered(o));
+  const addRow = (o, quote = "") => d.rows.push({ from: -1, row: { object_id: "", panel_id: pid, object: o,
+    evidence_class: quote ? "SCRIPT_EXPLICIT" : "USER_DIRECTED",
+    source: quote || "User direction", ...(quote ? { quote } : {}), confidence: 1.0,
     status: "PASS", rationale: "" } });
-  const addObject = raw => {
+  const addObject = (raw, quote = "") => {
     const o = String(raw || "").trim();
     if (!o || has(o)) return false;
     p.required_objects.push(o);
-    if (!rowOf(o)) addRow(o);
+    if (!d.rows.some(x => lowered(x.row.object) === lowered(o))) addRow(o, quote);
     drawObjects();
+    changed();
+    askCamera();
     return true;
   };
+  const mayEdit = x => canCite || (!ro && x.from < 0);
 
-  const drawObjects = () => {
-    $("[data-f=chips]", box).innerHTML = p.required_objects.map((o, i) => {
-      const ref = referenceFor(b, o);
-      return `<span class="chip k${ref ? " has-ref" : ""}"><button type="button" class="chip-go k" data-ref-of="${i}"
-          title="${esc(ref ? `Open ${ref.name} in Reference` : "Add a reference")}">${esc(o)}</button>${
-        ro ? "" : `<button type="button" class="chip-del" data-drop="${i}" aria-label="Remove ${esc(o)}" title="Remove">${TRASH}</button>`}</span>`;
-    }).join("");
-    drawEvidence();
+  const drawObjects = () => again(() => {
+    const list = includedRows(p.required_objects, d.rows);
+    at("n-must").textContent = p.required_objects.length || "";
+    const pick = (f, i, label, words, v) => `<label class="pn-f"><span>${label}</span>
+      <select data-row="${i}" data-c="${f}" data-k="${f}${i}" aria-label="${label}">${Object.entries(words).map(([x, t]) =>
+        `<option value="${x}"${x === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
+    const one = x => {
+      const { row, i } = x, c = citationOf(row), cls = SOURCE_WORDS[row.evidence_class] || "";
+      if (mayEdit(x)) return `${pick("evidence_class", i, "Source", SOURCE_WORDS, row.evidence_class)}
+        <div class="pn-f pn-cites"><span>Evidence</span><textarea class="pn-area" rows="2" data-row="${i}" data-c="source" data-k="source${i}"
+          aria-label="Evidence" placeholder="Script quote or reason">${esc(row.source || "")}</textarea></div>
+        ${pick("status", i, "Status", STATUS_WORDS, row.status)}`;
+      return `<div><p class="pn-dim">${esc([cls, c.where].filter(Boolean).join(", "))}</p>${
+        c.quote ? `<p class="pn-q">${esc(c.quote)}</p>` : c.note ? `<p>${esc(c.note)}</p>` : ""}</div>`;
+    };
+    at("must").innerHTML = !list.length ? "" : `<ul class="pn-must${list.length > 4 ? " pn-tight" : ""}">${list.map(m => {
+      const on = open === m.key, lead = m.rows[0], c = lead && citationOf(lead.row);
+      const ref = m.n < 0 ? null : referenceFor(b, m.name);
+      const bad = m.rows.find(x => x.row.status !== "PASS")?.row.status;
+      const warn = !lead ? "No source yet" : bad === "HOLD" ? "On hold" : bad === "REMOVE" ? "Marked for removal" : "";
+      const say = m.n < 0 ? "Not in the list above"
+        : !lead || c.quote ? "" : SOURCE_WORDS[lead.row.evidence_class] || "";
+      const drop = !ro && (m.n >= 0 || mayEdit(lead));
+      return `<li${on ? ` class="pn-open"` : ""}><div class="pn-row">
+        <button type="button" class="pn-go" data-open="${m.key}" data-k="open-${m.key}" aria-expanded="${on}"><span class="pn-tx">
+          <span class="pn-nm">${esc(m.name)}</span>${say ? `<span class="pn-say">${esc(say)}</span>` : ""}${
+          !on && c?.quote ? `<span class="pn-q">${esc(c.quote)}</span>` : ""}${
+          warn ? `<span class="pn-say pn-warn">${warn}</span>` : ""}</span>${
+          ref ? `<span class="pn-th"><img src="/api/references/${encodeURIComponent(ref.id)}/image?size=thumb" alt="" loading="lazy"></span>` : ""}
+          <span class="pn-chev"></span></button>${!drop ? "" : `
+        <button type="button" class="pn-ico" data-drop="${m.key}" data-k="drop-${m.key}" aria-label="Remove ${esc(m.name)}" title="Remove">${TRASH}</button>`}</div>${
+        !on ? "" : `<div class="pn-more">${m.rows.map(one).join("")}${
+          !lead && !ro ? `<div><button type="button" class="pn-btn" data-mine="${m.n}" data-k="mine">Mark as added by me</button></div>` : ""}${
+          m.n < 0 ? "" : `<div class="pn-acts"><button type="button" class="pn-txt" data-ref-of="${m.n}" data-k="ref">${
+            esc(ref ? `View ${ref.name} reference` : "Add reference image")}</button></div>`}</div>`}</li>`;
+    }).join("")}</ul>`;
+  });
+
+  // Drawing a part again leaves the keyboard where it was.
+  const again = fn => {
+    const k = document.activeElement?.dataset?.k;
+    fn();
+    if (k && document.activeElement?.dataset?.k !== k)
+      $(`[data-k="${k}"]`, box)?.focus({ preventScroll: true });
+  };
+  const changed = () => { if (ask) question(null); else mark(); };
+
+  /* ---- the two lists that open under a field ---- */
+  const closeLists = () => {
+    const lists = $$(".pn-sug", box);
+    lists.forEach(x => x.remove());
+    return lists.length > 0;
+  };
+  const listUnder = (host, html) => {
+    $(".pn-sug", host)?.remove();
+    if (!html) return;
+    const el = document.createElement("div");
+    el.className = "pn-sug";
+    el.innerHTML = html;
+    // The field keeps the keyboard while the pointer picks.
+    el.onmousedown = e => { if (e.target.closest("button")) e.preventDefault(); };
+    host.append(el);
+    el.scrollIntoView({ block: "nearest" });
+  };
+  const drawSuggestions = () => {
+    const typed = at("add").value;
+    const rows = suggestObjects(b, typed, has);
+    listUnder(at("adder"), rows.map(x => `<button type="button" data-pick="${esc(x.name)}"><span class="pn-th">${x.ref
+        ? `<img src="/api/references/${encodeURIComponent(x.ref)}/image?size=thumb" alt="" loading="lazy">` : ""}</span>
+      <span>${esc(x.typed ? `Add “${x.name}”` : x.name)}</span><span class="pn-dim">${esc(sentence(x.kind.toLowerCase()))}</span></button>`).join("")
+      || (typed.trim() && has(typed) ? `<p>Already included</p>` : ""));
+  };
+  // An approved reference can be cited by picking it.
+  const drawCites = field => {
+    const t = lowered(field.value);
+    const hits = !t ? [] : b.refs.filter(r => r.status === "APPROVED"
+      && `${r.id} ${r.role} ${r.notes || ""}`.toLowerCase().includes(t)).slice(0, 8);
+    listUnder(field.closest(".pn-cites"), hits.map(r =>
+      `<button type="button" class="pn-cite" data-cite="${field.dataset.row}">${esc(`${r.id} — ${r.role}`)}</button>`).join(""));
+  };
+  const pickObject = name => {
+    closeLists();
+    at("add").value = "";
+    addObject(name);
+    at("add").focus();
+    closeLists();
   };
 
-  const drawEvidence = () => {
-    const bare = p.required_objects.filter(o => !rowOf(o));
-    const n = d.rows.length;
-    $("[data-f=ev-link]", box).textContent = n
-      ? `Evidence, ${n} ${n === 1 ? "row" : "rows"}` : "Evidence, none yet";
-    $("[data-f=ev-count]", box).textContent = `${n} ${n === 1 ? "ROW" : "ROWS"}`;
-    const pick = (f, i, list, v) => `<select data-row="${i}" data-c="${f}" aria-label="${
-      f === "status" ? "State" : "Source"}">${list.map(x =>
-      `<option value="${x}"${x === v ? " selected" : ""}>${x.replace(/_/g, " ")}</option>`).join("")}</select>`;
-    $("[data-f=ev]", box).innerHTML = !n && !bare.length
-      ? `<p class="evz">No evidence yet. Each required object you add gets a row here.</p>` : `
-      <div class="evt${canCite ? " evt-edit" : ""}"><div class="evr evh"><span class="k">OBJECT</span><span class="k">SOURCE</span>
-        <span class="k">CITED EVIDENCE</span><span class="k">STATE</span></div>
-      ${d.rows.map(({ row }, i) => `<div class="evr"><span>${esc(row.object)}${
-          canCite && !has(String(row.object)) ? ` <button type="button" class="verb" data-unrow="${i}">Remove</button>` : ""}</span>
-        ${canCite ? `<span class="k">${pick("evidence_class", i, EVIDENCE_CLASSES, row.evidence_class)}</span>
-          <span class="ev-src"><input type="text" data-row="${i}" data-c="source" aria-label="Cited evidence" value="${esc(row.source || "")}"></span>
-          <span>${pick("status", i, LEDGER_STATUSES, row.status)}</span>`
-        : `<span class="k">${esc(String(row.evidence_class || "").replace(/_/g, " "))}</span>
-          <span>${esc(row.source || "")}</span><span>${esc(row.status || "")}</span>`}</div>`).join("")}
-      ${bare.map(o => `<div class="evr"><span>${esc(o)}</span><span class="k st-hold">NO EVIDENCE</span><span>${
-        ro ? "" : `<button type="button" class="verb" data-row-for="${esc(o)}">Add your direction</button>`}</span><span></span></div>`).join("")}</div>`;
+  /* ---- must exclude, and design languages ---- */
+  const drawExcluded = () => {
+    const list = p.forbidden_objects;
+    at("n-exclude").textContent = list.length || "";
+    at("excluded").innerHTML = !list.length ? "" : `<div class="pn-tags">${list.map((t, i) => `
+      <span class="pn-tag${ro ? " pn-ro" : ""}"><span>${esc(t)}</span>${ro ? "" : `<button type="button" data-allow="${i}"
+        aria-label="Remove ${esc(t)}" title="Remove">${CROSS}</button>`}</span>`).join("")}</div>`;
+  };
+  const addExclusions = () => {
+    const field = at("exclude");
+    if (!field?.value.trim()) return;
+    for (const x of field.value.split(",").map(s => s.trim()).filter(Boolean))
+      if (!p.forbidden_objects.some(y => lowered(y) === lowered(x))) p.forbidden_objects.push(x);
+    field.value = "";
+    drawExcluded();
+    changed();
+  };
+  const drawLanguages = () => again(() => {
+    if (!at("languages")) return;
+    const mine = p.design_languages || [];
+    at("languages").innerHTML = `<div class="pn-head"><h2 class="pn-h">Design languages</h2><span class="pn-sp"></span>${
+      ro ? "" : `<button type="button" class="pn-txt" data-f="${owns() ? "disown" : "own"}" data-k="own">${
+        owns() ? "Reset to scene" : "Customize for this panel"}</button>`}</div>${!owns()
+      ? `<p>${esc(fieldNow(b, "design_languages").join(", ") || "None")} <span class="pn-dim">(same as scene)</span></p>`
+      : ro ? `<p>${esc([mine.join(", "), p.environment].filter(Boolean).join(" · "))}</p>` : `
+      <div class="pn-tags">${b.bible.design_languages.map((n, i) => `<button type="button" class="pn-tog" data-plang="${esc(n)}"
+        data-k="lang${i}" aria-pressed="${mine.includes(n)}">${esc(n)}</button>`).join("")}</div>
+      <label class="pn-f"><span>Environment</span><select data-f="env" data-k="env"><option value="">Same as scene</option>${
+        [...new Set([...environmentsOf(b).names, ...(p.environment ? [p.environment] : [])])].map(n =>
+          `<option value="${esc(n)}"${p.environment === n ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`}`;
+  });
+
+  const draw = () => {
+    const word = take && (TAKE_WORDS[take.status] || sentence(String(take.status).toLowerCase()));
+    const tone = !take ? "" : take.status === "APPROVED" ? "pn-ok" : take.status === "REJECTED" ? "pn-no" : "pn-rev";
+    const share = ro || b.settled ? (d.share === "" ? "" : `<span>${esc(d.share)}% of the board</span>`)
+      : `<input type="number" data-f="share" min="1" max="100" aria-label="Share of the board, percent" value="${esc(d.share)}"><span>% of the board</span>`;
+    const shape = take?.width && take?.height ? ` style="aspect-ratio:${+take.width}/${+take.height}"` : "";
+    box.innerHTML = `
+      <div class="pn-top"><span class="pn-id">${esc(pid)}</span>
+        <input type="text" class="pn-title${p.title ? "" : " pn-empty"}" data-f="title" aria-label="Panel title" placeholder="Panel title" value="${esc(p.title || "")}" ${ro ? "disabled" : ""}>
+        <span class="pn-share">${share}</span><button type="button" class="pn-btn" data-f="close">Close</button></div>
+      <div class="pn-notice" data-f="band"></div>
+      <div class="pn-body"><div class="pn-l">
+        ${take ? `<button type="button" class="pn-pic" data-f="look" aria-label="View full size"${shape}><img src="/api/specs/${b.id}/candidates/${
+            encodeURIComponent(take.candidate_id)}/image?size=md" alt="${esc(p.title || pid)}"><span class="pn-zoom">${ZOOM}</span></button>`
+          : `<div class="pn-pic pn-none"><b>No take yet</b><span>${isNew ? "Save this panel to generate a take" : "Generate one in Panels"}</span></div>`}
+        <div class="pn-under">${take ? `<span class="pn-state ${tone}">${esc(word)}</span><span class="pn-dim">${esc(takeName(take.candidate_id))}</span>` : ""}
+          <span class="pn-sp"></span>${isNew || !b.locked ? "" : `<button type="button" class="pn-txt" data-f="to-panels">Open in Panels</button>`}</div>
+        <section class="pn-cam" aria-label="Camera" data-f="camera"></section>
+      </div><div class="pn-r">
+        <section class="pn-sec pn-s1" aria-label="Description"><div class="pn-head"><h2 class="pn-h">Description</h2><span class="pn-sp"></span>${
+          ro || isNew ? "" : `<button type="button" class="pn-txt" data-f="tell">Refine with AI</button>`}</div>${ro
+          ? `<p>${esc(p.purpose || "")}</p>`
+          : `<textarea class="pn-area" data-f="purpose" rows="3" aria-label="Description" placeholder="Describe what the panel shows">${esc(p.purpose || "")}</textarea>`}</section>
+        <section class="pn-sec pn-s2" aria-label="Must be included"><div class="pn-head"><h2 class="pn-h">Must be included</h2><span class="pn-dim" data-f="n-must"></span></div>
+          <div data-f="must"></div>${ro ? "" : `<div data-f="adder"><div class="pn-add"><span class="pn-plus">${PLUS}</span>
+            <input type="text" data-f="add" data-k="add" placeholder="Add an object" autocomplete="off" aria-label="Add an object that must be included"></div></div>`}</section>
+        <section class="pn-sec pn-s3" aria-label="Must exclude"><div class="pn-head"><h2 class="pn-h">Must exclude</h2><span class="pn-dim" data-f="n-exclude"></span></div>
+          <div data-f="excluded"></div>${ro ? "" : `<div class="pn-add"><span class="pn-plus">${PLUS}</span>
+            <input type="text" data-f="exclude" placeholder="Add an exclusion" autocomplete="off" aria-label="Add an exclusion"></div>`}</section>
+        ${b.bible?.exists ? `<section class="pn-sec pn-s4" aria-label="Design languages" data-f="languages"></section>` : ""}
+      </div></div>
+      ${ro ? "" : `<div class="pn-foot" data-f="foot"></div>`}`;
+    drawBand(); drawCamera(); drawObjects(); drawExcluded(); drawLanguages();
+    if (!ro) first = now();
+    drawFoot();
+    if (isNew) askCamera();
   };
 
-  const drawScope = () => {
-    const host = $("[data-f=pscope]", box);
-    if (!host) return;
-    host.classList.toggle("ovr", owns);
-    const env = fieldNow(b, "environments")[0];
-    host.innerHTML = !owns ? `<div class="fgroup"><span class="f-label k f-verb">Design languages ${
-        ro ? "" : `<button type="button" class="text-act" data-f="own">Change for this panel</button>`}</span>
-        <div class="pscope-now">${esc([fieldNow(b, "design_languages").join(", ") || "None", env].filter(Boolean).join(" · "))
-          } <span class="pscope-same">(same as the scene)</span></div></div>` : `
-      <div class="fgroup"><span class="f-label k f-verb">Design languages, this panel only ${
-        ro ? "" : `<button type="button" class="text-act" data-f="disown">Use the scene’s</button>`}</span>
-        <div class="chips">${b.bible.design_languages.map(n => `<button type="button" class="vchip k${
-          (p.design_languages || []).includes(n) ? " set" : ""}" data-plang="${esc(n)}" ${off}>${esc(n)}</button>`).join("")}</div></div>
-      <div class="fgroup"><span class="f-label k">Environment, this panel only</span>
-        <select data-f="penv" aria-label="Panel environment" ${off}><option value="">Same as the scene</option>${
-          [...new Set([...environmentsOf(b).names, ...(p.environment ? [p.environment] : [])])].map(n =>
-            `<option value="${esc(n)}"${p.environment === n ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
-  };
-
-  const drawFoot = () => {
-    const foot = $(".pop-foot", box);
-    if (!foot) return;
-    foot.innerHTML = (ask ? `<span class="note" role="alert">${esc(ask.text)}</span>
-        <button type="button" class="ghost" data-f="ask-go">${esc(ask.go)}</button>` : "")
-      + (ask?.keep ? `<button type="button" class="ghost" data-f="ask-keep">Keep it</button>`
-                   : `<button type="button" class="primary" data-f="save">Save</button>`);
-  };
-  const question = q => { ask = q; drawFoot(); };
-  const unsaved = then => question({ text: "Your changes aren’t saved.",
-    go: "Close without saving", then });
-  const leave = then => { if (dirty()) { unsaved(then); return; } quit(); then?.(); };
-
-  const save = async () => {
-    read();
-    const btn = $("[data-f=save]", box);
-    if (btn.disabled) return;
-    btn.disabled = true;
-    try {
-      await putSheet(b, () => withPanel(b, d));
-      quit();
-      await rereadSheet(b);
-    } catch (err) {
-      btn.disabled = false;
-      question(err.status === 409
-        ? { text: "This breakdown was changed somewhere else, so nothing was saved.",
-            go: "Show the newer one", then: async () => {
-              await rereadSheet(b);
-              openPanelDetails(b, isNew ? null : pid);
-            } }
-        : { text: err.message, go: "Close without saving" });
+  const removeRow = key => {
+    const list = includedRows(p.required_objects, d.rows), i = list.findIndex(m => m.key === key), m = list[i];
+    if (m.n >= 0) p.required_objects.splice(m.n, 1);
+    // An object's evidence goes with it, unless the same name is still listed.
+    if (m.n < 0 || !has(m.name)) {
+      const gone = new Set(m.rows.map(x => x.i));
+      d.rows = d.rows.filter((x, n) => !gone.has(n));
     }
+    open = "";
+    drawObjects();
+    ($$(".pn-ico", at("must"))[i] || at("add")).focus();
+    closeLists();
+    changed();
+    askCamera();
   };
 
-  return popUp({ url: isNew ? "new-panel" : `panel-${pid}`, label: "Panel details",
-    mayClose: () => { if (!dirty()) return true; unsaved(); return false; },
+  const acts = {
+    close: () => leave(),
+    save: () => { if (dirty()) save(); },
+    no: () => ask.no[1](), yes: () => ask.yes[1](),
+    delete: () => question({ text: `Delete panel ${pid}?`, no: ["Cancel", () => question(null, "delete")],
+      yes: ["Delete panel", async () => {
+        try { await deletePanel(b, pid); quit(); }
+        catch (err) { question({ text: err.message, no: ["Cancel", () => question(null, "delete")],
+          yes: ["Try again", () => acts.delete()] }, "no"); }
+      }, "pn-txt-red"] }, "no"),
+    withdraw, revise,
+    stay: () => { withdrawing = false; bandSays = ""; drawBand(); at("withdraw").focus(); },
+    "to-panels": () => leave(() => goToPanel(b.id, pid)),
+    look: () => openLightbox([{ caption: `${takeName(take.candidate_id)} — ${pid} ${take.width}×${take.height}`,
+      src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image` }], 0),
+    tell: () => scanScreenplayDialog({ specId: b.id, panelId: pid,
+      brief: at("purpose").value,
+      acceptBrief: text => { at("purpose").value = text; changed(); askCamera(); },
+      has: () => p.required_objects,
+      accept: (o, quote, inScript) => addObject(o, inScript ? quote : "") }),
+    own: () => { p.design_languages = [...fieldNow(b, "design_languages")]; drawLanguages(); changed(); },
+    disown: () => { delete p.design_languages; delete p.environment; drawLanguages(); changed(); },
+  };
+
+  return popUp({ url: isNew ? "new-panel" : `panel-${pid}`, label: "Panel details", bare: true,
+    home: isNew ? `#spec-editor [data-f="add-panel"]` : `[data-panel="${pid}"]`,
+    mayClose: () => {
+      // Escape puts away what is open before it closes the window.
+      if (window.event?.type === "keydown") {
+        if (closeLists()) return false;
+        if (ask) { question(null, "save"); return false; }
+        if (withdrawing) { acts.stay(); return false; }
+      }
+      if (!dirty()) return true;
+      unsaved();
+      return false;
+    },
     mount: (host, close) => {
       box = host; quit = close;
-      const cam = b.cameras[pid] || {};
-      const light = [...new Set([...(b.bible?.atmospheres || []),
-        ...(p.time_of_day && !TIMES_OF_DAY.includes(p.time_of_day) ? [p.time_of_day] : [])])];
-      const lit = t => `<option value="${esc(t)}"${p.time_of_day === t ? " selected" : ""}>${esc(t)}</option>`;
-      box.innerHTML = `<div class="pop-body"><aside class="pop-side">
-          <div class="made-frame${take ? "" : " made-empty"}">${take
-            ? `<button type="button" class="pop-pic" data-f="look" aria-label="Open this picture at full size"><img src="/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image" alt=""></button>`
-            : `<span class="made-none k">NO TAKE YET</span>`}</div>
-          ${take ? `<p class="k ${take.status === "APPROVED" ? "st-ok" : "st-hold"}">${
-            esc(take.candidate_id)} · ${esc(take.status)} · ${take.width} × ${take.height}</p>` : ""}
-          ${fixed ? `<p class="kb">Frozen by its approved take.</p>` : ""}
-          ${held && !fixed ? `<p class="kb">Carried from the locked revision.</p>
-            <div><button type="button" class="verb" data-f="revise">Also revise</button></div>` : ""}
-          ${isNew || !b.locked ? "" : `<div><button type="button" class="verb" data-f="to-panels">Open in 04 Panels</button></div>`}
-          <div><button type="button" class="verb" data-f="ev-link"></button></div></aside>
-        <div class="panel-card">
-          <div class="head"><span class="pid-badge k">${esc(pid)}</span>
-            <input type="text" data-f="title" aria-label="Panel title" placeholder="Panel title" value="${esc(p.title || "")}" ${off}>
-            ${HAS_PANEL_LIGHT.includes(fieldNow(b, "board_type")) ? `<span class="alloc ptod-wrap"><select data-f="ptod" aria-label="Light" ${off}>
-              <option value="">— light —</option><optgroup label="Time of day">${TIMES_OF_DAY.map(lit).join("")}</optgroup>
-              <optgroup label="Atmosphere studies (Bible)">${light.map(lit).join("")}</optgroup></select></span>` : ""}
-            <span class="alloc"><input type="number" class="kb" data-f="share" min="1" max="100" aria-label="Share of the board, percent" value="${esc(d.share)}" ${ro || b.settled ? "disabled" : ""}><span class="unit k">%</span></span>
-            ${ro || isNew ? "" : `<button type="button" class="danger" data-f="delete" aria-label="Delete panel">${TRASH}</button>`}</div>
-          <div class="fgroup"><span class="f-label k f-verb">Purpose ${ro || isNew ? ""
-            : `<button type="button" class="text-act" data-f="tell">Tell me about this panel</button>`}</span>
-            <textarea data-f="purpose" aria-label="Purpose" rows="2" placeholder="The production question this panel answers" ${off}>${esc(p.purpose || "")}</textarea></div>
-          ${cameraRow("pcam", p, cam, ro)}
-          <div class="two-col"><div class="fgroup"><span class="f-label k">Required objects</span><div class="chips" data-f="chips"></div>
-              ${ro ? "" : `<div><button type="button" class="ghost" data-f="add-object">Add object</button></div>`}</div>
-            <div class="fgroup"><span class="f-label k">Forbidden objects</span>
-              <textarea data-f="forbidden" aria-label="Forbidden objects" rows="2" placeholder="comma-separated…" ${off}>${esc((p.forbidden_objects || []).join(", "))}</textarea></div></div>
-          ${b.bible?.exists ? `<div class="pscope" data-f="pscope"></div>` : ""}
-        </div>
-        <section class="pev" aria-label="Evidence"><div class="step-head"><span class="step-label mono k">EVIDENCE</span>
-          <span class="step-meta mono k" data-f="ev-count"></span></div><div data-f="ev"></div></section></div>
-        ${ro ? "" : `<div class="pop-foot"></div>`}`;
-      askCamera = wireCameraRow("pcam", box, () => { read(); return p; });
-      drawScope(); drawObjects(); drawFoot();
-      if (!ro) first = now();
+      draw();
 
       box.addEventListener("input", e => {
-        const { row, c } = e.target.dataset;
-        if (row !== undefined) { d.rows[+row].row[c] = e.target.value;
-          if (c === "source") citeFrom(e.target); }
-        if (ask) question(null);
+        const t = e.target, { row, c, f } = t.dataset;
+        if (c === "source") { d.rows[+row].row.source = t.value; drawCites(t); }
+        else if (f === "title") t.classList.toggle("pn-empty", !t.value);
+        else if (f === "add") { drawSuggestions(); return; }
+        else if (f === "exclude" && t.value.includes(",")) addExclusions();
+        else if (f === "lens-mm") p.camera_lens = t.value.trim() ? `${t.value.trim()}MM` : "";
+        changed();
       });
-      // The words choose the automatic framing, so new words ask again.
       box.addEventListener("change", e => {
-        if (["title", "purpose"].includes(e.target.dataset.f)) askCamera();
+        const t = e.target, { row, c, f, axis } = t.dataset;
+        // The words choose the automatic framing, so new words ask again.
+        if (f === "title" || f === "purpose") askCamera();
+        else if (axis) setAxis(axis, t.value);
+        else if (f === "grammar") { p.cinematography = t.value; p.camera_recipe = ""; askCamera(); }
+        else if (f === "framing") { p.camera_recipe = t.value; askCamera(); }
+        else if (f === "light") p.time_of_day = t.value;
+        else if (f === "env") p.environment = t.value;
+        else if (c === "evidence_class" || c === "status") { d.rows[+row].row[c] = t.value; drawObjects(); }
+        else return;
+        changed();
       });
-      // An approved reference can be cited by picking it.
-      const citeFrom = input => {
-        const cell = input.closest(".ev-src"), t = input.value.trim().toLowerCase();
-        $(".cite-list", cell)?.remove();
-        const hits = !t ? [] : b.refs.filter(r => r.status === "APPROVED"
-          && `${r.id} ${r.role} ${r.notes || ""}`.toLowerCase().includes(t)).slice(0, 8);
-        if (!hits.length) return;
-        const list = document.createElement("div");
-        list.className = "cite-list";
-        list.innerHTML = hits.map(r => `<button type="button">${esc(`${r.id} — ${r.role}`)}</button>`).join("");
-        list.onmousedown = e => {
+      box.addEventListener("keydown", e => {
+        const f = e.target.dataset?.f, list = $(".pn-sug", box);
+        if (e.key === "Enter" && f === "add") {
           e.preventDefault();
-          const hit = e.target.closest("button");
-          if (!hit) return;
-          input.value = d.rows[+input.dataset.row].row.source = hit.textContent;
-          list.remove();
-        };
-        input.onblur = () => list.remove();
-        cell.append(list);
-      };
-
-      box.addEventListener("click", async e => {
+          const typed = e.target.value.trim();
+          if (typed && !has(typed))
+            pickObject(objectsOf(b).find(x => lowered(x.name) === lowered(typed))?.name || typed);
+        } else if (e.key === "Enter" && f === "exclude") { e.preventDefault(); addExclusions(); }
+        else if (list && ["ArrowDown", "ArrowUp"].includes(e.key) && (f === "add" || list.contains(e.target))) {
+          e.preventDefault();
+          const all = [at("add"), ...$$("button", list)].filter(Boolean);
+          all[all.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+        }
+      });
+      box.addEventListener("focusin", e => {
+        if (e.target.dataset?.f === "add" && !$(".pn-sug", at("adder"))) drawSuggestions();
+      });
+      box.addEventListener("focusout", e => {
+        if (e.target.dataset?.f === "exclude") addExclusions();
+        const list = $(".pn-sug", box);
+        if (list && !list.parentElement.contains(e.relatedTarget)) list.remove();
+      });
+      box.addEventListener("click", e => {
+        if (e.target.dataset?.f === "add" && !$(".pn-sug", at("adder"))) drawSuggestions();
         const t = e.target.closest("button");
         if (!t) return;
-        const f = t.dataset.f;
-        if (t.dataset.drop !== undefined) {
-          const [gone] = p.required_objects.splice(+t.dataset.drop, 1);
-          d.rows = d.rows.filter(x => String(x.row.object || "").toLowerCase() !== gone.toLowerCase());
-          drawObjects();
-          askCamera();
-        } else if (t.dataset.refOf !== undefined) {
-          const o = p.required_objects[+t.dataset.refOf], ref = referenceFor(b, o);
+        const x = t.dataset;
+        if (x.open) { open = open === x.open ? "" : x.open; drawObjects(); }
+        else if (x.drop) removeRow(x.drop);
+        else if (x.pick !== undefined) pickObject(x.pick);
+        else if (x.cite !== undefined) {
+          d.rows[+x.cite].row.source = t.textContent;
+          closeLists(); drawObjects(); changed();
+          $(`[data-k="source${x.cite}"]`, box)?.focus();
+        } else if (x.mine !== undefined) { addRow(p.required_objects[+x.mine]); drawObjects(); changed(); }
+        else if (x.refOf !== undefined) {
+          const o = p.required_objects[+x.refOf], ref = referenceFor(b, o);
           if (ref) leave(() => openReference(ref.name));
           else addReferenceDialog({ head: "PROP_REFERENCE", title: o }, { approve: true, onDone: async () => {
             b.refs = await api("/api/references");
             drawObjects();
           } });
-        } else if (f === "add-object") openAddObject(b, has, o => { if (addObject(o)) askCamera(); });
-        else if (t.dataset.unrow !== undefined) { d.rows.splice(+t.dataset.unrow, 1); drawEvidence(); }
-        else if (t.dataset.rowFor) { addRow(t.dataset.rowFor); drawEvidence(); }
-        else if (t.dataset.plang) t.classList.toggle("set");
-        else if (f === "own" || f === "disown") {
-          read();
-          owns = f === "own";
-          drawScope();
-        } else if (f === "save") save();
-        else if (f === "delete") question({ text: "Delete this panel?", go: "Delete panel", keep: true,
-          then: () => deletePanel(b, pid).catch(err => toast(err.message, true)) });
-        else if (f === "ask-keep") question(null);
-        else if (f === "ask-go") { const then = ask.then; quit(); then?.(); }
-        else if (f === "to-panels") leave(() => goToPanel(b.id, pid));
-        else if (f === "ev-link") $(".pev", box).scrollIntoView({ block: "start",
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        else if (f === "look") openLightbox([{ caption: `${take.candidate_id} — ${pid} (${take.status}) ${take.width}×${take.height}`,
-          src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image` }], 0);
-        else if (f === "tell") scanScreenplayDialog({ specId: b.id, panelId: pid,
-          brief: $("[data-f=purpose]", box).value,
-          acceptBrief: text => { $("[data-f=purpose]", box).value = text; },
-          has: () => p.required_objects, accept: o => addObject(o) });
-        else if (f === "revise") {
-          if (!(await askConfirm(`Revise ${pid} in this revision`,
-            "This panel joins the revision — editable here from now on, and the board will ask for a new take for its slot. Recorded in the revision's journal.",
-            "Also revise"))) return;
-          try {
-            await api(`/api/specs/${b.id}/revision-scope`, { method: "POST", json: { panel_id: pid } });
-            quit();
-            await rereadSheet(b);
-            openPanelDetails(b, pid);
-          } catch (err) { toast(err.message, true); }
-        }
-        if (ask && t.dataset.refOf === undefined && f !== "save" && f !== "delete" && f !== "to-panels" && f !== "ask-go") question(null);
+        } else if (x.allow !== undefined) {
+          p.forbidden_objects.splice(+x.allow, 1);
+          drawExcluded(); changed();
+          ($$("[data-allow]", box)[+x.allow] || at("exclude")).focus();
+        } else if (x.hand) { switchCamera(x.hand === "1"); changed(); }
+        else if (x.plang) {
+          const list = p.design_languages ||= [], i = list.indexOf(x.plang);
+          if (i < 0) list.push(x.plang); else list.splice(i, 1);
+          drawLanguages(); changed();
+        } else acts[x.f]?.();
       });
     } });
 }

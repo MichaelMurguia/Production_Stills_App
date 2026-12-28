@@ -141,8 +141,8 @@ class ALockIsNotAFreeze(unittest.TestCase):
 
     def test_a_frozen_or_carried_panel_has_no_save_and_no_delete(self):
         self.assertIn("ro = fixed || held", SHEET)
-        self.assertIn('${ro ? "" : `<div class="pop-foot"></div>`}', SHEET)
-        self.assertIn('${ro || isNew ? "" : `<button type="button" class="danger" data-f="delete"', SHEET)
+        self.assertIn('${ro ? "" : `<div class="pn-foot" data-f="foot"></div>`}', SHEET)
+        self.assertIn('${isNew ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete"', SHEET)
 
     def test_a_frozen_panels_trash_says_why_instead_of_offering(self):
         got = run("""const draw = more => panelCardHtml(sheet({ asking: "P01", ...more }),
@@ -177,7 +177,7 @@ class ClosingAsksFirst(unittest.TestCase):
         follow = APP[APP.index("function modalsFollowUrl"):]
         self.assertIn("_mayClose", follow[:follow.index("\n}\n")])
         self.assertIn("if (!mayClose || mayClose()) done(null)", SHEET)
-        self.assertIn("Your changes aren’t saved.", SHEET)
+        self.assertIn("You have unsaved changes.", SHEET)
 
     def test_leaving_the_page_with_unsaved_scene_details_asks(self):
         self.assertIn('addEventListener("beforeunload"', SHEET)

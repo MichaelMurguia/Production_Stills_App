@@ -2,7 +2,7 @@
 
 Text pins over app.js in the tests/test_camera.py style: the revise
 modal posts the scope, carried rows are read-only with their stated chip
-and Also revise act, and stage 05 speaks the unit's provenance grammar.
+and Add to revision act, and stage 05 speaks the unit's provenance grammar.
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ class CarriedRowPins(unittest.TestCase):
 
     def test_the_header_states_the_scope(self):
         self.assertRegex(JS, r"REVISES \$\{\s*spec\.revision_scope\.revised\.length\} OF")
-        self.assertIn("Carried from the locked revision.", JS)
-        self.assertIn('data-f="revise">Also revise', JS)
+        self.assertIn("This panel is not part of the current revision.", JS)
+        self.assertIn('data-f="revise">Add to revision', JS)
         self.assertIn("/revision-scope", JS)
 
 

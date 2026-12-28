@@ -85,7 +85,7 @@ with no blank option for the always-concrete axes.
 | Surface | Prefix | Blank? | Persists |
 |---|---|---|---|
 | **Camera grammar card** — leads the Look Interview (`index.html` step 1, `#cam-default-row`) | `dcam` | no — always concrete (the production default) | POST `/api/camera-defaults` on change |
-| **Breakdown sheet editor** — a per-panel row | `pcam` | `— from bible —` | serialised into the panel on sheet save (`...readCameraFields("pcam", row)`) |
+| **Panel details** on Scene Breakdowns | `data-axis` | `Any`, for the view | saved with the panel (`openPanelDetails` in `breakdown.js`) |
 | **Panels workbench** — inline between-takes control | `cam` | `— from bible —` | POST `/panels/{id}/camera` on change; disabled when a take is approved |
 
 The lens select adds a **Custom…** option that reveals an inline `type=number`

@@ -1552,13 +1552,13 @@ def _refuse_carried(spec: dict, panel_id: str) -> None:
     file forever — the stored scope is what the unit's panel floors trust,
     so it must always match what actually happened to the panels. The way
     to change a carried panel is a newer revision that declares it
-    revised (or 'Also revise' while this one is a draft)."""
+    revised (or 'Add to revision' while this one is a draft)."""
     scope = spec.get("revision_scope")
     if scope and panel_id in (scope.get("carried") or []):
         raise PermissionError(
             f"{panel_id} is carried read-only in "
             f"{spec.get('specification_id')} — it is not part of this "
-            "revision. Use 'Also revise' (while a draft) or a new revision "
+            "revision. Use 'Add to revision' (while a draft) or a new revision "
             "to change it.")
 
 
@@ -2277,7 +2277,7 @@ def revise_spec(spec_id: str, revise_panels: list[str] | None = None) -> dict:
 
 @writes
 def upgrade_revision_panel(spec_id: str, panel_id: str) -> dict:
-    """'Also revise this panel' — a carried panel joins the revision.
+    """'Add to revision' — a carried panel joins the revision.
     DRAFT-only, one-way, journaled: the stored scope is what the panel
     floors trust, so it only ever moves toward 'revised'."""
     spec = get_spec(spec_id)
@@ -2318,9 +2318,9 @@ def _carried_panel_violation(spec_id: str, incoming: dict) -> str | None:
             continue
         if pid not in inc_by_id:
             return (f"{pid} is carried read-only in this revision and cannot "
-                    "be removed — use 'Also revise' first")
+                    "be removed — use 'Add to revision' first")
         if (json.dumps(inc_by_id[pid], sort_keys=True)
                 != json.dumps(src_by_id[pid], sort_keys=True)):
             return (f"{pid} is carried read-only in this revision — use "
-                    "'Also revise' to edit it")
+                    "'Add to revision' to edit it")
     return None

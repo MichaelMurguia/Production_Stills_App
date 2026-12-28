@@ -224,14 +224,15 @@ choice in each is made for you: the production's cinematography, and the
 framing that suits what the panel says. Change either and the camera follows.
 
 - **Angle**: Eye level, Low, High, Bird's-eye, Worm's-eye.
-- **View**: which side of the subject the camera sees, or free.
+- **View**: which side of the subject the camera sees, or Any.
 - **Lens**: 18, 24, 35, 50, 85 or 135 mm, or **Custom…** for any other.
 - **Tilt**: Level or Dutch.
-- **Shot**: Aerial, Extreme wide, Wide, Medium, Close, Extreme close, Macro, Micro.
+- **Shot size**: Aerial, Extreme wide, Wide, Medium, Close, Extreme close, Macro, Micro.
 
-Tick **Override** to set those five yourself. Cinematography and Framing then
-switch off: the render uses your camera, and the cinematography still gives the
-light and mood. Untick it to go back.
+Choose **Manual** to set those five yourself. The render then uses your camera,
+and the cinematography still gives the light and mood. **Automatic** goes back,
+and switching between the two loses nothing. On **Panels** the same switch is a
+checkbox called **Override**.
 
 The controls are in **Panel details** and in step 03 of **Panels**. A panel with
 an approved take is frozen.
@@ -306,13 +307,16 @@ picture stays. **Previous image** swaps back.
 **Scene details** holds the description, the place and time of day, design
 languages, atmosphere, forbidden elements, lessons and open questions.
 
-**Panel details** holds one panel: its purpose, camera, light, required and
-forbidden objects, share of the board, and its evidence.
+**Panel details** holds one panel: its picture and camera on the left, and its
+description, what must be included, what must be excluded and its design
+languages on the right. **Refine with AI** rereads the scene with your notes and
+suggests changes; nothing changes until you accept one.
 
-**Required objects.** Green means the library has a reference for it. Click the
-name to open that reference; what you change there is used by the next render.
-Click one that is not green to add a reference. **Add object** lists what this
-scene names, and its search covers the whole library.
+**Must be included** lists each object with the script line behind it. Click one
+to see its source and open its reference; what you change there is used by the
+next render. An object with no reference offers **Add reference image**. Click
+**Add an object** to see what this scene names, or type to search the whole
+library. **Must exclude** works the same way: type and press Enter.
 
 **Nothing changes until you press Save.** Closing a panel with unsaved
 changes asks you first. Scene details keep what you typed while the app is
@@ -320,16 +324,18 @@ open, and the card says `NOT SAVED`. If the breakdown was changed somewhere else
 the meantime, your save is refused and what you typed stays on screen.
 
 **Evidence** says why each object may exist, and it sits with the panel that
-needs the object. An object you add yourself is marked `USER_DIRECTED` and
-`PASS`. The model marks its own guesses `HOLD`. Read the citation, and if you
-agree, set `PASS` yourself.
+needs the object. An object you add yourself reads **Added by you**. The model
+puts its own guesses **On hold**. Read the evidence, and if you agree, set the
+status to **Include**. On a locked breakdown the evidence is a record and cannot
+be edited, except on objects you have just added.
 
 **Approve & lock.** `CANNOT LOCK` lists what is missing: a required object
 without a `PASS` row, panel shares that do not add up to 100%, an empty
 citation, or too many weak guesses.
 
-**After locking**, a panel with an approved take is frozen. The others can
-still be edited and saved. **Unlock & edit** is refused while any approved
+**After locking**, a panel with an approved take is frozen. **Withdraw approval**
+in Panel details sends the take back to review, without rejecting it, and the
+panel can be edited again. The others can still be edited and saved. **Unlock & edit** is refused while any approved
 take or board depends on the breakdown. **Delete** in the list removes a
 breakdown with its takes and scene image, and is refused for the same reason.
 

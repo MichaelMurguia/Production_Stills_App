@@ -9962,28 +9962,26 @@ async function photoTrayModal(s, onDone) {
 function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null,
                                 brief = "" }) {
   const ov = document.createElement("div");
-  ov.className = "modal-scrim";
+  ov.className = "modal-scrim sb";
+  const back = document.activeElement;
   ov.innerHTML = `
-    <div class="modal scan-modal" role="dialog" aria-modal="true">
-      <div class="modal-title">Tell me about ${esc(panelId)}</div>
-      <p class="modal-body">Any info provided will be considered during script
-      rescan. What comes back is a proposal — the brief, and what the panel must
-      show. Nothing changes until you accept it.</p>
-      <label class="modal-field">In your own words
-        <textarea data-f="ask" rows="5" placeholder="e.g. this should feel like the last moment before a door closes forever — Sal is still talking, the chamber is open, and Tom has just come out of the dark"></textarea>
-      </label>
-      <div class="modal-actions" style="margin-top:10px">
+    <div class="modal scan-modal" role="dialog" aria-modal="true" aria-label="Refine with AI">
+      <div class="modal-title">Refine ${esc(panelId)} with AI</div>
+      <p class="modal-body">Add your notes. The AI rereads the scene and suggests changes for you to accept or skip.</p>
+      <textarea data-f="ask" rows="4" aria-label="Your notes" placeholder="Your notes"></textarea>
+      <div class="modal-actions">
         <button class="ghost" data-f="open-sp"
           title="Open the screenplay in a new tab to read or copy from it">Open screenplay ↗</button>
         <span style="flex:1"></span>
         <button class="ghost" data-f="cancel">Cancel</button>
-        <button class="primary" data-f="go">Consider this</button>
+        <button class="primary" data-f="go">Get suggestions</button>
       </div>
       <div data-f="busy"></div>
       <div data-f="out"></div>
     </div>`;
   document.body.append(ov);
-  const close = () => { document.removeEventListener("keydown", onKey); ov.remove(); };
+  const close = () => { document.removeEventListener("keydown", onKey); ov.remove();
+    if (back?.isConnected) back.focus({ preventScroll: true }); };
   const onKey = e => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   ov.addEventListener("click", e => { if (e.target === ov) close(); });
@@ -10019,22 +10017,22 @@ function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null
       const findHtml = (f, i) => `
         <div class="scan-find" data-i="${i}">
           <span class="scan-from mono ${f.from === "screenplay" ? "sp" : "dir"}">${
-            f.from === "screenplay" ? "THE SCREENPLAY SAYS" : "FROM WHAT YOU SAID"}</span>
+            f.from === "screenplay" ? "From the script" : "From your notes"}</span>
           <div class="scan-detail">${esc(f.detail)}</div>
           ${f.quote ? `<blockquote class="scan-quote">${esc(f.quote)}</blockquote>` : ""}
           ${f.object ? `<button type="button" class="ghost" data-add="${esc(f.object)}"
             data-quote="${esc(f.quote)}">+ ${esc(f.object)}</button>`
-            : `<span class="mini mono">CONTEXT — NOTHING TO ADD</span>`}
+            : `<span class="mini mono">Context only</span>`}
         </div>`;
       const briefHtml = (r.brief && acceptBrief && r.brief.trim() !== String(brief).trim())
         ? `<div class="scan-brief">
-             <span class="scan-from mono dir">PROPOSED BRIEF</span>
+             <span class="scan-from mono dir">Suggested description</span>
              <div class="scan-detail">${esc(r.brief)}</div>
              ${r.brief_reason ? `<p class="mini">${esc(r.brief_reason)}</p>` : ""}
-             <button type="button" class="ghost" data-f="use-brief">Use this brief</button>
+             <button type="button" class="ghost" data-f="use-brief">Use this description</button>
            </div>` : "";
       if (!briefHtml && !r.finds.length) {
-        out.innerHTML = `<div class="report"><b>Nothing to propose</b>
+        out.innerHTML = `<div class="report"><b>No suggestions</b>
           <p class="mini">${esc(r.note || "The scene and what you said did not add anything this panel is missing.")}</p>
           ${head}</div>`;
         go.disabled = false;
@@ -10048,7 +10046,7 @@ function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null
       const useBrief = $("[data-f=use-brief]", out);
       if (useBrief) useBrief.onclick = async () => {
         useBrief.disabled = true;
-        try { await acceptBrief(r.brief); useBrief.textContent = "✓ brief updated"; }
+        try { await acceptBrief(r.brief); useBrief.textContent = "✓ Description updated"; }
         catch (err) { useBrief.disabled = false; toast(err.message, true); }
       };
 
@@ -10059,8 +10057,8 @@ function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null
           // The quote travels WITH the object: a screenplay-sourced object
           // is SCRIPT_EXPLICIT evidence against that line, a directed one
           // is USER_DIRECTED. Which it is was decided server-side.
-          const added = await accept(b.dataset.add, b.dataset.quote || "");
-          b.textContent = added ? `✓ ${b.dataset.add}` : "already required";
+          const added = await accept(b.dataset.add, b.dataset.quote || "", !!r.anchor?.matched);
+          b.textContent = added ? `✓ ${b.dataset.add}` : "Already included";
         } catch (err) {
           b.textContent = prev;
           b.disabled = false;
@@ -10071,11 +10069,11 @@ function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null
       $$("[data-add]", out).forEach(b => {
         if (already.includes(b.dataset.add.toLowerCase())) {
           b.disabled = true;
-          b.textContent = `already required · ${b.dataset.add}`;
+          b.textContent = `Already included · ${b.dataset.add}`;
         }
       });
       go.disabled = false;
-      go.textContent = "Consider again";
+      go.textContent = "Get more suggestions";
     } catch (err) {
       busy.done();
       out.innerHTML = `<div class="report fail">${esc(err.message)}</div>`;
@@ -12431,7 +12429,7 @@ async function renderBoardPanels(specId) {
             <button type="button" class="verb" data-f="scan-scene"
               ${frozen ? "disabled" : ""} title="${frozen
                 ? "An approved take was painted from this panel. Withdraw it first to change what the panel says."
-                : "Say anything about this panel — a question, a correction, a feeling, a paste from elsewhere — and the screenplay scene behind it is read again against what you said. One text call, no render; nothing changes until you accept a proposal."}">Tell me about this panel</button>
+                : "Say anything about this panel — a question, a correction, a feeling, a paste from elsewhere — and the screenplay scene behind it is read again against what you said. One text call, no render; nothing changes until you accept a proposal."}">Refine with AI</button>
             <button type="button" class="verb" data-f="brief-edit"
               ${frozen ? "disabled" : ""} title="${frozen
                 ? "An approved take was painted from this brief. Reject it first to change what the panel asks for."
@@ -14040,11 +14038,11 @@ async function renderBoardPanels(specId) {
       note.innerHTML = `<b class="mono">CARRIED — NOT IN THIS REVISION</b>
         <p style="margin:6px 0 0">This revision declared ${esc(p.id)} unchanged, so it is locked
         here — its approved take keeps flowing to the board. To work it in this
-        revision, use <b>Also revise</b> on the Breakdowns tab.</p>`;
+        revision, use <b>Add to revision</b> in Panel details on Scene Breakdowns.</p>`;
       card.prepend(note);
       for (const f of ["generate", "prose", "compcheck", "brief-edit", "cam-open"]) {
         const b = $(`[data-f=${f}]`, card);
-        if (b) { b.disabled = true; b.title = "Carried — not in this revision; Also revise it on the Breakdowns tab first."; }
+        if (b) { b.disabled = true; b.title = "Carried — not in this revision. Add it to the revision in Panel details first."; }
       }
     }
     return card;
@@ -14135,7 +14133,7 @@ async function renderBoardPanels(specId) {
 
   const railMark = pid => {
     if (carriedRail.has(pid))
-      return '<span class="rail-mark none" title="Carried — not in this revision; its approved take flows to the board. Also revise it on the Breakdowns tab to work it here.">CARRIED</span>';
+      return '<span class="rail-mark none" title="Carried — not in this revision; its approved take flows to the board. Add it to the revision in Panel details to work it here.">CARRIED</span>';
     const st = slotStatus[pid];
     const n = candidates.filter(c => c.panel_id === pid).length;
     if (st === "TOO_SMALL") return '<span class="rail-mark bad">SIZE</span>';
