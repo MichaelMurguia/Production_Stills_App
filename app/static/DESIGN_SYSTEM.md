@@ -140,14 +140,14 @@ Labels only on the page. "Scene" is the screenplay's word: "34 scenes", scene he
 | Reference | Plate, anchor, asset |
 | To review | Hold, candidate |
 | Look | Style anchor, rendering style |
-| Generate | Paint, render |
+| Render, for a panel. Generate, for everything else | Paint |
 | Approved | Locked, signed off, settled, frozen, confirmed |
 
 - Names lead, written the way a person writes them: "Pump station, flooded". Codes go in Details.
-- Buttons start with a verb and name the thing: "Generate 12 panels".
+- Buttons start with a verb and name the thing: "Render 12 panels".
 - After an act, a few words: "Bible saved".
-- When something fails, say what stopped and what to press: "The image service did not answer." Generate again.
-- What comes next is written as a job: "Generate panel 2 larger". Not "Panel P02 rendered 3136×1344px into a 3479×795px slot".
+- When something fails, say what stopped and what to press: "The image service did not answer." Try again.
+- What comes next is written as a job: "Render panel 2 larger". Not "Panel P02 rendered 3136×1344px into a 3479×795px slot".
 - Examples come from no particular film: "200 years into the future", "Rural Ohio", "A Mars colony".
 - Sentence case. No exclamation marks, no "I", no emoji, no dashes joining two thoughts.
 

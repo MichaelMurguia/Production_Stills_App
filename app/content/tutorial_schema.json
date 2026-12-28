@@ -189,7 +189,7 @@
     { "name": "specs.table", "selector": "#spec-table",
       "label": "Stage 03 — the breakdown list" },
 
-    { "name": "boards.picker", "selector": ".pp-scene",
+    { "name": "boards.picker", "selector": "#scene-bar",
       "label": "Stage 04 — breakdown picker" },
     { "name": "boards.panels", "selector": "#panels-page",
       "label": "Stage 04 — the panels workbench" },

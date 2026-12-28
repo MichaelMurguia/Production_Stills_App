@@ -34,13 +34,162 @@ const HAS_SETTING = ["SCENE", "LOCATION", "LIGHTING_STUDY"];
 const HAS_PANEL_LIGHT = ["LOCATION", "LIGHTING_STUDY"];
 const TRASH = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 5h12M7 5V3h4v2M4.5 5l.7 10h7.6l.7-10M7.5 8v4.5M10.5 8v4.5"></path></svg>`;
 
+/* ------------------------------------------------ prepare and render */
+
+/* Scene Breakdowns and Panels are two jobs on the same panels (2026-12-28).
+   One bar serves both. It stands outside the page, so it cannot move when
+   the user goes from one to the other. Both pages show the same scene:
+   opening one here or there writes both `openSpec` and `boardSpec`. A draft
+   has nothing to render, so beside one Panels keeps its last approved scene. */
+
+let barScenes = null;          // every breakdown, as /api/specs last gave them
+const markedPanel = {};        // "production/spec" -> the panel last worked on
+let prepareNext = null;        // { pid } to open in Prepare: a panel, or null for a new one
+const ROAD_ARROW = way => `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${
+  way === "left" ? "M17 7H2M8 1L2 7l6 6" : "M1 7h15M10 1l6 6-6 6"}"/></svg>`;
+const markOf = specId => markedPanel[`${tabProduction}/${specId}`] || "";
+
+// Where the user is, on both pages. No panel: Palette and Materials have no card.
+function markPanel(specId, pid) {
+  markedPanel[`${tabProduction}/${specId}`] = pid || "";
+  if (pid) {
+    const pick = boardRoomSel[specId] ??= uiGet("roomSel", {})[specId] || {};
+    pick.panel = pid;
+    persistRoomSel();
+  }
+  $$("#spec-editor .pwrap").forEach(w =>
+    w.classList.toggle("sel", !!pid && !!$(`[data-panel="${pid}"]`, w)));
+}
+
+// A panel's state, said the same way on both pages.
+function stateOfPanel(specId, spec, takes, slots, pid) {
+  const all = takes.filter(c => c.panel_id === pid);
+  if (takesUnderway[`${specId}/${pid}`]?.length) return ["gen", "Rendering"];
+  if (all.some(c => c.status === "APPROVED"))
+    return slots?.[pid]?.status === "TOO_SMALL" ? ["warn", "Too small"] : ["ok", "Approved"];
+  if ((spec.revision_scope?.carried || []).includes(pid)) return ["", "Not in revision"];
+  if (all.some(c => c.status !== "REJECTED")) return ["rev", "To review"];
+  return all.length ? ["no", "Rejected"] : ["", "No take yet"];
+}
+
+function drawBar() {
+  const host = $("#scene-bar");
+  if (!host) return;
+  const prep = activeView === "specs";
+  host.hidden = !prep && activeView !== "boards";
+  if (host.hidden) return;
+  const from = prep ? openSheetNow : panelRoom;
+  const id = prep ? (drafting ? "" : uiGet("openSpec", "")) : panelRoom?.id || uiGet("boardSpec", "");
+  const all = barScenes || [], here = all.find(s => s.specification_id === id);
+  // What the page itself holds is newer than the list.
+  // While it loads, the other page's copy of the same scene stands in.
+  const now = [from, openSheetNow, panelRoom].find(x => x?.id === id);
+  if (here && now) { here.subject = now.spec.subject; if (now === openSheetNow) here.locked = !!now.locked; }
+  const list = prep ? all : all.filter(s => s.locked), draft = prep && !!here && !here.locked;
+  const seg = now && now.spec.panels.map(p => stateOfPanel(id, now.spec, now.takes, now.slots, p.id)[0]);
+  const ok = seg?.filter(x => x === "ok" || x === "warn").length;
+  const job = (key, on, title, says, no = false) => `<button type="button" class="sw-s${on ? " on" : no ? " no" : ""}"
+    data-bar="${key}" data-k="bar-${key}" ${on ? `aria-current="page"` : ""} ${no ? `aria-disabled="true"` : ""}>${
+    !on && key === "prepare" ? ROAD_ARROW("left") : ""}<span class="sw-t"><b>${title}</b><span${no ? ` class="sw-amber"` : ""}>${says}</span></span>${
+    !on && !no && key === "render" ? ROAD_ARROW("right") : ""}</button>`;
+  const name = s => `${s.subject || s.specification_id}${revOf(s) > 1 ? `, revision ${revOf(s)}` : ""}${s.locked ? "" : ", draft"}`;
+  drawOver(host, `<div class="sw-two" role="group" aria-label="Prepare or render panels">${
+      job("prepare", prep, "Prepare panels", "Say what each shot needs")}${
+      job("render", !prep, "Render panels", draft ? "Approve the breakdown first" : "Make takes, pick the shot", draft)}</div>
+    <div class="sw-r">${list.length ? `<select class="sw-sel" data-bar="scene" data-k="bar-scene" aria-label="Scene">${
+        here ? "" : `<option value="">Choose a scene</option>`}${list.map(s =>
+        `<option value="${esc(s.specification_id)}"${s === here ? " selected" : ""}>${esc(name(s))}</option>`).join("")}</select>` : ""}${
+      prep && list.length && !here ? `<span class="sw-say">or pick one in the script below</span>` : ""}${
+      seg && !draft ? `<div class="sw-p"><span class="sw-bar" aria-hidden="true">${
+        seg.map(x => `<i class="${x}"></i>`).join("")}</span><span>${ok} of ${seg.length} approved</span></div>` : ""}
+      <span class="sw-sp"></span>${draft ? `<button type="button" class="sw-b sw-main" data-bar="approve" data-k="bar-approve">Approve breakdown</button>` : ""}${
+      here ? `<button type="button" class="sw-b" data-bar="add" data-k="bar-add">Add panel</button>` : ""}</div>`);
+  placeBar();
+}
+
+// It stays in view under whatever above it stays in view.
+function placeBar() {
+  const host = $("#scene-bar");
+  if (!host || host.hidden) return;
+  const stuck = el => el && getComputedStyle(el).position === "sticky" ? el.offsetHeight : 0;
+  host.style.top = `${stuck($("header")) + stuck($("nav#nav"))}px`;
+}
+
+function bindBar() {
+  const host = $("#scene-bar"), prep = () => activeView === "specs";
+  host.addEventListener("click", e => {
+    const b = e.target.closest("button[data-bar]"), what = b?.dataset.bar;
+    if (!what || b.getAttribute("aria-disabled") || b.getAttribute("aria-current")) return;
+    if (what === "prepare") showView("specs");
+    else if (what === "render") showView("boards");
+    else if (what === "approve") { if (openSheetNow) openSceneDetails(openSheetNow, { approve: true }); }
+    else if (!prep()) toPrepare(null);
+    else if (openSheetNow) openPanelDetails(openSheetNow, null);
+  });
+  host.addEventListener("change", e => {
+    const id = e.target.value;
+    if (!id) return;
+    if (prep()) { openSpecEditor(id, { move: true }); return; }
+    moreOpen = askOpen = false; noteEdit = null;
+    uiSet("boardSpec", id);
+    uiSet("openSpec", id);
+    syncUrl(true);
+    loadRoom(id);
+  });
+  const size = new ResizeObserver(placeBar);
+  size.observe($("header"));
+  size.observe($("nav#nav"));
+}
+
+// A window that closes steps back in the address. Go on once that has happened.
+async function windowsClosed() {
+  for (let i = 0; i < 100; i++) {
+    await new Promise(r => setTimeout(r, i ? 10 : 0));
+    if (!_modals.length && !_modalBacking) return;
+  }
+}
+
+// To Render, on this panel.
+async function toRender(specId, pid) {
+  await windowsClosed();
+  markPanel(specId, pid);
+  uiSet("boardSpec", specId);
+  uiSet("openSpec", specId);
+  return showView("boards");
+}
+
+// To Prepare, with this panel's details open. No panel: a new one.
+function toPrepare(pid) {
+  prepareNext = { pid };
+  return showView("specs");
+}
+
+// A take finished while the user was preparing: its card shows it.
+async function refreshTakes(specId) {
+  const b = openSheetNow;
+  if (activeView !== "specs" || b?.id !== specId) return;
+  const takes = await api(`/api/specs/${encodeURIComponent(specId)}/candidates`).catch(() => null);
+  if (!Array.isArray(takes) || openSheetNow !== b) return;
+  b.takes = takes;
+  drawSheet(b);
+}
+
+/* What the way from a panel to Render is called. Null on a draft. */
+function roadWord(b, pid) {
+  if (!b.locked) return null;
+  if (isFrozen(b, pid)) return "Go to Renders";
+  if (b.carried.has(pid)) return "Open in Render panels";
+  return b.takes.some(c => c.panel_id === pid) ? "Go to Renders" : "Render this panel";
+}
+
 /* ---------------------------------------------------------- the document */
 
 async function readSheet(id) {
-  const [got, subjects, refs, cands, image] = await Promise.all([
+  const [got, subjects, refs, cands, image, map] = await Promise.all([
     api(`/api/specs/${id}`), api("/api/subjects"), api("/api/references"),
     api(`/api/specs/${id}/candidates`).catch(() => []),
     api(`/api/specs/${id}/scene-image`),
+    api(`/api/specs/${id}/slot-map`).catch(() => null),
     loadCinemaStyles(), loadCameraRecipes()]);
   const takes = Array.isArray(cands) ? cands : [];
   const approved = takes.filter(c => c.status === "APPROVED");
@@ -48,6 +197,7 @@ async function readSheet(id) {
   const { spec, locked } = got;
   return {
     id, spec, locked, version: got.version, subjects, refs, takes, frozen, image,
+    slots: Object.fromEntries((map?.slots || []).map(s => [s.panel_id, s])),
     key: `${tabProduction}/${id}`,
     bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
     cameras: got.cameras || {},
@@ -240,9 +390,12 @@ function tickStep(b, s, on) {
 
 /* ---------------------------------------------------------- on the page */
 
-async function openSpecEditor(specId, { move = false } = {}) {
+/* `arrive`: the page was just opened, so it stands still at the panel the
+   user was on instead of sliding to the top of the breakdown. */
+async function openSpecEditor(specId, { move = false, arrive = false } = {}) {
   uiSet("openSpec", specId);
   syncUrl(true);
+  drawBar();
   let b;
   try { b = await readSheet(specId); }
   catch (err) {
@@ -252,18 +405,36 @@ async function openSpecEditor(specId, { move = false } = {}) {
   }
   if (uiGet("openSpec", "") !== specId || !$("#spec-editor")) return;
   openSheetNow = b;
+  if (b.locked) uiSet("boardSpec", specId);
   underScript("sheet");
-  scriptView?.open(specId);
   drawSheet(b);
   watchImage(b);
   MODAL_OPENERS["scene-details"] = () => openSceneDetails(b);
   for (const p of panelsOf(b))
     MODAL_OPENERS[`panel-${p.id}`] = () => openPanelDetails(b, p.id);
-  requestAnimationFrame(() => toSheetTop($("#spec-editor")));
-  if (move) {
-    const first = scriptView?.scenes.find(x => x.spec_id === specId);
-    if (first) scriptView.goLine(first.line);
-  }
+  MODAL_OPENERS["new-panel"] = () => openPanelDetails(b, null);
+  pointScript(b, move);
+  if (!arrive) requestAnimationFrame(() => toSheetTop($("#spec-editor")));
+  else if (!toCard(markOf(specId))) toSheetTop($("#spec-editor"), false);
+  const next = prepareNext;
+  prepareNext = null;
+  if (next) openPanelDetails(b, next.pid);
+}
+
+function pointScript(b, move) {
+  scriptView?.open(b.id);
+  const first = move && scriptView?.scenes.find(x => x.spec_id === b.id);
+  if (first) scriptView.goLine(first.line);
+}
+
+// Put a panel's card in the middle of what is in view, and the keyboard on it.
+function toCard(pid) {
+  const card = pid && $(`#spec-editor [data-panel="${pid}"]`);
+  if (!card) return false;
+  const at = card.parentElement.getBoundingClientRect(), top = $("#scene-bar").getBoundingClientRect().bottom;
+  scrollBy({ top: at.top - top - Math.max(24, (innerHeight - top - at.height) / 2), behavior: "instant" });
+  card.focus({ preventScroll: true });
+  return true;
 }
 
 // Read it again after a save, and redraw it if it is still the one open.
@@ -402,18 +573,20 @@ function panelCardHtml(b, p) {
   const ask = b.asking !== p.id ? "" : fixed || held ? `
       <div class="pask" role="alert"><span class="pb-t">${esc(p.id)} is frozen</span>
         <span class="pa-d">${fixed
-          ? "Its take is approved. Withdraw that approval in 04 Panels to delete it."
+          ? "Its take is approved. Withdraw that approval in Render panels to delete it."
           : "It is carried from the locked revision."}</span>
         <span class="pa-b"><button type="button" class="ghost" data-keep>OK</button></span></div>` : `
       <div class="pask" role="alert"><span class="pb-t">Delete ${esc(p.id)}?</span>
         <span class="pa-d">${title}</span>
         <span class="pa-b"><button type="button" class="danger" data-delete="${esc(p.id)}">Delete</button>
           <button type="button" class="ghost" data-keep>Keep it</button></span></div>`;
-  return `<div class="pwrap">
+  const road = roadWord(b, p.id);
+  return `<div class="pwrap${markOf(b.id) === p.id ? " sel" : ""}">
     <button type="button" class="pcard${take ? "" : " blank"}" data-panel="${esc(p.id)}"
       aria-label="Panel details, ${esc(p.id)}, ${title}">${face}</button>
     <button type="button" class="ptrash" data-trash="${esc(p.id)}"
-      aria-label="Delete panel ${esc(p.id)}" title="Delete panel">${TRASH}</button>${ask}</div>`;
+      aria-label="Delete panel ${esc(p.id)}" title="Delete panel">${TRASH}</button>${road ? `
+    <button type="button" class="pgo" data-road="${esc(p.id)}" aria-label="${road}, ${esc(p.id)}">${road}${ROAD_ARROW("right")}</button>` : ""}${ask}</div>`;
 }
 
 function drawSheet(b) {
@@ -446,13 +619,13 @@ function drawSheet(b) {
       <span class="step-label mono k">PANELS</span>
       <span class="step-meta mono k">${list.length} · ${okCount} APPROVED${cites.demoted
         ? ` · <span class="step-meta-alert">${cites.demoted} OF ${cites.claimed} CITATIONS NOT FOUND · HELD</span>` : ""}</span>
-      <span class="step-acts">${locked ? `<button type="button" class="verb" data-f="to-panels">04 Panels</button>` : ""}
-        ${ticksOf(b).panels
+      <span class="step-acts">${ticksOf(b).panels
           ? `<button type="button" class="step-confirmed mono k" data-f="untick" title="Unconfirm">✓ CONFIRMED</button>`
           : `<button type="button" class="verb" data-f="tick">Confirm</button>`}</span></div>
       <div class="pgrid">${list.map(p => panelCardHtml(b, p)).join("")}
         <button type="button" class="pcard padd" data-f="add-panel">+ Add panel</button></div></section>`;
   host.replaceChildren(panel);
+  drawBar();
   panel.onclick = e => {
     const hit = k => e.target.closest(`[data-${k}]`);
     const act = hit("f")?.dataset.f;
@@ -462,6 +635,7 @@ function drawSheet(b) {
       $(`[data-trash="${pid}"]`)?.focus(); }
     else if (hit("delete")) deletePanel(b, hit("delete").dataset.delete)
       .catch(err => toast(err.message, true));
+    else if (hit("road")) toRender(b.id, hit("road").dataset.road);
     else if (hit("panel")) openPanelDetails(b, hit("panel").dataset.panel);
     else if (act === "scene") openSceneDetails(b);
     else if (act === "make") makeImage(b);
@@ -470,7 +644,6 @@ function drawSheet(b) {
       .then(x => showImage(b, x), err => toast(err.message, true));
     else if (act === "add-panel") openPanelDetails(b, null);
     else if (act === "close-sheet") closeBreakdown();
-    else if (act === "to-panels") goToPanel(b.id, null);
     else if (act === "tick" || act === "untick") { tickStep(b, "panels", act === "tick"); drawSheet(b); }
     else if (act === "lock-unlock") unlockSheet(b);
   };
@@ -494,17 +667,6 @@ async function unlockSheet(b) {
     await rereadSheet(b);
     return true;
   } catch (err) { toast(err.message, true); return false; }
-}
-
-// Selecting a panel on the workbench is roomSel.panel.
-function goToPanel(specId, pid) {
-  if (pid) {
-    boardRoomSel[specId] = { ...(boardRoomSel[specId] || uiGet("roomSel", {})[specId] || {}),
-                             panel: pid };
-    persistRoomSel();
-  }
-  uiSet("boardSpec", specId);
-  showView("boards");
 }
 
 /* ----------------------------------------------------------- the pop-ups */
@@ -550,7 +712,9 @@ function popUp({ url, label, mayClose = null, mount, bare = false, home = "" }) 
   });
 }
 
-function openSceneDetails(b) {
+/* `approve`: opened to approve the breakdown, so it opens at that step and
+   closes once it is done. */
+function openSceneDetails(b, { approve = false } = {}) {
   return popUp({ url: "scene-details", label: "Scene details", mount: (box, close) => {
     const off = b.settled ? "disabled" : "";
     const val = f => esc(fieldNow(b, f));
@@ -653,10 +817,10 @@ function openSceneDetails(b) {
           <div class="scope-carry" data-f="carry"></div>
           ${spec.design_languages ? "" : `<p class="mini mono k">INFERRED · NOT SAVED</p>`}` })}
         ${seqStep({ n: "05", label: "APPROVE &amp; LOCK", verbs: `
-          ${allFixed ? "" : `<button type="button" class="primary" data-f="save">Save</button>
+          ${allFixed ? "" : `<button type="button" class="${approve && !locked ? "ghost" : "primary"}" data-f="save">Save</button>
           <button type="button" class="ghost" data-f="validate">Validate</button>`}
           ${locked ? `<button type="button" class="danger" data-f="unlock">Unlock &amp; edit</button>`
-                   : `<button type="button" class="ghost" data-f="approve">Approve &amp; lock</button>`}`,
+                   : `<button type="button" class="${approve ? "primary" : "ghost"}" data-f="approve">Approve &amp; lock</button>`}`,
           body: `<div data-f="foot"></div><div data-f="report"></div>` })}
         </div></div>`;
       $(".pop-scroll", box).scrollTop = top;
@@ -692,6 +856,7 @@ function openSceneDetails(b) {
           "Locking mints the spec hash every candidate is judged against.", "Approve & lock"))) return;
         if (!(await saveScene(b))) return;
         await api(`/api/specs/${b.id}/approve`, { method: "POST" });
+        uiSet("boardSpec", b.id);
         updateBand();
         toast(`${b.id} approved and locked`);
       },
@@ -729,6 +894,7 @@ function openSceneDetails(b) {
         const report = await act();
         await rereadSheet(b);
         if (!box.isConnected) return;
+        if (approve && b.locked) { close(); return; }
         draw();
         if (typeof report === "string") $("[data-f=report]", box).innerHTML = report;
       } catch (err) {
@@ -742,6 +908,11 @@ function openSceneDetails(b) {
       } finally { busy = false; }
     };
     draw();
+    if (approve) requestAnimationFrame(() => {
+      const all = $(".pop-scroll", box);
+      if (all) all.scrollTop = all.scrollHeight;
+      $("[data-f=approve]", box)?.focus({ preventScroll: true });
+    });
   } });
 }
 
@@ -868,6 +1039,7 @@ function openPanelDetails(b, panelId) {
   const isNew = !panelId;
   const pid = panelId || nextPanelId(b);
   if (!isNew && !panelsOf(b).some(p => p.id === pid)) return;
+  if (!isNew) markPanel(b.id, pid);
   let fixed, held, ro, canCite, take, d, p, cam, first, box, quit;
   let ask, open, turn = 0, busy = false, withdrawing, bandSays;
   let hand, auto, custom;             // the camera each side of the switch had
@@ -908,23 +1080,28 @@ function openPanelDetails(b, panelId) {
   const now = () => { read(); return saysSame({ ...d, share: String(d.share) }); };
   const dirty = () => !ro && (now() !== first || !!at("exclude").value.trim());
   const mark = () => {
-    const btn = $("[data-f=save]", box);
-    if (!btn) return;
-    const on = !!ask || dirty();
-    btn.classList.toggle("pn-off", !on);
-    btn.setAttribute("aria-disabled", String(!on));
+    const changed = dirty(), set = (btn, on) => {
+      btn?.classList.toggle("pn-off", !on);
+      btn?.setAttribute("aria-disabled", String(!on));
+    };
+    set($("[data-f=save]", box), changed);
+    const road = $("[data-f=road]", box);
+    set(road, changed || !isNew);
+    if (road) $("span", road).textContent = changed || isNew ? "Save and render" : roadWord(b, pid);
   };
 
-  /* ---- the bottom bar: Delete and Save, or a question ---- */
+  /* ---- the bottom bar: Delete, Save and the way to Render, or a question ---- */
   const drawFoot = () => {
-    if (ro) return;
     const verb = (f, [label, , cls = ""]) =>
       `<button type="button" class="pn-btn ${cls}" data-f="${f}">${esc(label)}</button>`;
     at("foot").innerHTML = ask
       ? `<span class="pn-ask" role="alert">${esc(ask.text)}</span><span class="pn-sp"></span>${
           verb("no", ask.no)}${verb("yes", ask.yes)}`
-      : `${isNew ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete">Delete panel</button>`}
-        <span class="pn-sp"></span><button type="button" class="pn-btn pn-main" data-f="save">Save</button>`;
+      : `${isNew || ro ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete">Delete panel</button>`}
+        <span class="pn-sp"></span>${ro ? "" : `<button type="button" class="pn-btn" data-f="save">Save</button>`}${b.locked
+          ? `<button type="button" class="pn-btn pn-main pn-road" data-f="road"><span></span>${ROAD_ARROW("right")}</button>`
+          : `<span class="pn-gate">Approve the breakdown to render this panel</span>
+             <button type="button" class="pn-btn pn-main" data-f="approve">Approve breakdown</button>`}`;
     mark();
   };
   const question = (q, focus) => { ask = q; drawFoot(); if (focus) at(focus)?.focus(); };
@@ -942,6 +1119,7 @@ function openPanelDetails(b, panelId) {
     if (!p.environment) delete p.environment;
     try {
       await putSheet(b, () => withPanel(b, d));
+      markPanel(b.id, pid);
       await rereadSheet(b);
       quit();
       then?.();
@@ -1259,9 +1437,8 @@ function openPanelDetails(b, panelId) {
       <div class="pn-body"><div class="pn-l">
         ${take ? `<button type="button" class="pn-pic" data-f="look" aria-label="View full size"${shape}><img src="/api/specs/${b.id}/candidates/${
             encodeURIComponent(take.candidate_id)}/image?size=md" alt="${esc(p.title || pid)}"><span class="pn-zoom">${ZOOM}</span></button>`
-          : `<div class="pn-pic pn-none"><b>No take yet</b><span>${isNew ? "Save this panel to generate a take" : "Generate one in Panels"}</span></div>`}
-        <div class="pn-under">${take ? `<span class="pn-state ${tone}">${esc(word)}</span><span class="pn-dim">${takeName(b, take)}</span>` : ""}
-          <span class="pn-sp"></span>${isNew || !b.locked || b.inPanels ? "" : `<button type="button" class="pn-txt" data-f="to-panels">Open in Panels</button>`}</div>
+          : `<div class="pn-pic pn-none"><b>No take yet</b><span>${b.locked ? "Render this panel to make the first one" : "Approve the breakdown first"}</span></div>`}
+        <div class="pn-under">${take ? `<span class="pn-state ${tone}">${esc(word)}</span><span class="pn-dim">${takeName(b, take)}</span>` : ""}</div>
         <section class="pn-cam" aria-label="Camera" data-f="camera"></section>
       </div><div class="pn-r">
         <section class="pn-sec pn-s1" aria-label="Description"><div class="pn-head"><h2 class="pn-h">Description</h2><span class="pn-sp"></span>${
@@ -1276,7 +1453,7 @@ function openPanelDetails(b, panelId) {
             <input type="text" data-f="exclude" placeholder="Add an exclusion" autocomplete="off" aria-label="Add an exclusion"></div>`}</section>
         ${b.bible?.exists ? `<section class="pn-sec pn-s4" aria-label="Design languages" data-f="languages"></section>` : ""}
       </div></div>
-      ${ro ? "" : `<div class="pn-foot" data-f="foot"></div>`}`;
+      <div class="pn-foot" data-f="foot"></div>`;
     drawBand(); drawCamera(); drawObjects(); drawExcluded(); drawLanguages();
     if (!ro) first = now();
     drawFoot();
@@ -1311,7 +1488,13 @@ function openPanelDetails(b, panelId) {
       }, "pn-txt-red"] }, "no"),
     withdraw, revise,
     stay: () => { withdrawing = false; bandSays = ""; drawBand(); at("withdraw").focus(); },
-    "to-panels": () => leave(() => goToPanel(b.id, pid)),
+    // Never on without the change: a save that fails keeps the window open.
+    road: () => {
+      const go = () => toRender(b.id, pid);
+      if (dirty()) save(go);
+      else if (!isNew) { quit(); go(); }
+    },
+    approve: () => leave(async () => { await windowsClosed(); openSceneDetails(b, { approve: true }); }),
     look: () => openLightbox([{ caption: `${takeName(b, take)} — ${pid} ${take.width}×${take.height}`,
       src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image` }], 0),
     tell: () => scanScreenplayDialog({ specId: b.id, panelId: pid,

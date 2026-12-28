@@ -497,3 +497,6 @@ delta as new instructions.
   goes in the repo or a release: if a folder sync brings it back, delete it.
 - `panels-page-addendum.zip` / `panels-page-addendum/` (ADDENDUM, design, mocks) —
   implemented 2026-12-28, over the bundle above. The same goes for it.
+- `prepare-and-render-addendum.zip` / `prepare-and-render/` (ADDENDUM_2, design,
+  mocks) — implemented 2026-12-28, over the bundles above. The same goes for it.
+  Michael changed one label: "Go to its takes" is **Go to Renders**.

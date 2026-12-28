@@ -307,6 +307,18 @@ Enforced by: `app/static/panels.js::async function makeTake`, `app/static/panels
 
 Tested by: `tests/test_panels_screen.py`, `tests/test_panels_page_server.py`
 
+## 31. Prepare and Render are two sides of one panel
+
+Scene Breakdowns and Panels always show the same scene, and going from one to
+the other keeps the user on the same panel. The way to Render saves the panel
+first, and a save that is refused keeps the user where they are with what they
+typed. A draft renders nothing: the bar says to approve it first. Beside a
+draft, Panels keeps the last approved scene, and its tab still opens (rule 22).
+
+Enforced by: `app/static/breakdown.js::function drawBar`, `app/static/breakdown.js::function markPanel`, `app/static/breakdown.js::async function toRender`, `app/static/breakdown.js::function roadWord`
+
+Tested by: `tests/test_prepare_and_render.py`
+
 ---
 
 ## The dev key-guard

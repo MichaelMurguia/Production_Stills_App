@@ -15,7 +15,7 @@ SHEET = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
 APP = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 
 STUBS = """
-const addEventListener = () => {};
+const addEventListener = () => {}, tabProduction = "p", boardRoomSel = {}, takesUnderway = {};
 let ticks = {}, confirmAnswer = true;
 const uiGet = (k, d) => ticks[k] || d, uiSet = (k, v) => { ticks[k] = v; };
 const askConfirm = async () => confirmAnswer;
@@ -141,8 +141,8 @@ class ALockIsNotAFreeze(unittest.TestCase):
 
     def test_a_frozen_or_carried_panel_has_no_save_and_no_delete(self):
         self.assertIn("ro = fixed || held", SHEET)
-        self.assertIn('${ro ? "" : `<div class="pn-foot" data-f="foot"></div>`}', SHEET)
-        self.assertIn('${isNew ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete"', SHEET)
+        self.assertIn('${ro ? "" : `<button type="button" class="pn-btn" data-f="save">Save</button>`}', SHEET)
+        self.assertIn('${isNew || ro ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete"', SHEET)
 
     def test_a_frozen_panels_trash_says_why_instead_of_offering(self):
         got = run("""const draw = more => panelCardHtml(sheet({ asking: "P01", ...more }),

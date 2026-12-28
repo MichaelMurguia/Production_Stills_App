@@ -37,6 +37,7 @@ const $ = () => null, $$ = () => [], toast = t => toasts.push(t), updateBand = (
 const api = async (url, o = {}) => { sent.push([url, o]); return answer(url, o); };
 const providerUsable = (s, v) => !!s.engines?.[v]?.ok;
 const sendsPlates = (s, v) => s.engines?.[v]?.plates !== false;
+const drawBar = () => {}, refreshTakes = async () => {}, markPanel = () => {};
 const swatchNotes = n => JSON.parse(n || "{}");
 """
 ROOM = """
@@ -56,7 +57,7 @@ const ref = (id, role, more = {}) => ({ id, role, status: "APPROVED", ...more })
 
 def run(body):
     pulled = "".join(_const(n) for n in ("esc", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
-                                         "wordIn", "normName", "nameWords", "namesPhrase"))
+                                         "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW"))
     code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert got.returncode == 0, got.stderr[:1500]
@@ -76,7 +77,7 @@ class WhatTheListSays(unittest.TestCase):
           room({ takes: takes("APPROVED") }); takesUnderway["S1/P01"] = [{ id: "new-1" }];
           return [...all, panelState("P01")[1]];""")
         self.assertEqual(got, ["No take yet", "Rejected", "To review", "Not in revision",
-                               "Not in revision", "Approved", "Generating"])
+                               "Not in revision", "Approved", "Rendering"])
 
     def test_a_panel_left_alone_shows_its_earlier_picture(self):
         got = run("""room({ older: [{ candidate_id: "A", panel_id: "P01", status: "APPROVED" },
@@ -120,7 +121,7 @@ class WhatEachStateOffers(unittest.TestCase):
           room({ settings: { ...none, engines: { gpt: { configured: true, last_test: { ok: false, detail: "Expired <key>" } } } } });
           const c = box(); room({ settings: none, takes: takes("CANDIDATE") });
           return [a, b, c, box()];""")
-        self.assertIn("Connect one to generate takes.", got[0])
+        self.assertIn("Connect one to render takes.", got[0])
         self.assertIn("this session is hiding it", got[1])
         self.assertIn("GPT Image 2 needs attention", got[2])
         self.assertIn("did not pass its last test", got[2])
@@ -264,7 +265,7 @@ class WhileATakeIsBeingMade(unittest.TestCase):
         got = run(self.HOLD + """room({ takes: takes("CANDIDATE", "CANDIDATE") }); newTake(); await wait();
           const a = box(), strip = stripHtml("P01"); showTake("S1", "P01", "C1");
           const b = box(); done({ candidate_id: "C3" }); return [a, strip, b, shownTake("P01").candidate_id];""")
-        self.assertIn("Generating take 3", got[0])
+        self.assertIn("Rendering take 3", got[0])
         self.assertNotIn("Stop waiting", got[0])
         self.assertRegex(got[1], r'data-id="new-1"[^>]*aria-current="true"')
         self.assertRegex(got[2], r'data-act="approve" data-k="approve" >')
@@ -285,7 +286,7 @@ class WhileATakeIsBeingMade(unittest.TestCase):
         got = run(self.HOLD + """room({ takes: takes("CANDIDATE") }); newTake(); await wait();
           jobsOf("P01")[0].slow = true; const a = box(); roomActs.stop();
           return a;""")
-        self.assertIn("Still generating take 2", got)
+        self.assertIn("Still rendering take 2", got)
         self.assertIn("Stop waiting", got)
 
     def test_a_failed_take_gives_the_place_back(self):
@@ -313,7 +314,7 @@ class WhatWentWrong(unittest.TestCase):
 
     def test_the_rest_is_plain_with_the_original_beside_it(self):
         got = self.card("generation failed: 503 UNAVAILABLE. {'error': {'code': 503}}")
-        self.assertEqual((got["title"], got["text"]), ("Take 5 didn’t generate", "Gemini is busy right now."))
+        self.assertEqual((got["title"], got["text"]), ("Take 5 didn’t render", "Gemini is busy right now."))
         self.assertIn("503 UNAVAILABLE", got["raw"])
 
     def test_a_failed_edit_always_says_it_was_the_edit(self):

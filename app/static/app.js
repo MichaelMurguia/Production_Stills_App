@@ -1281,6 +1281,8 @@ for (const navSel of ["#nav", "#tools-nav"]) {
   });
 }
 
+bindBar();
+
 const NO_MODEL_SENTENCE = "Everything past the screenplay runs on an AI "
   + "model, and none is connected yet.";
 /* The dev loop blanks stored credentials so a mis-click cannot spend, and
@@ -1596,6 +1598,7 @@ async function showView(name, { push = true } = {}) {
   delete document.body.dataset.pdItem;
   activeView = name;
   uiSet("view", name);
+  $("#scene-bar").hidden = !["specs", "boards"].includes(name);
   syncUrl(push);
   _roleCtx = null;  // suggestion sources refresh per navigation
   $$("#tools-nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
@@ -9998,9 +10001,25 @@ function newSpecId(place, taken) {
 async function renderSpecs(openId = null) {
   useTemplate("tpl-specs");
   const page = $("#main .view");
+  openSheetNow = scriptView = null;
+  // The script takes a moment. The bar and the panels do not wait for it.
+  const want = drafting || sessionStorage.getItem("scriptAt") ? ""
+    : openId || uiGet("openSpec", "") || "";
+  underScript(want ? "sheet" : "list");
+  drawBar();
+  const listed = api("/api/specs").then(list => {
+    barScenes = list;
+    if (page.isConnected) drawBar();
+    return list;
+  });
+  const opened = listed.then(async list => {
+    if (!want || !page.isConnected || !list.some(x => x.specification_id === want)) return false;
+    await openSpecEditor(want, { arrive: true });
+    return true;
+  });
   const [state, script, specs] = await Promise.all([
     api("/api/state").catch(() => null), api("/api/screenplay/scenes"),
-    api("/api/specs"), fillNarrativeSelect($("#spec-model"))]);
+    listed, fillNarrativeSelect($("#spec-model"))]);
   if (!page.isConnected) return;
   const mode = $("#spec-mode");
   mode.value = uiGet("specMode", "CANON_EXTRACTION");
@@ -10022,7 +10041,8 @@ async function renderSpecs(openId = null) {
   else if (noModel) say("NO AI MODEL", "Connect a model",
                         () => showView("settings"));
 
-  scriptView = null;
+  // It is drawn above the panels, so they are kept where they are.
+  const sheetAt = () => $("#spec-editor").getBoundingClientRect().top, was = sheetAt();
   if (script.available) {
     const key = tabProduction;
     scriptView = mountScript($("#spec-script"), {
@@ -10033,6 +10053,15 @@ async function renderSpecs(openId = null) {
     bindStageEmpty($("#spec-script"), "script");
   }
 
+  if (openSheetNow) {
+    pointScript(openSheetNow, true);
+    drawSheet(openSheetNow);
+    scrollBy({ top: sheetAt() - was, behavior: "instant" });
+  }
+  if (await opened) return;
+  if (!page.isConnected) return;
+  prepareNext = null;
+  if (want) { uiSet("openSpec", ""); syncUrl(); drawBar(); }
   listSpecs(specs);
   if (drafting) { showDrafting(); return; }
 
@@ -10047,11 +10076,8 @@ async function renderSpecs(openId = null) {
     const at = scriptView.scenes.find(s => (hint.location
       ? s.location === hint.location : s.line === hint.line));
     if (at) scriptView.goLine(at.line);
-    return;
+    drawBar();
   }
-  const remembered = openId || uiGet("openSpec", null);
-  if (remembered && specs.some(x => x.specification_id === remembered))
-    await openSpecEditor(remembered, { move: true });
 }
 
 function goToScript(at) {
@@ -10108,6 +10134,8 @@ function listSpecs(specs) {
 async function refreshSpecs(show = true) {
   const [specs, script] = await Promise.all([api("/api/specs"),
                                              api("/api/screenplay/scenes")]);
+  barScenes = specs;
+  drawBar();
   if (!$("#spec-list")) return;
   scriptView?.covered(Object.fromEntries(script.scenes.map(s => [s.line, s.spec_id])));
   if (show) listSpecs(specs);
@@ -10117,13 +10145,15 @@ async function refreshSpecs(show = true) {
 function closeBreakdown() {
   uiSet("openSpec", "");
   syncUrl(true);
+  openSheetNow = null;
+  drawBar();
   scriptView?.open(null);
   refreshSpecs().catch(err => toast(err.message, true));
 }
 
 function toSheetTop(el, smooth = true) {
   const head = $("header"), top = (getComputedStyle(head).position === "sticky"
-    ? head.offsetHeight : 0) + $("nav#nav").offsetHeight + 16;
+    ? head.offsetHeight : 0) + $("nav#nav").offsetHeight + $("#scene-bar").offsetHeight + 16;
   scrollTo({ top: scrollY + el.getBoundingClientRect().top - top,
     behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "smooth" : "auto" });
@@ -10131,6 +10161,7 @@ function toSheetTop(el, smooth = true) {
 
 function showDrafting() {
   underScript("reading");
+  drawBar();
   scriptView?.busy(true);
   $("#spec-reading [data-f=what]").textContent = drafting.page
     ? `${drafting.heading}, page ${drafting.page}` : drafting.heading;

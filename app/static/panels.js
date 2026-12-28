@@ -14,7 +14,7 @@ let acting = false;            // one act at a time
 
 // Which panel and take each breakdown was left on. Kept across reloads.
 const boardRoomSel = {};
-const persistRoomSel = () => uiSet("roomSel", boardRoomSel);
+const persistRoomSel = () => uiSet("roomSel", { ...uiGet("roomSel", {}), ...boardRoomSel });
 
 const takesUnderway = {};      // "<breakdown>/<panel>" → its jobs, { id, ctrl, slow }
 const takeTrouble = {};        // same key → { title, text, raw, open, again, verb, model, panel }
@@ -77,15 +77,7 @@ const keepDraft = (key, text) => {
 const STATE_WORDS = { APPROVED: ["ok", "Approved"], CANDIDATE: ["rev", "To review"],
                       REJECTED: ["no", "Rejected"] };
 const takeState = c => STATE_WORDS[c.status] || ["", sentence(String(c.status).toLowerCase())];
-function panelState(pid) {
-  if (jobsOf(pid).length) return ["gen", "Generating"];
-  if (tooSmall(pid)) return ["warn", "Too small"];
-  if (approvedOf(pid)) return ["ok", "Approved"];
-  if (heldPanel(pid)) return ["", "Not in revision"];
-  const all = takesOf(pid);
-  if (all.some(c => c.status !== "REJECTED")) return ["rev", "To review"];
-  return all.length ? ["no", "Rejected"] : ["", "No take yet"];
-}
+const panelState = pid => stateOfPanel(panelRoom.id, panelRoom.spec, panelRoom.takes, panelRoom.slots, pid);
 const tooSmall = pid => !!approvedOf(pid) && panelRoom.slots[pid]?.status === "TOO_SMALL";
 
 /* ------------------------------------------------------------ take settings */
@@ -234,14 +226,17 @@ async function renderBoards() {
   useTemplate("tpl-boards");
   const host = $("#panels-page");
   panelRoom = null;
+  scrollTo({ top: 0, behavior: "instant" });
   let list;
-  try { list = (await api("/api/specs")).filter(s => s.locked); }
+  drawBar();
+  try { barScenes = await api("/api/specs"); list = barScenes.filter(s => s.locked); }
   catch { if (host.isConnected) notLoaded(host, renderBoards); return; }
   if (!host.isConnected) return;
+  drawBar();
   if (!list.length) {
     host.innerHTML = `<div class="pp-e"><h1 class="pp-h1">No panels yet</h1>
       <p>Approve a scene breakdown, and its panels appear here.</p>
-      <button type="button" class="pp-b main" data-act="scenes">Go to Scene Breakdowns</button></div>`;
+      <button type="button" class="pp-b main" data-act="scenes">Prepare panels</button></div>`;
     $("[data-act=scenes]", host).onclick = () => showView("specs");
     return;
   }
@@ -249,6 +244,7 @@ async function renderBoards() {
   const was = uiGet("boardSpec", "");
   const id = list.some(s => s.specification_id === was) ? was : list[0].specification_id;
   if (id !== was) { uiSet("boardSpec", id); syncUrl(); }
+  uiSet("openSpec", id);
   host.innerHTML = `<div class="pp-e" role="status"><div class="pp-ring"></div><p>Loading panels</p></div>`;
   await loadRoom(id, list);
 }
@@ -295,9 +291,10 @@ async function loadRoom(specId, list = panelRoom?.list) {
   if (_routePanel) { _routePanel = ""; syncUrl(); }
 
   for (const k of Object.keys(MODAL_OPENERS)) if (k.startsWith("panel-")) delete MODAL_OPENERS[k];
-  for (const id of ids) MODAL_OPENERS[`panel-${id}`] = () => panelDetailsHere(id);
-  MODAL_OPENERS["new-panel"] = () => panelDetailsHere(null);
+  for (const id of ids) MODAL_OPENERS[`panel-${id}`] = () => toPrepare(id);
+  MODAL_OPENERS["new-panel"] = () => toPrepare(null);
   MODAL_OPENERS["take-settings"] = () => panelNow() && openTakeSettings();
+  if (fresh) markPanel(specId, DERIVED[pick.panel] ? "" : pick.panel);
   drawRoom();
   if (fresh) showInList();
 }
@@ -360,7 +357,7 @@ function drawRoom() {
   const host = $("#panels-page");
   if (!host || !panelRoom) return;
   const { spec } = panelRoom, on = roomPick().panel, p = panelNow();
-  const nOk = spec.panels.filter(x => approvedOf(x.id)).length;
+  drawBar();
   const thumb = (c, id, alt = "") => c
     ? `<span class="pp-th"><img src="${takeUrl(c, "thumb")}" alt="${alt}" loading="lazy"></span>`
     : `<span class="pp-th no">${esc(id)}</span>`;
@@ -368,13 +365,6 @@ function drawRoom() {
     <button type="button" class="pp-p" data-act="go" data-pid="${esc(id)}" data-k="go-${esc(id)}" aria-current="${on === id}">
       ${pic}<span><span class="pp-n">${esc(title)}</span><span class="pp-s ${tone}">${word}</span></span></button>`;
   drawOver(host, `<div class="pp-w">
-    <div class="pp-top"><select class="pp-scene" data-f="scene" data-k="scene" aria-label="Scene">${
-      panelRoom.list.map(s => `<option value="${esc(s.specification_id)}"${s.specification_id === panelRoom.id ? " selected" : ""}>${
-        esc(s.subject || s.specification_id)}${revOf(s) > 1 ? `, revision ${revOf(s)}` : ""}</option>`).join("")}</select>
-      <div class="pp-prog"><span class="pp-bar" aria-hidden="true">${
-        spec.panels.map(x => `<i class="${panelState(x.id)[0]}"></i>`).join("")}</span>
-        <span>${nOk} of ${spec.panels.length} approved</span></div>
-      <span class="pp-sp"></span>${textBtn("add", "Add panel")}</div>
     <div class="pp-room"><div class="pp-list" data-keep="list" role="group" aria-label="Panels">${
       spec.panels.map(x => {
         const c = approvedOf(x.id) || takesOf(x.id).at(-1) || olderTake(x.id);
@@ -384,7 +374,7 @@ function drawRoom() {
       <div class="pp-lh">Made from approved panels</div>${
       Object.entries(DERIVED).map(([id, name]) => {
         const c = approvedOf(id) || takesOf(id).at(-1);
-        const state = jobsOf(id).length ? ["gen", "Generating"]
+        const state = jobsOf(id).length ? ["gen", "Rendering"]
           : c ? takeState(c) : ["", "Not made yet"];
         return row(id, name, thumb(c, ""), state);
       }).join("")}</div>
@@ -413,15 +403,15 @@ function panelHtml(p) {
         ${own && moreOpen ? moreHtml(c) : ""}</div>
        ${own ? askedHtml(c) : ""}`
     : `<div class="pp-pic pp-none"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
-        wait ? `Generating take ${jobNo(p.id, wait)}` : "No take yet"}</b><br><span>${
+        wait ? `Rendering take ${jobNo(p.id, wait)}` : "No take yet"}</b><br><span>${
         wait ? (wait.slow ? "Taking longer than usual" : "Usually 30 to 120 seconds")
           : heldPanel(p.id) ? "" : "It will appear here"}</span></div></div>`;
   return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${
       small && own?.status === "APPROVED" && tooSmall(p.id) ? smallHtml(p.id) : ""}${stage}${stripHtml(p.id)}</div>
     <aside class="pp-r" aria-label="${esc(p.title || p.id)}"><div class="pp-i" data-keep="info">
       ${suggestionsHtml(p)}
-      <div class="pp-sec"><div class="pp-hr"><span class="pp-dim">${esc(p.id)}</span>${
-        textBtn("panel", approvedOf(p.id) ? "View panel" : "Edit panel")}</div>
+      <div class="pp-sec"><div class="pp-hr"><span class="pp-dim">${esc(p.id)}</span><button type="button" class="pp-b pp-back"
+        data-act="panel" data-k="panel">${ROAD_ARROW("left")}${approvedOf(p.id) ? "See how it was prepared" : "Prepare this panel"}</button></div>
         <h1 class="pp-h1">${esc(p.title || p.id)}</h1><p>${esc(p.purpose || "")}</p></div>
       ${must.length ? `<div class="pp-sec"><h2 class="pp-h2">Must be included</h2><ul class="pp-ul">${
         must.map(m => `<li>${esc(sentence(m))}</li>`).join("")}</ul></div>` : ""}
@@ -439,7 +429,7 @@ const smallHtml = pid => {
 const failHtml = bad => `<div class="pp-fail" role="alert"><div class="pp-hr"><p class="pp-q">${esc(bad.title)}</p>${
     textBtn("dismiss", "Dismiss")}</div><p>${esc(bad.text)}</p>
   ${bad.raw && bad.open ? `<p class="pp-dim">${esc(bad.raw)}</p>` : ""}
-  <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again") : ""}${bad.panel ? textBtn("panel", "Edit panel") : ""}${
+  <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again") : ""}${bad.panel ? textBtn("panel", "Prepare this panel") : ""}${
     bad.model ? textBtn("settings", "Change the model") : ""}${
     bad.raw ? textBtn("said", bad.open ? "Hide what it said" : "What it said") : ""}</div></div>`;
 
@@ -451,7 +441,7 @@ function stripHtml(pid) {
       data-k="take-${esc(c.candidate_id)}" aria-current="${c === shown}"><span class="pp-th"><img src="${takeUrl(c, "thumb")}" alt=""></span>
       <span class="pp-s ${takeState(c)[0]}"><span class="pp-sr">${takeState(c)[1]}, </span>Take ${i + 1}</span></button>`).join("")}${
     jobs.map(j => `<button type="button" class="pp-k" data-act="take" data-id="${j.id}" data-k="take-${j.id}" aria-current="${j === on}">
-      <span class="pp-th"></span><span class="pp-s gen"><span class="pp-sr">Generating, </span>Take ${jobNo(pid, j)}</span></button>`).join("")}</div>`;
+      <span class="pp-th"></span><span class="pp-s gen"><span class="pp-sr">Rendering, </span>Take ${jobNo(pid, j)}</span></button>`).join("")}</div>`;
 }
 
 // What this take was asked for. Older takes do not say.
@@ -531,14 +521,14 @@ function nextPanel(p) {
 }
 
 const COMPANY = { gemini: "Google", openai: "OpenAI", "openai-chat": "OpenAI" };
-// Why nothing can be generated, or null.
+// Why nothing can be rendered, or null.
 function noModel() {
   const { usable, failed } = modelsNow(), want = uiGet("gen", {}).model;
   const down = failed.includes(want) ? want : usable.length ? "" : failed[0];
   if (usable.length && !down) return null;
   if (!usable.length && (panelRoom.settings.keys_suppressed || _bandState?.capability?.keys_suppressed))
     return { title: "No AI model connected", text: "Your key is saved, but this session is hiding it.", act: "Open Settings" };
-  if (!down) return { title: "No AI model connected", text: "Connect one to generate takes.", act: "Connect a model" };
+  if (!down) return { title: "No AI model connected", text: "Connect one to render takes.", act: "Connect a model" };
   const test = panelRoom.settings.engines[down].last_test || {}, name = shortModel(down);
   const key = /valid key|refused|did not accept|401/i.test(`${test.detail || test.error || ""}`);
   return { title: `${name} needs attention`, act: "Open Settings", other: usable[0] || "",
@@ -562,7 +552,7 @@ function actionHtml(p, c) {
     way(act, state === "out", "New take", why, off)}</div>`;
   const next = state === "ok" ? nextPanel(p) : null, tiny = state === "ok" && tooSmall(p.id);
   const body = {
-    gen: () => `<p class="pp-q" role="status">${wait.slow ? "Still generating" : "Generating"} take ${n}</p>
+    gen: () => `<p class="pp-q" role="status">${wait.slow ? "Still rendering" : "Rendering"} take ${n}</p>
       <p>${wait.slow ? "This is taking longer than usual. It will appear here when it’s done."
         : n > 1 ? "Look at your other takes or another panel while you wait." : "You can work on another panel while you wait."}</p>
       ${wait.slow ? `<button type="button" class="pp-b" data-act="stop" data-k="stop">Stop waiting</button>` : ""}`,
@@ -574,7 +564,7 @@ function actionHtml(p, c) {
     held: () => `<p class="pp-q">Not in this revision</p><p class="pp-h">Add it to work on this panel.</p>${bigBtn("revise", "Add to revision")}`,
     key: () => `<p class="pp-q">${esc(none.title)}</p><p>${esc(none.text)}</p>${bigBtn("connect", none.act)}${
       none.other ? textBtn("other", `Use ${esc(shortModel(none.other))} instead`) : ""}`,
-    none: () => `<p class="pp-q">Ready for its first take</p>${bigBtn("generate", "Generate first take", off)}`,
+    none: () => `<p class="pp-q">Ready for its first take</p>${bigBtn("generate", "Render first take", off)}`,
     rev: () => small && askOpen ? "" : `<p class="pp-q pp-h">Is this the shot?</p><div class="pp-two">
       <button type="button" class="pp-b big" data-act="reject" data-k="reject">Reject</button>${bigBtn("approve", "Approve")}</div>`,
     out: () => `<div class="pp-hr"><p class="pp-q">Take ${takeNo(c)} rejected</p>${textBtn("undo", "Undo")}</div>`,
@@ -585,7 +575,7 @@ function actionHtml(p, c) {
     ${canAsk && small && !askOpen ? two("ask") : ""}
     ${asking ? `<div class="pp-ask"><label for="pp-why">What should change?</label>
       <textarea id="pp-why" class="pp-area" rows="2" data-f="note" data-k="note" placeholder="Example: bigger jet, more dust">${esc(noteDraft(key))}</textarea>
-      ${small ? `<button type="button" class="pp-b${state === "out" ? " main big" : ""}" data-act="generate" data-k="generate" ${off}>Generate new take</button>`
+      ${small ? `<button type="button" class="pp-b${state === "out" ? " main big" : ""}" data-act="generate" data-k="generate" ${off}>Render new take</button>`
               : two("generate")}</div>` : ""}
     ${state === "none" || asking ? (none
       ? `<button type="button" class="pp-set warn" data-act="${none.other ? "settings" : "connect"}" data-k="settings"><span>${esc(none.line || none.title)}</span><u>Fix</u></button>`
@@ -619,13 +609,13 @@ function derivedHtml(id) {
     : `<button type="button" class="pp-pic" data-act="zoom" data-k="zoom" aria-label="View full size"><img src="${takeUrl(c, "md")}" alt="${DERIVED[id]}"></button>`;
   return `<div class="pp-c pp-der" data-home tabindex="-1">${bad ? failHtml(bad) : ""}
     <div class="pp-sec"><h1 class="pp-h1">${DERIVED[id]}</h1><p>${says}</p></div>
-    ${under && !c ? `<div class="pp-pic pp-none"><div role="status"><div class="pp-ring"></div><b>Generating ${DERIVED[id].toLowerCase()}</b><br><span>${
+    ${under && !c ? `<div class="pp-pic pp-none"><div role="status"><div class="pp-ring"></div><b>Rendering ${DERIVED[id].toLowerCase()}</b><br><span>${
         under.slow ? "Taking longer than usual" : "You can keep working"}</span></div></div>${
         under.slow ? `<div><button type="button" class="pp-b" data-act="stop" data-k="stop">Stop waiting</button></div>` : ""}`
       : c ? `${picture}<div class="pp-na pp-verbs">${make(pal ? "Sample again" : "Make another")}${
           c.status === "CANDIDATE" ? `<button type="button" class="pp-b main" data-act="approve" data-k="approve">Approve</button>`
             : c.status === "APPROVED" ? textBtn("withdraw", "Withdraw approval") : `${textBtn("undo", "Undo")}${textBtn("delete", "Delete")}`}</div>`
-      : `${model}<div>${make(pal ? "Sample the palette" : "Generate materials", true)}</div>`}
+      : `${model}<div>${make(pal ? "Sample the palette" : "Render materials", true)}</div>`}
     ${none ? `<button type="button" class="pp-set warn" data-act="connect" data-k="connect"><span>${esc(none.line || none.title)}</span><u>Fix</u></button>` : ""}
     ${stripHtml(id)}</div>`;
 }
@@ -661,7 +651,7 @@ function troubleFrom(err, { engine = "", n = 0, edit = false }) {
   const who = engine ? shortModel(engine) : "The model";
   const said = head.replace(/^.*?(?:generation|re-render|region repair|derivation) failed: /i, "").trim();
   const quote = t => t.trim() ? `${who} said: “${t.trim().slice(0, 600)}”` : "";
-  const out = { title: edit ? "Your edit didn’t go through" : `Take ${n} didn’t generate`, text: said, raw: "", kind: "failed" };
+  const out = { title: edit ? "Your edit didn’t go through" : `Take ${n} didn’t render`, text: said, raw: "", kind: "failed" };
   const is = (kind, title, text, more = {}) => Object.assign(out, { kind, text, ...(edit ? {} : { title, ...more }) });
   if (head.startsWith("ENGINE REFUSED")) {
     is("refused", `${who} won’t make this picture`, "It says the content breaks its rules. Change the description, or try another model.",
@@ -728,13 +718,14 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   if (take && !(here && looking)) toast(`${name} ${pid === "MATERIALS" ? "are" : "is"} ready`);
   if (bad) {
     takeTrouble[key] = bad;
-    if (!looking) toast(DERIVED[pid] ? bad.title : `${name} didn’t generate`, true);
+    if (!looking) toast(DERIVED[pid] ? bad.title : `${name} didn’t render`, true);
   }
   if (ctrl.signal.aborted && !take) {
     toast("If it still arrives, it will appear with the takes");
-    pollForNewTake(specId, pid, before, { tries: 60, match }).then(c => c && refreshPanels(specId));
+    pollForNewTake(specId, pid, before, { tries: 60, match }).then(c => c && refreshPanels(specId).then(() => refreshTakes(specId)));
   }
   await refreshPanels(specId);
+  await refreshTakes(specId);
   return take;
 }
 
@@ -828,24 +819,10 @@ const setStatus = (c, status) => api(takePath(c, "status"), { method: "POST",
   json: status === "REJECTED" ? { status, reason: "" } : { status } });
 const deleteTake = c => api(takePath(c), { method: "DELETE" });
 
-async function panelDetailsHere(pid) {
-  const specId = panelRoom.id, had = new Set(panelRoom.spec.panels.map(p => p.id));
-  let b;
-  try { b = await readSheet(specId); } catch (err) { toast(err.message, true); return; }
-  b.inPanels = true;
-  await openPanelDetails(b, pid);
-  if (activeView !== "boards" || panelRoom?.id !== specId) return;
-  const added = panelsOf(b).find(p => !had.has(p.id));
-  if (added) { roomPick().panel = added.id; persistRoomSel(); }
-  await refreshPanels(specId);
-  if (added) showInList();
-  updateBand();
-  $(`#panels-page [data-act="${pid ? "panel" : "add"}"]`)?.focus({ preventScroll: true });
-}
-
 const roomActs = {
   go: ({ pid }) => {
     roomPick().panel = pid; persistRoomSel();
+    markPanel(panelRoom.id, DERIVED[pid] ? "" : pid);
     moreOpen = askOpen = false; noteEdit = null;
     drawRoom(); showInList();
     const info = $("#panels-page .pp-i");
@@ -855,8 +832,7 @@ const roomActs = {
   boards: () => showView("assembly"),
   other: () => { uiSet("gen", { ...uiGet("gen", {}), model: noModel().other }); drawRoom(); },
   next: () => roomActs.go({ pid: nextPanel(panelNow()).id }),
-  add: () => panelDetailsHere(null),
-  panel: () => panelDetailsHere(panelNow().id),
+  panel: () => toPrepare(panelNow().id),
   zoom: () => {
     const pid = roomPick().panel, own = takesOf(pid), c = shownTake(pid) || olderTake(pid);
     const all = own.includes(c) ? own : [c];
@@ -972,12 +948,6 @@ function bindRoom(host) {
     if (e.target.dataset.f === "note-edit" && noteEdit) noteEdit.text = e.target.value;
   });
   host.addEventListener("change", e => {
-    if (e.target.dataset.f === "scene") {
-      moreOpen = askOpen = false; noteEdit = null;
-      uiSet("boardSpec", e.target.value);
-      syncUrl(true);
-      loadRoom(e.target.value);
-    }
     if (e.target.dataset.f === "der-model") { uiSet("gen", { ...uiGet("gen", {}), model: e.target.value }); drawRoom(); }
     if (e.target.dataset.f === "sug") {
       const k = `${e.target.dataset.id}:${e.target.dataset.n}`;
@@ -1330,7 +1300,7 @@ function openTakeSettings() {
         !blind && !pal && countOf(p)?.notes?.length ? `<p class="pp-dim">There is no palette for ${esc(countOf(p).languages.join(" or "))} yet. The colors come from the words in Prod. Design.</p>` : ""}</div>
       ${promptHtml()}</div>
       <div class="pp-df"><button type="button" class="pp-b" data-x="done" data-k="done">Done</button>
-        <button type="button" class="pp-b main" data-x="go" data-k="go" ${noModel() || takesUnderway[key] || tooMany(p) ? "disabled" : ""}>Generate take</button></div>`);
+        <button type="button" class="pp-b main" data-x="go" data-k="go" ${noModel() || takesUnderway[key] || tooMany(p) ? "disabled" : ""}>Render take</button></div>`);
   };
 
   const ask = async (label, work) => {

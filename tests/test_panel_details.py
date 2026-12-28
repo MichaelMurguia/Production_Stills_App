@@ -74,7 +74,7 @@ class ALockedPanel(unittest.TestCase):
     def test_the_old_words_are_gone(self):
         for gone in ("Purpose", "Required objects", "Forbidden objects", "— free —", "— light —",
                      "Cited evidence", "Add your direction", "Close without saving", "Keep it",
-                     "Frozen by", "Also revise", "Open in 04 Panels", "Use the scene"):
+                     "Frozen by", "Also revise", "Open in 04 Panels", "Open in Panels", "Use the scene"):
             self.assertNotIn(gone, PANEL)
 
 

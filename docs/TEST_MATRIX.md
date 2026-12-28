@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2987 tests** across 173 files.
+**3000 tests** across 174 files.
 
 
-## Product app — 2713 tests in 151 files
+## Product app — 2726 tests in 152 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -112,6 +112,7 @@ temp home and external services are faked.
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
+| `test_prepare_and_render.py` | 13 | Scene Breakdowns and Panels as two sides of one panel (rule 31): the bar they share, the way from one to the other, and what a draft is offered. |
 | `test_probe_pair_and_limit.py` | 23 | C6 and C9 — two small rules, both about not being fooled. |
 | `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
 | `test_production_design_r4.py` | 23 | Production Design, round 4: an Overview with primary tabs and item pages. |

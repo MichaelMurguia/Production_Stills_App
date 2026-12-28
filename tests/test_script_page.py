@@ -42,7 +42,7 @@ class TheScriptIsTheDoor(unittest.TestCase):
         body = fn("renderSpecs")
         self.assertIn("canCreate: !noBible && !noModel", body)
         self.assertIn("listSpecs(specs);", body)
-        self.assertNotIn("return;", body[body.index("if (noBible)"):body.index("listSpecs(specs);")])
+        self.assertNotIn("return;", body[body.index("if (noBible)"):body.index("if (openSheetNow)")])
         self.assertIn("!s.spec_id && (busy || !opts.canCreate)", VIEWER)
 
     def test_leaving_during_a_draft_does_not_lose_it(self):

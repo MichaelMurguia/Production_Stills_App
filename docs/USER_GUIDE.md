@@ -310,6 +310,15 @@ description, what must be included, what must be excluded and its design
 languages on the right. **Refine with AI** rereads the scene with your notes and
 suggests changes; nothing changes until you accept one.
 
+**The bar under the stages** joins Scene Breakdowns and Panels. **Prepare
+panels** is where you say what each shot needs, and **Render panels** is where
+you make takes and pick the shot. Both show the same scene, and going from one
+to the other keeps you on the same panel, outlined in white. **Render this
+panel** on a card, or **Go to Renders** once it has takes, opens it there. In
+Panel details with changes, the button reads **Save and render**: it saves first,
+and if the save is refused you stay where you are. A draft renders nothing until
+you choose **Approve breakdown**.
+
 **Must be included** lists each object with the script line behind it. Click one
 to see its source and open its reference; what you change there is used by the
 next render. An object with no reference offers **Add reference image**. Click
@@ -340,7 +349,7 @@ breakdown with its takes and scene image, and is refused for the same reason.
 ## 7. Stage 04 — Panels
 
 Here you make takes of each panel and choose the one that is the shot. Pick the
-scene at the top; every approved breakdown is there.
+scene in the bar at the top; every approved breakdown is there.
 
 **The list** shows each panel with its picture and one state:
 
@@ -351,7 +360,7 @@ scene at the top; every approved breakdown is there.
 | **Rejected** | Every take was rejected |
 | **Approved** | One take is the shot |
 | **Not in revision** | This revision left the panel alone. **Add to revision** brings it in, and cannot be undone |
-| **Generating** | A take is being made. You can keep working, here or on another panel |
+| **Rendering** | A take is being made. You can keep working, here or on another panel |
 
 **Too small for the board** means the approved take has fewer pixels than its
 place on the board needs. Choose **Make a full-size version**.
@@ -398,8 +407,9 @@ longer follows changes to the panel. **Go back to automatic** undoes it.
 rejected takes. A reference, a crop or other lighting needs an approved take.
 A saved reference is turned on for new takes in Take settings.
 
-**Edit panel** opens Panel details, the same page as on Scene Breakdowns.
-**Add panel** adds one.
+**Prepare this panel** opens its details in Scene Breakdowns. On an approved panel
+it reads **See how it was prepared**. **Add panel** adds one there. A note you have
+not sent and a take being made are still here when you come back.
 
 ### Edit part of a take
 
@@ -634,7 +644,7 @@ The command-line validators in `scripts/` are the same code the app calls.
 ## 14. Recipes
 
 **Start a new project** — Upload the screenplay (01) → wizard steps 1–6
-(02) → draft and lock the first breakdown (03) → generate and judge (04) →
+(02) → draft and lock the first breakdown (03) → render and judge (04) →
 assemble (05) → approve the board and promote it to a reference.
 
 **Fight a wrong detail** (e.g. the GT40) — Reject, and write a *specific* note
@@ -659,7 +669,7 @@ lock, generate. Same place, same camera — only the light changes.
 
 ## 15. FAQ
 
-**Why can't I generate?** Only locked breakdowns generate. The
+**Why can't I render?** Only locked breakdowns render. The
 CANNOT-LOCK strip on the breakdown lists exactly what's missing.
 
 **Why is a row on HOLD?** Auto-fill refuses to promote its own guesses.
