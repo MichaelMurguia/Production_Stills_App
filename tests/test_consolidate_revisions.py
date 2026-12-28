@@ -266,6 +266,44 @@ class ItMigratesRatherThanOffering(Chain):
         again = revisions.migrate_all_projects()
         self.assertEqual(again, [], "idempotent — nothing left to collapse")
 
+    SCOPE = {"revised": [], "carried": ["P01"]}
+
+    def test_the_collapse_leaves_no_panel_locked_out(self):
+        """2026-12-28: P04 said "Not in revision" with no other revision."""
+        self.write(R2, {**store.get_spec(R2), "revision_scope": self.SCOPE})
+        revisions.migrate_all_projects()
+        doc = store.get_spec(BASE)
+        self.assertNotIn("revision_scope", doc)
+        self.assertEqual(doc["consolidated"]["revision_scope"], self.SCOPE)
+
+    def test_boot_frees_a_breakdown_collapsed_before_the_fix(self):
+        from common import stable_hash
+        revisions.migrate_all_projects()
+        before = store.get_spec(BASE)
+        self.write(BASE, {**before, "revision_scope": self.SCOPE})
+        self.lock(BASE)
+        takes = sorted(p.read_bytes() for p in (paths.BOARDS_DIR / BASE).iterdir())
+        revisions.migrate_all_projects()
+        doc = store.get_spec(BASE)
+        self.assertNotIn("revision_scope", doc)
+        self.assertEqual(doc["panels"], before["panels"])
+        self.assertTrue(store.spec_locked(BASE))
+        self.assertEqual(store.spec_lock_hash(BASE), stable_hash(doc))
+        self.assertEqual(takes, sorted(
+            p.read_bytes() for p in (paths.BOARDS_DIR / BASE).iterdir()))
+        store._refuse_carried(doc, "P01")
+        self.assertFalse(revisions.clear_leftover_scope(BASE))
+
+    def test_a_scope_beside_another_revision_stays(self):
+        """An open draft over a locked sheet is still two revisions."""
+        self.write(R2, {**store.get_spec(R2), "revision_scope": self.SCOPE})
+        self.lock(BASE)
+        locks = store._load_locks()
+        locks.pop(R2)
+        store._atomic_write_json(paths.SPEC_LOCKS, locks)
+        revisions.migrate_all_projects()
+        self.assertEqual(store.get_spec(R2)["revision_scope"], self.SCOPE)
+
     def test_it_reports_what_it_did_per_project(self):
         done = revisions.migrate_all_projects()
         self.assertEqual(len(done), 1)

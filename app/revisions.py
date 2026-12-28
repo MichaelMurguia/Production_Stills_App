@@ -405,6 +405,7 @@ def consolidate(base: str) -> dict:
     living["consolidated_from"] = history
     living["consolidated"] = {"at": store.utcnow(), "content_from": living_id,
                               "collapsed": list(revs)}
+    _drop_scope(living)
 
     from common import stable_hash  # scripts/common.py via paths sys.path hook
     prev = locks.get(living_id) or {}
@@ -443,6 +444,38 @@ def consolidate(base: str) -> dict:
     return {"base": base, "collapsed": gone, "content_from": living_id,
             "files_moved": len(moved), "takes_retagged": retagged,
             "locked": was_locked, "backup": str(bak)}
+
+
+def _drop_scope(doc: dict) -> bool:
+    """A scope says which panels a revision left alone. One breakdown has no
+    other revision to leave them to, so there it only locked panels. Kept
+    as history."""
+    scope = doc.pop("revision_scope", None)
+    if scope is not None:
+        doc.setdefault("consolidated", {})["revision_scope"] = scope
+    return scope is not None
+
+
+def clear_leftover_scope(base: str) -> bool:
+    """Free the panels of a breakdown collapsed before 2026-12-28, when the
+    collapse still kept the scope (7 of 9 panels said "Not in revision")."""
+    from . import store
+    if revisions_of(base) != [base]:
+        return False
+    doc = store.get_spec(base)
+    if not doc or not doc.get("consolidated") or not _drop_scope(doc):
+        return False
+    from common import stable_hash
+    store._atomic_write_json(_spec_path(base), doc)
+    locks = store._load_locks()
+    if base in locks:
+        locks[base] = {**locks[base], "hash": stable_hash(doc),
+                       "amended_at": store.utcnow()}
+        store._atomic_write_json(paths.SPEC_LOCKS, locks)
+    store.append_approval_log(
+        f"SPECIFICATION {base}: the scope of a retired revision was cleared. "
+        "Every panel can be worked on. No words or takes changed.")
+    return True
 
 
 # A skip is the ONE case where deleting the revision machinery would change
@@ -487,9 +520,15 @@ def migrate_all_projects() -> list[dict]:
                                 if p.name != "locks.json"})
                 for b in bases:
                     revs = revisions_of(b)
+                    if len(revs) < 2:
+                        try:
+                            clear_leftover_scope(b)
+                        except Exception as e:  # noqa: BLE001 — boot must survive
+                            print(f"[boot] {b}: old revision scope not cleared: {e}")
+                        continue
                     # A draft over a locked sheet waits: both stay as they
                     # are until the draft is approved or deleted.
-                    if len(revs) < 2 or draft_over_locked(revs):
+                    if draft_over_locked(revs):
                         continue
                     try:
                         r = consolidate(b)

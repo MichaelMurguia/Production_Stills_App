@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3018 tests** across 175 files.
+**3021 tests** across 175 files.
 
 
-## Product app — 2744 tests in 153 files
+## Product app — 2747 tests in 153 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -63,7 +63,7 @@ temp home and external services are faked.
 | `test_composition.py` | 13 | Scene composition check (2026-08-13). |
 | `test_concurrent_generation.py` | 1 | Two panels rendered simultaneously must be two separate prompts. |
 | `test_connectors.py` | 19 | Connector registry, state derivation, filters, enable rules (N1) — all against a temp install home; no network anywhere in this file. |
-| `test_consolidate_revisions.py` | 29 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
+| `test_consolidate_revisions.py` | 32 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
 | `test_correction_intake.py` | 15 | Correction intake (2026-08-13): a rejection becomes structure. |
 | `test_credential_blocker.py` | 67 | A missing credential is a blocker (user ruling 2026-08-18). |
 | `test_credentials_stay_put.py` | 19 | A pasted API key must not leave the machine it was pasted on. |
