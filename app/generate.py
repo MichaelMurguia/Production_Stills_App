@@ -3100,9 +3100,34 @@ def sample_image_path(provider: str, run: str = "a") -> Path | None:
 
 # ------------------------------------------------------------- region repair
 
+# What each take under way was really sent, for the page to show while it
+# waits. Memory only: the finished take keeps its own prompt.
+_SENT: dict[str, dict] = {}
+
+
+def keep_sent(job: str, prompt: str, said: str, notes: list[str]) -> None:
+    """Called with the text handed to the model, just before it goes. The
+    answer to "did it hear me" is read from that text, never assumed."""
+    if not job:
+        return
+
+    def plain(x: str) -> str:
+        return " ".join(x.split()).casefold()
+    text, mine = plain(prompt), plain(said)
+    while len(_SENT) >= 50:
+        _SENT.pop(next(iter(_SENT)), None)
+    _SENT[job] = {"prompt": prompt, "said": bool(mine) and mine in text,
+                  "follows": [n for n in notes
+                              if plain(n) != mine and plain(n) in text]}
+
+
+def what_was_sent(job: str) -> dict:
+    return _SENT.get(job) or {"prompt": ""}
+
+
 def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                   instruction: str, ref_ids: list[str] | None = None,
-                  provider: str = "openai") -> dict:
+                  provider: str = "openai", job: str = "") -> dict:
     """Painted-mask fix (M7): regenerate ONLY the masked region of a candidate,
     optionally anchored by references. The mask PNG must match the source image
     dimensions, transparent where the repair goes. The engine supplies only
@@ -3202,6 +3227,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
     # Refuse before the spend, not after it: a full volume used to
     # surface as a 502 from the middle of a paid render (2026-08-07).
     _require_room("this repair")
+    keep_sent(job, prompt, instruction, [])
     d = _spec_board_dir(spec_id)
     out_path = d / f"{new_id}.png"
     notes = ""
@@ -3642,7 +3668,7 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                    image_size: str = "2K", aspect_ratio: str = "16:9",
                    provider: str = DEFAULT_PROVIDER,
                    render_prompt: str = "", note: str = "",
-                   from_candidate: str = "") -> dict:
+                   from_candidate: str = "", job: str = "") -> dict:
     from common import stable_hash
     from PIL import Image
 
@@ -3710,6 +3736,8 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
     _require_prompt_fits(provider, override or prompt)
     d = _spec_board_dir(spec_id)
     img_path = d / f"{cand_id}.png"
+    keep_sent(job, override or prompt, note,
+              rejection_feedback(spec_id, panel_id))
     # A user-edited prompt is final copy: openai-chat skips its rewrite.
     notes = render_to(provider, override or prompt, ref_paths, image_size,
                       aspect_ratio, img_path, verbatim=bool(override))

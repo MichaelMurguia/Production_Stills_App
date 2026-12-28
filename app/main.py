@@ -2038,6 +2038,13 @@ def api_amend_panel_purpose(spec_id: str, panel_id: str, body: dict) -> dict:
         raise _err(e)
 
 
+@app.get("/api/takes/sent/{job}")
+def api_what_was_sent(job: str) -> dict:
+    """The exact prompt a take under way was sent, and whether the user's
+    words are in it. Empty until it has gone."""
+    return generate.what_was_sent(job)
+
+
 @app.post("/api/specs/{spec_id}/panels/{panel_id}/generate")
 async def api_generate_panel(spec_id: str, panel_id: str, body: dict) -> dict:
     try:
@@ -2048,7 +2055,7 @@ async def api_generate_panel(spec_id: str, panel_id: str, body: dict) -> dict:
             body.get("aspect_ratio", "16:9"),
             body.get("provider") or generate.preferred_provider(),
             body.get("render_prompt", ""), str(body.get("note") or ""),
-            str(body.get("from_candidate") or ""))
+            str(body.get("from_candidate") or ""), str(body.get("job") or ""))
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
@@ -2329,7 +2336,7 @@ async def api_repair_region(request: Request, spec_id: str, cand_id: str,
                             mask: UploadFile = File(...),
                             instruction: str = Form(...),
                             ref_ids: str = Form("[]"),
-                            provider: str = "openai") -> dict:
+                            provider: str = "openai", job: str = "") -> dict:
     try:
         ids = json.loads(ref_ids)
         if not isinstance(ids, list):
@@ -2343,7 +2350,7 @@ async def api_repair_region(request: Request, spec_id: str, cand_id: str,
         mask_bytes = await mask.read()
         return await run_in_threadpool(
             generate.repair_region, spec_id, cand_id, mask_bytes, instruction,
-            ids, provider)
+            ids, provider, job)
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:

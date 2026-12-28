@@ -143,6 +143,21 @@ class WhatEachStateOffers(unittest.TestCase):
           return nextPanel(panelRoom.spec.panels[0]).id;""")
         self.assertEqual(got, "P03")
 
+    def test_a_take_being_made_says_what_it_was_asked(self):
+        """Rule 28: the words, and whether they are in what was sent."""
+        got = run("""room(); const p = panelRoom.spec.panels[0], say = j => sentHtml({ purpose: "A jet" }, { engine: "gpt", ...j });
+          return [say({ said: "more dust<b>", sent: null }), say({ said: "more dust", sent: { said: true, prompt: "x", follows: ["lower <i>"] } }),
+            say({ said: "more dust", sent: { said: false, prompt: "x", follows: [] } }), say({ said: "", sent: null }), say({ said: null })];""")
+        self.assertIn("more dust&lt;b&gt;", got[0])
+        self.assertIn("Sending to GPT Image 2", got[0])
+        self.assertNotIn("Your words are", got[0])
+        self.assertIn("Your words are in the prompt sent to GPT Image 2", got[1])
+        self.assertIn("lower &lt;i&gt;", got[1])
+        self.assertIn("See the full prompt", got[1])
+        self.assertIn("Your words are not in the prompt", got[2])
+        self.assertIn("A jet", got[3])
+        self.assertEqual(got[4], "")
+
     def test_what_came_from_the_user_is_escaped(self):
         got = run("""room({ takes: takes("CANDIDATE"), notes: [{ panel_id: "P01", source: "C1", reason: "<img src=x>" }] });
           keepDraft("S1/P01", "</textarea><b>");

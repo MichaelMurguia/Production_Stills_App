@@ -281,7 +281,11 @@ every one after it, until it is stopped or deleted. That holds for a take that
 was never rejected, for a panel with its own saved prompt, and after a
 rejection is undone. A failed render keeps the note.
 
-Enforced by: `app/generate.py::def save_note`, `app/generate.py::def carried_feedback`, `app/generate.py::def refresh_notes`, `app/static/panels.js::function newTake`
+While a take is being made, the page shows the words it was asked for and
+whether they are in the prompt that was sent. That is read from the text handed
+to the model, never assumed, and the whole prompt is one click away.
+
+Enforced by: `app/generate.py::def save_note`, `app/generate.py::def carried_feedback`, `app/generate.py::def refresh_notes`, `app/generate.py::def keep_sent`, `app/static/panels.js::function newTake`, `app/static/panels.js::function sentHtml`
 
 Tested by: `tests/test_panels_page.py`, `tests/test_panels_screen.py`
 

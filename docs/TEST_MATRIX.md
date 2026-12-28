@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3021 tests** across 175 files.
+**3023 tests** across 175 files.
 
 
-## Product app — 2747 tests in 153 files
+## Product app — 2749 tests in 153 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -107,9 +107,9 @@ temp home and external services are faked.
 | `test_panel_camera.py` | 14 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
 | `test_panel_details.py` | 8 | Panel details, as redesigned 2026-12-28: one list of what the panel must include, each object with what it rests on. |
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
-| `test_panels_page.py` | 18 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
+| `test_panels_page.py` | 19 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
 | `test_panels_page_server.py` | 7 | What the Panels page asks the server for since 2026-12-28: a count that answers when there are too many, a crop that says what to copy, and failures t |
-| `test_panels_screen.py` | 46 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
+| `test_panels_screen.py` | 47 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |

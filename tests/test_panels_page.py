@@ -69,6 +69,26 @@ class NotesReachTheNextTake(Panels):
         self.generate()
         self.assertIn("- bigger rocket", self.sent[-1], "every new take follows it")
 
+    def test_the_page_can_read_what_was_really_sent(self):
+        """Rule 28: whether the words are in it is read from the prompt."""
+        said = lambda job: self.client.get(f"/api/takes/sent/{job}").json()
+        self.assertEqual(said("j0"), {"prompt": ""})
+        self.generate(note="bigger rocket", job="j1")
+        got = said("j1")
+        self.assertEqual((got["prompt"], got["said"], got["follows"]),
+                         (self.sent[-1], True, []))
+        self.generate(note="more\n dust", job="j2")
+        self.assertEqual((said("j2")["said"], said("j2")["follows"]),
+                         (True, ["bigger rocket"]))
+        self.generate(job="j3")
+        self.assertFalse(said("j3")["said"], "nothing was asked")
+        self.assertEqual(len(said("j3")["follows"]), 2)
+        generate.keep_sent("j4", "A car.", "bigger rocket", ["more dust"])
+        self.assertEqual((said("j4")["said"], said("j4")["follows"]), (False, []))
+        for i in range(80):
+            generate.keep_sent(f"k{i}", "x", "", [])
+        self.assertLessEqual(len(generate._SENT), 50)
+
     def test_the_prompt_never_says_a_kept_take_was_rejected(self):
         self.generate(note="bigger rocket")
         self.assertNotIn("were rejected", self.sent[-1])
@@ -219,12 +239,13 @@ class WhatWasAsked(Panels):
         m.save(buf, "PNG")
         with mock.patch.object(generate, "mock_enabled", return_value=True):
             r = self.client.post(
-                f"/api/specs/HANGAR/candidates/{first}/repair?provider=mock",
+                f"/api/specs/HANGAR/candidates/{first}/repair?provider=mock&job=e1",
                 files={"mask": ("m.png", buf.getvalue(), "image/png")},
                 data={"instruction": "a red stripe"})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual((r.json()["asked_for"], r.json()["repaired_from"]),
                          ("a red stripe", first))
+        self.assertTrue(self.client.get("/api/takes/sent/e1").json()["said"])
         self.assertEqual(src.read_bytes(), before, "the original is untouched")
         out = Image.open(paths.BOARDS_DIR / "HANGAR" / f"{r.json()['candidate_id']}.png")
         self.assertEqual(out.convert("RGB").getpixel((31, 17)), (90, 60, 30))

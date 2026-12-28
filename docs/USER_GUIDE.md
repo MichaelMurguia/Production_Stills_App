@@ -384,7 +384,9 @@ made: its size, model, references and prompt.
 it. After a new note, the AI may offer to make it part of the panel. Untick what
 you do not want and choose **Add to panel**. Nothing changes until you do.
 
-**While a take is being made**, you can approve, reject or edit any other take.
+**While a take is being made**, its place shows what you asked for, whether
+those words are in the prompt that was sent, and any earlier notes it follows.
+**See the full prompt** shows all of it. Meanwhile you can approve, reject or edit any other take.
 The page stays where you are and says when the new one is ready. If it takes
 longer than usual, **Stop waiting** lets you go on; the take still appears if it
 arrives.

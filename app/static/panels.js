@@ -401,10 +401,10 @@ function panelHtml(p) {
         <span class="pp-sp"></span>${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
         ${own && moreOpen ? moreHtml(c) : ""}</div>
        ${own ? askedHtml(c) : ""}`
-    : `<div class="pp-pic pp-none"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
+    : `<div class="pp-pic pp-none${wait ? " busy" : ""}" data-keep="stage"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
         wait ? `Rendering take ${jobNo(p.id, wait)}` : "No take yet"}</b><br><span>${
         wait ? (wait.slow ? "Taking longer than usual" : "Usually 30 to 120 seconds")
-          : heldPanel(p.id) ? "" : "It will appear here"}</span></div></div>`;
+          : heldPanel(p.id) ? "" : "It will appear here"}</span></div>${wait ? sentHtml(p, wait) : ""}</div>`;
   return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${
       small && own?.status === "APPROVED" && tooSmall(p.id) ? smallHtml(p.id) : ""}${stage}${stripHtml(p.id)}</div>
     <aside class="pp-r" aria-label="${esc(p.title || p.id)}"><div class="pp-i" data-keep="info">
@@ -441,6 +441,34 @@ function stripHtml(pid) {
       <span class="pp-s ${takeState(c)[0]}"><span class="pp-sr">${takeState(c)[1]}, </span>Take ${i + 1}</span></button>`).join("")}${
     jobs.map(j => `<button type="button" class="pp-k" data-act="take" data-id="${j.id}" data-k="take-${j.id}" aria-current="${j === on}">
       <span class="pp-th"></span><span class="pp-s gen"><span class="pp-sr">Rendering, </span>Take ${jobNo(pid, j)}</span></button>`).join("")}</div>`;
+}
+
+// While a take is made: what was asked, and whether it is in what was sent.
+function sentHtml(p, job) {
+  if (job.said == null) return "";
+  const { sent, said } = job, who = job.engine ? shortModel(job.engine) : "the model";
+  const [tone, word] = !sent ? ["gen", `Sending to ${who}`]
+    : !said ? ["ok", `Sent to ${who}`]
+    : sent.said ? ["ok", `Your words are in the prompt sent to ${who}`]
+    : ["warn", `Your words are not in the prompt sent to ${who}`];
+  const also = sent?.follows || [];
+  return `<div class="pp-sent"><h2 class="pp-h2">${said ? "You asked for" : "Made from the panel’s description"}</h2>
+    <p class="pp-said">${esc(said || p.purpose || "")}</p>
+    <p class="pp-s b ${tone}" role="status">${esc(word)}</p>
+    ${also.length ? `<h2 class="pp-h2">Also following your earlier notes</h2><ul class="pp-ul">${also.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+    ${sent ? textBtn("sent", "See the full prompt") : ""}</div>`;
+}
+// The full prompt, with the user's own words picked out.
+function openSentPrompt() {
+  const { sent, said } = waitingFor(roomPick().panel), words = said.replace(/\s+/g, " ").trim();
+  const mine = [said, words].find(x => x && sent.prompt.includes(x));
+  const text = mine ? sent.prompt.split(mine).map(esc).join(`<mark>${esc(mine)}</mark>`) : esc(sent.prompt);
+  ppWindow({ url: "sent-prompt", label: "The prompt that was sent", home: "#panels-page [data-act=sent]", mount: (box, close) => {
+    box.innerHTML = `${windowTop("The prompt that was sent")}<div class="pp-db"><p class="pp-pre">${text}</p></div>
+      <div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy prompt</button></div>`;
+    $("[data-x=close]", box).onclick = close;
+    $("[data-x=copy]", box).onclick = () => copyText(sent.prompt);
+  } });
 }
 
 // What this take was asked for. Older takes do not say.
@@ -676,14 +704,15 @@ function troubleFrom(err, { engine = "", n = 0, edit = false }) {
 /* Everything that ends in a new picture goes through here. One new take at a
    time for each panel, though another take can be edited meanwhile. It carries on whatever the user moves to: when it is done
    it is shown only to someone still looking at its place in the strip. */
-async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null } = {}) {
+async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null, said = null } = {}) {
   const specId = panelRoom.id, key = `${specId}/${pid}`;
   if (takesUnderway[key] && !edit) return null;
   const before = new Set(panelRoom.takes.map(c => c.candidate_id));
   const pick = boardRoomSel[specId], staged = pick.staged ??= {}, was = staged[pid];
   const p = panelRoom.spec.panels.find(x => x.id === pid), n = takesOf(pid).length + 1 + jobsOf(pid).length;
   const name = DERIVED[pid] || `Take ${n} of ${p?.title || pid}`;
-  const ctrl = new AbortController(), mine = { id: `new-${++_job}`, ctrl, slow: false };
+  const ctrl = new AbortController(), mine = { id: `new-${++_job}`, ctrl, slow: false, said, engine, sent: null };
+  const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
   (takesUnderway[key] ??= []).push(mine);
   const slow = () => { if (!mine.slow) { mine.slow = true; drawRoom(); } };
   const clock = setTimeout(slow, 200000);
@@ -691,9 +720,10 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   staged[pid] = mine.id;
   moreOpen = askOpen = false;
   drawRoom();
+  if (said != null) hearBack(mine, key, token);
   let take = null, bad = null;
   try {
-    take = await send(ctrl.signal);
+    take = await send(ctrl.signal, token);
   } catch (err) {
     if (err.name !== "AbortError") {
       if (err instanceof TypeError || (err.gateway && err.status >= 500)) {
@@ -728,6 +758,18 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   return take;
 }
 
+// Ask what was really sent, until the server has sent it.
+async function hearBack(job, key, token) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, i < 10 ? 600 : 3000));
+    if (!takesUnderway[key]?.includes(job)) return;
+    try {
+      const got = await api(`/api/takes/sent/${token}`);
+      if (got.prompt) { job.sent = got; drawRoom(); return; }
+    } catch { /* asked again */ }
+  }
+}
+
 // The note as the server keeps it, or null.
 async function noteKept(specId, pid, text) {
   try {
@@ -745,10 +787,10 @@ async function newTake(retry = null) {
   const note = noteDraft(key).trim() || retry?.note || "", from = retry?.from || shownTake(p.id)?.candidate_id || "";
   const s = takeSettings(p), once = oncePrompt[key] || "", refs = refsFor(p);
   let mine = null;
-  await makeTake(p.id, signal => api(`/api/specs/${encodeURIComponent(specId)}/panels/${encodeURIComponent(p.id)}/generate`, {
+  await makeTake(p.id, (signal, job) => api(`/api/specs/${encodeURIComponent(specId)}/panels/${encodeURIComponent(p.id)}/generate`, {
     method: "POST", signal, json: { ref_ids: refs, image_size: s.size, aspect_ratio: s.shape,
-      provider: s.model, render_prompt: once, note, from_candidate: from } }), {
-    engine: s.model, match: c => !c.repaired_from && !c.rerendered_from, again: () => newTake({ note, from }),
+      provider: s.model, render_prompt: once, note, from_candidate: from, job } }), {
+    engine: s.model, said: note, match: c => !c.repaired_from && !c.rerendered_from, again: () => newTake({ note, from }),
     kept: async () => {
       if (!note) return "";
       mine = await noteKept(specId, p.id, note);
@@ -792,9 +834,9 @@ const editThisTake = () => {
       body.append("ref_ids", JSON.stringify(refs));
       // Back to the picture this edit is of, wherever the user has gone since.
       const reopen = () => { showTake(c.spec_id, p.id, c.candidate_id); drawRoom(); editThisTake(); };
-      makeTake(p.id, signal => api(`${takePath(c, "repair")}?provider=${encodeURIComponent(provider)}`,
+      makeTake(p.id, (signal, job) => api(`${takePath(c, "repair")}?provider=${encodeURIComponent(provider)}&job=${job}`,
         { method: "POST", signal, body }), {
-        engine: provider, edit: true, match: x => x.repaired_from === c.candidate_id, again: reopen, verb: "Open the edit again", kept: () => "Your paint and text are saved.",
+        engine: provider, edit: true, said: words, match: x => x.repaired_from === c.candidate_id, again: reopen, verb: "Open the edit again", kept: () => "Your paint and text are saved.",
         landed: () => {
           // Painted on since it was sent: that is the next edit, not this one.
           if (editDrafts[c.candidate_id] === draft) delete editDrafts[c.candidate_id];
@@ -846,6 +888,7 @@ const roomActs = {
   "ask-off": () => { askOpen = false; drawRoom(); },
   generate: () => newTake(),
   fix: () => { moreOpen = false; editThisTake(); },
+  sent: () => openSentPrompt(),
   stop: () => waitingFor(roomPick().panel)?.ctrl.abort(),
   again: () => takeTrouble[takeKey(roomPick().panel)].again(),
   said: () => { const t = takeTrouble[takeKey(roomPick().panel)]; t.open = !t.open; drawRoom(); },
