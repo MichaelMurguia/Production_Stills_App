@@ -2598,9 +2598,12 @@ nav#nav.sb .stage-sub,
 .sb .scwrap {
   position:relative;
 }
+/* Stays on the picture; a click between its buttons is a click on the card. */
 .sb .sc-re {
   position:absolute;
   left:36px;
+  right:726px;
+  pointer-events:none;
   bottom:16px;
   display:flex;
   flex-wrap:wrap;
@@ -2608,6 +2611,7 @@ nav#nav.sb .stage-sub,
   align-items:stretch;
 }
 .sb .sc-rb {
+  pointer-events:auto;
   min-height:44px;
   padding:0 18px;
   background:rgba(8,8,8,.88);
@@ -2949,6 +2953,9 @@ nav#nav.sb {
   columns:2 500px;
 }
 @media (max-width:1500px) {
+  .sb .sc-re {
+    right:calc(50% + 14px);
+  }
   .sb .scard {
     grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   }
@@ -3046,6 +3053,7 @@ nav#nav.sb {
     min-height:300px;
   }
   .sb .sc-re {
+    right:36px;
     top:38px;
     bottom:auto;
   }

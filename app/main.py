@@ -13,7 +13,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
 from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, composition,
-               scan, scenes,
+               scan, scene_images, scenes,
                connectors, generate, insights, looks, paths, sheet,
                secrets_at_rest, sheet_render, store, tutorials, wizard)
 from . import validation
@@ -1151,11 +1151,6 @@ def api_get_spec(spec_id: str) -> dict:
     spec = store.get_spec(spec_id)
     if spec is None:
         raise HTTPException(404, f"unknown specification: {spec_id}")
-    hay = " ".join(str(x) for x in
-                   [spec.get("subject", ""), spec.get("render_intent", "")]
-                   + [f"{p.get('title', '')} {p.get('purpose', '')} "
-                      f"{' '.join(p.get('required_objects', []))}"
-                      for p in spec.get("panels", [])])
     return {"spec": spec, "locked": store.spec_locked(spec_id),
             "lock_hash": store.spec_lock_hash(spec_id),
             "version": store.spec_version(spec),
@@ -1164,7 +1159,7 @@ def api_get_spec(spec_id: str) -> dict:
             "board_level_fields": list(store.BOARD_LEVEL_FIELDS),
             "used_panel_ids": sorted(store.panel_ids_with_takes(spec_id)),
             "bible_catalog": bible.sections_catalog(),
-            "bible_inferred": bible.infer_selection(hay)}
+            "bible_inferred": scene_images.inferred(spec)}
 
 
 @app.put("/api/specs/{spec_id}")
@@ -1284,6 +1279,41 @@ def api_delete_spec(spec_id: str) -> dict:
     try:
         return store.delete_spec(spec_id)
     except (KeyError, PermissionError) as e:
+        raise _err(e)
+
+
+@app.post("/api/specs/{spec_id}/scene-image", status_code=202)
+def api_make_scene_image(spec_id: str) -> dict:
+    """Spends one image. Answers at once; the page asks how it is going."""
+    try:
+        return scene_images.start(spec_id)
+    except KeyError as e:
+        raise _err(e)
+    except generate.GenerationError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/specs/{spec_id}/scene-image")
+def api_scene_image(spec_id: str) -> dict:
+    try:
+        return scene_images.status(spec_id)
+    except KeyError as e:
+        raise _err(e)
+
+
+@app.get("/api/specs/{spec_id}/scene-image/file")
+def api_scene_image_file(spec_id: str, size: str = "full") -> FileResponse:
+    try:
+        return FileResponse(scene_images.file(spec_id, size))
+    except KeyError as e:
+        raise _err(e)
+
+
+@app.post("/api/specs/{spec_id}/scene-image/previous")
+def api_previous_scene_image(spec_id: str) -> dict:
+    try:
+        return scene_images.previous(spec_id)
+    except (KeyError, ValueError) as e:
         raise _err(e)
 
 
@@ -3131,7 +3161,7 @@ async def api_wizard_draft_bible(body: dict) -> dict:
 async def api_autofill_spec(body: dict) -> dict:
     _require_production_design()
     try:
-        return await run_in_threadpool(
+        spec = await run_in_threadpool(
             autofill.autofill_spec,
             str(body.get("specification_id", "")).strip(),
             str(body.get("prompt", "")),
@@ -3142,6 +3172,13 @@ async def api_autofill_spec(body: dict) -> dict:
             str(body.get("panels", "")),
             body.get("scene_line", ""),
             str(body.get("scene_heading", "")))
+        # A new breakdown makes its own scene image, here and nowhere else.
+        # Without an image model the card says so; the draft stands.
+        try:
+            await run_in_threadpool(scene_images.start, spec["specification_id"])
+        except Exception as e:
+            print(f"[scene image] {spec['specification_id']}: {e}", flush=True)
+        return spec
     except autofill.AutofillError as e:
         raise HTTPException(422, str(e))
     except generate.GenerationError as e:

@@ -3360,7 +3360,9 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
                    required: list | None = None, design_languages: list | None = None,
                    environments: list | None = None, location: str = "",
                    int_ext: str = "", time_of_day: str = "", scene: str = "",
-                   board_type: str = "SCENE",
+                   board_type: str = "SCENE", atmosphere: str = "",
+                   render_intent: str = "", forbidden: list | None = None,
+                   answers: dict | None = None,
                    subject_refs: list | None = None) -> tuple[str, list[dict]]:
     """The prompt and references a real panel with this content would get."""
     if not bible.load_text().strip():
@@ -3376,11 +3378,11 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
         "specification_id": look_id, "mode": "LOOK DEVELOPMENT", "subject": subject,
         "board_type": board_type,
         "setting": {"int_ext": int_ext, "location": location,
-                    "time_of_day": time_of_day, "atmosphere": ""},
+                    "time_of_day": time_of_day, "atmosphere": atmosphere},
         "scene": scene, "design_languages": langs, "scene_lessons": [],
-        "environments": envs, "forbidden_elements": [],
-        "question_answers": {q: x for q, x in answered.items() if x},
-        "render_intent": (f"{medium}, exactly as the Rendering Language above locks it."
+        "environments": envs, "forbidden_elements": list(forbidden or []),
+        "question_answers": {**{q: x for q, x in answered.items() if x}, **(answers or {})},
+        "render_intent": render_intent or (f"{medium}, exactly as the Rendering Language above locks it."
                           if medium else "Exactly as the Rendering Language above locks it."),
     }
     panel = {"id": "P01", "purpose": purpose, "composition_role": "hero",

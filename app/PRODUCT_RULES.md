@@ -227,6 +227,32 @@ stage, never to its tab, and the server still refuses early work.
 Enforced by: `app/static/app.js::const stageEmpty`
 Tested by: `tests/test_tabs_never_lock.py`
 
+## 23. Only a scene can be broken down
+
+A breakdown is made from a scene heading in the script, and from nowhere
+else (user's design, 2026-12-28). Older breakdowns of a character or an
+object still open.
+
+Enforced by: `app/static/app.js::async function draftScene`, `app/scenes.py::def link`
+Tested by: `tests/test_script_page.py`
+
+## 24. A new breakdown makes its own scene image
+
+Once, when it is created. After that only a click makes another. Opening
+a breakdown never spends, and editing one only says the image is out of
+date.
+
+Enforced by: `app/main.py::A new breakdown makes its own scene image`, `app/scene_images.py::def _stale`
+Tested by: `tests/test_scene_images.py`
+
+## 25. A scene image is never a take
+
+It is never approved, counted as a panel, put on a board or attached to a
+render, and it changes nothing in the breakdown.
+
+Enforced by: `app/scene_images.py::SCENE_IMAGES_DIR`
+Tested by: `tests/test_scene_images.py`
+
 ---
 
 ## The dev key-guard
@@ -251,6 +277,7 @@ Every surface the guard changes:
 | A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
 | Engine test badge | `last_test.stale` | `NO KEY HERE — LAST TEST <date>` |
 | Status "do this next" | `any_credential` | falls through to the credential blocker |
+| Scene card on a breakdown | `image_engine()` | "No AI model connected" |
 | Screenplay upload form | `any_credential` | file input disabled |
 | `POST /api/screenplay` | `any_credential` | 423 |
 

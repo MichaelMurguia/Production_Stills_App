@@ -41,7 +41,7 @@ JS = "\n".join(p.read_text(encoding="utf-8")
 HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
 CLIENT = JS + "\n" + HTML
 
-ROUTE_RE = re.compile(r'@app\.(get|post|put|delete|patch)\("([^"]+)"\)')
+ROUTE_RE = re.compile(r'@app\.(get|post|put|delete|patch)\("([^"]+)"[,)]')
 
 # Consumed by something that is not this app's JS. Each names its caller.
 SERVER_TO_SERVER = {
@@ -60,6 +60,8 @@ SERVER_TO_SERVER = {
         "the URLs come back from GET /api/anchor-plates (anchor_plates.manifest)",
     "/api/design-languages/previews/{slug}.png":
         "URL returned by GET /api/design-languages/previews, painted on the card",
+    "/api/specs/{spec_id}/scene-image/file":
+        "URL returned by GET /api/specs/{id}/scene-image, painted on the scene card",
 }
 
 # Routes whose mechanism is being removed. The value is the finding that

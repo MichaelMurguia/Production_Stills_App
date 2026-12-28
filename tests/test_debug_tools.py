@@ -6,6 +6,7 @@ from __future__ import annotations
 import _isolated  # noqa: F401 — throwaway home, no real keys
 
 import sys
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -146,10 +147,17 @@ class MockEngineTests(DebugToolsBase):
                                          json={"text": md}).status_code, 200)
 
         # Breakdown research pass: cites real sluglines, locks cleanly.
+        self.client.post("/api/settings", json={"preferred_provider": "mock"})
         r = self.client.post("/api/specs/autofill", json={
             "specification_id": "MOCKFLOW_V001", "provider": "mock",
             "prompt": "the luncheonette across its scenes"})
         self.assertEqual(r.status_code, 200, r.text)
+        # Its scene image is made behind it, by the mock engine too.
+        for t in threading.enumerate():
+            if t.name.startswith("scene-image-"):
+                t.join(20)
+        self.assertEqual(self.client.get("/api/specs/MOCKFLOW_V001/scene-image")
+                         .json()["status"], "ready")
         spec = r.json()
         self.assertIn("MOCK", spec["subject"])
         # The mock cites the real slugline, so every row SURVIVES the

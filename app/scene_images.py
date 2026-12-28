@@ -1,0 +1,283 @@
+"""The picture on a breakdown's scene card (2026-12-28).
+
+One per breakdown, made from the scene's own details through the panel
+pipeline (generate.lookdev_inputs). It is only ever looked at: it is never
+a take, never approved, counted, put on a board or attached to a render,
+and it lives in its own folder so nothing can mistake it for one.
+
+It starts by itself once, when a breakdown is created. After that only a
+click makes another. Editing the scene marks it stale and spends nothing.
+"""
+from __future__ import annotations
+
+import contextvars
+import os
+import tempfile
+import threading
+from pathlib import Path
+
+from . import bible, generate, imaging, paths, scenes, store
+from . import language_previews as kept     # the versions helpers live there
+
+RATIOS = ("21:9", "16:9", "3:2")            # the first one the engine has
+SIZE = "2K"
+RESTARTED = "The app restarted while the image was being made."
+
+_running: dict[tuple[str, str], object] = {}
+_lock = threading.RLock()      # start() asks for the status while holding it
+
+
+def _key(spec_id: str) -> tuple[str, str]:
+    return str(paths.SCENE_IMAGES_DIR), paths.safe_id(spec_id)
+
+
+def _image(spec_id: str) -> Path:
+    return kept.image_path(spec_id, paths.SCENE_IMAGES_DIR)
+
+
+def _record(spec_id: str) -> dict:
+    return store._read_json(kept._record_path(spec_id, paths.SCENE_IMAGES_DIR), {}) or {}
+
+
+def _last_run(spec_id: str) -> Path:
+    """{"reason": why the last one failed}, or {} while one is being made."""
+    return paths.SCENE_IMAGES_DIR / "runs" / f"{paths.safe_id(spec_id)}.json"
+
+
+def _small(spec_id: str) -> list[Path]:
+    """The small copies the page is shown."""
+    return [paths.SCENE_IMAGES_DIR / s / f"{paths.safe_id(spec_id)}.webp"
+            for s in imaging.VARIANTS]
+
+
+def _drop(*files: Path) -> None:
+    for p in files:
+        kept.patiently(lambda: p.unlink(missing_ok=True))
+
+
+def _spec(spec_id: str) -> dict:
+    spec = store.get_spec(paths.safe_id(spec_id))
+    if spec is None:
+        raise KeyError(spec_id)
+    return spec
+
+
+# ------------------------------------------------------ what it is made from
+
+def inferred(spec: dict) -> dict:
+    """The Bible sections a sheet that names none of its own falls to."""
+    return bible.infer_selection(" ".join(str(x) for x in
+        [spec.get("subject", ""), spec.get("render_intent", "")]
+        + [f"{p.get('title', '')} {p.get('purpose', '')} "
+           f"{' '.join(p.get('required_objects', []))}"
+           for p in spec.get("panels", [])]))
+
+
+def _environment(location: str) -> list[str]:
+    """The environment Production Design gave this location."""
+    loc = location.strip().lower()
+    envs = [(str(e.get("name", "")), [str(x).lower() for x in e.get("locations") or []])
+            for e in (store.load_wizard_analysis() or {}).get("environments") or []]
+    if not loc:
+        return []
+    return ([n for n, at in envs if n and loc in at]
+            or [n for n, at in envs if n and any(x and (x in loc or loc in x) for x in at)])[:1]
+
+
+def details(spec: dict) -> dict:
+    """Everything about the scene that the picture shows. Panels are not in
+    it, so editing one never makes the picture out of date."""
+    s = spec.get("setting") or {}
+    said = spec.get("question_answers") or {}
+    return {
+        **{k: str(spec.get(k) or "").strip() for k in ("subject", "scene", "render_intent")},
+        **{k: str(s.get(k) or "").strip()
+           for k in ("int_ext", "location", "time_of_day", "atmosphere")},
+        "forbidden_elements": [str(x) for x in spec.get("forbidden_elements") or []],
+        "question_answers": {str(q): str(a).strip() for q, a in said.items() if str(a).strip()},
+        "design_languages": spec.get("design_languages"),
+        "environments": spec.get("environments"),
+    }
+
+
+def _settled(spec: dict) -> dict:
+    d = details(spec)
+    if d["design_languages"] is None:
+        d["design_languages"] = inferred(spec)["design_languages"]
+    if d["environments"] is None:
+        d["environments"] = _environment(d["location"])
+    return d
+
+
+def _stale(spec: dict, made_from: dict) -> bool:
+    # A field the sheet leaves to be inferred is not a change to it.
+    return any(v is not None and v != made_from.get(k)
+               for k, v in details(spec).items())
+
+
+def _speakers(spec_id: str) -> list[dict]:
+    """One reference for each character who speaks in the linked scenes. A
+    name that fits two of the cast is nobody: the wrong face is worse."""
+    cast = [(c, set(bible._name_tokens(c["name"])) or {c["name"].lower()})
+            for c in store.list_subjects() if c.get("kind") == "CHARACTER"]
+    out, seen = [], set()
+    for scene in scenes.of_spec(spec_id):
+        for who in scene["speakers"]:
+            words = set(bible._name_tokens(who)) or {who.lower()}
+            fits = [c for c, names in cast if words <= names]
+            if len(fits) != 1 or fits[0]["id"] in seen:
+                continue
+            seen.add(fits[0]["id"])
+            refs = [store.get_reference(r) for r in fits[0].get("ref_ids") or []]
+            out += [r for r in refs if r and r.get("status") != "REJECTED"][-1:]
+    return out
+
+
+def _ratio(engine: str) -> str:
+    can = {a["id"] for a in generate.aspect_catalog() if engine in a["engines"]}
+    return next((r for r in RATIOS if r in can), "16:9")
+
+
+# ------------------------------------------------------------- making one
+
+def start(spec_id: str) -> dict:
+    """Make one in the background. Asked again while one is being made, it
+    changes nothing, so two tabs cannot pay twice."""
+    _spec(spec_id)
+    engine = generate.image_engine()
+    if not engine:
+        raise generate.GenerationError("No AI model connected")
+    key, mine = _key(spec_id), object()
+    with _lock:
+        if key in _running:
+            return status(spec_id)
+        _running[key] = mine
+    try:
+        _last_run(spec_id).parent.mkdir(parents=True, exist_ok=True)
+        store._atomic_write_json(_last_run(spec_id), {"started": store.utcnow()})
+        with paths.pinned():        # a plain thread does not inherit the production
+            ctx = contextvars.copy_context()
+        threading.Thread(target=ctx.run, args=(_make, spec_id, engine, key, mine),
+                         name=f"scene-image-{spec_id}", daemon=True).start()
+    except BaseException:
+        _finish(key, mine)
+        raise
+    return status(spec_id)
+
+
+def _finish(key, mine) -> None:
+    with _lock:
+        if _running.get(key) is mine:
+            del _running[key]
+
+
+def _make(spec_id: str, engine: str, key, mine) -> None:
+    try:
+        reason = ""
+        try:
+            _render(spec_id, engine, key, mine)
+        except Exception as e:
+            reason = str(e).strip() or "The AI service stopped responding"
+        with _lock:
+            if _running.get(key) is not mine:
+                return              # the breakdown was deleted meanwhile
+            if reason:
+                store._atomic_write_json(_last_run(spec_id), {"reason": reason})
+            else:
+                _drop(_last_run(spec_id))
+    finally:
+        _finish(key, mine)
+
+
+def _render(spec_id: str, engine: str, key, mine) -> None:
+    spec = _spec(spec_id)
+    d, base = _settled(spec), paths.SCENE_IMAGES_DIR
+    prompt, refs = generate.lookdev_inputs(
+        # Its own name: under the breakdown's, it would inherit P01's rejections.
+        look_id=f"SCENE-{spec_id}", subject=d["subject"],
+        purpose="One wide establishing frame of this whole scene: the place, its "
+                "light and what is happening in it.",
+        design_languages=d["design_languages"], environments=d["environments"],
+        location=d["location"], int_ext=d["int_ext"], time_of_day=d["time_of_day"],
+        atmosphere=d["atmosphere"], scene=d["scene"], render_intent=d["render_intent"],
+        forbidden=d["forbidden_elements"], answers=d["question_answers"],
+        board_type=str(spec.get("board_type") or "SCENE"), subject_refs=_speakers(spec_id))
+    ratio = _ratio(engine)
+    fd, name = tempfile.mkstemp(prefix=f".{spec_id}-", suffix=".png", dir=base)
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        generate.lookdev_render(engine, prompt, refs, tmp, SIZE, ratio)
+        if not tmp.stat().st_size:
+            raise generate.GenerationError("The AI service returned no image")
+        with _lock:
+            if _running.get(key) is not mine or store.get_spec(spec_id) is None:
+                return
+            kept._keep_previous(spec_id, base)
+            kept._move(tmp, _image(spec_id))
+            _drop(*_small(spec_id))
+            store._atomic_write_json(kept._record_path(spec_id, base), {
+                "prompt": prompt, "engine": engine,
+                "model": generate.all_providers()[engine]["model"],
+                "made_at": store.utcnow(), "size": SIZE, "aspect_ratio": ratio,
+                "references": [r.get("id", "palette-plate") for r in refs],
+                "made_from": d})
+    finally:
+        _drop(tmp)
+
+
+# ------------------------------------------------------------ reading it
+
+def status(spec_id: str) -> dict:
+    spec, rec, img = _spec(spec_id), _record(spec_id), _image(spec_id)
+    run = store._read_json(_last_run(spec_id), {}) or {}
+    with _lock:
+        busy = _key(spec_id) in _running
+    have = img.exists()
+    reason = "" if busy or not run else run.get("reason") or RESTARTED
+    return {
+        "status": "generating" if busy else "failed" if reason
+                  else "ready" if have else "none",
+        "reason": reason,
+        "stale": have and "made_from" in rec and _stale(spec, rec["made_from"]),
+        "has_previous": bool(kept._history(spec_id, paths.SCENE_IMAGES_DIR)),
+        "engine": bool(generate.image_engine()),
+        "url": (f"/api/specs/{spec_id}/scene-image/file?v={img.stat().st_mtime_ns}"
+                if have else ""),
+    }
+
+
+def file(spec_id: str, size: str = "full") -> Path:
+    _spec(spec_id)
+    img = _image(spec_id)
+    if not img.exists():
+        raise KeyError(spec_id)
+    if size not in imaging.VARIANTS:
+        return img
+    edge, quality = imaging.VARIANTS[size]
+    return imaging.variant_path(img, img.parent / size / f"{img.stem}.webp", edge, quality)
+
+
+def previous(spec_id: str) -> dict:
+    """Swap with the one before it. Asked again, it swaps back."""
+    _spec(spec_id)
+    with _lock:
+        if _key(spec_id) in _running:
+            raise ValueError("A new scene image is being made")
+        if not kept._history(spec_id, paths.SCENE_IMAGES_DIR):
+            raise ValueError("There is no previous image")
+        kept.swap_previous(spec_id, paths.SCENE_IMAGES_DIR)
+        # The restored picture is older than the small copy of the other one.
+        _drop(*_small(spec_id), _last_run(spec_id))
+    return status(spec_id)
+
+
+def delete(spec_id: str) -> None:
+    """The breakdown is gone, and its pictures with it. One still being
+    made is dropped when it arrives."""
+    base = paths.SCENE_IMAGES_DIR
+    with _lock:
+        _running.pop(_key(spec_id), None)
+        old = kept._history(spec_id, base)
+        _drop(*old, *(p.with_suffix(".json") for p in old), _image(spec_id),
+              kept._record_path(spec_id, base), _last_run(spec_id), *_small(spec_id))

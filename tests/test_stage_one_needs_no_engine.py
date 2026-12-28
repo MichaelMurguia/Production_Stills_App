@@ -322,6 +322,7 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
         "A credential row": "KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION",
         "Engine test badge": "NO KEY HERE — LAST TEST",
         'Status "do this next"': "const canUpload = state.capability",
+        "Scene card on a breakdown": 'words("No AI model connected"',
         "Screenplay upload form": "const noEngine = cap ? !cap.any_credential : false",
     }
 
@@ -339,12 +340,13 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
                 continue
             needle = self.READERS.get(name)
             self.assertIsNotNone(needle, f"undocumented row: {name}")
-            self.assertIn(needle, JS, name)
+            self.assertIn(needle, JS + (ROOT / "app/static/breakdown.js")
+                          .read_text(encoding="utf-8"), name)
 
     def test_no_surface_is_missing_from_the_table(self):
         """The other direction: a new reader of the guard that nobody
         listed is exactly how this went wrong."""
-        self.assertEqual(len(self.table()), 9)
+        self.assertEqual(len(self.table()), 10)
 
     def test_the_one_command_it_tells_you_to_run_returns_the_field(self):
         self.assertIn("keys_suppressed", self.CLAUDE)

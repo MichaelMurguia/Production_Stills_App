@@ -37,16 +37,17 @@ const TRASH = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" strok
 /* ---------------------------------------------------------- the document */
 
 async function readSheet(id) {
-  const [got, subjects, refs, cands] = await Promise.all([
+  const [got, subjects, refs, cands, image] = await Promise.all([
     api(`/api/specs/${id}`), api("/api/subjects"), api("/api/references"),
     api(`/api/specs/${id}/candidates`).catch(() => []),
+    api(`/api/specs/${id}/scene-image`),
     loadCinemaStyles(), loadCameraRecipes()]);
   const takes = Array.isArray(cands) ? cands : [];
   const approved = takes.filter(c => c.status === "APPROVED");
   const frozen = new Set(approved.map(c => c.panel_id));
   const { spec, locked } = got;
   return {
-    id, spec, locked, version: got.version, subjects, refs, takes, frozen,
+    id, spec, locked, version: got.version, subjects, refs, takes, frozen, image,
     key: `${tabProduction}/${id}`,
     bible: got.bible_catalog, inferred: got.bible_inferred,
     usedIds: got.used_panel_ids || [],
@@ -252,6 +253,7 @@ async function openSpecEditor(specId, { move = false } = {}) {
   underScript("sheet");
   scriptView?.open(specId);
   drawSheet(b);
+  watchImage(b);
   MODAL_OPENERS["scene-details"] = () => openSceneDetails(b);
   for (const p of panelsOf(b))
     MODAL_OPENERS[`panel-${p.id}`] = () => openPanelDetails(b, p.id);
@@ -287,6 +289,46 @@ function sceneWhere(b) {
   return { tag: first.heading, page: [more, pages].filter(Boolean).join(", ") };
 }
 
+/* The scene image. Only a click here makes one: the server starts the first
+   when a breakdown is created, and opening a breakdown only looks. */
+async function watchImage(b) {
+  if (b.watching) return;
+  b.watching = true;
+  try {
+    while (openSheetNow === b && $("#spec-editor .scard") && b.image.status === "generating") {
+      await new Promise(r => setTimeout(r, 2000));
+      const now = await api(`/api/specs/${b.id}/scene-image`);
+      if (!sameThing(now, b.image)) showImage(b, now);
+    }
+  } catch { /* deleted, or another production is open now */ }
+  finally { b.watching = false; }
+}
+
+function showImage(b, image) {
+  b.image = image;
+  const wrap = openSheetNow === b && $("#spec-editor .scwrap");
+  if (wrap) wrap.innerHTML = sceneCardHtml(b);
+}
+
+async function makeImage(b) {
+  if (b.image.status === "generating" || b.asked) return;
+  b.asked = true;
+  try {
+    // It is made from the saved breakdown, so what was typed goes in first.
+    if (Object.keys(editsOf(b)).length) {
+      if (!(await saveScene(b))) return;
+      drawSheet(b);
+    }
+    showImage(b, await api(`/api/specs/${b.id}/scene-image`, { method: "POST" }));
+    watchImage(b);
+  } catch (err) { showImage(b, { ...b.image, status: "failed", reason: err.message }); }
+  finally { b.asked = false; }
+}
+
+// Scene details that the picture is made from.
+const IN_THE_PICTURE = ["subject", "int_ext", "location", "time_of_day", "atmosphere",
+  "scene", "render_intent", "forbidden", "design_languages", "environments"];
+
 function leadPicture(b) {
   const lead = panelsOf(b).find(p => p.composition_role === "hero") || panelsOf(b)[0];
   const ok = b.takes.filter(c => c.status === "APPROVED");
@@ -301,21 +343,39 @@ const answersOf = b => {
 };
 
 function sceneCardHtml(b) {
-  const at = sceneWhere(b), q = answersOf(b), pic = leadPicture(b);
+  const at = sceneWhere(b), q = answersOf(b), im = b.image;
+  const pic = im.url ? `${im.url}&size=md` : leadPicture(b);
+  const making = im.status === "generating", failed = im.status === "failed";
+  const stale = im.url && (im.stale || IN_THE_PICTURE.some(f => f in editsOf(b)));
+  const words = (big, small, more = "") => `<span class="sc-wait${more}" role="status">${
+    more ? "" : `<i class="sc-ring" aria-hidden="true"></i>`}<span class="sc-w1">${big}</span>${
+    small ? `<span class="sc-w2">${esc(small)}</span>` : ""}</span>`;
+  const over = making
+    ? words(pic ? "Generating a new scene image" : "Generating the scene image",
+            "From the description, the place and the time of day")
+    : pic ? "" : !im.engine ? words("No AI model connected", "Connect one to generate this image", " sc-fail")
+    : failed ? words("The scene image didn’t generate", im.reason, " sc-fail")
+    : words("No scene image yet", "", " sc-fail");
+  const note = !pic ? "" : failed ? im.reason : stale ? "Details changed since this image" : "";
+  const verb = !im.engine && (!pic || failed) ? ["connect", "Connect a model"]
+    : ["make", pic ? "Regenerate" : failed ? "Try again" : "Generate"];
   const facts = [String(fieldNow(b, "mode")).replace(/_/g, " "),
     q.all.length ? `${q.answered} OF ${q.all.length} QUESTIONS ANSWERED` : "NO QUESTIONS",
     Object.keys(editsOf(b)).length ? "NOT SAVED" : ""].filter(Boolean).join(" · ");
   return `
     <button type="button" class="scard" data-f="scene"
         aria-label="Scene details, ${esc(fieldNow(b, "subject"))}">
-      <span class="sc-pic">${pic ? `<img src="${pic}" alt="">` : `
-        <span class="sc-wait"><span class="sc-w1">No scene image yet</span></span>`}</span>
+      <span class="sc-pic">${pic ? `<img${making ? ` class="old"` : ""} src="${pic}" alt="">` : ""}${over}</span>
       <span class="sc-paper"><span class="k sc-k">SCENE</span>
         ${at.tag ? `<span class="sc-h"><span class="sc-tag">${esc(at.tag)}</span>${
           at.page ? `<span class="sc-pg">${esc(at.page)}</span>` : ""}</span>` : ""}
         <span class="sc-d">${esc(fieldNow(b, "scene"))}</span>
         <span class="sc-f"><span class="k">${esc(facts)}</span><span class="sc-go">Scene details</span></span></span>
-    </button>`;
+    </button>${making ? "" : `
+    <div class="sc-re"><button type="button" class="sc-rb" data-f="${verb[0]}"${
+      verb[0] === "connect" ? ` title="${esc(noModelSentence())}"` : ""}>${verb[1]}</button>${
+      im.has_previous && im.url ? `<button type="button" class="sc-rb" data-f="previous">Previous image</button>` : ""}${
+      note ? `<span class="sc-st" role="status">${esc(note)}</span>` : ""}</div>`}`;
 }
 
 function panelCardHtml(b, p) {
@@ -402,6 +462,10 @@ function drawSheet(b) {
       .catch(err => toast(err.message, true));
     else if (hit("panel")) openPanelDetails(b, hit("panel").dataset.panel);
     else if (act === "scene") openSceneDetails(b);
+    else if (act === "make") makeImage(b);
+    else if (act === "connect") showView("settings");
+    else if (act === "previous") api(`/api/specs/${b.id}/scene-image/previous`, { method: "POST" })
+      .then(x => showImage(b, x), err => toast(err.message, true));
     else if (act === "add-panel") openPanelDetails(b, null);
     else if (act === "close-sheet") closeBreakdown();
     else if (act === "to-panels") goToPanel(b.id, null);

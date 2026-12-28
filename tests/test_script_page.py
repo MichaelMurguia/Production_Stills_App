@@ -31,6 +31,7 @@ class TheScriptIsTheDoor(unittest.TestCase):
         self.assertEqual(at, sorted(at))
 
     def test_a_new_breakdown_is_always_one_scene(self):
+        """rule 23"""
         body = fn("draftScene")
         self.assertIn('board_type: "SCENE"', body)
         self.assertIn("scene_line: scene.line", body)

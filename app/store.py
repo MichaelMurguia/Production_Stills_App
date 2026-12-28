@@ -2202,8 +2202,9 @@ def delete_spec(spec_id: str) -> dict:
     if board_dir.exists():
         shutil.rmtree(board_dir)
     _spec_path(spec_id).unlink()
-    from . import scenes
+    from . import scene_images, scenes
     scenes.unlink(spec_id)
+    scene_images.delete(spec_id)
     append_approval_log(
         f"SPECIFICATION {spec_id} permanently deleted"
         + (" (was APPROVED/locked)" if locked else "")

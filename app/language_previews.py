@@ -29,6 +29,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from . import bible, generate, paths, store
@@ -175,6 +176,23 @@ def state(item: dict, kind: str = "language", b: dict | None = None) -> dict:
     }
 
 
+def patiently(change):
+    """Windows refuses to move or delete a file while anything reads it: a
+    page being sent the picture, a virus scan. A paid picture must not be
+    lost to that."""
+    for tries in range(20):
+        try:
+            return change()
+        except PermissionError:
+            if tries == 19:
+                raise
+            time.sleep(.25)
+
+
+def _move(a: Path, b: Path) -> None:
+    patiently(lambda: os.replace(a, b))
+
+
 # ------------------------------------------------------------- versions
 # A redraw never destroys the picture it replaces (2026-10-21). A re-run
 # redraws every thumbnail the director's changes left out of date, and it
@@ -190,7 +208,9 @@ def _history(s: str, base: Path | None = None) -> list[Path]:
     if not d.is_dir():
         return []
     safe = paths.safe_id(s)
-    return sorted(p for p in d.glob(f"{safe}--*.png"))
+    # The whole name: "A--B" is another picture, not a version of "A".
+    ours = re.compile(re.escape(safe) + r"--\d+-\d{3}")
+    return sorted(p for p in d.glob(f"{safe}--*.png") if ours.fullmatch(p.stem))
 
 
 def _keep_previous(s: str, base: Path | None = None) -> None:
@@ -202,9 +222,29 @@ def _keep_previous(s: str, base: Path | None = None) -> None:
     stamp = re.sub(r"[^0-9]", "", store.utcnow())[:14] or "0"
     n = len(_history(s, base))
     stem = f"{paths.safe_id(s)}--{stamp}-{n:03d}"
-    os.replace(img, d / f"{stem}.png")
+    _move(img, d / f"{stem}.png")
     if rec.exists():
-        os.replace(rec, d / f"{stem}.json")
+        _move(rec, d / f"{stem}.json")
+
+
+def swap_previous(s: str, base: Path) -> bool:
+    """The newest kept picture comes back, and the current one is kept in
+    its place. False when there is none."""
+    hist = _history(s, base)
+    if not hist:
+        return False
+    last = hist[-1]
+    tmp = base / f".{s}-restore.png"
+    _move(last, tmp)
+    last_rec = last.with_suffix(".json")
+    tmp_rec = base / f".{s}-restore.json"
+    if last_rec.exists():
+        _move(last_rec, tmp_rec)
+    _keep_previous(s, base)
+    _move(tmp, image_path(s, base))
+    if tmp_rec.exists():
+        _move(tmp_rec, _record_path(s, base))
+    return True
 
 
 def restore_previous(name: str, kind: str = "language") -> dict:
@@ -220,25 +260,14 @@ def restore_previous(name: str, kind: str = "language") -> dict:
         raise KeyError(name)
     s = slug(item["name"], kind)
     base = _dir()
-    hist = _history(s, base)
-    if not hist:
+    if not _history(s, base):
         raise PreviewError(f"{item['name']} has no earlier picture.")
-    last = hist[-1]
     with _busy_lock:
         if s in _busy:
             raise PreviewError(f"{item['name']} is rendering.")
         _busy.add(s)
     try:
-        tmp = base / f".{s}-restore.png"
-        os.replace(last, tmp)
-        last_rec = last.with_suffix(".json")
-        tmp_rec = base / f".{s}-restore.json"
-        if last_rec.exists():
-            os.replace(last_rec, tmp_rec)
-        _keep_previous(s, base)
-        os.replace(tmp, image_path(s, base))
-        if tmp_rec.exists():
-            os.replace(tmp_rec, _record_path(s, base))
+        swap_previous(s, base)
     finally:
         with _busy_lock:
             _busy.discard(s)
@@ -321,7 +350,7 @@ def render(name: str, kind: str = "language") -> dict:
             if not tmp_p.exists() or tmp_p.stat().st_size == 0:
                 raise PreviewError(f"{provider} returned no image.")
             _keep_previous(s, base)
-            os.replace(tmp_p, image_path(s, base))
+            _move(tmp_p, image_path(s, base))
         finally:
             tmp_p.unlink(missing_ok=True)
         store._atomic_write_json(_record_path(s, base), {
