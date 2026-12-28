@@ -316,8 +316,9 @@ languages, atmosphere, forbidden elements, lessons and open questions.
 **Panel details** holds one panel: its purpose, camera, light, required and
 forbidden objects, share of the board, and its evidence.
 
-**Nothing changes until you press Save.** If you close with unsaved
-changes, you are asked first. If the breakdown was changed somewhere else in
+**Nothing changes until you press Save.** Closing a panel with unsaved
+changes asks you first. Scene details keep what you typed while the app is
+open, and the card says `NOT SAVED`. If the breakdown was changed somewhere else in
 the meantime, your save is refused and what you typed stays on screen.
 
 **Evidence** says why each object may exist, and it sits with the panel that

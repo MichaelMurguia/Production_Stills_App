@@ -4030,3 +4030,15 @@ nav#nav.sb { min-width: 0; max-width: 100vw; }
 @media (max-width: 760px) {
   .sb .pop-body { padding: 14px; }
 }
+
+/* States the mocks did not show. The rules above set a plain look for
+   these and load after styles.css, so each state is said again here. */
+.sb nav.tools button.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.sb .act-zone:empty, .sb .chips:empty, .sb .obj-suggest:empty { display: none; }
+.sb .chip.open { color: var(--ink); border-color: var(--line-strong); background: var(--panel2); }
+.sb .chip.more, .sb .chip.proposed { color: var(--ink-faint); }
+.sb .vchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.sb .vchip.set { background: var(--panel2); border-color: var(--line-strong); color: var(--ink); }
+.sb .q-help[aria-expanded="true"] { color: var(--ink); }
+.sb .take.pending { cursor: default; }
+.sb a.ghost { color: var(--ink-dim); }

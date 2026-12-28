@@ -50,14 +50,23 @@ class TheRedrawnScreens(unittest.TestCase):
             for one in re.split(r",(?![^(]*\))", sel):
                 self.assertRegex(one.strip(), ok, "unscoped rule")
 
-    def test_a_folded_group_still_shows_its_way_in(self):
-        """sb.css hides these by default and loads last, so it must say
-        when they show. Without it the Derive menu had no button."""
-        for sel in (".sb .derive-collapsed .act-more",
-                    ".sb .ids-open .ref-ids"):
-            shown = [d for s, d in _rules() if s == sel]
-            self.assertTrue(shown, sel)
-            self.assertRegex(shown[0], r"display:\s*inline")
+    def test_a_state_still_looks_like_one(self):
+        """sb.css loads last, so its plain rule for a control beats the old
+        rule for that control's state. The Derive menu had no button and a
+        chosen chip looked unchosen. Each state is said again in sb.css."""
+        for sel, prop in {
+                ".sb .derive-collapsed .act-more": "display",
+                ".sb .ids-open .ref-ids": "display",
+                ".sb nav.tools button.active": "border-bottom-color",
+                ".sb .vchip.on": "background",
+                ".sb .vchip.set": "background",
+                ".sb .chip.open": "background",
+                ".sb .chips:empty": "display",
+                ".sb .act-zone:empty": "display"}.items():
+            with self.subTest(sel):
+                said = [d for s, d in _rules()
+                        if sel in [x.strip() for x in s.split(",")]]
+                self.assertTrue(any(prop in d for d in said), sel)
 
     def test_no_letter_is_under_the_floor(self):
         """15px is where a capital in Archivo stands 10px tall."""
