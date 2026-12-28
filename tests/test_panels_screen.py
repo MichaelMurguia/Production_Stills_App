@@ -57,8 +57,8 @@ const ref = (id, role, more = {}) => ({ id, role, status: "APPROVED", ...more })
 def run(body):
     pulled = "".join(_const(n) for n in ("esc", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
                                          "wordIn", "normName", "nameWords", "namesPhrase"))
-    code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => console.log(JSON.stringify(x)));"
-    got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8")
+    code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
+    got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert got.returncode == 0, got.stderr[:1500]
     return json.loads(got.stdout.splitlines()[-1])
 
@@ -73,7 +73,7 @@ class WhatTheListSays(unittest.TestCase):
           const held = { spec: { panels: [{ id: "P01" }], revision_scope: { carried: ["P01"] } } };
           const all = [say(), say({ takes: takes("REJECTED") }), say({ takes: takes("CANDIDATE", "REJECTED") }),
             say(held), say({ ...held, takes: takes("CANDIDATE") }), say({ ...held, takes: takes("APPROVED") })];
-          room({ takes: takes("APPROVED") }); takesUnderway["S1/P01"] = {};
+          room({ takes: takes("APPROVED") }); takesUnderway["S1/P01"] = [{ id: "new-1" }];
           return [...all, panelState("P01")[1]];""")
         self.assertEqual(got, ["No take yet", "Rejected", "To review", "Not in revision",
                                "Not in revision", "Approved", "Generating"])
@@ -85,8 +85,8 @@ class WhatTheListSays(unittest.TestCase):
         self.assertEqual(got, "A")
 
     def test_only_an_approved_take_can_be_too_small(self):
-        got = run("""room({ slots: { P01: "TOO_SMALL" }, takes: takes("CANDIDATE") }); const a = tooSmall("P01");
-          room({ slots: { P01: "TOO_SMALL" }, takes: takes("APPROVED") }); return [a, tooSmall("P01")];""")
+        got = run("""const slots = { P01: { status: "TOO_SMALL" } }; room({ slots, takes: takes("CANDIDATE") }); const a = tooSmall("P01");
+          room({ slots, takes: takes("APPROVED") }); return [a, tooSmall("P01")];""")
         self.assertEqual(got, [False, True])
 
 
@@ -122,17 +122,17 @@ class WhatEachStateOffers(unittest.TestCase):
           return [a, b, c, box()];""")
         self.assertIn("Connect one to generate takes.", got[0])
         self.assertIn("this session is hiding it", got[1])
-        self.assertIn("The GPT Image 2 key failed its test", got[2])
-        self.assertIn("Expired &lt;key&gt;", got[2])
+        self.assertIn("GPT Image 2 needs attention", got[2])
+        self.assertIn("did not pass its last test", got[2])
         # Approving needs no model; a new take does.
         self.assertIn('data-act="approve"', got[3])
         self.assertRegex(got[3], r'data-act="generate"[^>]*disabled')
 
     def test_a_failed_render_says_so_above_the_box_and_keeps_the_note(self):
         got = run("""room({ takes: takes("CANDIDATE") }); keepDraft("S1/P01", "more dust");
-          answer = () => { throw Object.assign(new Error("The image service is busy."), { status: 502 }); };
+          answer = () => { throw Object.assign(new Error("Pick another shape."), { status: 422 }); };
           newTake(); await new Promise(r => setTimeout(r, 20)); return box();""")
-        self.assertIn("The image service is busy.", got)
+        self.assertIn("Pick another shape.", got)
         self.assertIn("Try again", got)
         self.assertIn(">more dust</textarea>", got)
 
@@ -158,16 +158,31 @@ class WhatANewTakeIsSent(unittest.TestCase):
 
     def test_the_note_goes_with_it_and_is_cleared_once_it_lands(self):
         got = run("""room({ takes: takes("CANDIDATE") }); keepDraft("S1/P01", " more dust ");
-          answer = () => ({ candidate_id: "C2" });""" + self.SEND + "return [url, o.json, keep, sent.length];")
+          answer = () => ({ candidate_id: "C2" });""" + self.SEND + "return [url, o.json, keep];")
         self.assertEqual(got[0], "/api/specs/S1/panels/P01/generate")
         self.assertEqual((got[1]["note"], got[1]["from_candidate"]), ("more dust", "C1"))
         self.assertEqual(got[2], "")
-        self.assertEqual(got[3], 1, "a take that was not rejected asks for no suggestions")
 
-    def test_a_note_on_a_rejected_take_asks_for_suggestions(self):
+    def test_any_note_is_read_for_suggestions_once(self):
+        """Only a rejected take's note was read before."""
+        got = run("""const out = [];
+          for (const intake of [null, { deltas: [] }]) {
+            room({ takes: takes("CANDIDATE") }); keepDraft("S1/P01", "more dust"); sent = [];
+            answer = u => u.endsWith("carried-feedback")
+              ? { items: [{ panel_id: "P01", source: "NOTE-0001", reason: "More dust", spec_id: "", intake }] } : { candidate_id: "C2" };
+            newTake(); await new Promise(r => setTimeout(r, 20)); out.push(sent.at(-1)[0]); }
+          return out;""")
+        self.assertEqual(got, ["/api/specs/S1/candidates/NOTE-0001/correction-intake",
+                               "/api/specs/S1/carried-feedback"])
+
+    def test_trying_again_sends_the_same_note(self):
         got = run("""room({ takes: takes("REJECTED") }); keepDraft("S1/P01", "more dust");
-          answer = () => ({ candidate_id: "C2" });""" + self.SEND + "return sent.map(s => s[0]);")
-        self.assertEqual(got[1:], ["/api/specs/S1/candidates/C1/correction-intake"])
+          answer = u => { if (u.endsWith("carried-feedback")) return { items: [{ panel_id: "P01", source: "C1", reason: "more dust", intake: {} }] };
+            throw Object.assign(new Error("Pick another shape."), { status: 422 }); };
+          const wait = () => new Promise(r => setTimeout(r, 20)), bodies = () => sent.filter(s => s[1].json?.note).map(s => [s[1].json.note, s[1].json.from_candidate]);
+          newTake(); await wait(); const draft = noteDraft("S1/P01"), says = takeTrouble["S1/P01"].text;
+          takeTrouble["S1/P01"].again(); await wait(); return [draft, says, bodies()];""")
+        self.assertEqual(got, ["", "Pick another shape. Your note is saved.", [["more dust", "C1"]] * 2])
 
     def test_two_clicks_make_one_take(self):
         got = run("""room(); answer = () => new Promise(r => setTimeout(() => r({ candidate_id: "C1" }), 10));
@@ -235,7 +250,122 @@ class WhichReferencesGo(unittest.TestCase):
     def test_the_line_warns_before_the_spend(self):
         got = run(self.REFS + """room({ refs: [jet] }); panelRoom.settings.engines = { gpt: { ok: true, plates: false } };
           const a = settingsLine(P()); P().ref_ids = []; return [a, settingsLine(P()).warn];""")
-        self.assertEqual(got, [{"text": "GPT Image 2 can’t use references", "warn": True}, False])
+        self.assertEqual(got, [{"text": "GPT Image 2, can’t use references", "warn": True}, False])
+
+
+@node
+class WhileATakeIsBeingMade(unittest.TestCase):
+    """Product rule 30."""
+    HOLD = """let done; answer = u => u.endsWith("/generate") ? new Promise(r => { done = r; }) : { items: [] };
+      activeView = "boards"; const wait = () => new Promise(r => setTimeout(r, 10));
+      const P = () => panelRoom.spec.panels[0];"""
+
+    def test_it_is_a_tile_and_the_others_still_work(self):
+        got = run(self.HOLD + """room({ takes: takes("CANDIDATE", "CANDIDATE") }); newTake(); await wait();
+          const a = box(), strip = stripHtml("P01"); showTake("S1", "P01", "C1");
+          const b = box(); done({ candidate_id: "C3" }); return [a, strip, b, shownTake("P01").candidate_id];""")
+        self.assertIn("Generating take 3", got[0])
+        self.assertNotIn("Stop waiting", got[0])
+        self.assertRegex(got[1], r'data-id="new-1"[^>]*aria-current="true"')
+        self.assertRegex(got[2], r'data-act="approve" data-k="approve" >')
+        self.assertRegex(got[2], r'data-act="fix" data-k="fix" >')
+        self.assertRegex(got[2], r'data-act="generate"[^>]*disabled><b>New take</b><span>One is on its way')
+
+    def test_it_never_pulls_the_user_back(self):
+        got = run(self.HOLD + """const out = [];
+          for (const move of [() => {}, () => showTake("S1", "P01", "C1"), () => { roomPick().panel = "P02"; }]) {
+            room({ takes: takes("CANDIDATE") }); toasts = []; newTake(); await wait(); move();
+            done({ candidate_id: "C2" }); await wait(); await wait();
+            out.push([roomPick().panel, boardRoomSel.S1.staged.P01, toasts[0] || ""]); }
+          return out;""")
+        self.assertEqual(got, [["P01", "C2", ""], ["P01", "C1", "Take 2 of One is ready"],
+                               ["P02", "C2", "Take 2 of One is ready"]])
+
+    def test_stopping_is_offered_only_when_it_is_slow(self):
+        got = run(self.HOLD + """room({ takes: takes("CANDIDATE") }); newTake(); await wait();
+          jobsOf("P01")[0].slow = true; const a = box(); roomActs.stop();
+          return a;""")
+        self.assertIn("Still generating take 2", got)
+        self.assertIn("Stop waiting", got)
+
+    def test_a_failed_take_gives_the_place_back(self):
+        got = run("""room({ takes: takes("CANDIDATE", "CANDIDATE") }); showTake("S1", "P01", "C1");
+          answer = () => { throw Object.assign(new Error("no"), { status: 422 }); };
+          newTake(); await new Promise(r => setTimeout(r, 20)); return boardRoomSel.S1.staged.P01;""")
+        self.assertEqual(got, "C1")
+
+
+@node
+class WhatWentWrong(unittest.TestCase):
+    def card(self, message, more='engine: "gem", n: 5'):
+        return run(f"room(); return troubleFrom(new Error({json.dumps(message)}), {{ {more} }});")
+
+    def test_each_kind_has_its_own_words(self):
+        refused = self.card("ENGINE REFUSED — CONTENT POLICY: Gemini declined. Provider said: blocked by its safety filter")
+        self.assertEqual(refused["title"], "Gemini won’t make this picture")
+        self.assertTrue(refused["panel"] and refused["model"])
+        self.assertEqual(refused["raw"], "Gemini said: “blocked by its safety filter”")
+        self.assertEqual(self.card("Gemini is out of credits. Add credits to that account, then run it again.")["title"],
+                         "Gemini is out of credits")
+        full = self.card("Not enough disk space for this take: 3.2 MB free, and a take needs room for about 40 MB. Nothing was generated.")
+        self.assertEqual((full["title"], full["text"]),
+                         ("Not enough space", "3.2 MB free, and a take needs room for about 40 MB."))
+
+    def test_the_rest_is_plain_with_the_original_beside_it(self):
+        got = self.card("generation failed: 503 UNAVAILABLE. {'error': {'code': 503}}")
+        self.assertEqual((got["title"], got["text"]), ("Take 5 didn’t generate", "Gemini is busy right now."))
+        self.assertIn("503 UNAVAILABLE", got["raw"])
+
+    def test_a_failed_edit_always_says_it_was_the_edit(self):
+        for m in ("ENGINE REFUSED — x Provider said: y", "Gemini is out of credits. Add", "boom"):
+            self.assertEqual(self.card(m, 'engine: "gem", n: 5, edit: true')["title"], "Your edit didn’t go through")
+
+    def test_a_chosen_model_with_a_bad_key_is_not_swapped_in_silence(self):
+        got = run("""room({ takes: takes("CANDIDATE") }); memory.gen = { model: "gem" };
+          panelRoom.settings.engines = { gpt: engines.gpt, gem: { configured: true, last_test: { ok: false, detail: "Gemini refused its key." } } };
+          const a = box(), b = actionHtml(panelRoom.spec.panels[1], null); roomActs.other(); return [a, b, memory.gen.model, noModel()];""")
+        self.assertIn("Gemini’s key was refused", got[0])
+        self.assertIn("Use GPT Image 2 instead", got[1])
+        self.assertEqual(got[2:], ["gpt", None])
+
+
+@node
+class WhatTheAIOffers(unittest.TestCase):
+    NOTE = """const note = (source, more = {}) => ({ panel_id: "P01", source, reason: "stripe " + source, spec_id: "", ...more,
+        intake: { deltas: [{ kind: "require", value: "red stripe" }, { kind: "camera", field: "scale", value: "CLOSE" }], ...more.intake } });
+      const P = () => panelRoom.spec.panels[0], axisWord = (f, v) => v;"""
+
+    def test_the_newest_and_only_while_it_can_be_used(self):
+        got = run(self.NOTE + """const notes = [note("NOTE-2"), note("NOTE-1")]; room({ notes }); const a = offerFor(P()).source;
+          notes[0].intake.dismissed = true; const b = offerFor(P()).source;
+          room({ notes, takes: takes("APPROVED") }); return [a, b, offerFor(P()), offerFor({ id: "P02" })];""")
+        self.assertEqual(got, ["NOTE-2", "NOTE-1", None, None])
+
+    def test_only_what_is_ticked_is_added(self):
+        got = run(self.NOTE + """room({ notes: [note("NOTE-1")] }); sugOff.add("NOTE-1:1");
+          roomActs["sug-apply"]({ id: "NOTE-1" }); await 0; return [sent[0][0], sent[0][1].json];""")
+        self.assertEqual(got, ["/api/specs/S1/candidates/NOTE-1/correction-intake/apply", {"indices": [0]}])
+
+
+@node
+class HowManyPictures(unittest.TestCase):
+    def test_the_servers_count_stops_a_take(self):
+        got = run("""room({ takes: takes("CANDIDATE") }); answer = () => ({ count: 16, max: 14, over: true });
+          const P = panelRoom.spec.panels[0]; await askCount(P); const a = box(); sent = []; await newTake(); return [a, sent.length];""")
+        self.assertIn("2 too many pictures", got[0])
+        self.assertRegex(got[0], r'data-act="generate"[^>]*disabled')
+        self.assertEqual(got[1], 0)
+
+
+class SavingAReference(unittest.TestCase):
+    def test_the_choices_are_the_ones_the_library_knows(self):
+        block = PANELS[PANELS.index("const REF_KINDS"):PANELS.index("const MIN_BOX")]
+        known = APP[APP.index("const CONTROL_SUGGESTIONS"):]
+        for head in re.findall(r'\["([A-Z_]+)"', block):
+            words = re.search(rf"{head}: \[(.*?)\]", known)[1]
+            mine = re.search(rf'"{head}", \{{(.*?)\}}', block)[1]
+            self.assertEqual(sorted(re.findall(r'"(\w+)"', words)),
+                             sorted(re.findall(r': "(\w+)"', mine)), head)
 
 
 class NothingGoesWithoutAQuestion(unittest.TestCase):

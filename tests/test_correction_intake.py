@@ -235,6 +235,47 @@ class IntakeApiTests(unittest.TestCase):
         rec = generate.get_candidate("INTAKE_V001", "CAND-0001")
         self.assertTrue(rec["correction_intake"]["dismissed"])
 
+    def test_a_note_of_its_own_can_be_read_added_and_turned_down(self):
+        """Only a rejected take's reason was read; a note on any other take
+        got a refusal (2026-12-28)."""
+        _write_rejection(cand="CAND-0002", status="CANDIDATE", reason="")
+        generate.save_note("INTAKE_V001", "P01", REASON, "CAND-0002")
+        generate.delete_feedback("INTAKE_V001", "CAND-0001")
+        generate.save_note("INTAKE_V001", "P01", REASON, "CAND-0002")
+        note = generate.carried_feedback("INTAKE_V001")[0]
+        self.assertTrue(note["source"].startswith("NOTE-"), note)
+        base = f"/api/specs/INTAKE_V001/candidates/{note['source']}/correction-intake"
+        r = self.client.post(base, json={"provider": "mock"})
+        self.assertEqual(r.status_code, 200, r.text)
+        kept = generate.carried_feedback("INTAKE_V001")[0]["intake"]
+        self.assertEqual(kept["deltas"], r.json()["deltas"])
+        self.assertEqual(self.client.post(base + "/apply", json={"indices": [0]}).status_code, 200)
+        after = generate.carried_feedback("INTAKE_V001")[0]
+        self.assertTrue(after["intake"]["dismissed"], "an answered offer is not made again")
+        self.assertEqual(after["reason"], REASON, "the note still applies")
+        self.assertEqual(self.client.post(base + "/dismiss").status_code, 200)
+
+    def test_new_words_drop_the_offer_read_from_the_old_ones(self):
+        generate.save_note("INTAKE_V001", "P01", "Must have more dust in the air")
+        for source in [n["source"] for n in generate.carried_feedback("INTAKE_V001")]:
+            corrections.propose("INTAKE_V001", source, "mock")
+            generate.edit_feedback("INTAKE_V001", source, f"Something else {source}")
+        self.assertEqual([n["intake"] for n in generate.carried_feedback("INTAKE_V001")], [None, None])
+
+    def test_a_take_undone_while_the_model_thinks_stays_undone(self):
+        was = mockflow.correction_deltas
+
+        def undo_meanwhile(reason, panel):
+            _write_rejection(status="CANDIDATE", reason="")
+            return was(reason, panel)
+        mockflow.correction_deltas = undo_meanwhile
+        try:
+            got = corrections.propose("INTAKE_V001", "CAND-0001", "mock")
+        finally:
+            mockflow.correction_deltas = was
+        rec = generate.get_candidate("INTAKE_V001", "CAND-0001")
+        self.assertEqual((got["deltas"], rec["status"]), ([], "CANDIDATE"))
+
     def test_bad_targets_state_themselves(self):
         base = "/api/specs/INTAKE_V001/candidates/CAND-0404/correction-intake"
         self.assertEqual(self.client.post(base, json={"provider": "mock"})

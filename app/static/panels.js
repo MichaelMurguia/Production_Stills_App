@@ -16,8 +16,11 @@ let acting = false;            // one act at a time
 const boardRoomSel = {};
 const persistRoomSel = () => uiSet("roomSel", boardRoomSel);
 
-const takesUnderway = {};      // "<breakdown>/<panel>" → { ctrl }
-const takeTrouble = {};        // same key → { title, text, again, verb }
+const takesUnderway = {};      // "<breakdown>/<panel>" → its jobs, { id, ctrl, slow }
+const takeTrouble = {};        // same key → { title, text, raw, open, again, verb, model, panel }
+let _job = 0;                  // a job's id stands in for its take in the strip
+const landedTakes = new Set(); // takes a job has already claimed
+const sugOff = new Set();      // "<note>:<change>" the user unticked
 const oncePrompt = {};         // same key → prompt text for the next take only
 const editDrafts = {};         // take id → { text, paint } not made yet
 
@@ -43,7 +46,12 @@ const takesOf = pid => panelRoom.takes.filter(c => c.panel_id === pid);   // old
 const approvedOf = pid => takesOf(pid).find(c => c.status === "APPROVED") || null;
 const heldPanel = pid => (panelRoom.spec.revision_scope?.carried || []).includes(pid);
 const takeNo = c => takesOf(c.panel_id).findIndex(x => x.candidate_id === c.candidate_id) + 1;
+const jobsOf = pid => takesUnderway[takeKey(pid)] || [];
+// The job whose empty place in the strip is picked.
+const waitingFor = pid => jobsOf(pid).find(j => j.id === roomPick().staged?.[pid])
+  || (takesOf(pid).length ? null : jobsOf(pid)[0]);
 const shownTake = pid => {
+  if (waitingFor(pid)) return null;
   const all = takesOf(pid);
   return all.find(c => c.candidate_id === roomPick().staged[pid])
     || approvedOf(pid) || all.at(-1) || null;
@@ -70,14 +78,15 @@ const STATE_WORDS = { APPROVED: ["ok", "Approved"], CANDIDATE: ["rev", "To revie
                       REJECTED: ["no", "Rejected"] };
 const takeState = c => STATE_WORDS[c.status] || ["", sentence(String(c.status).toLowerCase())];
 function panelState(pid) {
-  if (takesUnderway[takeKey(pid)]) return ["gen", "Generating"];
+  if (jobsOf(pid).length) return ["gen", "Generating"];
+  if (tooSmall(pid)) return ["warn", "Too small"];
   if (approvedOf(pid)) return ["ok", "Approved"];
   if (heldPanel(pid)) return ["", "Not in revision"];
   const all = takesOf(pid);
   if (all.some(c => c.status !== "REJECTED")) return ["rev", "To review"];
   return all.length ? ["no", "Rejected"] : ["", "No take yet"];
 }
-const tooSmall = pid => !!approvedOf(pid) && panelRoom.slots[pid] === "TOO_SMALL";
+const tooSmall = pid => !!approvedOf(pid) && panelRoom.slots[pid]?.status === "TOO_SMALL";
 
 /* ------------------------------------------------------------ take settings */
 
@@ -100,8 +109,11 @@ function modelsNow(settings = panelRoom.settings) {
    remembered for the production, the shape for the panel: one that was made
    in Scope must not come back at 16:9. */
 function takeSettings(p) {
-  const s = panelRoom.settings, gen = uiGet("gen", {}), { usable } = modelsNow();
-  const model = [gen.model, s.preferred_provider].find(m => usable.includes(m)) || usable[0] || "";
+  const s = panelRoom.settings, gen = uiGet("gen", {}), { usable, failed } = modelsNow();
+  // A chosen model whose key stopped working stays chosen: the page says so
+  // instead of quietly making the take with another one.
+  const model = [gen.model, s.preferred_provider].find(m => usable.includes(m) || (m === gen.model && failed.includes(m)))
+    || usable[0] || failed[0] || "";
   const shapes = (s.aspects || ASPECT_FALLBACK).map(a =>
     ({ ...a, can: !a.engines?.length || a.engines.includes(model) }));
   const want = uiGet("takeShape", {})[takeKey(p.id)] || takesOf(p.id).at(-1)?.aspect_ratio
@@ -182,20 +194,49 @@ const refsFor = p => [...refGroups().filter(g => groupOn(p, g)).flatMap(g => pic
                       ...paletteIds(paletteOf(p))];
 
 function settingsLine(p) {
-  const s = takeSettings(p), n = refGroups().filter(g => groupOn(p, g)).length;
+  const s = takeSettings(p), n = refGroups().filter(g => groupOn(p, g)).length, over = tooMany(p);
+  if (over) return { text: `${over} too many pictures`, warn: true };
   if (n && !sendsPlates(panelRoom.settings, s.model))
-    return { text: `${shortModel(s.model)} can’t use references`, warn: true };
+    return { text: `${shortModel(s.model)}, can’t use references`, warn: true };
   return { warn: false, text: [shortModel(s.model), s.size, plural(n, "reference"),
     ...(oncePrompt[takeKey(p.id)] || p.prompt_override ? ["edited prompt"] : [])].join(", ") };
 }
 
+/* How many pictures a take would send. The server counts: it knows what the
+   production's look adds and that a palette is one picture. */
+const countKey = p => `${p.id}|${refsFor(p).join(",")}`;
+const countOf = p => panelRoom.counts?.[countKey(p)];
+const tooMany = p => {
+  const m = countOf(p);
+  return m?.over && sendsPlates(panelRoom.settings, takeSettings(p).model) ? m.count - m.max : 0;
+};
+async function askCount(p) {
+  const room = panelRoom, key = countKey(p), all = room.counts ??= {};
+  if (key in all) return all[key];
+  all[key] = null;
+  try {
+    all[key] = await api(`/api/specs/${encodeURIComponent(room.id)}/panels/${encodeURIComponent(p.id)}/attachments?refs=${
+      encodeURIComponent(refsFor(p).join(","))}`);
+  } catch { /* the take itself will say */ }
+  return all[key];
+}
+
 /* ---------------------------------------------------------------- the page */
+
+const notLoaded = (host, again) => {
+  host.innerHTML = `<div class="pp-e"><h1 class="pp-h1">Couldn’t load the panels</h1>
+    <p>Check that the app is running, then try again.</p>
+    <button type="button" class="pp-b main" data-act="reload">Try again</button></div>`;
+  $("[data-act=reload]", host).onclick = again;
+};
 
 async function renderBoards() {
   useTemplate("tpl-boards");
   const host = $("#panels-page");
   panelRoom = null;
-  const list = (await api("/api/specs")).filter(s => s.locked);
+  let list;
+  try { list = (await api("/api/specs")).filter(s => s.locked); }
+  catch { if (host.isConnected) notLoaded(host, renderBoards); return; }
   if (!host.isConnected) return;
   if (!list.length) {
     host.innerHTML = `<div class="pp-e"><h1 class="pp-h1">No panels yet</h1>
@@ -208,7 +249,7 @@ async function renderBoards() {
   const was = uiGet("boardSpec", "");
   const id = list.some(s => s.specification_id === was) ? was : list[0].specification_id;
   if (id !== was) { uiSet("boardSpec", id); syncUrl(); }
-  host.innerHTML = `<p class="pp-wait" role="status">Loading</p>`;
+  host.innerHTML = `<div class="pp-e" role="status"><div class="pp-ring"></div><p>Loading panels</p></div>`;
   await loadRoom(id, list);
 }
 
@@ -230,9 +271,7 @@ async function loadRoom(specId, list = panelRoom?.list) {
   } catch (err) {
     if (turn !== _boardTurn || !$("#panels-page")) return;
     if (panelRoom?.id === specId) { toast(err.message, true); return; }
-    $("#panels-page").innerHTML = `<div class="pp-e"><h1 class="pp-h1">These panels could not be opened</h1>
-      <p>${esc(err.message)}</p><button type="button" class="pp-b main" data-act="reload">Try again</button></div>`;
-    $("[data-act=reload]", $("#panels-page")).onclick = () => loadRoom(specId, list);
+    notLoaded($("#panels-page"), () => loadRoom(specId, list));
     return;
   }
   // Approve acts on what is painted here: a slow answer for the breakdown
@@ -244,7 +283,7 @@ async function loadRoom(specId, list = panelRoom?.list) {
   panelRoom = { id: specId, list, spec, library: library || [], cameras: cameras || {}, refs, settings,
     takes: real.filter(c => c.spec_id === specId),
     older: real.filter(c => c.spec_id !== specId),
-    slots: Object.fromEntries((slots?.slots || []).map(s => [s.panel_id, s.status])),
+    slots: Object.fromEntries((slots?.slots || []).map(s => [s.panel_id, s])),
     notes: notes.items || [] };
 
   const pick = boardRoomSel[specId] ??= uiGet("roomSel", {})[specId] || {};
@@ -293,6 +332,17 @@ function drawOver(host, html) {
   if (to && caret && to.tagName === "TEXTAREA") to.setSelectionRange(...caret);
 }
 
+// The picked take is in sight when the pick changes. Otherwise the strip stays
+// where the user scrolled it.
+let _stripAt = "";
+function showInStrip() {
+  const c = $("#panels-page .pp-k[aria-current=true]"), l = c?.parentElement, at = `${roomPick().panel}|${c?.dataset.id}`;
+  if (!l || at === _stripAt) return;
+  _stripAt = at;
+  const a = c.getBoundingClientRect(), b = l.getBoundingClientRect();
+  if (a.left < b.left) l.scrollLeft += a.left - b.left - 4;
+  else if (a.right > b.right) l.scrollLeft += a.right - b.right + 4;
+}
 function showInList() {
   const c = $("#panels-page .pp-p[aria-current=true]"), l = c?.parentElement;
   if (!l) return;
@@ -329,41 +379,47 @@ function drawRoom() {
       spec.panels.map(x => {
         const c = approvedOf(x.id) || takesOf(x.id).at(-1) || olderTake(x.id);
         return row(x.id, x.title || x.purpose || x.id, thumb(c, x.id),
-          tooSmall(x.id) ? ["warn", "Too small for the board"] : panelState(x.id));
+          panelState(x.id));
       }).join("")}
       <div class="pp-lh">Made from approved panels</div>${
       Object.entries(DERIVED).map(([id, name]) => {
         const c = approvedOf(id) || takesOf(id).at(-1);
-        const state = takesUnderway[takeKey(id)] ? ["gen", "Generating"]
-          : !c ? ["", "Not made yet"]
-          : id === "PALETTE" && c.status !== "REJECTED" ? ["ok", c.status === "APPROVED" ? "Approved" : "Sampled"]
-          : takeState(c);
+        const state = jobsOf(id).length ? ["gen", "Generating"]
+          : c ? takeState(c) : ["", "Not made yet"];
         return row(id, name, thumb(c, ""), state);
       }).join("")}</div>
       ${p ? panelHtml(p) : derivedHtml(on)}</div></div>`);
+  showInStrip();
+  if (!p || countKey(p) in (panelRoom.counts ||= {})) return;
+  const room = panelRoom;
+  askCount(p).then(m => m?.over && panelRoom === room && drawRoom());
 }
 
 function panelHtml(p) {
-  const all = takesOf(p.id), gen = !!takesUnderway[takeKey(p.id)];
-  const own = shownTake(p.id), c = own || (heldPanel(p.id) ? olderTake(p.id) : null);
+  const all = takesOf(p.id), wait = waitingFor(p.id);
+  const own = shownTake(p.id), c = own || (!wait && heldPanel(p.id) ? olderTake(p.id) : null);
+  const small = narrowPage.matches, bad = takeTrouble[takeKey(p.id)];
   const must = p.required_objects || [];
   const no = [...new Map([...(p.forbidden_objects || []), ...(panelRoom.spec.forbidden_elements || [])]
     .map(x => [String(x).toLowerCase(), String(x)])).values()];
+  const chip = !c ? null : own ? takeState(c)
+    : c.status === "APPROVED" ? ["ok", "Approved in an earlier revision"] : ["", "From an earlier revision"];
   const stage = c
     ? `<button type="button" class="pp-pic" data-act="zoom" data-k="zoom" aria-label="View full size">
         <img src="${takeUrl(c, "md")}" alt="${esc(p.title || p.id)}"></button>
-       <div class="pp-u"><span class="pp-s b ${takeState(c)[0]}">${takeState(c)[1]}</span>
-        <span class="pp-dim">${own ? `Take ${takeNo(c)} of ${all.length}` : "From an earlier revision"}</span>
+       <div class="pp-u"><span class="pp-s b ${chip[0]}">${chip[1]}</span>
+        ${own ? `<span class="pp-dim">Take ${takeNo(c)} of ${all.length}</span>` : ""}
         <span class="pp-sp"></span>${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
         ${own && moreOpen ? moreHtml(c) : ""}</div>
-       ${own && c.status === "APPROVED" && tooSmall(p.id) ? `<p class="pp-small"><span>Too small for the board</span>${
-          textBtn("bigger", "Make a full-size version")}</p>` : ""}
        ${own ? askedHtml(c) : ""}`
-    : `<div class="pp-pic pp-none"><div>${gen ? `<div class="pp-ring"></div>` : ""}<b>${
-        gen ? "Generating the first take" : "No take yet"}</b><br><span>${
-        gen ? "You can keep working" : heldPanel(p.id) ? "" : "It will appear here"}</span></div></div>`;
-  return `<div class="pp-c">${stage}${stripHtml(p.id)}</div>
+    : `<div class="pp-pic pp-none"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
+        wait ? `Generating take ${jobNo(p.id, wait)}` : "No take yet"}</b><br><span>${
+        wait ? (wait.slow ? "Taking longer than usual" : "Usually 30 to 120 seconds")
+          : heldPanel(p.id) ? "" : "It will appear here"}</span></div></div>`;
+  return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${
+      small && own?.status === "APPROVED" && tooSmall(p.id) ? smallHtml(p.id) : ""}${stage}${stripHtml(p.id)}</div>
     <aside class="pp-r" aria-label="${esc(p.title || p.id)}"><div class="pp-i" data-keep="info">
+      ${suggestionsHtml(p)}
       <div class="pp-sec"><div class="pp-hr"><span class="pp-dim">${esc(p.id)}</span>${
         textBtn("panel", approvedOf(p.id) ? "View panel" : "Edit panel")}</div>
         <h1 class="pp-h1">${esc(p.title || p.id)}</h1><p>${esc(p.purpose || "")}</p></div>
@@ -374,20 +430,39 @@ function panelHtml(p) {
     </div>${actionHtml(p, own)}</aside>`;
 }
 
+const jobNo = (pid, job) => takesOf(pid).length + 1 + jobsOf(pid).indexOf(job);
+const smallHtml = pid => {
+  const s = panelRoom.slots[pid];
+  return `<div class="pp-tip"><b class="pp-amber">Too small for the board</b>${s.candidate_width && s.slot_width
+    ? `<p>It is ${s.candidate_width} × ${s.candidate_height}. The board needs ${s.slot_width} × ${s.slot_height}.</p>` : ""}</div>`;
+};
+const failHtml = bad => `<div class="pp-fail" role="alert"><div class="pp-hr"><p class="pp-q">${esc(bad.title)}</p>${
+    textBtn("dismiss", "Dismiss")}</div><p>${esc(bad.text)}</p>
+  ${bad.raw && bad.open ? `<p class="pp-dim">${esc(bad.raw)}</p>` : ""}
+  <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again") : ""}${bad.panel ? textBtn("panel", "Edit panel") : ""}${
+    bad.model ? textBtn("settings", "Change the model") : ""}${
+    bad.raw ? textBtn("said", bad.open ? "Hide what it said" : "What it said") : ""}</div></div>`;
+
 function stripHtml(pid) {
-  const all = takesOf(pid), gen = !!takesUnderway[takeKey(pid)], shown = shownTake(pid);
-  if (all.length < 2 && !(gen && all.length)) return "";
+  const all = takesOf(pid), jobs = jobsOf(pid), shown = shownTake(pid), on = waitingFor(pid);
+  if (all.length < 2 && !(jobs.length && all.length)) return "";
   return `<div class="pp-strip" data-keep="strip" role="group" aria-label="Takes">${all.map((c, i) => `
     <button type="button" class="pp-k${c.status === "REJECTED" ? " out" : ""}" data-act="take" data-id="${esc(c.candidate_id)}"
       data-k="take-${esc(c.candidate_id)}" aria-current="${c === shown}"><span class="pp-th"><img src="${takeUrl(c, "thumb")}" alt=""></span>
       <span class="pp-s ${takeState(c)[0]}"><span class="pp-sr">${takeState(c)[1]}, </span>Take ${i + 1}</span></button>`).join("")}${
-    gen ? `<div class="pp-k"><span class="pp-th"></span><span class="pp-s gen">Take ${all.length + 1}</span></div>` : ""}</div>`;
+    jobs.map(j => `<button type="button" class="pp-k" data-act="take" data-id="${j.id}" data-k="take-${j.id}" aria-current="${j === on}">
+      <span class="pp-th"></span><span class="pp-s gen"><span class="pp-sr">Generating, </span>Take ${jobNo(pid, j)}</span></button>`).join("")}</div>`;
 }
 
 // What this take was asked for. Older takes do not say.
 function askedHtml(c) {
+  const of = id => takesOf(c.panel_id).find(x => x.candidate_id === id);
+  if (c.rerendered_from) {
+    const from = of(c.rerendered_from);
+    return `<p class="pp-asked"><b>Full-size version${from ? ` of take ${takeNo(from)}` : ""}</b></p>`;
+  }
   if (!c.asked_for) return "";
-  const from = c.repaired_from && takesOf(c.panel_id).find(x => x.candidate_id === c.repaired_from);
+  const from = c.repaired_from && of(c.repaired_from);
   const says = !c.repaired_from ? "You asked for:" : from ? `Edit of take ${takeNo(from)}:` : "Edit:";
   return `<p class="pp-asked" title="${esc(c.asked_for)}"><b>${says}</b> ${esc(c.asked_for)}</p>`;
 }
@@ -407,29 +482,35 @@ function moreHtml(c) {
 /* ---- your notes, and what the AI suggests from one ---- */
 
 const suggestionWord = d => d.kind === "camera"
-  ? `${AXIS_WORDS[d.field] || "Camera"}: ${axisWord(d.field, d.value)}`
-  : `${{ require: "Include", forbid: "Exclude" }[d.kind] || "Add to the description"}: ${d.value}`;
+  ? [`Camera, ${(AXIS_WORDS[d.field] || "setting").toLowerCase()}`, axisWord(d.field, d.value)]
+  : { require: ["Must be included", sentence(d.value)], forbid: ["Must exclude", sentence(d.value)] }[d.kind]
+    || ["Description", `Add: ${d.value}`];
 
-function suggestionsHtml(p, c) {
-  const ci = c?.correction_intake;
-  if (!ci || ci.dismissed || !(ci.deltas || []).some(d => !d.applied)) return "";
-  const frozen = !!approvedOf(p.id), id = esc(c.candidate_id);
-  return `<div class="pp-sug" data-sug="${id}"><h3 class="pp-h2">Suggested changes to this panel</h3>${
-    ci.deltas.map((d, i) => `<label><input type="checkbox" data-n="${i}" data-k="sug-${id}-${i}" ${
-      d.applied ? "checked disabled" : frozen ? "disabled" : "checked"}><span>${esc(suggestionWord(d))}${
-      d.applied ? " (applied)" : ""}</span></label>`).join("")}
-    ${frozen ? `<p class="pp-dim">Withdraw the approval to apply these.</p>` : ""}
-    <span class="pp-na"><button type="button" class="pp-t" data-act="sug-apply" data-id="${id}" data-k="sug-apply-${id}" ${
-      frozen ? "disabled" : ""}>Apply</button><button type="button" class="pp-t" data-act="sug-drop" data-id="${id}" data-k="sug-drop-${id}">Dismiss</button></span></div>`;
+/* The newest note of this panel the AI found a change in. One at a time.
+   Nothing while a take is approved: the server refuses changes then. */
+function offerFor(p) {
+  if (approvedOf(p.id)) return null;
+  return panelRoom.notes.find(n => n.panel_id === p.id && !n.retired
+    && (!n.spec_id || n.spec_id === panelRoom.id)
+    && n.intake && !n.intake.dismissed && n.intake.deltas?.some(d => !d.applied)) || null;
+}
+const offered = n => n.intake.deltas.map((d, i) => ({ d, i, on: !sugOff.has(`${n.source}:${i}`) })).filter(x => !x.d.applied);
+
+function suggestionsHtml(p) {
+  const n = offerFor(p);
+  if (!n) return "";
+  const all = offered(n), at = `data-id="${esc(n.source)}"`;
+  return `<div class="pp-sug"><h2 class="pp-h2">Make your note part of the panel?</h2><p class="pp-dim">“${esc(n.reason)}”</p>
+    <div>${all.map(({ d, i, on }) => { const [what, how] = suggestionWord(d); return `<label class="pp-ck"><input type="checkbox"
+      data-f="sug" ${at} data-n="${i}" data-k="sug-${esc(n.source)}-${i}" ${on ? "checked" : ""}><span><b>${esc(what)}</b>${esc(how)}</span></label>`; }).join("")}</div>
+    <div class="pp-two even"><button type="button" class="pp-b" data-act="sug-drop" ${at} data-k="sug-drop">No thanks</button>
+      <button type="button" class="pp-b" data-act="sug-apply" ${at} data-k="sug-apply" ${all.some(x => x.on) ? "" : "disabled"}>Add to panel</button></div></div>`;
 }
 
 function notesHtml(p) {
   const mine = panelRoom.notes.filter(n => n.panel_id === p.id);
-  const live = n => panelRoom.takes.find(c => c.candidate_id === n.source);
   // Nothing new is being made while a take is approved, so the notes wait.
-  // What the AI suggested from one still says what has to happen first.
-  if (approvedOf(p.id)) return mine.map(n => suggestionsHtml(p, live(n))).join("");
-  if (!mine.length) return "";
+  if (approvedOf(p.id) || !mine.length) return "";
   return `<div class="pp-sec"><h2 class="pp-h2">Your notes</h2><p class="pp-dim">Every new take follows these.</p>${
     mine.map(n => {
       const s = esc(n.source), at = `data-id="${s}"`;
@@ -438,7 +519,7 @@ function notesHtml(p) {
         ? `<textarea class="pp-area" rows="3" data-f="note-edit" data-k="note-edit" aria-label="Edit note">${esc(noteEdit.text)}</textarea>
            <span class="pp-na">${btn("note-done", "Done")}${btn("note-delete", "Delete note")}</span>`
         : `<span class="pp-nt">${esc(n.reason)}</span><span class="pp-na">${btn("note-open", "Edit")}${
-            btn("note-flip", n.retired ? "Use again" : "Stop using")}</span>`}</div>${suggestionsHtml(p, live(n))}`;
+            btn("note-flip", n.retired ? "Use again" : "Stop using")}</span>`}</div>`;
     }).join("")}</div>`;
 }
 
@@ -449,49 +530,57 @@ function nextPanel(p) {
   return [...all.slice(i + 1), ...all.slice(0, i)].find(x => !approvedOf(x.id) && !heldPanel(x.id));
 }
 
-// Why nothing can be generated, or "".
+const COMPANY = { gemini: "Google", openai: "OpenAI", "openai-chat": "OpenAI" };
+// Why nothing can be generated, or null.
 function noModel() {
-  const { usable, failed } = modelsNow();
-  if (usable.length) return null;
-  if (panelRoom.settings.keys_suppressed || _bandState?.capability?.keys_suppressed)
+  const { usable, failed } = modelsNow(), want = uiGet("gen", {}).model;
+  const down = failed.includes(want) ? want : usable.length ? "" : failed[0];
+  if (usable.length && !down) return null;
+  if (!usable.length && (panelRoom.settings.keys_suppressed || _bandState?.capability?.keys_suppressed))
     return { title: "No AI model connected", text: "Your key is saved, but this session is hiding it.", act: "Open Settings" };
-  if (failed.length) {
-    const why = panelRoom.settings.engines[failed[0]].last_test?.detail
-      || panelRoom.settings.engines[failed[0]].last_test?.error || "";
-    return { title: `The ${shortModel(failed[0])} key failed its test`, text: String(why).slice(0, 200)
-      || "Test it again, or add a new one.", act: "Open Settings" };
-  }
-  return { title: "No AI model connected", text: "Connect one to generate takes.", act: "Connect a model" };
+  if (!down) return { title: "No AI model connected", text: "Connect one to generate takes.", act: "Connect a model" };
+  const test = panelRoom.settings.engines[down].last_test || {}, name = shortModel(down);
+  const key = /valid key|refused|did not accept|401/i.test(`${test.detail || test.error || ""}`);
+  return { title: `${name} needs attention`, act: "Open Settings", other: usable[0] || "",
+    line: key ? `${name}’s key was refused` : `${name} did not pass its test`,
+    text: `${key ? `${COMPANY[down] || name} refused its key. Update the key` : `${name} did not pass its last test. Check it`} in Settings${
+      usable.length ? ", or use another model" : ""}.` };
 }
 
 function actionHtml(p, c) {
-  const key = takeKey(p.id), gen = takesUnderway[key], bad = takeTrouble[key], none = noModel();
-  const state = gen ? "gen" : c?.status === "APPROVED" ? "ok" : heldPanel(p.id) ? "held"
+  const key = takeKey(p.id), under = jobsOf(p.id).length > 0, bad = takeTrouble[key], none = noModel();
+  const wait = waitingFor(p.id), over = tooMany(p), n = wait ? jobNo(p.id, wait) : 0;
+  const state = wait ? "gen" : c?.status === "APPROVED" ? "ok" : heldPanel(p.id) ? "held"
     : !c ? (none ? "key" : "none") : c.status === "REJECTED" ? "out" : "rev";
   const canAsk = state === "rev" || state === "out", small = narrowPage.matches;
   const asking = canAsk && (!small || askOpen), line = none ? null : settingsLine(p);
-  const off = none ? "disabled" : "";
+  const off = none || under || over ? "disabled" : "";
+  const why = under ? "One is on its way" : over ? "Too many pictures" : "Makes a new one";
   const way = (act, main, a, b, extra = "") => `<button type="button" class="pp-b pp-way${main ? " main" : ""}"
     data-act="${act}" data-k="${act}" ${extra}><b>${a}</b><span>${b}</span></button>`;
   const two = act => `<div class="pp-two even">${way("fix", false, "Edit this take", "Keeps this picture")}${
-    way(act, state === "out", "New take", "Makes a new one", off)}</div>`;
-  const next = state === "ok" ? nextPanel(p) : null;
+    way(act, state === "out", "New take", why, off)}</div>`;
+  const next = state === "ok" ? nextPanel(p) : null, tiny = state === "ok" && tooSmall(p.id);
   const body = {
-    gen: () => `<p class="pp-q" role="status">${gen.says || `Generating take ${takesOf(p.id).length + 1}`}</p>
-      <p>This usually takes 30 to 120 seconds. You can keep working.</p><div>${textBtn("stop", "Stop waiting")}</div>`,
-    ok: () => `<p class="pp-q">Take ${takeNo(c)} is the shot</p>${
-      next ? bigBtn("next", `Next: ${esc(next.title || next.id)}`) : ""}
+    gen: () => `<p class="pp-q" role="status">${wait.slow ? "Still generating" : "Generating"} take ${n}</p>
+      <p>${wait.slow ? "This is taking longer than usual. It will appear here when it’s done."
+        : n > 1 ? "Look at your other takes or another panel while you wait." : "You can work on another panel while you wait."}</p>
+      ${wait.slow ? `<button type="button" class="pp-b" data-act="stop" data-k="stop">Stop waiting</button>` : ""}`,
+    ok: () => `<p class="pp-q">Take ${takeNo(c)} is the shot</p>${tiny ? `${small ? "" : smallHtml(p.id)}${
+        bigBtn("bigger", "Make a full-size version", under ? "disabled" : "")}` : ""}${
+      next ? `<button type="button" class="pp-b big pp-wrap${tiny ? "" : " main"}" data-act="next" data-k="next">Next: ${esc(next.title || next.id)}</button>`
+        : tiny ? "" : `<p>Every panel in this scene is approved.</p>${bigBtn("boards", "Go to Boards")}`}
       <div class="pp-hr">${textBtn("withdraw", "Withdraw approval")}${textBtn("fix", "Edit this take")}</div>`,
     held: () => `<p class="pp-q">Not in this revision</p><p class="pp-h">Add it to work on this panel.</p>${bigBtn("revise", "Add to revision")}`,
-    key: () => `<p class="pp-q">${esc(none.title)}</p><p>${esc(none.text)}</p>${bigBtn("connect", none.act)}`,
-    none: () => `<p class="pp-q">Ready for its first take</p>${bigBtn("generate", "Generate first take")}`,
+    key: () => `<p class="pp-q">${esc(none.title)}</p><p>${esc(none.text)}</p>${bigBtn("connect", none.act)}${
+      none.other ? textBtn("other", `Use ${esc(shortModel(none.other))} instead`) : ""}`,
+    none: () => `<p class="pp-q">Ready for its first take</p>${bigBtn("generate", "Generate first take", off)}`,
     rev: () => small && askOpen ? "" : `<p class="pp-q pp-h">Is this the shot?</p><div class="pp-two">
       <button type="button" class="pp-b big" data-act="reject" data-k="reject">Reject</button>${bigBtn("approve", "Approve")}</div>`,
     out: () => `<div class="pp-hr"><p class="pp-q">Take ${takeNo(c)} rejected</p>${textBtn("undo", "Undo")}</div>`,
   }[state]();
   return `<div class="pp-a ${state}" data-home tabindex="-1" role="group" aria-label="What to do with this panel">
-    ${bad && !gen ? `<div class="pp-trouble" role="alert"><p><b>${esc(bad.title)}</b></p><p>${esc(bad.text)}</p><span class="pp-na">${
-      bad.again ? textBtn("again", bad.verb || "Try again") : ""}${textBtn("dismiss", "Dismiss")}</span></div>` : ""}
+    ${bad && !small ? failHtml(bad) : ""}
     ${body}
     ${canAsk && small && !askOpen ? two("ask") : ""}
     ${asking ? `<div class="pp-ask"><label for="pp-why">What should change?</label>
@@ -499,7 +588,7 @@ function actionHtml(p, c) {
       ${small ? `<button type="button" class="pp-b${state === "out" ? " main big" : ""}" data-act="generate" data-k="generate" ${off}>Generate new take</button>`
               : two("generate")}</div>` : ""}
     ${state === "none" || asking ? (none
-      ? `<button type="button" class="pp-set warn" data-act="connect" data-k="connect"><span>${esc(none.title)}</span><u>${none.act}</u></button>`
+      ? `<button type="button" class="pp-set warn" data-act="${none.other ? "settings" : "connect"}" data-k="settings"><span>${esc(none.line || none.title)}</span><u>Fix</u></button>`
       : `<button type="button" class="pp-set${line.warn ? " warn" : ""}" data-act="settings" data-k="settings" aria-label="Change take settings: ${esc(line.text)}"><span>${esc(line.text)}</span><u>Change</u></button>`) : ""}
     ${canAsk && small && askOpen ? `<button type="button" class="pp-b" data-act="ask-off" data-k="ask-off">Cancel</button>` : ""}
   </div>`;
@@ -507,66 +596,110 @@ function actionHtml(p, c) {
 
 /* ---- palette and materials ---- */
 
+const inkOn = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return r * .299 + g * .587 + b * .114 > 140 ? "#111" : "#fff";
+};
 function derivedHtml(id) {
-  const c = shownTake(id), key = takeKey(id), gen = takesUnderway[key], bad = takeTrouble[key];
-  const pal = id === "PALETTE", from = panelRoom.takes.concat(panelRoom.older)
-    .filter(x => x.status === "APPROVED" && !DERIVED[x.panel_id]);
-  const n = pal && c ? (c.references || []).length : 0, none = noModel();
-  const why = !from.length ? "Approve a panel first" : !pal && none ? none.title : "";
-  const s = takeSettings({ id });
-  const model = pal || none ? "" : `<label class="pp-f pp-dm"><span>Model</span><select class="pp-sel" data-f="der-model" data-k="der-model">${
-    modelOptions(s.model)}</select></label>`;
-  const verbs = !c ? "" : `<div class="pp-na">${
-    c.status === "APPROVED" ? textBtn("withdraw", "Withdraw approval")
-      : `<button type="button" class="pp-b main" data-act="approve" data-k="approve">Approve</button>${
-         c.status === "REJECTED" ? `${textBtn("undo", "Undo")}${textBtn("delete", "Delete")}`
-           : `<button type="button" class="pp-b" data-act="reject" data-k="reject">Reject</button>`}`}</div>`;
-  return `<div class="pp-c pp-der" data-home tabindex="-1"><div class="pp-sec"><h1 class="pp-h1">${DERIVED[id]}</h1><p>${pal
-      ? n ? `Sampled from ${plural(n, "approved panel")}.` : "The main colors in your approved panels, measured from the pictures."
-      : "Close-up studies of the surfaces in your approved panels, such as metal, dust and rubber."}</p></div>
-    ${c ? `<button type="button" class="pp-pic" data-act="zoom" data-k="zoom" aria-label="View full size"><img src="${takeUrl(c, "md")}" alt="${DERIVED[id]}"></button>
-      <div class="pp-u"><span class="pp-s b ${takeState(c)[0]}">${takeState(c)[1]}</span><span class="pp-sp"></span>${verbs}</div>` : ""}
-    ${stripHtml(id)}
-    ${bad && !gen ? `<div class="pp-trouble" role="alert"><p><b>${esc(bad.title)}</b></p><p>${esc(bad.text)}</p></div>` : ""}
-    <div class="pp-make">${gen ? `<p class="pp-s gen" role="status">Generating ${DERIVED[id].toLowerCase()}</p>` : `${model}
-      <button type="button" class="pp-b${c ? "" : " main"}" data-act="derive" data-k="derive" ${why ? "disabled" : ""}>${
-        pal ? (c ? "Sample it again" : "Sample the palette") : c ? "Generate more" : "Generate materials"}</button>
-      ${why ? `<span class="pp-dim">${esc(why)}</span>` : ""}`}</div></div>`;
+  const c = shownTake(id), under = waitingFor(id), bad = takeTrouble[takeKey(id)], pal = id === "PALETTE";
+  const from = panelRoom.takes.concat(panelRoom.older).some(x => x.status === "APPROVED" && !DERIVED[x.panel_id]);
+  const n = pal && c ? (c.references || []).length : 0, none = pal ? null : noModel();
+  const off = !from || jobsOf(id).length || none ? "disabled" : "";
+  const says = !c ? !from ? (pal ? "Approve a panel first. The palette is measured from your approved panels."
+      : "Approve a panel first. Materials are made from your approved panels.")
+    : pal ? "The main colors in your approved panels, measured from the pictures."
+      : "Close-up studies of the surfaces in your approved panels, such as metal, dust and rubber."
+    : [{ APPROVED: pal ? "Approved." : "Approved. It will appear on the board.", REJECTED: "Rejected." }[c.status] || "Is this right for the board?",
+       n ? `Sampled from ${plural(n, "approved panel")}.` : ""].join(" ").trim();
+  const make = (label, main) => `<button type="button" class="pp-b${main ? " main" : ""}" data-act="derive" data-k="derive" ${off}>${label}</button>`;
+  const model = pal || (none && !none.other) ? "" : `<label class="pp-f pp-dm"><span>Model</span><select class="pp-sel" data-f="der-model" data-k="der-model">${
+    modelOptions(takeSettings({ id }).model)}</select></label>`;
+  const picture = !c ? "" : c.swatches?.length
+    ? `<div class="pp-sw">${c.swatches.map(h => `<span style="flex:1;background:${esc(h)};color:${inkOn(h)}">${esc(h)}</span>`).join("")}</div>`
+    : `<button type="button" class="pp-pic" data-act="zoom" data-k="zoom" aria-label="View full size"><img src="${takeUrl(c, "md")}" alt="${DERIVED[id]}"></button>`;
+  return `<div class="pp-c pp-der" data-home tabindex="-1">${bad ? failHtml(bad) : ""}
+    <div class="pp-sec"><h1 class="pp-h1">${DERIVED[id]}</h1><p>${says}</p></div>
+    ${under && !c ? `<div class="pp-pic pp-none"><div role="status"><div class="pp-ring"></div><b>Generating ${DERIVED[id].toLowerCase()}</b><br><span>${
+        under.slow ? "Taking longer than usual" : "You can keep working"}</span></div></div>${
+        under.slow ? `<div><button type="button" class="pp-b" data-act="stop" data-k="stop">Stop waiting</button></div>` : ""}`
+      : c ? `${picture}<div class="pp-na pp-verbs">${make(pal ? "Sample again" : "Make another")}${
+          c.status === "CANDIDATE" ? `<button type="button" class="pp-b main" data-act="approve" data-k="approve">Approve</button>`
+            : c.status === "APPROVED" ? textBtn("withdraw", "Withdraw approval") : `${textBtn("undo", "Undo")}${textBtn("delete", "Delete")}`}</div>`
+      : `${model}<div>${make(pal ? "Sample the palette" : "Generate materials", true)}</div>`}
+    ${none ? `<button type="button" class="pp-set warn" data-act="connect" data-k="connect"><span>${esc(none.line || none.title)}</span><u>Fix</u></button>` : ""}
+    ${stripHtml(id)}</div>`;
 }
 
 const modelOptions = on => {
   const { usable, failed } = modelsNow();
   return usable.map(v => `<option value="${esc(v)}"${v === on ? " selected" : ""}>${esc(shortModel(v))}</option>`).join("")
-    + failed.map(v => `<option value="" disabled>${esc(shortModel(v))}, key failed its test</option>`).join("");
+    + failed.map(v => `<option value="${esc(v)}" disabled${v === on ? " selected" : ""}>${esc(shortModel(v))}, needs attention</option>`).join("");
 };
 
 /* --------------------------------------------------------- making a take */
 
 /* A long render can outlive the request: the connection is cut at about a
-   minute and the take still lands. So keep asking for it. Returns the new
-   take, or null when it never came. */
-async function pollForNewTake(specId, panelId, beforeIds, { tries = 40, delayMs = 5000, signal } = {}) {
+   minute and the take still lands. So keep asking for it, until it comes or
+   the user stops waiting. */
+async function pollForNewTake(specId, panelId, beforeIds, { tries = Infinity, delayMs = 5000, signal, match = () => true } = {}) {
   for (let i = 0; i < tries; i++) {
     await new Promise(r => setTimeout(r, delayMs));
     if (signal?.aborted) return null;
     try {
       const fresh = (await api(`/api/specs/${specId}/candidates`) || [])
-        .find(c => c.panel_id === panelId && !beforeIds.has(c.candidate_id));
+        .find(c => c.panel_id === panelId && !beforeIds.has(c.candidate_id)
+          && !landedTakes.has(c.candidate_id) && match(c));
       if (fresh) return fresh;
     } catch { /* it may come back */ }
   }
   return null;
 }
 
-/* Everything that ends in a new picture goes through here. One at a time for
-   each panel, and it carries on whatever page the user moves to. */
-async function makeTake(pid, send, { says = "", again = null, verb = "", failed = null, landed = null, settled = null } = {}) {
+// What went wrong in plain words. The model's own words are kept beside it.
+function troubleFrom(err, { engine = "", n = 0, edit = false }) {
+  const [head, detail = ""] = String(err.message).split("Provider said:");
+  const who = engine ? shortModel(engine) : "The model";
+  const said = head.replace(/^.*?(?:generation|re-render|region repair|derivation) failed: /i, "").trim();
+  const quote = t => t.trim() ? `${who} said: “${t.trim().slice(0, 600)}”` : "";
+  const out = { title: edit ? "Your edit didn’t go through" : `Take ${n} didn’t generate`, text: said, raw: "", kind: "failed" };
+  const is = (kind, title, text, more = {}) => Object.assign(out, { kind, text, ...(edit ? {} : { title, ...more }) });
+  if (head.startsWith("ENGINE REFUSED")) {
+    is("refused", `${who} won’t make this picture`, "It says the content breaks its rules. Change the description, or try another model.",
+      { panel: true, model: true });
+    out.raw = quote(detail);
+  } else if (/ is out of credits\./.test(head))
+    is("credits", `${who} is out of credits`, `${edit ? `${who} is out of credits. ` : ""}Add credits to that account, or use another model.`, { model: true });
+  else if (/^Not enough disk space/.test(head))
+    is("space", "Not enough space", `${edit ? "Not enough space: " : ""}${head.match(/: (.+?\.)(?:\s|$)/)?.[1] || head}`);
+  else if (/ refused its key\./.test(head)) is("key", `${who} needs attention`, head.trim(), { model: true });
+  else {
+    const plain = [[/timed? ?out|deadline/i, `${who} took too long to answer.`],
+      [/\b(503|529)\b|overloaded|unavailable/i, `${who} is busy right now.`],
+      [/\b429\b|rate.?limit|too many requests/i, `${who} is getting too many requests. Wait a minute.`],
+      [/connection error|getaddrinfo|network/i, `The app couldn’t reach ${who}.`],
+      [/returned no image/i, `${who} answered without a picture.`],
+      [/[{}<>]|Error code|\b500\b|Traceback/, `${who} stopped before the picture was finished.`]].find(([re]) => re.test(said));
+    if (plain) { out.text = plain[1]; out.raw = quote(said); }
+  }
+  return out;
+}
+
+/* Everything that ends in a new picture goes through here. One new take at a
+   time for each panel, though another take can be edited meanwhile. It carries on whatever the user moves to: when it is done
+   it is shown only to someone still looking at its place in the strip. */
+async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null } = {}) {
   const specId = panelRoom.id, key = `${specId}/${pid}`;
-  if (takesUnderway[key]) return;
+  if (takesUnderway[key] && !edit) return null;
   const before = new Set(panelRoom.takes.map(c => c.candidate_id));
-  const ctrl = new AbortController();
-  takesUnderway[key] = { ctrl, says };
+  const pick = boardRoomSel[specId], staged = pick.staged ??= {}, was = staged[pid];
+  const p = panelRoom.spec.panels.find(x => x.id === pid), n = takesOf(pid).length + 1 + jobsOf(pid).length;
+  const name = DERIVED[pid] || `Take ${n} of ${p?.title || pid}`;
+  const ctrl = new AbortController(), mine = { id: `new-${++_job}`, ctrl, slow: false };
+  (takesUnderway[key] ??= []).push(mine);
+  const slow = () => { if (!mine.slow) { mine.slow = true; drawRoom(); } };
+  const clock = setTimeout(slow, 200000);
   delete takeTrouble[key];
+  staged[pid] = mine.id;
   moreOpen = askOpen = false;
   drawRoom();
   let take = null, bad = null;
@@ -575,80 +708,106 @@ async function makeTake(pid, send, { says = "", again = null, verb = "", failed 
   } catch (err) {
     if (err.name !== "AbortError") {
       if (err instanceof TypeError || (err.gateway && err.status >= 500)) {
-        take = await pollForNewTake(specId, pid, before, { signal: ctrl.signal });
-        if (!take && !ctrl.signal.aborted) bad = { title: "The connection was lost",
-          text: "The take may still arrive. Check here again before you make another." };
-      } else {
-        const [head, detail] = err.message.split("Provider said:");
-        bad = head.startsWith("ENGINE REFUSED")
-          ? { title: "The AI model refused this take", text: (detail || "It went against the model’s content rules.").trim() }
-          : { title: "The take was not made", text: err.message };
-      }
+        slow();
+        take = await pollForNewTake(specId, pid, before, { signal: ctrl.signal, match });
+      } else bad = { ...troubleFrom(err, { engine, n, edit }), verb };
     }
   }
-  delete takesUnderway[key];
-  if (ctrl.signal.aborted && !take) {
-    toast("Stopped waiting. The take appears here if it finishes.");
-    pollForNewTake(specId, pid, before).then(c => c && refreshPanels(specId));
+  clearTimeout(clock);
+  const saved = await kept?.(!!take, ctrl.signal.aborted);
+  // The same words would be refused again. An edit's paint is worth going back to.
+  if (bad && (edit || bad.kind !== "refused")) bad.again = again;
+  if (bad && saved) bad.text += ` ${saved}`;
+  if (take) { landedTakes.add(take.candidate_id); await landed?.(); }
+  takesUnderway[key] = takesUnderway[key].filter(j => j !== mine);
+  if (!takesUnderway[key].length) delete takesUnderway[key];
+  // Still on the empty place in the strip: the picture fills it.
+  const here = staged[pid] === mine.id;
+  const looking = activeView === "boards" && panelRoom?.id === specId && roomPick().panel === pid;
+  if (here) { if (take || was) staged[pid] = take ? take.candidate_id : was; else delete staged[pid]; persistRoomSel(); }
+  if (take && !(here && looking)) toast(`${name} ${pid === "MATERIALS" ? "are" : "is"} ready`);
+  if (bad) {
+    takeTrouble[key] = bad;
+    if (!looking) toast(DERIVED[pid] ? bad.title : `${name} didn’t generate`, true);
   }
-  if (bad) takeTrouble[key] = { ...bad, again, verb };
-  if (take) {
-    showTake(specId, pid, take.candidate_id);
-    landed?.();
-    if (activeView !== "boards") toast("A new take is ready in Panels");
+  if (ctrl.signal.aborted && !take) {
+    toast("If it still arrives, it will appear with the takes");
+    pollForNewTake(specId, pid, before, { tries: 60, match }).then(c => c && refreshPanels(specId));
   }
   await refreshPanels(specId);
-  if (bad && failed && activeView === "boards" && panelRoom?.id === specId
-      && roomPick().panel === pid && !_modals.length) failed(bad);
-  settled?.();
+  return take;
 }
 
-function newTake() {
+// The note as the server keeps it, or null.
+async function noteKept(specId, pid, text) {
+  try {
+    const { items } = await api(`/api/specs/${encodeURIComponent(specId)}/carried-feedback`);
+    return items.find(n => n.panel_id === pid && n.reason.trim().toLowerCase() === text.toLowerCase()) || null;
+  } catch { return null; }
+}
+
+/* `retry` is the note and take of a try that failed: the same note goes again,
+   and the server knows it as the one it has. */
+async function newTake(retry = null) {
   const p = panelNow();
-  if (!p || noModel()) return;
-  const key = takeKey(p.id), specId = panelRoom.id, note = noteDraft(key).trim(), c = shownTake(p.id);
+  if (!p || noModel() || tooMany(p)) return;
+  const key = takeKey(p.id), specId = panelRoom.id;
+  const note = noteDraft(key).trim() || retry?.note || "", from = retry?.from || shownTake(p.id)?.candidate_id || "";
   const s = takeSettings(p), once = oncePrompt[key] || "", refs = refsFor(p);
-  // The note becomes this take's reason, and the AI reads a change from it.
-  const suggest = note && c?.status === "REJECTED" && !String(c.status_reason || "").trim();
-  makeTake(p.id, signal => api(`/api/specs/${encodeURIComponent(specId)}/panels/${encodeURIComponent(p.id)}/generate`, {
+  let mine = null;
+  await makeTake(p.id, signal => api(`/api/specs/${encodeURIComponent(specId)}/panels/${encodeURIComponent(p.id)}/generate`, {
     method: "POST", signal, json: { ref_ids: refs, image_size: s.size, aspect_ratio: s.shape,
-      provider: s.model, render_prompt: once, note, from_candidate: c?.candidate_id || "" } }), {
-    again: newTake,
+      provider: s.model, render_prompt: once, note, from_candidate: from } }), {
+    engine: s.model, match: c => !c.repaired_from && !c.rerendered_from, again: () => newTake({ note, from }),
+    kept: async () => {
+      if (!note) return "";
+      mine = await noteKept(specId, p.id, note);
+      if (mine && noteDraft(key).trim() === note) keepDraft(key, "");
+      return mine ? "Your note is saved." : "";
+    },
     landed: () => {
       if (noteDraft(key).trim() === note) keepDraft(key, "");
       if (oncePrompt[key] === once) delete oncePrompt[key];
     },
-    settled: () => suggest && proposeCorrections(specId, c.candidate_id),
   });
+  // Read once. A note already answered, or found to change nothing, is not asked about again.
+  if (mine && !mine.intake && !mine.retired && (!mine.spec_id || mine.spec_id === specId))
+    proposeCorrections(specId, mine.source, () => offerArrived(specId, p.id));
+}
+async function offerArrived(specId, pid) {
+  await refreshPanels(specId);
+  if (activeView === "boards" && panelRoom?.id === specId && roomPick().panel === pid && narrowPage.matches && offerFor(panelNow()))
+    toast("The AI suggests changes to this panel, below");
 }
 
-/* A note on a rejected take is read for changes to the panel itself. Only
-   advice: without a writing model there is none, and rejecting still works. */
-async function proposeCorrections(specId, candId, onDone = () => refreshPanels(specId)) {
+/* A note is read for changes to the panel itself. Only advice: without a
+   writing model there is none, and the note still applies. */
+async function proposeCorrections(specId, source, onDone = () => refreshPanels(specId)) {
   try {
-    const r = await api(`/api/specs/${specId}/candidates/${candId}/correction-intake`,
+    const r = await api(`/api/specs/${encodeURIComponent(specId)}/candidates/${encodeURIComponent(source)}/correction-intake`,
       { method: "POST", json: {} });
     if ((r.deltas || []).length) onDone();
   } catch { /* advice only */ }
 }
 
-const editThisTake = (reason = "") => {
+const editThisTake = () => {
   const p = panelNow(), c = shownTake(p.id), n = takeNo(c), refs = refsFor(p);
-  return openEdit({ id: c.candidate_id, src: takeUrl(c), title: `Edit take ${n}`, reason,
+  return openEdit({ id: c.candidate_id, src: takeUrl(c), title: `Edit take ${n}`,
     text: noteDraft(takeKey(p.id)).trim(), model: takeSettings(p).model, settings: panelRoom.settings,
     keeps: `Only the painted part changes. Take ${n} is kept, and the edit is added as a new take.`,
     send: (mask, words, provider) => {
-      const key = takeKey(p.id), body = new FormData();
+      const key = takeKey(p.id), body = new FormData(), draft = editDrafts[c.candidate_id];
       body.append("mask", mask, "mask.png");
       body.append("instruction", words);
       body.append("ref_ids", JSON.stringify(refs));
       // Back to the picture this edit is of, wherever the user has gone since.
-      const reopen = bad => { showTake(c.spec_id, p.id, c.candidate_id); drawRoom(); editThisTake(bad?.text || ""); };
+      const reopen = () => { showTake(c.spec_id, p.id, c.candidate_id); drawRoom(); editThisTake(); };
       makeTake(p.id, signal => api(`${takePath(c, "repair")}?provider=${encodeURIComponent(provider)}`,
         { method: "POST", signal, body }), {
-        again: reopen, verb: "Edit it again", failed: reopen,
+        engine: provider, edit: true, match: x => x.repaired_from === c.candidate_id, again: reopen, verb: "Open the edit again", kept: () => "Your paint and text are saved.",
         landed: () => {
-          delete editDrafts[c.candidate_id];
+          // Painted on since it was sent: that is the next edit, not this one.
+          if (editDrafts[c.candidate_id] === draft) delete editDrafts[c.candidate_id];
           if (noteDraft(key).trim() === words) keepDraft(key, "");
         } });
     } });
@@ -693,6 +852,8 @@ const roomActs = {
     if (info) info.scrollTop = 0;
   },
   take: ({ id }) => { showTake(panelRoom.id, roomPick().panel, id); moreOpen = askOpen = false; drawRoom(); },
+  boards: () => showView("assembly"),
+  other: () => { uiSet("gen", { ...uiGet("gen", {}), model: noModel().other }); drawRoom(); },
   next: () => roomActs.go({ pid: nextPanel(panelNow()).id }),
   add: () => panelDetailsHere(null),
   panel: () => panelDetailsHere(panelNow().id),
@@ -710,8 +871,9 @@ const roomActs = {
   "ask-off": () => { askOpen = false; drawRoom(); },
   generate: () => newTake(),
   fix: () => { moreOpen = false; editThisTake(); },
-  stop: () => takesUnderway[takeKey(roomPick().panel)]?.ctrl.abort(),
+  stop: () => waitingFor(roomPick().panel)?.ctrl.abort(),
   again: () => takeTrouble[takeKey(roomPick().panel)].again(),
+  said: () => { const t = takeTrouble[takeKey(roomPick().panel)]; t.open = !t.open; drawRoom(); },
   dismiss: () => { delete takeTrouble[takeKey(roomPick().panel)]; drawRoom(); },
 
   approve: () => act(async () => {
@@ -741,12 +903,8 @@ const roomActs = {
   },
 
   bigger: () => { moreOpen = false; drawRoom(); openFullSize(); },
-  "to-ref": () => { moreOpen = false; drawRoom(); promoteDialog(panelRoom.id, shownTake(roomPick().panel)); },
-  crop: () => {
-    const c = shownTake(roomPick().panel);
-    moreOpen = false; drawRoom();
-    cropToReference({ type: "candidate", spec_id: c.spec_id, id: c.candidate_id }, takeUrl(c));
-  },
+  "to-ref": () => { moreOpen = false; drawRoom(); openSaveReference(); },
+  crop: () => { moreOpen = false; drawRoom(); openSaveReference(true); },
   light: () => { moreOpen = false; drawRoom(); tryOtherLighting(panelRoom.id, shownTake(roomPick().panel)); },
   delete: async () => {
     const c = shownTake(roomPick().panel);
@@ -784,18 +942,20 @@ const roomActs = {
     act(() => noteCall(panelRoom.notes.find(x => x.source === id), "feedback-delete", {}), () => { noteEdit = null; });
   },
   "sug-apply": ({ id }) => {
-    const indices = $$(`#panels-page [data-sug="${id}"] input:checked:not(:disabled)`).map(x => +x.dataset.n);
-    if (!indices.length) { toast("Choose at least one change", true); return; }
-    act(() => api(takePath(panelRoom.takes.find(c => c.candidate_id === id), "correction-intake/apply"),
-      { method: "POST", json: { indices } }));
+    const n = panelRoom.notes.find(x => x.source === id), indices = offered(n).filter(x => x.on).map(x => x.i);
+    act(() => noteCall(n, "correction-intake/apply", { indices }), () => toast("Added to the panel"));
   },
-  "sug-drop": ({ id }) => act(() => api(takePath(panelRoom.takes.find(c => c.candidate_id === id),
-    "correction-intake/dismiss"), { method: "POST", json: {} })),
+  "sug-drop": ({ id }) => act(() => noteCall(panelRoom.notes.find(x => x.source === id), "correction-intake/dismiss", {})),
 
   derive: () => {
     const id = roomPick().panel, url = `/api/specs/${encodeURIComponent(panelRoom.id)}/derive/${id.toLowerCase()}`;
-    makeTake(id, signal => api(url, { method: "POST", signal,
-      ...(id === "MATERIALS" ? { json: { provider: takeSettings({ id }).model } } : {}) }));
+    const engine = id === "MATERIALS" ? takeSettings({ id }).model : "";
+    const old = takesOf(id).filter(c => c.status === "CANDIDATE");
+    makeTake(id, signal => api(url, { method: "POST", signal, ...(engine ? { json: { provider: engine } } : {}) }), {
+      engine, again: () => roomActs.derive(),
+      // The new one takes its place once there is one. An approved one keeps
+      // its place on the board until the new one is approved.
+      landed: async () => { for (const c of old) await setStatus(c, "REJECTED").catch(() => {}); } });
   },
 };
 // The take a note came from may belong to an older revision.
@@ -818,7 +978,12 @@ function bindRoom(host) {
       syncUrl(true);
       loadRoom(e.target.value);
     }
-    if (e.target.dataset.f === "der-model") uiSet("gen", { ...uiGet("gen", {}), model: e.target.value });
+    if (e.target.dataset.f === "der-model") { uiSet("gen", { ...uiGet("gen", {}), model: e.target.value }); drawRoom(); }
+    if (e.target.dataset.f === "sug") {
+      const k = `${e.target.dataset.id}:${e.target.dataset.n}`;
+      if (e.target.checked) sugOff.delete(k); else sugOff.add(k);
+      drawRoom();
+    }
   });
 }
 // A click anywhere else, or Escape, puts the menu away.
@@ -860,33 +1025,131 @@ async function askSure({ title, text, yes = "Delete", danger = true }) {
 }
 
 async function tryOtherLighting(specId, c) {
-  if (!(await askSure({ title: "Try other lighting?", yes: "Make the breakdown", danger: false,
-    text: "This makes a draft breakdown with one panel for each lighting setup in your Art Direction Bible. It shows the same place, and this take becomes a location reference." }))) return;
+  if (!(await askSure({ title: "Try other lighting?", yes: "Create it", danger: false,
+    text: "This makes a new breakdown with one panel for each lighting mood you approved in Prod. Design. The shot itself stays the same. You’ll find it in Scene Breakdowns." }))) return;
   try {
-    const study = await api(`/api/specs/${specId}/candidates/${c.candidate_id}/lighting-study`, { method: "POST", json: {} });
-    toast(`Draft ready in Scene Breakdowns, with ${plural(study.panels.length, "panel")}`);
+    await api(takePath({ ...c, spec_id: c.spec_id || specId }, "lighting-study"), { method: "POST", json: {} });
+    toast("Added to Scene Breakdowns");
     updateBand();
-  } catch (err) { toast(err.message, true); }
+  } catch (err) {
+    if (!/no atmospheres/i.test(err.message)) { toast(err.message, true); return; }
+    if (await askSure({ title: "No lighting moods yet", yes: "Go to Prod. Design", danger: false,
+      text: "Approve lighting moods in Prod. Design first. Each one becomes a panel." })) showView("wizard");
+  }
 }
 
 function openFullSize() {
   const c = shownTake(roomPick().panel), pid = c.panel_id, n = takeNo(c);
   const can = editorsNow(panelRoom.settings), on = takeSettings({ id: pid }).model;
   ppWindow({ url: "full-size", label: "Make a full-size version", home: "#panels-page [data-act=more]", mount: (box, close) => {
+    box.classList.add("small");
     box.innerHTML = `${windowTop("Make a full-size version")}<div class="pp-db">
-      <p>The AI model paints take ${n} again at the size you choose. It comes out close to it, not identical. Take ${n} is kept.</p>
+      <p>The AI redraws take ${n} at a larger size and adds it as a new take. Small details can change. Take ${n} is kept.</p>
       <div class="pp-3"><label class="pp-f"><span>Size</span><select class="pp-sel" data-x="size"><option value="4K">4K, final</option><option value="2K">2K, for review</option></select></label>
       <label class="pp-f"><span>Model</span><select class="pp-sel" data-x="model" ${can.length ? "" : "disabled"}>${
         can.map(v => `<option value="${v}"${v === on ? " selected" : ""}>${esc(shortModel(v))}</option>`).join("") || "<option>None connected</option>"}</select></label></div></div>
-      <div class="pp-df"><p class="pp-dim">${can.length ? "" : "Connect GPT Image 2 or Gemini in Settings first."}</p>
+      <div class="pp-df">${can.length ? "" : `<p class="pp-dim">Connect GPT Image 2 or Gemini in Settings first.</p>`}
       <button type="button" class="pp-b main" data-x="go" ${can.length ? "" : "disabled"}>Make it</button></div>`;
     $("[data-x=close]", box).onclick = close;
     $("[data-x=go]", box).onclick = () => {
       const json = { image_size: $("[data-x=size]", box).value, provider: $("[data-x=model]", box).value };
       close();
-      makeTake(pid, signal => api(takePath(c, "rerender"), { method: "POST", signal, json }),
-        { again: () => { showTake(c.spec_id, pid, c.candidate_id); drawRoom(); openFullSize(); } });
+      makeTake(pid, signal => api(takePath(c, "rerender"), { method: "POST", signal, json }), {
+        engine: json.provider, match: x => x.rerendered_from === c.candidate_id,
+        again: () => { showTake(c.spec_id, pid, c.candidate_id); drawRoom(); openFullSize(); } });
     };
+  } });
+}
+
+/* ---- a take, or part of one, saved as a reference ---- */
+
+// What a reference can be, and what a new take may copy from each. The four
+// roles that change every take of the film are set in Prod. Design, not here.
+const REF_KINDS = {
+  Scene: ["SCENE_REFERENCE", { Composition: "composition", Content: "content", Light: "light", Colors: "palette" }],
+  Location: ["LOCATION_GEOMETRY", { Layout: "layout", Shapes: "geometry", Camera: "camera" }],
+  Character: ["CHARACTER_LIKENESS", { Face: "face", Hair: "hair", Build: "build", Age: "age" }],
+  Vehicle: ["VEHICLE_GEOMETRY", { Proportions: "proportions", "Body panels": "panels", Stance: "stance", Details: "details" }],
+  Prop: ["PROP_REFERENCE", { Shape: "form", Size: "scale", Materials: "materials" }],
+};
+const MIN_BOX = .02;   // the server refuses a smaller crop
+
+// A reference named after a cast or object card joins that card.
+async function joinCard(ref, name) {
+  try {
+    const card = (await api("/api/subjects")).find(s => s.name.toUpperCase() === name.toUpperCase());
+    if (card) await api(`/api/subjects/${card.id}/link`, { method: "POST", json: { ref_id: ref.id } });
+  } catch { /* the reference itself is saved */ }
+}
+
+function openSaveReference(crop = false) {
+  const p = panelNow(), c = shownTake(roomPick().panel), n = takeNo(c), specId = panelRoom.id;
+  const title = crop ? "Crop a reference" : "Save as a reference", names = refGroups().map(g => g.name);
+  const first = kind => new Set(Object.keys(REF_KINDS[kind][1]).slice(0, 2));
+  let kind = "Scene", copy = first(kind), box = null, from = null, busy = false;
+  return ppWindow({ url: crop ? "crop-reference" : "save-reference", label: title, wide: crop, home: "#panels-page [data-act=more]", mount: (win, close) => {
+    const about = `<div class="pp-3"><label class="pp-f"><span>Name</span><input class="pp-in txt" data-x="name" list="pp-names" maxlength="60" value="${
+        esc(crop ? "" : String(p?.title || c.panel_id).slice(0, 60))}"></label>
+      <label class="pp-f"><span>What is it?</span><select class="pp-sel" data-x="kind">${Object.keys(REF_KINDS).map(k => `<option>${k}</option>`).join("")}</select></label>
+      <datalist id="pp-names">${names.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      <div class="pp-sec"><h3 class="pp-h2">What should new takes copy from it?</h3><div class="pp-chips" data-x="chips"></div></div>`;
+    if (crop) win.classList.add("pp-edit");
+    win.innerHTML = `${windowTop(title)}<div class="pp-db">${crop ? `<div class="pp-sec"><h3 class="pp-h2">1. Drag a box around the part you want</h3>
+        <div class="pp-fixw"><div class="pp-fix"><img src="${takeUrl(c)}" alt="" draggable="false"><i hidden></i></div></div></div>
+        <h3 class="pp-h2">2. Say what it is</h3>` : `<p>New takes can match this picture. You choose where it is used.</p>`}${about}</div>
+      <div class="pp-df pp-dfw"><p class="pp-dim" data-x="says" role="status"></p><button type="button" class="pp-b main" data-x="go">Save reference</button></div>`;
+    const el = x => $(`[data-x=${x}]`, win), named = () => el("name").value.trim();
+    const live = () => {
+      const tiny = box && (box.w < MIN_BOX || box.h < MIN_BOX);
+      el("go").disabled = busy || !named() || !copy.size || (crop && (!box || tiny));
+      el("says").textContent = crop && !box ? "Drag a box on the picture first" : tiny ? "That box is too small"
+        : !named() ? "Give it a name" : !copy.size ? "Choose at least one thing to copy" : crop ? `Take ${n} is not changed` : "";
+    };
+    const chips = () => {
+      el("chips").innerHTML = Object.keys(REF_KINDS[kind][1]).map(k =>
+        `<button type="button" class="pp-b" data-chip="${k}" aria-pressed="${copy.has(k)}">${k}</button>`).join("");
+    };
+    el("chips").onclick = e => {
+      const b = e.target.closest("[data-chip]");
+      if (!b) return;
+      const on = copy.has(b.dataset.chip);
+      if (on) copy.delete(b.dataset.chip); else copy.add(b.dataset.chip);
+      b.setAttribute("aria-pressed", String(!on));
+      live();
+    };
+    el("kind").onchange = e => { kind = e.target.value; copy = first(kind); chips(); live(); };
+    el("name").oninput = live;
+    el("close").onclick = close;
+    if (crop) {
+      const fix = $(".pp-fix", win), mark = $("i", fix), unit = v => Math.max(0, Math.min(1, v));
+      const at = e => { const r = fix.getBoundingClientRect(); return [unit((e.clientX - r.left) / r.width), unit((e.clientY - r.top) / r.height)]; };
+      fix.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); fix.setPointerCapture(e.pointerId); from = at(e); });
+      fix.addEventListener("pointermove", e => {
+        if (!from) return;
+        const [x, y] = at(e);
+        box = { x: Math.min(from[0], x), y: Math.min(from[1], y), w: Math.abs(x - from[0]), h: Math.abs(y - from[1]) };
+        mark.hidden = false;
+        mark.style.cssText = `left:${box.x * 100}%;top:${box.y * 100}%;width:${box.w * 100}%;height:${box.h * 100}%`;
+        live();
+      });
+      for (const up of ["pointerup", "pointercancel"]) fix.addEventListener(up, () => { from = null; });
+    }
+    el("go").onclick = async () => {
+      if (busy) return;
+      busy = true; live();
+      const [head, words] = REF_KINDS[kind], name = named();
+      const json = { role: `${head} — ${name.toUpperCase()}`, controls: [...copy].map(k => words[k]).join(", ") };
+      try {
+        const ref = crop
+          ? await api("/api/references/crop", { method: "POST", json: { ...json, rect: box, source: { type: "candidate", spec_id: c.spec_id, id: c.candidate_id } } })
+          : await api(takePath(c, "promote"), { method: "POST", json });
+        await joinCard(ref, name);
+        close();
+        toast("Saved. You can turn it on in Take settings.");
+        refreshPanels(specId);
+      } catch (err) { busy = false; live(); el("says").textContent = err.message; }
+    };
+    chips(); live();
   } });
 }
 
@@ -914,8 +1177,9 @@ function openTakeDetails() {
       facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${refs.length ? `<div class="pp-sec"><h2 class="pp-h2">References used</h2><div class="pp-refs">${refs.map(x => `<div class="pp-ref"><span class="pp-th"><img src="${refUrl(x.id)}" alt="" onerror="this.remove()"></span><span><b>${
         esc(sentence(String(x.role).split("—")[1].trim()))}</b></span></div>`).join("")}</div></div>` : ""}
-      ${text ? `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">Prompt used</h2><span class="pp-na"><button type="button" class="pp-t" data-x="copy">Copy</button><button type="button" class="pp-t" data-x="save">Download</button></span></div><p class="pp-pre">${esc(text)}</p></div>` : ""}
-      ${c.model_notes ? `<div class="pp-sec"><h2 class="pp-h2">What the model wrote back</h2><p class="pp-pre">${esc(c.model_notes)}</p></div>` : ""}</div>`;
+      ${text ? `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">Prompt used</h2></div><p class="pp-pre">${esc(text)}</p></div>` : ""}
+      ${c.model_notes ? `<div class="pp-sec"><h2 class="pp-h2">What the model wrote back</h2><p class="pp-pre">${esc(c.model_notes)}</p></div>` : ""}</div>
+      ${text ? `<div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy prompt</button><button type="button" class="pp-b" data-x="save">Download prompt</button></div>` : ""}`;
     $("[data-x=close]", box).onclick = close;
     if (!text) return;
     $("[data-x=copy]", box).onclick = () => copyText(text);
@@ -936,7 +1200,7 @@ function openTakeDetails() {
 function openTakeSettings() {
   const p = panelNow(), specId = panelRoom.id, key = takeKey(p.id);
   const base = `/api/specs/${encodeURIComponent(specId)}/panels/${encodeURIComponent(p.id)}`;
-  let box, close, open = "", everything = false, over = "", asked = 0;
+  let box, close, open = "", everything = false;
   // The prompt: `now` is what a take would send, `auto` what the panel makes.
   const pr = { open: false, now: "", auto: "", frozen: !!approvedOf(p.id), busy: "", bad: "", check: null };
 
@@ -947,16 +1211,7 @@ function openTakeSettings() {
     count();
     if (pr.open) readPrompt();
   };
-  // The server knows how many pictures the look adds and what fits.
-  const count = async () => {
-    const mine = ++asked;
-    try {
-      const m = await api(`${base}/attachments?refs=${encodeURIComponent(refsFor(p).join(","))}`);
-      if (mine !== asked || !box.isConnected) return;
-      over = m.over ? `That is ${m.count} pictures, and one take can use ${m.max}. Turn some off.` : "";
-      paint();
-    } catch { /* the take itself will say */ }
-  };
+  const count = () => askCount(p).then(() => paint());
   const readPrompt = async () => {
     pr.busy = pr.now ? "" : "Loading"; pr.bad = ""; paint();
     try {
@@ -978,61 +1233,89 @@ function openTakeSettings() {
     pr.busy = ""; paint();
   };
 
+  // Saved from a take of this scene, so it belongs with the scene's own.
+  const madeHere = id => {
+    const said = panelRoom.refs.find(r => r.id === id)?.notes || "";
+    return panelRoom.takes.some(c => c.promoted_ref === id || said.includes(`${c.candidate_id} of `));
+  };
   const groupsHtml = () => {
     const all = refGroups(), scene = new Set(panelRoom.library.map(x => String(x.name).toUpperCase()));
     // What this panel uses or its scene names. The rest is one click away.
-    const near = all.filter(g => groupOn(p, g) || objectsNaming(p, g).length || scene.has(g.name.toUpperCase()));
+    const near = all.filter(g => groupOn(p, g) || objectsNaming(p, g).length || scene.has(g.name.toUpperCase())
+      || g.ids.some(madeHere));
     const shown = everything ? [...near, ...all.filter(g => !near.includes(g))] : near;
     return `${shown.length ? `<div class="pp-refs">${shown.map(g => {
-      const on = groupOn(p, g), use = picturesOf(p, g), i = all.indexOf(g), names = objectsNaming(p, g);
+      const on = groupOn(p, g), use = picturesOf(p, g), i = all.indexOf(g);
       return `<div class="pp-rc"><button type="button" class="pp-ref" data-x="ref" data-n="${i}" data-k="ref-${i}" aria-pressed="${on}">
           <span class="pp-th"><img src="${refUrl(use[0] || g.ids[0])}" alt=""></span>
           <span><b>${esc(g.name)}</b><span>${on ? "On" : "Off"}</span></span></button>
-        ${on && (g.ids.length > 1 || names.length) ? `<button type="button" class="pp-t" data-x="pics" data-n="${i}" data-k="pics-${i}" aria-expanded="${open === g.name}">${
-          use.length === g.ids.length ? plural(g.ids.length, "picture") : `${use.length} of ${g.ids.length} pictures`}</button>` : ""}</div>
-        ${open === g.name && on ? `<div class="pp-pics"><p class="pp-dim">Choose which pictures of ${esc(g.name)} to use.</p><div>${g.ids.map(id => `
-          <button type="button" class="pp-ref" data-x="pic" data-n="${i}" data-id="${esc(id)}" data-k="pic-${esc(id)}" aria-pressed="${use.includes(id)}" aria-label="Picture ${esc(id)}">
-            <span class="pp-th"><img src="${refUrl(id)}" alt=""></span></button>`).join("")}</div>
-          ${names.map((o, n) => `<button type="button" class="pp-t" data-x="unmatch" data-n="${i}" data-o="${esc(o)}" data-k="un-${i}-${n}">“${esc(o)}” is not ${esc(g.name)}</button>`).join("")}</div>` : ""}`;
+        ${on && g.ids.length > 1 ? `<button type="button" class="pp-t" data-x="pics" data-n="${i}" data-k="pics-${i}">${
+          use.length === g.ids.length ? `All ${g.ids.length} pictures` : `${use.length} of ${g.ids.length} pictures`}</button>` : ""}</div>`;
     }).join("")}</div>` : `<p>None yet. References you add for this scene appear here.</p>`}
     ${all.length > near.length ? `<div><button type="button" class="pp-t" data-x="all" data-k="all">${
       everything ? "Show only this scene’s" : `Show all ${all.length} references`}</button></div>` : ""}`;
   };
-
-  const promptHtml = () => {
-    const once = oncePrompt[key], saved = p.prompt_override, edited = once || saved;
-    const says = once ? "Edited for the next take only."
-      : saved ? "Edited by you. Changes to the panel no longer update it." : "Written automatically from this panel.";
-    const cap = promptLimit(takeSettings(p).model), text = once || pr.now;
-    return `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">Prompt</h2><button type="button" class="pp-t" data-x="pr" data-k="pr" aria-expanded="${pr.open}">${
-        pr.open ? "Hide" : "View and edit"}</button></div><p class="pp-dim" data-says>${says}</p>
-      <span class="pp-na" data-ways ${edited ? "" : "hidden"}>
-        <button type="button" class="pp-t" data-x="keep" data-k="keep" ${once ? "" : "hidden"} ${pr.frozen ? "disabled" : ""}>Keep it for this panel</button>
-        <button type="button" class="pp-t" data-x="auto" data-k="auto" ${saved && pr.frozen ? "disabled" : ""}>Use the automatic prompt</button></span>
-      ${pr.frozen && edited ? `<p class="pp-dim">Withdraw the approval to change this panel’s own prompt.</p>` : ""}
-      ${pr.open ? `<textarea class="pp-area" rows="9" data-x="text" data-k="text" data-keep="text" aria-label="Prompt" spellcheck="false">${esc(text)}</textarea>
-        <p class="pp-warn" data-cap ${cap && text.length > cap ? "" : "hidden"}>${esc(shortModel(takeSettings(p).model))} accepts ${cap.toLocaleString()} characters. This is longer.</p>
-        <div class="pp-na"><button type="button" class="pp-t" data-x="rewrite" data-k="rewrite" ${pr.busy ? "disabled" : ""}>Rewrite with AI</button>
-        <button type="button" class="pp-t" data-x="check" data-k="check" ${pr.busy ? "disabled" : ""}>Check it against the scene</button></div>` : ""}
-      ${pr.busy ? `<p class="pp-s gen" role="status">${esc(pr.busy)}</p>` : ""}${pr.bad ? `<p class="pp-warn" role="alert">${esc(pr.bad)}</p>` : ""}
-      ${pr.open && pr.check ? checkHtml(pr.check) : ""}</div>`;
+  // The pictures of one object, in place of the cards.
+  const picturesHtml = g => {
+    const use = picturesOf(p, g), i = refGroups().findIndex(x => x.name === g.name), names = objectsNaming(p, g);
+    return `<p class="pp-dim">Turn off any picture that pulls the take the wrong way.</p><div class="pp-refs">${g.ids.map((id, n) => `
+      <button type="button" class="pp-ref" data-x="pic" data-n="${i}" data-id="${esc(id)}" data-k="pic-${esc(id)}" aria-pressed="${use.includes(id)}">
+        <span class="pp-th"><img src="${refUrl(id)}" alt=""></span><span><b>Picture ${n + 1}</b><span>${use.includes(id) ? "On" : "Off"}</span></span></button>`).join("")}</div>
+      ${names.map((o, n) => `<button type="button" class="pp-t pp-wrap" data-x="unmatch" data-n="${i}" data-o="${esc(o)}" data-k="un-${i}-${n}">“${esc(o)}” is not ${esc(g.name)}</button>`).join("")}`;
   };
+  const refsHtml = blind => {
+    const g = open && refGroups().find(x => x.name === open), m = countOf(p), over = tooMany(p);
+    const count = blind ? "None will be used" : over ? `Too many pictures. Turn off ${over}.` : m ? `${m.count} of ${m.max} pictures` : "";
+    const others = modelsNow().usable.filter(v => sendsPlates(panelRoom.settings, v)).map(shortModel);
+    return `<div class="pp-sec pp-gap"><div class="pp-hr"><h2 class="pp-h2">${g && !blind ? `${esc(g.name)} pictures` : "References"}</h2>${
+        g && !blind ? `<button type="button" class="pp-t" data-x="back" data-k="back">Back to all references</button>`
+          : `<span class="${blind || over ? "pp-amber" : "pp-dim"}" role="status">${count}</span>`}</div>
+      ${blind ? `<div class="pp-tip"><b class="pp-amber">This model can’t use references</b><p>It only follows words, so characters and objects may not match.${
+          others.length ? ` Choose ${esc(others.join(" or "))} to use them.` : ""}</p></div>`
+        : g ? `${over ? `<p class="pp-amber">${count}</p>` : ""}${picturesHtml(g)}`
+        : `<p class="pp-dim">The new take will match what is selected. Your production’s look is always included.</p>${groupsHtml()}`}</div>`;
+  };
+
+  const SAYS = { auto: "Written automatically from this panel.", once: "Edited for the next take only.",
+    saved: "Saved to this panel. Changes to the panel no longer update it. Your notes are still added." };
+  const saysNow = () => SAYS[oncePrompt[key] ? "once" : p.prompt_override ? "saved" : "auto"];
+  const tooLong = text => { const cap = promptLimit(takeSettings(p).model); return !!cap && text.length > cap; };
+  const promptHtml = () => {
+    const once = oncePrompt[key], saved = p.prompt_override, text = once || pr.now;
+    const btn = (x, label, more = "") => `<button type="button" class="pp-t" data-x="${x}" data-k="${x}" ${more}>${label}</button>`;
+    return `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">Prompt</h2>${btn("pr", pr.open ? "Hide" : "View and edit", `aria-expanded="${pr.open}"`)}</div>
+      <p class="pp-dim" data-says>${saysNow()}</p>
+      <p class="pp-amber" data-cap ${tooLong(text) ? "" : "hidden"}>This prompt is too long for this model.</p>
+      ${pr.bad ? `<p class="pp-amber" role="alert">${esc(pr.bad)}</p>` : ""}
+      ${pr.open ? `<div class="pp-na">${btn("rewrite", pr.busy === "rewrite" ? "Rewriting…" : "Rewrite with AI", pr.busy ? "disabled" : "")}${
+          btn("check", pr.busy === "check" ? "Checking…" : "Check it against the scene", pr.busy ? "disabled" : "")}${
+          btn("keep", "Save to this panel", `${once ? "" : "hidden"} ${pr.frozen ? "disabled" : ""}`)}${
+          btn("auto", "Go back to automatic", `${once || saved ? "" : "hidden"} ${!once && pr.frozen ? "disabled" : ""}`)}</div>
+        ${pr.frozen && (once || saved) ? `<p class="pp-dim">Withdraw the approval to change this panel’s own prompt.</p>` : ""}
+        ${pr.check ? checkHtml(pr.check) : ""}
+        <textarea class="pp-area" rows="7" data-x="text" data-k="text" data-keep="text" aria-label="Prompt" spellcheck="false" placeholder="${
+          pr.now ? "" : "Loading"}">${esc(text)}</textarea>` : ""}</div>`;
+  };
+  const CHECKED = { ANGLE: "Camera", SUBJECT_PROMINENCE: "Subject", ACTION_COVERAGE: "Action", COMPOSITION: "Composition" };
+  // Only what needs attention, with why and what to do instead.
   const checkHtml = v => {
     const warns = v.findings.filter(f => f.severity === "WARN");
-    const cam = Object.entries(v.suggested_camera || {}).filter(([k, x]) => AXIS_WORDS[k] && x);
-    return `<div class="pp-check" role="status"><p><b>${warns.length ? `${plural(warns.length, "thing")} to look at` : "It fits the scene"}</b></p>
-      ${v.anchor?.matched === false ? `<p class="pp-dim">The scene was not found in the script, so this was checked against the breakdown.</p>` : ""}
-      <ul class="pp-ul">${(warns.length ? warns : v.findings).map(f => `<li>${esc(f.note)}${f.suggestion ? ` ${esc(f.suggestion)}` : ""}</li>`).join("")}</ul>
-      ${cam.length ? `<p>Suggested camera: ${esc(cam.map(([k, x]) => axisWord(k, x)).join(", "))}</p>` : ""}
-      ${v.purpose_amendment ? `<p>Suggested description: ${esc(v.purpose_amendment)}</p>` : ""}
-      ${pr.frozen && (cam.length || v.purpose_amendment) ? `<p class="pp-dim">Withdraw the approval to use these.</p>` : ""}
-      <span class="pp-na">${cam.length ? `<button type="button" class="pp-t" data-x="use-cam" data-k="use-cam" ${pr.frozen ? "disabled" : ""}>Use this camera</button>` : ""}
-      ${v.purpose_amendment ? `<button type="button" class="pp-t" data-x="use-text" data-k="use-text" ${pr.frozen ? "disabled" : ""}>Use this description</button>` : ""}</span></div>`;
+    const cam = Object.entries(v.suggested_camera || {}).filter(([k, x]) => AXIS_WORDS[k] && x), add = v.purpose_amendment;
+    const all = warns.length + (!warns.length && (cam.length || add) ? 1 : 0), off = pr.frozen ? "disabled" : "";
+    const lost = v.anchor?.matched === false ? `<p class="pp-dim">The scene was not found in the script, so this was checked against the breakdown.</p>` : "";
+    if (!all) return `<div class="pp-tip" role="status"><b>This matches the scene.</b>${lost}</div>`;
+    return `<div class="pp-tip" role="status"><b>${plural(all, "thing")} to check</b>${lost}
+      ${warns.map(f => `<p><b>${CHECKED[f.axis] || "Composition"}.</b> ${esc(f.note)}</p>${f.suggestion ? `<p>Suggested: ${esc(f.suggestion)}</p>` : ""}`).join("")}
+      ${cam.length ? `<p>Suggested: ${esc(cam.map(([k, x]) => axisWord(k, x)).join(", ").toLowerCase())}.</p>
+        <button type="button" class="pp-b" data-x="use-cam" data-k="use-cam" ${off}>Use this camera</button>` : ""}
+      ${add ? `<p>Suggested description: ${esc(add)}</p><button type="button" class="pp-b" data-x="use-text" data-k="use-text" ${off}>Use this description</button>` : ""}
+      ${pr.frozen && (cam.length || add) ? `<p class="pp-dim">Withdraw the approval to use these.</p>` : ""}
+      <p class="pp-dim">Everything else matches the scene.</p></div>`;
   };
 
   const paint = () => {
     if (!box.isConnected) return;
-    const s = takeSettings(p), pal = paletteOf(p), blind = !sendsPlates(panelRoom.settings, s.model);
+    const s = takeSettings(p), pal = paletteOf(p), none = noModel(), blind = !sendsPlates(panelRoom.settings, s.model);
     const pick = (x, label, options) => `<label class="pp-f"><span>${label}</span><select class="pp-sel" data-x="${x}" data-k="${x}">${options}</select></label>`;
     const opt = (v, t, on, off) => `<option value="${esc(v)}"${on ? " selected" : ""}${off ? " disabled" : ""}>${esc(t)}</option>`;
     drawOver(box, `${windowTop("Take settings")}<div class="pp-db" data-keep="settings">
@@ -1040,14 +1323,14 @@ function openTakeSettings() {
         ${pick("size", "Size", [["1K", "1K, quick draft"], ["2K", "2K, for review"], ["4K", "4K, final"]].map(([v, t]) => opt(v, t, v === s.size)).join(""))}
         ${pick("shape", "Shape", s.shapes.filter(a => a.can || a.id === s.shape).map(a => opt(a.id, a.label || a.id, a.id === s.shape)).join(""))}</div>
       ${s.model === "openai-chat" ? `<p class="pp-dim">${esc(shortModel(s.model))} makes pictures up to about 1.5K, whatever the size says.</p>` : ""}
-      <div class="pp-sec"><h2 class="pp-h2">References</h2>${blind ? `<p class="pp-warn">${esc(shortModel(s.model))} can’t use reference pictures. Choose another model to match them.</p>` : ""}
-        <p class="pp-dim">The new take will match what is selected. Your production’s look is always included.</p>
-        ${over ? `<p class="pp-warn">${esc(over)}</p>` : ""}${groupsHtml()}</div>
+      ${none ? `<div class="pp-tip"><b class="pp-amber">${esc(none.title)}</b><p>${esc(none.text)}</p><button type="button" class="pp-b" data-x="connect" data-k="connect">${none.act}</button></div>` : ""}
+      ${refsHtml(blind)}
       <div class="pp-pal">${pick("pal", "Color palette", [opt("", "Automatic", !pal), ...palettes().map(x => opt(x.name, x.name, x.name === pal)),
-        opt("none", "No color reference", pal === "none")].join(""))}</div>
+        opt("none", "No color reference", pal === "none")].join(""))}${
+        !blind && !pal && countOf(p)?.notes?.length ? `<p class="pp-dim">There is no palette for ${esc(countOf(p).languages.join(" or "))} yet. The colors come from the words in Prod. Design.</p>` : ""}</div>
       ${promptHtml()}</div>
       <div class="pp-df"><button type="button" class="pp-b" data-x="done" data-k="done">Done</button>
-        <button type="button" class="pp-b main" data-x="go" data-k="go" ${noModel() || takesUnderway[key] ? "disabled" : ""}>Generate take</button></div>`);
+        <button type="button" class="pp-b main" data-x="go" data-k="go" ${noModel() || takesUnderway[key] || tooMany(p) ? "disabled" : ""}>Generate take</button></div>`);
   };
 
   const ask = async (label, work) => {
@@ -1068,7 +1351,9 @@ function openTakeSettings() {
       const next = on ? onGroups().filter(x => x.name !== g.name) : [...onGroups(), g];
       saveRefs(next, paletteOf(p)); paint();
     },
-    pics: ({ n }) => { const g = refGroups()[+n]; open = open === g.name ? "" : g.name; paint(); },
+    pics: ({ n }) => { open = refGroups()[+n].name; paint(); $("[data-x=back]", box)?.focus({ preventScroll: true }); },
+    back: () => { const i = refGroups().findIndex(g => g.name === open); open = ""; paint(); $(`[data-k="pics-${i}"]`, box)?.focus({ preventScroll: true }); },
+    connect: () => { close(); roomActs.connect(); },
     pic: ({ n, id }) => {
       const g = refGroups()[+n], now = picturesOf(p, g), pal = paletteOf(p), on = onGroups();
       const next = g.ids.filter(x => (x === id) !== now.includes(x));
@@ -1092,18 +1377,20 @@ function openTakeSettings() {
       if (await askSure({ title: "Use the automatic prompt?", yes: "Use automatic", text: "Your edited prompt for this panel is deleted." }))
         savePrompt("");
     },
-    rewrite: () => ask("Rewriting the prompt", async () => {
+    rewrite: () => ask("rewrite", async () => {
       const r = await api(`${base}/draft-prose`, { method: "POST", json: { ref_ids: refsFor(p) } });
       setText(r.prose);
     }),
-    check: () => ask("Checking the prompt against the scene", async () => {
+    check: () => ask("check", async () => {
       pr.check = await api(`${base}/composition-check`, { method: "POST",
         json: { ref_ids: refsFor(p), provider: takeSettings(p).model === "mock" ? "mock" : "" } });
     }),
     "use-cam": () => ask("Saving", async () => {
       await api(`${base}/camera`, { method: "POST", json: { ...Object.fromEntries(
         Object.entries(pr.check.suggested_camera).filter(([k, x]) => AXIS_WORDS[k] && x)) } });
-      pr.check.suggested_camera = null;
+      // The camera it warned about is the one just changed.
+      pr.check = { ...pr.check, suggested_camera: null, findings: pr.check.findings.filter(f => f.axis !== "ANGLE") };
+      toast("Camera changed on the panel");
       await readPrompt();
     }),
     "use-text": () => ask("Saving", async () => {
@@ -1137,15 +1424,15 @@ function openTakeSettings() {
       if (e.target.dataset.x !== "text") return;
       // Typed in place: only the lines around the box change.
       setText(e.target.value);
-      const once = !!oncePrompt[key], cap = promptLimit(takeSettings(p).model);
-      $("[data-says]", box).textContent = once ? "Edited for the next take only."
-        : p.prompt_override ? "Edited by you. Changes to the panel no longer update it." : "Written automatically from this panel.";
-      $("[data-ways]", box).hidden = !(once || p.prompt_override);
+      const once = !!oncePrompt[key];
+      $("[data-says]", box).textContent = saysNow();
+      $("[data-x=auto]", box).hidden = !(once || p.prompt_override);
       $("[data-x=keep]", box).hidden = !once;
-      $("[data-cap]", box).hidden = !(cap && e.target.value.length > cap);
+      $("[data-cap]", box).hidden = !tooLong(e.target.value);
     });
     paint();
     count();
+    if (promptLimit(takeSettings(p).model)) readPrompt();
   } }).then(() => { if (activeView === "boards" && panelRoom?.id === specId) drawRoom(); });
 }
 

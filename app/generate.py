@@ -802,6 +802,27 @@ def archive_feedback(spec_id: str, panel_id: str, reason: str, source: str,
     store._atomic_write_json(p, items)
 
 
+def _archived(items: list[dict], spec_id: str, source: str) -> dict | None:
+    base = revisions.base_of(spec_id)
+    return next((i for i in items if i.get("source") == source
+                 and i.get("base") == base), None)
+
+
+def archived_note(spec_id: str, source: str) -> dict | None:
+    """One note that stands on its own, or that a deleted take left behind."""
+    p = _feedback_archive_path()
+    return _archived(json.loads(p.read_text(encoding="utf-8")), spec_id,
+                     source) if p.exists() else None
+
+
+@store.writes
+def set_archived_intake(spec_id: str, source: str, intake: dict) -> None:
+    p = _feedback_archive_path()
+    items = json.loads(p.read_text(encoding="utf-8"))
+    _archived(items, spec_id, source)["correction_intake"] = intake
+    store._atomic_write_json(p, items)
+
+
 @store.writes
 def save_note(spec_id: str, panel_id: str, note: str, from_candidate: str = "") -> None:
     """Keep what the user asked for so every new take of this panel follows
@@ -844,6 +865,7 @@ def carried_feedback(spec_id: str) -> list[dict]:
                               "reason": str(i.get("reason", "")),
                               "retired": bool(i.get("feedback_retired")),
                               "archived": True, "spec_id": "",
+                              "intake": i.get("correction_intake"),
                               "at": _note_date(i)})
     if paths.BOARDS_DIR.exists():
         for d in sorted(paths.BOARDS_DIR.iterdir()):
@@ -859,6 +881,7 @@ def carried_feedback(spec_id: str) -> list[dict]:
                                   # The revision that holds the take: the
                                   # edit, stop and delete routes need it.
                                   "archived": False, "spec_id": d.name,
+                                  "intake": r.get("correction_intake"),
                                   "at": _note_date(r)})
     return sorted(items, key=lambda i: (i["at"], i["source"]), reverse=True)
 
@@ -878,6 +901,7 @@ def edit_feedback(spec_id: str, cand_id: str, reason: str) -> dict:
     if record is not None and str(record.get("status_reason", "")).strip():
         old = record["status_reason"]
         record["noted_at"] = _note_date(record)   # new words, same note
+        record.pop("correction_intake", None)     # read from the old words
         record["status_reason"] = reason
         record["updated_at"] = store.utcnow()
         store._atomic_write_json(_spec_board_dir(spec_id) / f"{cand_id}.json", record)
@@ -890,6 +914,7 @@ def edit_feedback(spec_id: str, cand_id: str, reason: str) -> dict:
                 if i.get("source") == cand_id:
                     old = i.get("reason", "")
                     i["reason"] = reason
+                    i.pop("correction_intake", None)
                     touched = True
             if touched:
                 store._atomic_write_json(p, items)
@@ -1839,8 +1864,10 @@ def _spec_board_dir(spec_id: str) -> Path:
     return d
 
 
-def _resolve_generation_inputs(spec_id: str, panel_id: str,
-                               ref_ids: list[str]) -> tuple[dict, dict, list[dict]]:
+def _resolve_generation_inputs(spec_id: str, panel_id: str, ref_ids: list[str],
+                               limit: bool = True) -> tuple[dict, dict, list[dict]]:
+    """`limit=False` only looks: a screen asking how many pictures there are
+    must get the number, not the refusal a render would get."""
     spec = store.get_spec(spec_id)
     if spec is None:
         raise KeyError(spec_id)
@@ -1920,7 +1947,7 @@ def _resolve_generation_inputs(spec_id: str, panel_id: str,
     # language quietly spent eight of the fourteen slots.
     refs = palette_plate.collapse(refs)
 
-    if len(refs) > MAX_REFERENCE_IMAGES:
+    if limit and len(refs) > MAX_REFERENCE_IMAGES:
         raise GenerationError(f"at most {MAX_REFERENCE_IMAGES} reference images per generation")
     return spec, panel, refs
 
@@ -2014,7 +2041,8 @@ def resolved_attachments(spec_id: str, panel_id: str,
     `_reference_image_paths` — so this can answer the question without
     touching a file or spending anything.
     """
-    spec, panel, refs = _resolve_generation_inputs(spec_id, panel_id, ref_ids)
+    spec, panel, refs = _resolve_generation_inputs(spec_id, panel_id, ref_ids,
+                                                   limit=False)
     # D3.2 — silence beats the wrong faction, but only if the silence is
     # stated. A panel whose design language has no palette of its own used
     # to be handed whichever palette was newest; it now gets none, and
@@ -2227,8 +2255,7 @@ def _render_gemini(prompt: str, ref_paths: list[Path],
         elif part.as_image() is not None:
             image_part = part.as_image()
     if image_part is None:
-        raise GenerationError(
-            "Gemini returned no image. " + (" ".join(note_text)[:500] or "No details provided."))
+        raise _gemini_sent_nothing(response, note_text)
     image_part.save(out_path)
     return " ".join(note_text)[:2000]
 
@@ -3124,7 +3151,8 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                 model=MODEL, contents=contents,
                 config=types.GenerateContentConfig(**cfg))
         except Exception as e:
-            raise GenerationError(f"region repair failed: {e}") from e
+            raise _named_failure(provider, e) or GenerationError(
+                f"region repair failed: {e}") from e
         image_part, note_text = None, []
         for part in (response.parts or []):
             if getattr(part, "text", None):
@@ -3132,9 +3160,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
             elif part.as_image() is not None:
                 image_part = part.as_image()
         if image_part is None:
-            raise GenerationError(
-                "Gemini returned no image for the repair. "
-                + (" ".join(note_text)[:500] or "No details provided."))
+            raise _gemini_sent_nothing(response, note_text)
         image_part.save(out_path)
         notes = " ".join(note_text)[:2000]
         model_used = MODEL
@@ -3155,7 +3181,8 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                 prompt=prompt, quality="high",
                 size=legal_openai_size(src_w, src_h))
         except Exception as e:
-            raise GenerationError(f"region repair failed: {e}") from e
+            raise _named_failure(provider, e) or GenerationError(
+                f"region repair failed: {e}") from e
         finally:
             for f in files:
                 f.close()
@@ -3286,7 +3313,8 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
                     model=OPENAI_MODEL, image=f, prompt=RERENDER_PROMPT,
                     quality="high", size=openai_size(image_size, aspect))
             except Exception as e:
-                raise GenerationError(f"re-render failed: {e}") from e
+                raise _named_failure(provider, e) or GenerationError(
+                f"re-render failed: {e}") from e
         if not getattr(response, "data", None) or not response.data[0].b64_json:
             raise GenerationError("OpenAI returned no image for the re-render.")
         out_path.write_bytes(base64.b64decode(response.data[0].b64_json))
@@ -3304,7 +3332,8 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
                 model=MODEL, contents=[RERENDER_PROMPT, src_im],
                 config=types.GenerateContentConfig(**cfg))
         except Exception as e:
-            raise GenerationError(f"re-render failed: {e}") from e
+            raise _named_failure(provider, e) or GenerationError(
+                f"re-render failed: {e}") from e
         image_part, note_text = None, []
         for part in (response.parts or []):
             if getattr(part, "text", None):
@@ -3312,8 +3341,7 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
             elif part.as_image() is not None:
                 image_part = part.as_image()
         if image_part is None:
-            raise GenerationError("Gemini returned no image for the re-render. "
-                                  + (" ".join(note_text)[:500] or ""))
+            raise _gemini_sent_nothing(response, note_text)
         image_part.save(out_path)
         notes = " ".join(note_text)[:2000]
         model_used = MODEL
@@ -3369,6 +3397,55 @@ def out_of_credits(err) -> bool:
     return any(k in text for k in _NO_CREDIT)
 
 
+class KeyRefused(GenerationError):
+    """The provider did not accept the key. Kept as that engine's last test,
+    so every page says so before the next try."""
+
+
+@store.writes
+def record_engine_test(provider: str, ok: bool, detail: str = "") -> None:
+    s = load_settings()
+    tests = s.get("engine_tests", {})
+    tests[provider] = {"ok": ok, "at": store.utcnow(),
+                       **({"detail": detail[:200]} if detail else {})}
+    s["engine_tests"] = tests
+    save_settings(s)
+
+
+def _named_failure(provider: str, e: Exception) -> GenerationError | None:
+    """The failures with a fix of their own, named the same way whichever
+    way the picture was being made. None for anything else."""
+    who = all_providers().get(provider, {}).get("label", provider)
+    if out_of_credits(e):
+        return OutOfCredits(f"{who} is out of credits. Add credits to that "
+                            "account, then run it again.")
+    if key_refused(e):
+        said = f"{who} refused its key. Update the key in Settings, or use another model."
+        record_engine_test(provider, False, said)
+        return KeyRefused(said)
+    if not isinstance(e, GenerationError) and any(m in str(e).lower() for m in _SAFETY_MARKS):
+        return _wrap_engine_error(who, e)
+    return None
+
+
+_BLOCKED = ("SAFETY", "PROHIBITED", "BLOCKLIST", "SPII")
+
+
+def _gemini_sent_nothing(response, note_text: list[str]) -> GenerationError:
+    """Gemini answers a refusal with an empty success, so the reason has to
+    be read off the response."""
+    said = " ".join(note_text)[:500]
+    whys = [getattr(getattr(response, "prompt_feedback", None), "block_reason", None)]
+    whys += [getattr(c, "finish_reason", None)
+             for c in (getattr(response, "candidates", None) or [])]
+    for why in whys:
+        name = str(getattr(why, "name", why) or "").upper()
+        if any(b in name for b in _BLOCKED):
+            return _wrap_engine_error("Gemini", Exception(
+                f"blocked by its {name.lower().replace('_', ' ')} filter. {said}".strip()))
+    return GenerationError("Gemini returned no image. " + (said or "No details provided."))
+
+
 def render_to(provider: str, prompt: str, ref_paths: list[Path],
               image_size: str, aspect_ratio: str, out: Path,
               verbatim: bool = False, quality: str = ""):
@@ -3377,14 +3454,12 @@ def render_to(provider: str, prompt: str, ref_paths: list[Path],
     try:
         return _render_to(provider, prompt, ref_paths, image_size, aspect_ratio, out,
                           verbatim=verbatim, quality=quality)
-    except OutOfCredits:
+    except (OutOfCredits, KeyRefused):
         raise
     except Exception as e:
-        if out_of_credits(e):
-            who = all_providers().get(provider, {}).get("label", provider)
-            raise OutOfCredits(
-                f"{who} is out of credits. Add credits to that account, then run "
-                "it again.") from e
+        named = _named_failure(provider, e)
+        if named:
+            raise named from e
         raise
 
 
@@ -3789,6 +3864,7 @@ def derive_palette(spec_id: str) -> dict:
         "width": w, "height": h,
         "references": [{"id": c["candidate_id"], "role": "PALETTE_SOURCE",
                         "sha256": ""} for c in sources],
+        "swatches": ["#{:02X}{:02X}{:02X}".format(*rgb) for _, rgb in swatches],
         "prompt": "",
         "model_notes": "Dominant colors sampled from: "
                        + ", ".join(c["candidate_id"] for c in sources),

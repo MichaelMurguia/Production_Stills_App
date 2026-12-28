@@ -10,8 +10,9 @@ content, a brief extension.
 
 The model PROPOSES; the user APPLIES — never auto (the codebase's own
 rule: the user, not the model, promotes weak evidence). A proposal lives
-on the rejected candidate's record (`correction_intake`), one per
-rejection, replaced on re-propose. Applying routes every delta through
+with the note it was read from (`correction_intake`): on the rejected
+take's record, or on the note's own row (NOTE-0001) when it was not about
+a rejected take (2026-12-28). One per note, replaced on re-propose. Applying routes every delta through
 the existing controlled-edit contract: store.amend_panel_camera and
 store.amend_panel_content — approved-take freeze, lock re-stamp,
 approval-log entry naming the source rejection. The verbatim block and
@@ -38,8 +39,8 @@ def _instructions(reason: str, panel: dict) -> str:
             vocab.append(f"- {field}: a focal length like 24MM")
         else:
             vocab.append(f"- {field}: {' | '.join(sorted(allowed))}")
-    return f"""A film director rejected a rendered take of one panel with this verbatim
-reason:
+    return f"""A film director looked at a rendered take of one panel and asked for this
+change, verbatim:
 
 {reason}
 
@@ -119,36 +120,54 @@ def _coerce_deltas(draft: dict, panel: dict) -> list[dict]:
     return out
 
 
-def _require_rejected(spec_id: str, cand_id: str) -> tuple[dict, dict, dict]:
-    record = generate.get_candidate(spec_id, cand_id)
-    if record is None:
-        raise KeyError(cand_id)
-    if record.get("status") != "REJECTED" or not str(
-            record.get("status_reason", "")).strip():
-        raise generate.GenerationError(
-            f"{cand_id} is not a rejected take with a reason — correction "
-            "intake structures rejections, nothing else.")
+def _note(spec_id: str, source: str) -> tuple[dict, str, dict]:
+    """The record a note is kept on, its words, and the panel it is about.
+    `source` is a rejected take, or a note that stands on its own."""
     spec = store.get_spec(spec_id)
     if spec is None:
         raise KeyError(spec_id)
+    record = generate.get_candidate(spec_id, source)
+    if record is None:
+        record = generate.archived_note(spec_id, source)
+        if record is None:
+            raise KeyError(source)
+        words = str(record.get("reason", "")).strip()
+    else:
+        words = str(record.get("status_reason", "")).strip()
+        if record.get("status") != "REJECTED" or not words:
+            raise generate.GenerationError(f"There is no note on {source} to read.")
     panel = next((p for p in spec.get("panels", [])
                   if p.get("id") == record.get("panel_id")), None)
     if panel is None:
         raise KeyError(f"{spec_id} has no panel {record.get('panel_id')}")
-    return record, spec, panel
+    return record, words, panel
 
 
-def _save_record(spec_id: str, record: dict) -> None:
-    d = generate._spec_board_dir(spec_id)
-    store._atomic_write_json(d / f"{record['candidate_id']}.json", record)
+@store.writes
+def _keep(spec_id: str, source: str, words: str, intake: dict) -> bool:
+    """Save a proposal onto its note as the note is NOW. The model took its
+    time: a note edited or undone meanwhile must not be written back, so
+    the proposal is dropped instead."""
+    try:
+        record, now, _panel = _note(spec_id, source)
+    except (KeyError, generate.GenerationError):
+        return False
+    if now != words:
+        return False
+    if "candidate_id" in record:
+        record["correction_intake"] = intake
+        store._atomic_write_json(
+            generate._spec_board_dir(spec_id) / f"{source}.json", record)
+    else:
+        generate.set_archived_intake(spec_id, source, intake)
+    return True
 
 
 def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
-    """Parse the rejection into proposed deltas and store them on the
-    candidate record. Idempotent per rejection: re-proposing replaces.
-    Zero deltas is a stated outcome (prose-only correction), not an
-    error."""
-    record, _spec, panel = _require_rejected(spec_id, cand_id)
+    """Parse the note into proposed deltas and store them with it.
+    Idempotent per note: re-proposing replaces. Zero deltas is a stated
+    outcome (prose-only correction), not an error."""
+    _record, reason, panel = _note(spec_id, cand_id)
 
     settings = generate.load_settings()
     provider = str(provider or settings.get("narrative_provider")
@@ -159,7 +178,6 @@ def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
             f"provider must be one of {sorted(narrative_choices())}, "
             f"not: {provider}")
 
-    reason = str(record["status_reason"]).strip()
     if provider == "mock":
         from . import mockflow
         draft, model = mockflow.correction_deltas(reason, panel), mockflow.MODEL_NAME
@@ -167,19 +185,22 @@ def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
         draft, model = _draft(provider, reason.encode("utf-8"), "text/plain",
                               _instructions(reason, panel))
 
-    record["correction_intake"] = {
+    intake = {
         "provider": provider, "model": model, "created_at": store.utcnow(),
         "deltas": _coerce_deltas(draft, panel), "dismissed": False,
     }
-    _save_record(spec_id, record)
-    return {"candidate_id": cand_id, **record["correction_intake"]}
+    if not _keep(spec_id, cand_id, reason, intake):
+        intake["deltas"] = []
+    return {"candidate_id": cand_id, **intake}
 
 
+@store.writes
 def apply(spec_id: str, cand_id: str, indices: list[int]) -> dict:
     """Apply the selected proposed deltas to the panel through the
     controlled-edit doors. PermissionError (approved take) propagates —
-    that freeze is the point, not an obstacle."""
-    record, _spec, panel = _require_rejected(spec_id, cand_id)
+    that freeze is the point, not an obstacle. Applying answers the whole
+    offer: what was left unticked was turned down."""
+    record, words, _panel = _note(spec_id, cand_id)
     intake = record.get("correction_intake") or {}
     deltas = intake.get("deltas") or []
     picked = [deltas[i] for i in indices
@@ -203,18 +224,18 @@ def apply(spec_id: str, cand_id: str, indices: list[int]) -> dict:
                                   source=cand_id)
     for d in picked:
         d["applied"] = True
-    _save_record(spec_id, record)
+    _keep(spec_id, cand_id, words, {**intake, "dismissed": True})
     return {"candidate_id": cand_id, "applied": len(picked),
             "deltas": deltas}
 
 
+@store.writes
 def dismiss(spec_id: str, cand_id: str) -> dict:
-    """An unwanted proposal stops occupying the rail; the rejection and
-    its verbatim carry are untouched."""
-    record, _spec, _panel = _require_rejected(spec_id, cand_id)
+    """An unwanted proposal stops being offered; the note and its verbatim
+    carry are untouched."""
+    record, words, _panel = _note(spec_id, cand_id)
     intake = record.get("correction_intake")
     if not intake:
-        raise KeyError("no correction intake on this candidate")
-    intake["dismissed"] = True
-    _save_record(spec_id, record)
+        raise KeyError("no correction intake on this note")
+    _keep(spec_id, cand_id, words, {**intake, "dismissed": True})
     return {"candidate_id": cand_id, "dismissed": True}

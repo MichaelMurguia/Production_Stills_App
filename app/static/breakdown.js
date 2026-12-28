@@ -861,7 +861,7 @@ function includedRows(objects, rows) {
 const axisWord = (key, v) => {
   if (!v) return "Any";
   const axis = CAMERA_AXES.find(a => a.key === key);
-  return axis.opts.find(([o]) => o === v)?.[1].split(" — ")[0] || String(v).toLowerCase();
+  return axis.opts.find(([o]) => o === v)?.[1].split(" — ")[0] || String(v).replace(/_/g, " ").toLowerCase();
 };
 
 function openPanelDetails(b, panelId) {

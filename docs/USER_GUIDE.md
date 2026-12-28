@@ -351,7 +351,7 @@ scene at the top; every approved breakdown is there.
 | **Rejected** | Every take was rejected |
 | **Approved** | One take is the shot |
 | **Not in revision** | This revision left the panel alone. **Add to revision** brings it in, and cannot be undone |
-| **Generating** | A take is being made. You can keep working |
+| **Generating** | A take is being made. You can keep working, here or on another panel |
 
 **Too small for the board** means the approved take has fewer pixels than its
 place on the board needs. Choose **Make a full-size version**.
@@ -372,19 +372,31 @@ made: its size, model, references and prompt.
 
 **Your notes** are what you wrote for this panel. Every new take follows them.
 **Edit** changes one or deletes it, and **Stop using** keeps it without sending
-it. After a note on a rejected take, the AI may suggest changes to the panel;
-nothing changes until you choose **Apply**.
+it. After a new note, the AI may offer to make it part of the panel. Untick what
+you do not want and choose **Add to panel**. Nothing changes until you do.
+
+**While a take is being made**, you can approve, reject or edit any other take.
+The page stays where you are and says when the new one is ready. If it takes
+longer than usual, **Stop waiting** lets you go on; the take still appears if it
+arrives.
+
+**When a take fails**, the page says why in plain words, and **What it said**
+shows the model's own. Your note is saved, and so are the paint and text of an
+edit.
 
 **Change**, next to the model's name, opens **Take settings**: the model, size
 and shape, the references to match, the color palette and the prompt. Click a
 reference to turn it on or off, and the number under it to choose its pictures.
+A model takes only so many pictures. Over that, the page says how many to turn
+off.
 The prompt is written from the panel. If you edit it, the edit is used for the
-next take only, unless you choose **Keep it for this panel**. A kept prompt no
-longer follows changes to the panel.
+next take only, unless you choose **Save to this panel**. A saved prompt no
+longer follows changes to the panel. **Go back to automatic** undoes it.
 
 **More** holds the rest: **Make a full-size version**, **Save as a reference**,
 **Crop part of it as a reference**, **Try other lighting**, and deleting
 rejected takes. A reference, a crop or other lighting needs an approved take.
+A saved reference is turned on for new takes in Take settings.
 
 **Edit panel** opens Panel details, the same page as on Scene Breakdowns.
 **Add panel** adds one.

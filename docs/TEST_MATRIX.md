@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2964 tests** across 172 files.
+**2987 tests** across 173 files.
 
 
-## Product app — 2690 tests in 150 files
+## Product app — 2713 tests in 151 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -64,7 +64,7 @@ temp home and external services are faked.
 | `test_concurrent_generation.py` | 1 | Two panels rendered simultaneously must be two separate prompts. |
 | `test_connectors.py` | 19 | Connector registry, state derivation, filters, enable rules (N1) — all against a temp install home; no network anywhere in this file. |
 | `test_consolidate_revisions.py` | 29 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
-| `test_correction_intake.py` | 12 | Correction intake (2026-08-13): a rejection becomes structure. |
+| `test_correction_intake.py` | 15 | Correction intake (2026-08-13): a rejection becomes structure. |
 | `test_credential_blocker.py` | 67 | A missing credential is a blocker (user ruling 2026-08-18). |
 | `test_credentials_stay_put.py` | 19 | A pasted API key must not leave the machine it was pasted on. |
 | `test_debug_tools.py` | 8 | Debug tools (user request 2026-08-03): the mock engine — the whole pipeline scan → bible → breakdown → panels → board on static content, zero model ca |
@@ -107,7 +107,8 @@ temp home and external services are faked.
 | `test_panel_details.py` | 8 | Panel details, as redesigned 2026-12-28: one list of what the panel must include, each object with what it rests on. |
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
 | `test_panels_page.py` | 18 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
-| `test_panels_screen.py` | 33 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
+| `test_panels_page_server.py` | 7 | What the Panels page asks the server for since 2026-12-28: a count that answers when there are too many, a crop that says what to copy, and failures t |
+| `test_panels_screen.py` | 46 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |

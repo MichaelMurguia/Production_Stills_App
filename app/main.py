@@ -1874,14 +1874,7 @@ def api_delete_engine(eid: str) -> dict:
     return api_get_settings()
 
 
-@store.writes
-def _record_engine_test(provider: str, ok: bool, detail: str = "") -> None:
-    s = generate.load_settings()
-    tests = s.get("engine_tests", {})
-    tests[provider] = {"ok": ok, "at": store.utcnow(),
-                       **({"detail": detail[:200]} if detail else {})}
-    s["engine_tests"] = tests
-    generate.save_settings(s)
+_record_engine_test = generate.record_engine_test
 
 
 @app.post("/api/settings/test")
@@ -1922,7 +1915,7 @@ def api_panel_prompt(spec_id: str, panel_id: str, refs: str = "") -> dict:
     ref_ids = [r for r in refs.split(",") if r]
     try:
         spec, panel, ref_records = generate._resolve_generation_inputs(
-            spec_id, panel_id, ref_ids)
+            spec_id, panel_id, ref_ids, limit=False)
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
@@ -2178,9 +2171,10 @@ def api_delete_feedback(spec_id: str, cand_id: str) -> dict:
 
 @app.post("/api/specs/{spec_id}/candidates/{cand_id}/correction-intake")
 async def api_correction_intake(spec_id: str, cand_id: str, body: dict) -> dict:
-    """Parse a rejection into proposed structural deltas (camera, require,
-    forbid, brief extension) stored on the candidate record. Proposals
-    only — applying is a separate, user-driven call."""
+    """Read a note for proposed changes to the panel (camera, require,
+    forbid, brief extension). `cand_id` is a rejected take or a note of its
+    own, NOTE-0001. Proposals only: applying is a separate, user-driven
+    call."""
     from . import corrections
     try:
         return await run_in_threadpool(
@@ -2322,8 +2316,9 @@ async def api_crop_reference(body: dict) -> dict:
         buf = io.BytesIO()
         crop.save(buf, "PNG")
 
+    controls = [x.strip() for x in str(body.get("controls") or "").split(",") if x.strip()]
     ref = store.add_reference(
-        f"crop of {origin}.png", buf.getvalue(), role, [], [],
+        f"crop of {origin}.png", buf.getvalue(), role, controls, [],
         notes=str(body.get("notes", "")) or f"cropped from {origin}")
     return store.set_reference_status(ref["id"], "APPROVED")
 

@@ -61,7 +61,7 @@ class TheServerResolvesTheManifest(unittest.TestCase):
         """It must answer with the code a render actually uses, or it is
         just a fourth opinion."""
         seg = resolved_src()
-        self.assertIn("_resolve_generation_inputs(spec_id, panel_id, ref_ids)", seg)
+        self.assertIn("_resolve_generation_inputs(spec_id, panel_id, ref_ids", seg)
 
     def test_it_reports_the_cap_rather_than_the_client_knowing_it(self):
         seg = resolved_src()
@@ -79,7 +79,7 @@ class TheServerResolvesTheManifest(unittest.TestCase):
         i = GEN.index("def resolved_attachments")
         # body only — the docstring names the disk helper it deliberately avoids
         full = resolved_src()
-        seg = full[full.index("_resolve_generation_inputs(spec_id, panel_id, ref_ids)"):]
+        seg = full[full.index("_resolve_generation_inputs(spec_id, panel_id, ref_ids"):]
         for forbidden in ("_reference_image_paths", "_render_ready", "open("):
             self.assertNotIn(forbidden, seg, forbidden)
 

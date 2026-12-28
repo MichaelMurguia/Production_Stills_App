@@ -295,6 +295,18 @@ Enforced by: `app/static/panels.js::async function openEdit`, `app/generate.py::
 
 Tested by: `tests/test_panels_screen.py`
 
+## 30. A take being made never takes over
+
+While one is made, every other take can be approved, rejected or edited, and
+the page does not move the user when it is done: it says so. A try that fails
+says why in plain words, keeps the model's own words one click away, and loses
+nothing the user wrote or painted. The same request is not offered again when
+the model refused its content.
+
+Enforced by: `app/static/panels.js::async function makeTake`, `app/static/panels.js::function troubleFrom`, `app/generate.py::def _named_failure`
+
+Tested by: `tests/test_panels_screen.py`, `tests/test_panels_page_server.py`
+
 ---
 
 ## The dev key-guard
