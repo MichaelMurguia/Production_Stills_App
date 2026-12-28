@@ -45,6 +45,8 @@ ROUTE_RE = re.compile(r'@app\.(get|post|put|delete|patch)\("([^"]+)"\)')
 
 # Consumed by something that is not this app's JS. Each names its caller.
 SERVER_TO_SERVER = {
+    # The script viewer, the next commit, is its caller.
+    "/api/screenplay/scenes": "read by the script viewer",
     "/login": "server-rendered login page (_LOGIN_HTML in app/main.py)",
     "/api/login": "the login form posts to it directly",
     "/connectors/openrouter/callback": "OAuth redirect target",

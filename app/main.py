@@ -13,7 +13,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
 from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, composition,
-               scan,
+               scan, scenes,
                connectors, generate, insights, looks, paths, sheet,
                secrets_at_rest, sheet_render, store, tutorials, wizard)
 from . import validation
@@ -910,6 +910,13 @@ async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
 def api_screenplay_locations() -> dict:
     """Deterministic slugline coverage map — see insights.locations()."""
     return insights.locations()
+
+
+@app.get("/api/screenplay/scenes")
+def api_screenplay_scenes() -> dict:
+    """The whole script by page and scene, with the breakdown that covers
+    each one. See scenes.script()."""
+    return scenes.script()
 
 
 @app.get("/api/screenplay/file")

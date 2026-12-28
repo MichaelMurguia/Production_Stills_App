@@ -569,6 +569,51 @@ def _strip_time_tail(place: str) -> str:
     return " ".join(words)
 
 
+def heading_parts(raw: str):
+    """(INT/EXT, place) when a line is a scene heading, else None. The one
+    test for a heading; everything that walks the scenes asks this."""
+    s = raw.strip()
+    if not s or len(s) > 90 or s != s.upper():
+        return None
+    m = _SLUG_RE.match(s)
+    if not m:
+        return None
+    place = re.split(r"\s+[-–—]\s+", m.group(2))[0].strip(" .-–—")
+    place = _strip_time_tail(place)
+    return (m.group(1).replace(".", "").upper(), place) if place else None
+
+
+def scene_heads(lines: list[str]) -> list[dict]:
+    """Every scene heading in order. `line` indexes the draft's own lines
+    (screenplay_text().splitlines()); two scenes with one heading are two
+    scenes."""
+    out = []
+    for i, raw in enumerate(lines):
+        parts = heading_parts(raw)
+        if parts:
+            out.append({"line": i, "heading": raw.strip(),
+                        "int_ext": parts[0], "location": parts[1]})
+    return out
+
+
+def is_transition(t: str) -> bool:
+    return bool(_TRANSITION_RE.match(t)) or (t == t.upper() and t.endswith(":"))
+
+
+def cue_name(t: str) -> str:
+    """The speaker, when a line is a cue: short, upper, not a heading or a
+    transition."""
+    t = t.strip()
+    if (t and t == t.upper() and 1 < len(t) <= 34
+            and not _SLUG_RE.match(t)
+            and not t.endswith(":")
+            and not t.endswith(".")
+            and not _TRANSITION_RE.match(t)
+            and any(c.isalpha() for c in t)):
+        return re.sub(r"\s*\(.*?\)\s*$", "", t).strip()
+    return ""
+
+
 def screenplay_text() -> str:
     rec = store.load_app_state().get("screenplay")
     if not rec:
@@ -667,11 +712,7 @@ def scene_anchor_at(line: int, heading: str = "",
                 "the draft changed — that line no longer holds "
                 f"{squash(heading)!r}"}
 
-    starts = [i for i, raw in enumerate(lines)
-              if raw.strip() and len(raw.strip()) <= 90
-              and raw.strip() == raw.strip().upper()
-              and _SLUG_RE.match(raw.strip())]
-    after = [i for i in starts if i > line]
+    after = [h["line"] for h in scene_heads(lines) if h["line"] > line]
     end = after[0] if after else len(lines)
     quoted = "\n".join(lines[line:end]).strip()
     if len(quoted) > max_chars:
@@ -692,18 +733,7 @@ def scene_anchor(subject: str, max_chars: int = 7000) -> dict:
     if not text.strip():
         return {"matched": False}
     lines = text.splitlines()
-    scenes: list[dict] = []
-    for i, raw in enumerate(lines):
-        stripped = raw.strip()
-        if not stripped or len(stripped) > 90 or stripped != stripped.upper():
-            continue
-        m = _SLUG_RE.match(stripped)
-        if not m:
-            continue
-        place = re.split(r"\s+[-–—]\s+", m.group(2))[0].strip(" .-–—")
-        place = _strip_time_tail(place)
-        if place:
-            scenes.append({"line": i, "heading": stripped, "location": place})
+    scenes = scene_heads(lines)
     if not scenes:
         return {"matched": False}
 
@@ -853,21 +883,7 @@ def locations() -> dict:
         return {"available": False, "reason": reason, "locations": []}
 
     lines = text.splitlines()
-    scenes: list[dict] = []
-    for i, raw in enumerate(lines):
-        s = raw.strip()
-        if not s or len(s) > 90 or s != s.upper():
-            continue
-        m = _SLUG_RE.match(s)
-        if not m:
-            continue
-        place = re.split(r"\s+[-–—]\s+", m.group(2))[0].strip(" .-–—")
-        place = _strip_time_tail(place)
-        if not place:
-            continue
-        scenes.append({"line": i, "heading": s,
-                       "int_ext": m.group(1).replace(".", "").upper(),
-                       "location": place})
+    scenes = scene_heads(lines)
     for idx, sc in enumerate(scenes):
         end = scenes[idx + 1]["line"] if idx + 1 < len(scenes) else len(lines)
         sc["body"] = sum(1 for l in lines[sc["line"] + 1:end] if l.strip())
@@ -1137,20 +1153,7 @@ def screenplay_digest(max_scenes: int = 400) -> dict:
         return {"available": False, "scenes": [], "observations": []}
     lines = text.splitlines()
 
-    heads: list[dict] = []
-    for i, raw in enumerate(lines):
-        s2 = raw.strip()
-        if not s2 or len(s2) > 90 or s2 != s2.upper():
-            continue
-        m = _SLUG_RE.match(s2)
-        if not m:
-            continue
-        place = re.split(r"\s+[-–—]\s+", m.group(2))[0].strip(" .-–—")
-        place = _strip_time_tail(place)
-        if place:
-            heads.append({"line": i, "heading": s2,
-                          "int_ext": m.group(1).replace(".", "").upper(),
-                          "location": place})
+    heads = scene_heads(lines)
 
     speakers: dict[str, int] = {}
     props: dict[str, int] = {}
@@ -1160,18 +1163,10 @@ def screenplay_digest(max_scenes: int = 400) -> dict:
         body = [l.rstrip() for l in lines[h["line"] + 1:end]]
         said, seen = [], set()
         for l in body:
-            t = l.strip()
-            # A cue line: short, upper, not a slugline or a transition.
-            if (t and t == t.upper() and 1 < len(t) <= 34
-                    and not _SLUG_RE.match(t)
-                    and not t.endswith(":")
-                    and not t.endswith(".")
-                    and not _TRANSITION_RE.match(t)
-                    and any(c.isalpha() for c in t)):
-                name = re.sub(r"\s*\(.*?\)\s*$", "", t).strip()
-                if name and name not in seen:
-                    seen.add(name)
-                    said.append(name)
+            name = cue_name(l)
+            if name and name not in seen:
+                seen.add(name)
+                said.append(name)
         for name in said:
             speakers[name] = speakers.get(name, 0) + 1
         # Capitalised nouns inside action lines — the script shouting at

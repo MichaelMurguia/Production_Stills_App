@@ -76,6 +76,8 @@ def _project_paths(slug: str) -> dict:
         "CAMERA_DEFAULTS": data / "camera_defaults.json",
         "SUBJECTS": data / "subjects.json",
         "WIZARD_ANALYSIS": data / "wizard_analysis.json",
+        "SCENE_LINKS": data / "scene_links.json",
+        "SCENE_IMAGES_DIR": data / "scene_images",
         "BOARDS_DIR": data / "boards",
         "SHEETS_DIR": data / "sheets",
         "LOOKBOOKS_DIR": data / "lookbooks",

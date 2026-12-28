@@ -610,6 +610,7 @@ def autofill_spec(spec_id: str, subject_prompt: str, mode: str,
 
     if mode not in {"CANON_EXTRACTION", "DESIGN_EXPLORATION"}:
         raise AutofillError(f"invalid mode: {mode}")
+    anchor: dict = {}       # the scene this is drafted from
     board_type = str(board_type or "").strip().upper()
     if board_type and board_type not in BOARD_TYPES:
         raise AutofillError(f"invalid board type: {board_type}")
@@ -670,7 +671,6 @@ def autofill_spec(spec_id: str, subject_prompt: str, mode: str,
         from . import insights
         # A PICKED scene is a pointer; a written brief has to be matched.
         # Prefer the pointer — it cannot land on the wrong scene.
-        anchor = {}
         if str(scene_line).strip() != "":
             anchor = insights.scene_anchor_at(scene_line, scene_heading)
             if not anchor.get("matched"):
@@ -693,4 +693,7 @@ def autofill_spec(spec_id: str, subject_prompt: str, mode: str,
                         "scene_line": (int(scene_line)
                                        if str(scene_line).strip() != "" else None)}
     store.create_spec_from_dict(spec)
+    if anchor.get("exact"):
+        from . import scenes
+        scenes.link(spec_id, int(scene_line))
     return spec
