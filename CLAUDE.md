@@ -2,99 +2,57 @@
 
 ## UI work
 
-**UI work must follow `app/static/DESIGN_SYSTEM.md`. Read it before writing any
-markup or CSS.**
+Updated 2026-12-27: Michael loosened the rules. `app/static/DESIGN_SYSTEM.md`
+holds the app's tokens, type and components; the approved mock leads.
 
-The interface was redesigned in July 2026. Code that predates the redesign still
-exists in places, and matching the style of surrounding code will reproduce the
-problems the redesign fixed. If existing code conflicts with `DESIGN_SYSTEM.md`,
-the design system wins — bring the old code forward rather than copying it.
+### The rules
 
-**Every UI-touching change runs the `/design-verify` skill before it
-commits** (`.claude/skills/design-verify/`): seeded env-clean headless
-capture at the design width, mock comparison, the standing token
-contracts (`tests/test_design_tokens.py` — extend them in the same commit
-as the component), and for visual changes a capture sent to the user
-BEFORE release. Delivered `*_SNIPPET.html` files are authoritative for
-their element: transliterate (hex → existing token), never reinterpret,
-delete when done.
+1. **The mock leads.** Match its layout, order, words and feel. A few pixels either way is fine. Real data will differ, so adjust sensibly and carry on.
+2. **The picture leads the screen.** It is the largest thing wherever there is one.
+3. **Amber points.** Use it for where you are, the main action, and focus. When unsure, leave it out.
+4. **Courier is the screenplay talking.** Everything the app says is Archivo, including IDs, counts and states.
+5. **No letter smaller than 10px.** That means 19px for normal text and 15px for capitals.
+6. **Readable contrast.** 4.5:1 for text, 3:1 for large text.
+7. **Use the tokens first.** A one-off size, gap or shade is allowed when the tokens do not fit. If it appears a third time, make it a token.
+8. **Few words.** Labels, states, errors and one-line help are fine. Paragraphs of instructions are not.
+9. **Look before you say done.** Open what you changed at desktop and phone width, in each state it can be in.
 
-**This applies to `storefront/` too** (ruled 2026-08-06). The store is a
-separate design system, not an exempt one: its UI changes run the same
-loop against `STORE_DESIGN_SYSTEM.md`, capture a booted storefront
-instead of the app, and assert `storefront/tests/test_store_tokens.py`.
-See the skill's store section for the recipe.
+Square corners, true greys and no decorative gradients are the house style. Treat them as the default, not as law.
 
-Two rules govern everything, both explained in full in that file:
+### Still firm
 
-1. **Amber (`--accent`) is a signal, not a decoration.** It marks the current
-   pipeline stage, the one primary action in view, and focus. Nothing else.
-2. **Courier carries machine data** — IDs, statuses, counts, timestamps, roles,
-   hashes. Archivo carries hierarchy — headings, labels, prose.
+These protect Michael's work, money and accounts. They do not loosen.
 
-Do not introduce a CSS framework, new fonts, new accent colors, gradients,
-rounded corners, or emoji.
+- Nothing is pushed or deployed until Michael says push.
+- `app/PRODUCT_RULES.md` stays in force. In particular: saved work is never quietly replaced, a redraw keeps the picture it replaces, blocked actions say why before they are pressed, and every pop-up has an address.
+- An approved take freezes its panel. The server refuses the change, not only the screen.
+- Keys and settings files are never opened, printed or copied. `SCREENBOARD_NO_KEYS` stays on in development, so tests cost nothing.
+- Nothing from `data/` or `project_state/` goes into a release.
+- Both test suites pass on every commit, and a fixed bug gets a test.
 
-### Keeping the design system current — you own this
+### Working with the design agent
 
-The user does not maintain these docs by hand. **You update them as part of the
-work**, in the same commit as the feature. Do not ask permission and do not defer
-it to a later pass.
+A separate design agent designs; you implement. Its handoffs arrive as
+`*_PLAN.md` files or bundles. Before implementing one, check
+`docs/RETIRED_PLANS.md`: **folder sync can resurrect retired plans**, and a
+listed one is deleted again, not rebuilt. When a plan is implemented,
+delete it in the same commit and add its row to that ledger. A partly built
+plan is trimmed to its un-built sections.
 
-**Most features need no new pattern.** A panel, a table, a badge, a gated button
-— the design system already covers them. Reuse and ship.
+Note a new part in the design system only if other screens will reuse it.
+`/design-verify` runs for new screens and big changes; for small ones, look
+at the result at desktop and phone width.
 
-**Every new feature is non-canon until Claude Design reviews it.** Whatever a
-feature's UI is made of — a genuinely new pattern or pure reuse of canon
-vocabulary — append a row for it to the `## Uncanonized patterns` table in
-`app/static/DESIGN_SYSTEM.md` in the same commit: date, what it is, where it's
-used, and what the designer should rule on (for pure-reuse features, note
-"built from canon — review placement/copy only"). This applies to features from
-design-handoff plans and user-directed changes alike; only the designer's
-review moves a feature from that table into canon. ("Claude Design" = the
-user's separate design-review Claude chat, which has this project folder
-connected and delivers its rulings as `*_PLAN.md` files in the repo.
-**Folder sync can resurrect retired plans** — before implementing any plan
-or snippet file, check `docs/RETIRED_PLANS.md`; if listed, delete it again
-rather than re-implementing. **And the inverse, ruled 2026-08-12: the
-moment a plan file is implemented, DELETE it in the same commit and add
-its row to the ledger** — a plan file left in the tree is a resurrection
-waiting to happen. Partially implemented plans get trimmed to only their
-un-built sections.)
+### The storefront keeps its own rules
 
-**When a feature genuinely needs a pattern the design system doesn't cover,
-additionally:**
-
-1. Build the smallest thing that works, using existing tokens only.
-2. Mark the CSS block `/* UNCANONIZED — <date> — <feature> */`.
-3. Add a dated line to `## Changelog` at the bottom of that file.
-
-The uncanonized table is a to-do list for a designer, not a permanent home. When
-it reaches ~4 rows, tell the user in plain language that the UI has accumulated
-patterns worth a design review: they open their design-review Claude chat with
-this folder connected (re-syncing it so it sees the current files) and ask it to
-review the Uncanonized table; it answers with a plan file to implement. Then
-keep working — do not block on it.
-
-**The store has the same cycle in its own file** (ruled 2026-08-06,
-corrected same day). Store features land in `STORE_DESIGN_SYSTEM.md` →
-`## Non-canon — awaiting review`, a table in the same structural position
-as this app's, written in the same commit as the feature. **Do not log
-store items only in that file's Changelog** — they were, and a design
-review could not find them: a changelog is history, a table is a queue.
-`RULED (...)` changelog entries record the answers as rows leave the
-table. Same ~4-row trigger; the resulting plan implements against
-`STORE_DESIGN_SYSTEM.md`, never the app's.
-
-**Also update `DESIGN_SYSTEM.md` when you:** add or reorder a pipeline stage
-(the nav band and its numbering are documented there), add a token, change a
-gate, or retire a pattern. Keep edits surgical — amend the relevant section, add
-a changelog line, and leave the rest alone.
-
-**Direction is one-way.** The design system is upstream of the code. When they
-disagree, the code is wrong. Never rewrite the design system to describe what the
-code drifted into — the only legitimate reasons to change it are a deliberate new
-pattern (logged as above) or an instruction from the user.
+Store UI follows `STORE_DESIGN_SYSTEM.md`, never the app's system. Its
+changes run `/design-verify` against a booted storefront and assert
+`storefront/tests/test_store_tokens.py`. Store features land in
+`STORE_DESIGN_SYSTEM.md` → `## Non-canon — awaiting review`, a table, in the
+same commit as the feature. **Do not log store items only in that file's
+Changelog**: a changelog is history, a table is a queue. `RULED (...)`
+changelog entries record the answers as rows leave the table. At about four
+rows, tell the user a store design review is worth having.
 
 ## Architecture
 
@@ -106,9 +64,9 @@ pattern (logged as above) or an instruction from the user.
 - `data/` — references, screenplay, sheets, boards, `settings.json` (API keys).
 - `project_state/` — `approval_log.md` is the append-only approval record.
 
-`app.js` generates markup against the class names in `styles.css`. **Do not
-rename existing CSS classes** — the stylesheet deliberately preserves every one
-of them so styling and behavior stay decoupled.
+`app.js` generates markup against the class names in `styles.css`. Rename or
+remove a class freely when rebuilding a screen, along with the code, tests and
+tutorial steps that use it.
 
 ## Storefront & deployment
 
@@ -244,9 +202,3 @@ remains is judgment, not ceremony: for truly irreversible or
 outward-facing actions (deleting user data, force-pushes, publishing,
 spending real money), state what you're doing in one line as you do it,
 and stop only when the evidence genuinely contradicts the request.
-
-## Changes
-
-Functionality is not to change as part of design or styling work. Keep existing
-endpoints, actions, and data shapes intact unless a change is explicitly
-requested.

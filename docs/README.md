@@ -6,7 +6,8 @@ is a second copy, and a second copy drifts.
 
 | If you are touching… | The document that governs it | Known to be out of date |
 |---|---|---|
-| `app/` UI — markup, CSS, copy | `app/static/DESIGN_SYSTEM.md` | its `## Uncanonized patterns` table is a queue, not canon |
+| `app/` UI — markup, CSS, copy | `app/static/DESIGN_SYSTEM.md` | — |
+| why an older screen looks the way it does | `docs/DESIGN_SYSTEM_HISTORY.md` | reference only; nothing in it is binding |
 | the owner's standing UI direction, for the design review | `docs/UI_DIRECTION_2026-10.md` | a brief for Claude Design; the rulings themselves live in `DESIGN_SYSTEM.md` |
 | the redesign, for the design agent | `docs/DESIGN_BRIEF_2026-12-27.md` | — |
 | `app/` behaviour | `docs/ARCHITECTURE.md` | — |

@@ -21,10 +21,8 @@ sys.path.insert(0, str(ROOT))
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 CSS = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-DS = (ROOT / "app/static/DESIGN_SYSTEM.md").read_text(encoding="utf-8")
 # The design system is hard-wrapped prose, so a canon phrase can straddle
 # a line break. Assertions read the flattened text.
-DS_FLAT = re.sub(r"\s+", " ", DS).lower()
 
 
 def between(text: str, start: str, end: str) -> str:
@@ -155,29 +153,6 @@ class R7_AMenuReadsIntoConsequence(unittest.TestCase):
     def test_delete_is_separated_by_the_menus_rule(self):
         self.assertIn("border-top: 1px solid var(--line-soft)",
                       between(CSS, ".card-menu .danger-act {", "}"))
-
-
-class TheTableIsEmpty(unittest.TestCase):
-    def test_every_reviewed_row_was_ruled(self):
-        """The seven the review answered are gone. The table itself is a
-        live queue — later work is expected to add rows, so this asserts
-        the rulings landed, not that the queue stays empty forever."""
-        table = between(DS, "| Date | Pattern | Used in |", "## Changelog")
-        for ruled in ("in-flight strip", "Design questions block",
-                      "Rescan / Deep scan", "Review all N in the approved column",
-                      "Review all N + the unopened count", "Colour field",
-                      "Import backup as a card action"):
-            self.assertNotIn(ruled, table, f"{ruled} was ruled and should be gone")
-
-    def test_the_principle_is_canon(self):
-        for phrase in ("a verb sits with the thing it acts on",
-                       "a bulk verdict is withheld until everything it judges has been seen",
-                       "only offered where its object can be read in full",
-                       "amber marks what blocks. a report has no amber",
-                       "an in-card wait states its phase in sentence case",
-                       "a resolved item fades its label and keeps its answer",
-                       "card menus read top to bottom in increasing consequence"):
-            self.assertIn(phrase, DS_FLAT, phrase)
 
 
 if __name__ == "__main__":

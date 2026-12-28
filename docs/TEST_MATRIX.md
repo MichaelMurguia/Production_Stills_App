@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3168 tests** across 164 files.
+**3132 tests** across 164 files.
 
 
-## Product app — 2893 tests in 142 files
+## Product app — 2858 tests in 142 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -53,7 +53,7 @@ temp home and external services are faked.
 | `test_brief_amend.py` | 9 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 37 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
-| `test_canon_2026_08_07.py` | 22 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
+| `test_canon_2026_08_07.py` | 20 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
 | `test_cast_is_a_row_and_a_screen.py` | 21 | Step 03 is a row on the stage, and the cast is a screen. |
 | `test_cast_screen.py` | 18 | The cast screen — a roster, and a detail that is a screen. |
 | `test_casting_urls_and_plates.py` | 25 | Five reports from one session (user, 2026-10-17). |
@@ -70,7 +70,7 @@ temp home and external services are faked.
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 18 | Every design-language card gets a thumbnail — rendered by the pipeline. |
-| `test_design_tokens.py` | 126 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 93 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 12 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
@@ -175,7 +175,7 @@ temp home and external services are faked.
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 
 
-## Storefront — 275 tests in 22 files
+## Storefront — 274 tests in 22 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -198,7 +198,7 @@ temp home and external services are faked.
 | `test_seo.py` | 6 | SEO pass (user request 2026-08-03): public pages carry full head metadata and structured data; private/transactional pages and every tenant host say n |
 | `test_site_text.py` | 11 | Owner page-text rewrites (debug tool 2026-08-03): public reads — the overrides ARE the page copy — but writes exist only for signed-in OWNER_EMAILS ac |
 | `test_store_images.py` | 4 | Responsive marketing imagery — the storefront must not serve raw stills. |
-| `test_store_tokens.py` | 33 | Store token contracts (design-verify step 4 for `storefront/`). |
+| `test_store_tokens.py` | 32 | Store token contracts (design-verify step 4 for `storefront/`). |
 | `test_tenant_proxy.py` | 12 | The wildcard tenant router: studio hosts proxy to their tenant's railway service, storefront hosts pass through, unknown studios get a stated 404, and |
 | `test_trials.py` | 48 | Trials, both kinds. |
 

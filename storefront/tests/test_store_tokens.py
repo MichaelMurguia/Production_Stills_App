@@ -352,7 +352,6 @@ class ReviewLedgerTests(unittest.TestCase):
     it, so it cannot quietly regress."""
 
     STORE_DOC = ROOT.parent / "STORE_DESIGN_SYSTEM.md"
-    APP_DOC = ROOT.parent / "app/static/DESIGN_SYSTEM.md"
 
     def test_the_store_has_a_review_table_before_its_changelog(self):
         text = self.STORE_DOC.read_text(encoding="utf-8")
@@ -363,13 +362,6 @@ class ReviewLedgerTests(unittest.TestCase):
         head = text.split("## Non-canon — awaiting review", 1)[1]
         self.assertIn("| Date | What it is | Where |", head,
                       "it must be a table, not prose")
-
-    def test_the_app_table_routes_a_reviewer_to_the_store(self):
-        text = self.APP_DOC.read_text(encoding="utf-8")
-        section = text.split("## Uncanonized patterns", 1)[1]
-        self.assertIn("STORE_DESIGN_SYSTEM.md", section,
-                      "a review that starts in the app's table must be "
-                      "told the store keeps its own")
 
 
 class GoogleButtonTests(unittest.TestCase):

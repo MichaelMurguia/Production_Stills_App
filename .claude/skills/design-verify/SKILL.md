@@ -1,31 +1,23 @@
 ---
 name: design-verify
-description: Run the mock-parity verification loop on an app view — seeded headless capture at design width, mock comparison, token assertions, capture sent to the user before any release. MANDATORY for every UI-touching change (CLAUDE.md).
+description: Capture an app view on a seeded throwaway install, compare it with the approved mock at desktop and phone width, and check the token tests. Run it for new screens and big changes; for small ones, looking at the result at both widths is enough.
 ---
 
 # design-verify — the mock-parity loop, mechanized
 
-Run this loop for ANY change to app/static/{styles.css,index.html,app.js}
-that a user can see. It encodes the failures that actually happened
-(2026-08-04: five user-caught misses, then two more interpretation
-failures) so they cannot recur. The written process lives in
-DESIGN_SYSTEM.md → "Verifying against mocks"; this skill is its
-executable form.
+Run this loop for a new screen or a big change to
+`app/static/{styles.css,sb.css,index.html,app.js}`. For a small change, open
+what you changed at desktop and phone width, in each state it can be in.
 
-## 0. Authority order — settle this BEFORE writing CSS
+## 0. What leads
 
-1. **A delivered `*_SNIPPET.html`** (repo root or design_mocks/) is the
-   authority for its element. Implement by TRANSLITERATION: same
-   structure, same values, every hex mapped to its existing token
-   (#0f1114=--field, #15181b=--bg2, #23272c=--line-soft, #2b3037=--line,
-   #e0a33f=--accent, #eceef0=--ink, #9aa1a8=--ink-dim, #6b7278=--ink-faint).
-   Never reinterpret a snippet. Delete it when done, like a plan file.
-2. **The mock's plain reading** beats any clever theory you derive from
-   pixel-sampling. Sampling is for extracting VALUES (a hex, a px), never
-   for constructing structure the eye doesn't see. If your sampled theory
-   contradicts what the mock obviously looks like, the look wins.
-3. **The written rule** beats code you find; **the user's stated hex/value**
-   beats your sample.
+1. **What Michael says now.**
+2. **The approved mock.** Match its layout, order, words and feel. A few
+   pixels either way is fine; real data differs, so adapt.
+3. **The written rule** in `app/static/DESIGN_SYSTEM.md`.
+4. **Code you find.**
+
+The "Still firm" list in that file outranks the mock.
 
 ## 1. Seed — a clean install, no leaks
 
@@ -192,11 +184,9 @@ debug port makes the next session's capture stale.
 
 ## 4. Assert tokens mechanically
 
-`python -m unittest tests.test_design_tokens` — the standing suite that
-asserts styles.css declarations for every canonized component. When you
-build or change a component, ADD ITS ASSERTIONS in the same commit
-(selector → the declarations the mock/snippet states). CI runs this on
-every push; a drift that would slip past eyes fails the build.
+`python -m unittest tests.test_design_tokens` covers the letter floor,
+contrast and behaviour. A test that only pins a retired ruling is deleted,
+not updated.
 
 ## 5. Show, then ship
 
