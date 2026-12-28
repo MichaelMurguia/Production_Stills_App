@@ -1159,7 +1159,8 @@ def api_get_spec(spec_id: str) -> dict:
             "board_level_fields": list(store.BOARD_LEVEL_FIELDS),
             "used_panel_ids": sorted(store.panel_ids_with_takes(spec_id)),
             "bible_catalog": bible.sections_catalog(),
-            "bible_inferred": scene_images.inferred(spec)}
+            "bible_inferred": scene_images.inferred(spec),
+            "library": scenes.library_for(spec)}
 
 
 @app.put("/api/specs/{spec_id}")

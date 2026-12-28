@@ -14,6 +14,7 @@ import difflib
 import re
 
 from . import insights, paths, revisions, store
+from .validation import NAME_STOPWORDS, norm_name, word_in
 
 LINES_PER_PAGE = 55         # files with no pages of their own
 
@@ -322,3 +323,63 @@ def scene_text(scenes: list[dict]) -> str:
     return "\n\n".join(
         "\n".join(lines[s["line"]:next(e for e in starts if e > s["line"])])
         for s in scenes)
+
+
+# ------------------------------------------------- what the library holds
+
+_KINDS = {"CHARACTER_LIKENESS": "CHARACTER", "SCENE_REFERENCE": "LOCATION",
+          "LOCATION_GEOMETRY": "LOCATION"}
+
+
+def _core(name: str) -> list[str]:
+    """The words that say what a thing is: "P02 SHACK IN THE MEADOW" is a
+    shack, "SAL'S CRYO-CHAMBER" a cryochamber of Sal's."""
+    words = re.split(r"[^a-z0-9]+", norm_name(name))
+    words = [w for w in words if w and not re.fullmatch(r"p\d+", w)]
+    for n, w in enumerate(words):
+        if n and w in ("in", "of", "at", "on", "near", "with", "from"):
+            words = words[:n]
+            break
+    return [w for w in words if w not in NAME_STOPWORDS]
+
+
+def _named(kind: str, name: str, text: str, places: list[str]) -> bool:
+    core = _core(name)
+    if not core:
+        return False
+    if kind == "LOCATION":          # the scene is set there
+        return any(all(word_in(w, norm_name(p)) for w in core)
+                   for p in places)
+    if kind == "CHARACTER":
+        # As a name is written, Sal or SAL. "mark" and "craft" are words.
+        return any(re.search(rf"\b({w.capitalize()}|{w.upper()})(?![a-z0-9])",
+                             text) for w in core if len(w) > 2)
+    said = norm_name(text)          # GRM HOVER JET: "jet", or "hoverjet"
+    return any(word_in(w, said) or word_in(w + "s", said)
+               for w in (core[-1], "".join(core[-2:])))
+
+
+def library_for(spec: dict) -> list[dict]:
+    """The approved references this breakdown's scenes name: in the script,
+    the description or any of its panels. A place only when the breakdown is
+    set there: a chase that cuts once to the base is not set at the base."""
+    mine = of_spec(spec["specification_id"])
+    where = str((spec.get("setting") or {}).get("location") or "").strip()
+    places = [where] if where else [s["heading"] for s in mine]
+    said = [scene_text(mine) if mine else "", *places, spec.get("scene"),
+            spec.get("subject")]
+    for p in spec.get("panels") or []:
+        said += [p.get("title"), p.get("purpose"),
+                 *(p.get("required_objects") or [])]
+    text = "\n".join(str(x) for x in said if x)
+    found: dict[str, str] = {}
+    for r in store.list_references():
+        head, _, name = str(r.get("role") or "").partition("—")
+        if r.get("status") == "APPROVED" and name.strip():
+            found.setdefault(name.strip().upper(), _KINDS.get(head.strip(), ""))
+    for s in store.list_subjects():
+        if s.get("ref_ids"):
+            found.setdefault(s["name"].strip().upper(),
+                             "CHARACTER" if s.get("kind") == "CHARACTER" else "")
+    return [{"name": n, "kind": k} for n, k in found.items()
+            if _named(k, n, text, places)]

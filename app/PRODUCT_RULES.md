@@ -253,6 +253,15 @@ render, and it changes nothing in the breakdown.
 Enforced by: `app/scene_images.py::SCENE_IMAGES_DIR`
 Tested by: `tests/test_scene_images.py`
 
+## 26. A panel is offered what its scene names
+
+Panel details lists a library reference only when this breakdown's script,
+description or panels name it. A place is listed only when the breakdown is
+set there. Any other name can still be typed.
+
+Enforced by: `app/scenes.py::def library_for`
+Tested by: `tests/test_scene_library.py`
+
 ---
 
 ## The dev key-guard

@@ -49,7 +49,7 @@ async function readSheet(id) {
   return {
     id, spec, locked, version: got.version, subjects, refs, takes, frozen, image,
     key: `${tabProduction}/${id}`,
-    bible: got.bible_catalog, inferred: got.bible_inferred,
+    bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
     usedIds: got.used_panel_ids || [],
     // One approval settles the board-level fields for the whole sheet.
     settled: approved.length > 0,
@@ -757,23 +757,6 @@ function referenceFor(b, obj) {
   return ref ? `${ref.id} (${ref.role})` : "";
 }
 
-function libraryOf(b) {
-  const seen = new Set(), out = [];
-  const add = (title, suffix) => {
-    const k = title.toUpperCase();
-    if (!k || seen.has(k)) return;
-    seen.add(k);
-    out.push({ title: k, suffix });
-  };
-  for (const r of b.refs.filter(x => x.status === "APPROVED")) {
-    const tail = String(r.role).split("—")[1]?.trim(), head = roleHead(r.role);
-    if (tail) add(tail, head === "SCENE_REFERENCE" ? "SCENE"
-      : head === "LOCATION_GEOMETRY" ? "GEOMETRY" : "");
-  }
-  b.subjects.filter(s => (s.ref_ids || []).length).forEach(s => add(s.name, ""));
-  return out;
-}
-
 // Names in the scene paragraph: runs of two or more capitalised words.
 function namesIn(text) {
   const skip = new Set(["The", "A", "An", "It", "In", "On", "At", "And", "But", "Then",
@@ -851,14 +834,14 @@ function openPanelDetails(b, panelId) {
         ro ? "" : `<button type="button" class="k" data-drop="${i}" aria-label="Remove ${esc(o)}">×</button>`}</span>`;
     }).join("");
     if (!ro) {
-      const lib = libraryOf(b).filter(s => !has(s.title));
+      const lib = b.library.filter(s => !has(s.name));
       const names = namesIn(fieldNow(b, "scene"))
-        .filter(t => !has(t) && !lib.some(s => s.title === t.toUpperCase())).slice(0, 8);
+        .filter(t => !has(t) && !lib.some(s => s.name === t.toUpperCase())).slice(0, 8);
       const group = (label, list) => (list.length ? `<div class="suggest-group">
         <div class="suggest-label k">${label}</div><div class="chips">${list.join("")}</div></div>` : "");
       $("[data-f=suggest]", box).innerHTML =
-        group("IN THE LIBRARY", lib.map(s => `<button type="button" class="vchip k" data-add="${esc(s.title)}">+ ${
-          esc(s.title)}${s.suffix ? `<span class="suffix k">· ${s.suffix}</span>` : ""}</button>`))
+        group("IN THE LIBRARY", lib.map(s => `<button type="button" class="vchip k" data-add="${esc(s.name)}">+ ${
+          esc(s.name)}${s.kind === "LOCATION" ? `<span class="suffix k">· LOCATION</span>` : ""}</button>`))
         + group("IN THE SCENE PARAGRAPH", names.map(t =>
           `<button type="button" class="vchip loose k" data-add="${esc(t)}">+ ${esc(t)}</button>`));
     }
