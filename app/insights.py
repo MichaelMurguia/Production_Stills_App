@@ -473,9 +473,6 @@ def _friendly_event(e: dict) -> dict | None:
                 "text": f"{st} reference {_seg(p, 2)}"}
     if m == "DELETE" and cid:
         return {"ts": e["ts"], "kind": "ok", "text": f"Deleted {cid} permanently"}
-    if p.endswith("/purge-rejected"):
-        return {"ts": e["ts"], "kind": "ok",
-                "text": f"Purged rejected candidates on {sid}"}
     if p.endswith("/approve") and sid:
         return {"ts": e["ts"], "kind": "ok", "text": f"Locked {sid}"}
     if p.endswith("/unlock"):
@@ -1260,11 +1257,10 @@ def screenplay_haystack() -> tuple[str, str]:
 def quote_is_in_screenplay(quote: str, hay: tuple[str, str] | None = None) -> bool:
     """Does the screenplay actually contain this citation?
 
-    ONE predicate, four callers (F21/F6/F7, adversarial review 2026-08-17):
+    ONE predicate, three callers (F21/F6/F7, adversarial review 2026-08-17):
     `autofill._coerce` when the narrative model classifies a row,
-    `scan._coerce` when a scan proposes one, `store.amend_panel_objects`
-    when one is written by hand, and `citation_check` when they are
-    re-verified later. Before this existed the app verified the class it
+    `scan._coerce` when a scan proposes one, and `citation_check` when they
+    are re-verified later. Before this existed the app verified the class it
     could NOT check — a WEAK_INFERENCE cannot self-promote — and skipped
     the only falsifiable one: SCRIPT_EXPLICIT asserts that a verbatim line
     exists in a document the server is holding, and nothing opened it.

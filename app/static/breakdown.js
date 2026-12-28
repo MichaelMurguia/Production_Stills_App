@@ -57,8 +57,7 @@ async function readSheet(id) {
     settledBy: approved.length
       ? `SETTLED BY ${approved.map(c => c.candidate_id).join(", ")}` : "",
     // Panels carried from the revision this one was made from are read-only.
-    carried: new Set(!locked && spec.status === "DRAFT"
-      ? (spec.revision_scope?.carried || []) : []),
+    carried: new Set(spec.revision_scope?.carried || []),
   };
 }
 
@@ -527,15 +526,17 @@ function popUp({ url, label, mayClose = null, mount, bare = false, home = "" }) 
       ov.dataset.url = url;
       ov.classList.add("sb");
       const box = $(".modal", ov);
-      if (bare) ov.classList.add("pn");
-      box.classList.add(bare ? "pn-box" : "pop");
+      // `bare` names the styles the window uses: Panel details' own, or another's.
+      const own = bare === true ? "pn" : bare;
+      if (bare) ov.classList.add(own);
+      box.classList.add(bare ? `${own}-box` : "pop");
       box.setAttribute("aria-label", label);
       const close = () => { if (!mayClose || mayClose()) done(null); };
       if (!bare) $("[data-pop-close]", box).onclick = close;
       box.addEventListener("keydown", e => {
         if (e.key !== "Tab") return;
         const all = $$("button, input, select, textarea", box)
-          .filter(x => !x.disabled && x.offsetParent);
+          .filter(x => !x.disabled && x.offsetParent && x.tabIndex >= 0);
         const end = all[e.shiftKey ? 0 : all.length - 1];
         if (document.activeElement === end || document.activeElement === box) {
           e.preventDefault();
@@ -823,7 +824,9 @@ const CROSS = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" strok
 const ZOOM = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"></path></svg>`;
 const lowered = x => String(x || "").trim().toLowerCase();
 const sentence = x => { const s = String(x || ""); return s && s[0].toUpperCase() + s.slice(1); };
-const takeName = id => `Take ${String(id).replace(/^CAND-/, "")}`;
+// Counted within the panel, oldest first: the same number Panels shows.
+const takeName = (b, take) => `Take ${b.takes.filter(c => c.panel_id === take.panel_id)
+  .findIndex(c => c.candidate_id === take.candidate_id) + 1}`;
 
 // Two records that say the same thing, whatever order their fields are in and
 // whether an empty one is written down.
@@ -964,7 +967,7 @@ function openPanelDetails(b, panelId) {
     const says = bandSays || (!fixed ? "This panel is not part of the current revision."
       : !withdrawing ? "This panel is locked because its take is approved."
       : n > 1 ? `Withdraw the approval of ${n} takes? They go back to review, and you can edit this panel.`
-      : `Withdraw the approval of ${takeName(take.candidate_id)}? It goes back to review, and you can edit this panel.`);
+      : `Withdraw the approval of ${takeName(b, take)}? It goes back to review, and you can edit this panel.`);
     at("band").innerHTML = !ro ? "" : `<div class="pn-band"><p role="status">${esc(says)}</p>${
       !fixed ? `<button type="button" class="pn-btn" data-f="revise">Add to revision</button>`
       : `${withdrawing ? `<button type="button" class="pn-btn" data-f="stay">Cancel</button>` : ""}
@@ -1257,8 +1260,8 @@ function openPanelDetails(b, panelId) {
         ${take ? `<button type="button" class="pn-pic" data-f="look" aria-label="View full size"${shape}><img src="/api/specs/${b.id}/candidates/${
             encodeURIComponent(take.candidate_id)}/image?size=md" alt="${esc(p.title || pid)}"><span class="pn-zoom">${ZOOM}</span></button>`
           : `<div class="pn-pic pn-none"><b>No take yet</b><span>${isNew ? "Save this panel to generate a take" : "Generate one in Panels"}</span></div>`}
-        <div class="pn-under">${take ? `<span class="pn-state ${tone}">${esc(word)}</span><span class="pn-dim">${esc(takeName(take.candidate_id))}</span>` : ""}
-          <span class="pn-sp"></span>${isNew || !b.locked ? "" : `<button type="button" class="pn-txt" data-f="to-panels">Open in Panels</button>`}</div>
+        <div class="pn-under">${take ? `<span class="pn-state ${tone}">${esc(word)}</span><span class="pn-dim">${takeName(b, take)}</span>` : ""}
+          <span class="pn-sp"></span>${isNew || !b.locked || b.inPanels ? "" : `<button type="button" class="pn-txt" data-f="to-panels">Open in Panels</button>`}</div>
         <section class="pn-cam" aria-label="Camera" data-f="camera"></section>
       </div><div class="pn-r">
         <section class="pn-sec pn-s1" aria-label="Description"><div class="pn-head"><h2 class="pn-h">Description</h2><span class="pn-sp"></span>${
@@ -1309,7 +1312,7 @@ function openPanelDetails(b, panelId) {
     withdraw, revise,
     stay: () => { withdrawing = false; bandSays = ""; drawBand(); at("withdraw").focus(); },
     "to-panels": () => leave(() => goToPanel(b.id, pid)),
-    look: () => openLightbox([{ caption: `${takeName(take.candidate_id)} — ${pid} ${take.width}×${take.height}`,
+    look: () => openLightbox([{ caption: `${takeName(b, take)} — ${pid} ${take.width}×${take.height}`,
       src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image` }], 0),
     tell: () => scanScreenplayDialog({ specId: b.id, panelId: pid,
       brief: at("purpose").value,

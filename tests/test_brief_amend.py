@@ -114,33 +114,5 @@ class AmendTests(unittest.TestCase):
         self.assertEqual(out["purpose"], "")
 
 
-class TheWorkbenchOffersTheEdit(unittest.TestCase):
-    def test_the_verb_sits_with_the_brief(self):
-        i = JS.index('data-f="brief-edit"')
-        block = JS[i - 800:i + 900]
-        self.assertIn('data-f="brief-text"', block)
-        self.assertIn("Edit brief", block)
-
-    def test_the_frozen_gate_reads_as_state_before_it_is_hit(self):
-        self.assertIn('const frozen = panelCands.some(c => c.status === "APPROVED")', JS,
-                      "the gate is one computed fact for the whole card")
-        i = JS.index('data-f="brief-edit"')
-        block = JS[i - 200:i + 900]
-        self.assertIn("${frozen ? \"disabled\" : \"\"}", block)
-        self.assertIn("Reject it first", block)
-
-    def test_save_posts_the_journaled_amend_and_repaints(self):
-        i = JS.index("[data-f=brief-save]")
-        block = JS[i:i + 700]
-        self.assertIn("/purpose`", block)
-        self.assertIn("renderBoardPanels(specId)", block)
-
-    def test_the_editor_save_is_never_amber(self):
-        i = JS.index('data-f="brief-save"')
-        self.assertIn('class="ghost"', JS[i - 60:i + 20],
-                      "amber stays on the card's verdict")
-        self.assertIn("UNCANONIZED — 2026-08-08 — editable panel brief", CSS)
-
-
 if __name__ == "__main__":
     unittest.main()

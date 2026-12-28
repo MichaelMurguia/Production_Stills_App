@@ -283,6 +283,30 @@ class ReviseScopeTests(unittest.TestCase):
         draft["panels"][0]["purpose"] = "changed"
         store.save_spec("S_V001_R2", draft)  # now legal
 
+    def test_a_panel_joins_a_locked_revision_and_stays_locked(self):
+        # Panels only shows locked revisions, so the button lives there.
+        store.revise_spec("S_V001", ["P02"])
+        from common import stable_hash
+        spec = store.get_spec("S_V001_R2")
+        spec["status"] = "APPROVED"
+        store._atomic_write_json(store._spec_path("S_V001_R2"), spec)
+        store._atomic_write_json(paths.SPEC_LOCKS, {
+            **store._load_locks(), "S_V001_R2": {"hash": stable_hash(spec)}})
+        with self.assertRaises(PermissionError):
+            store.amend_panel_purpose("S_V001_R2", "P01", "new brief")
+        store.upgrade_revision_panel("S_V001_R2", "P01")
+        after = store.get_spec("S_V001_R2")
+        self.assertIn("P01", after["revision_scope"]["revised"])
+        self.assertEqual(store._load_locks()["S_V001_R2"]["hash"],
+                         stable_hash(after))
+        store.amend_panel_purpose("S_V001_R2", "P01", "new brief")
+
+    def test_an_older_revision_takes_no_more_panels(self):
+        store.revise_spec("S_V001", ["P02"])
+        store.revise_spec("S_V001_R2", ["P02"])
+        with self.assertRaises(ValueError):
+            store.upgrade_revision_panel("S_V001_R2", "P01")
+
     def test_amend_verbs_refuse_carried_panels(self):
         store.revise_spec("S_V001", ["P02"])
         with self.assertRaises(PermissionError):

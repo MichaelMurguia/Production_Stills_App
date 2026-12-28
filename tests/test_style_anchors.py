@@ -180,34 +180,6 @@ class SwatchSelectorWiring(unittest.TestCase):
         self.assertIn('roleHead(r.role) !== "COLOR_PALETTE"', self.JS)
         self.assertIn("const swatchRefs", self.JS)
 
-    def test_the_selector_sits_in_the_gen_row_and_feeds_the_send(self):
-        self.assertIn('data-f="swatch-menu"', self.JS)
-        self.assertIn("checkedSwatches()", self.JS)
-        # Reworded 2026-08-25 when the menu gained a third answer: ticking
-        # NOTHING still means auto, but there is now an explicit "no colour
-        # reference" row, so "none selected" had become ambiguous between
-        # the two.
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The foot line went;
-        # the group's tooltip still states the auto rule.
-        self.assertNotIn("NOTHING TICKED = AUTO", self.JS)
-        self.assertIn("Unselected = the style shelf's automatic pick", self.JS)
-
-    def test_a_panel_can_choose_no_colour_reference_at_all(self):
-        """User-caught 2026-08-25: "I cant see a way to remove the color
-        swatch reference." There was none. The menu chose WHICH palette
-        rode and ticking nothing meant the shelf's automatic pick, so a
-        production whose every palette is low-saturation could not ask a
-        colour grammar what it would do unaided — nor tell a picture's
-        influence from a paragraph's."""
-        self.assertIn('data-f="pal-none"', self.JS)
-        self.assertIn("No colour reference", self.JS)
-
-    def test_none_is_sent_rather_than_left_out(self):
-        """The server tops up an automatic palette when the caller supplies
-        no palette — right by default, and exactly wrong here. Omission and
-        refusal are different answers and only one of them travels."""
-        self.assertIn('["-COLOR_PALETTE"]', self.JS)
-
     def test_the_server_honours_the_suppression(self):
         gen = (Path(__file__).resolve().parents[1] / "app/generate.py").read_text(encoding="utf-8")
         self.assertIn('if str(x).startswith("-")', gen)

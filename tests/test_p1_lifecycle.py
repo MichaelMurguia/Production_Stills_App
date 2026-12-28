@@ -241,26 +241,6 @@ class CandidateLifecycleTests(_Base):
         # And the reference image is the take's pixels, resolvable.
         self.assertIsNotNone(store.reference_image_path(ref["id"]))
 
-    def test_purge_rejected_deletes_only_rejected(self):
-        self._mk_candidate("P1CAND_V001", "P01", "CAND-9103",
-                           status="REJECTED")
-        self._mk_candidate("P1CAND_V001", "P02", "CAND-9104",
-                           status="REJECTED")
-        self._mk_candidate("P1CAND_V001", "P03", "CAND-9105",
-                           status="APPROVED")
-        r = self.client.post("/api/specs/P1CAND_V001/candidates/purge-rejected")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(sorted(r.json()["deleted"]),
-                         ["CAND-9103", "CAND-9104"])
-        left = {c["candidate_id"]
-                for c in generate.list_candidates("P1CAND_V001")}
-        self.assertEqual(left, {"CAND-9105"})
-        # Purged takes stop serving; the survivor still serves.
-        self.assertEqual(self.client.get(
-            "/api/specs/P1CAND_V001/candidates/CAND-9103/image").status_code, 404)
-        self.assertEqual(self.client.get(
-            "/api/specs/P1CAND_V001/candidates/CAND-9105/image").status_code, 200)
-
     def test_image_route_404s_stated(self):
         self.assertEqual(self.client.get(
             "/api/specs/P1CAND_V001/candidates/CAND-0000/image").status_code, 404)

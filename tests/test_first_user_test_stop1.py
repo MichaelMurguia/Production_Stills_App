@@ -98,49 +98,6 @@ class ARefusalSaysWhatItWants(unittest.TestCase):
     def test_the_repair_dialog_has_a_gate_line(self):
         self.assertIn('data-f="gate"', JS)
 
-    def test_it_names_which_condition_is_unmet(self):
-        b = block("const gate = $(\"[data-f=gate]\"", "let erasing = false;")
-        for state in ("PAINT THE REGION, THEN SAY WHAT CHANGES",
-                      "NOTHING PAINTED YET",
-                      "SAY WHAT SHOULD CHANGE IN THE PAINTED REGION"):
-            self.assertIn(state, b, state)
-
-    def test_it_reads_before_the_first_stroke(self):
-        """A gate that only appears after you interact has already failed the
-        person who was looking for it."""
-        i = JS.index('instr.addEventListener("input", update);')
-        self.assertIn("update();", JS[i:i + 160])
-
-    def test_the_condition_is_not_only_a_tooltip(self):
-        """The previous state of this control: a disabled button whose only
-        explanation was a hover title nobody hovers."""
-        b = block("const gate = $(\"[data-f=gate]\"", "let erasing = false;")
-        self.assertIn("gate.textContent", b)
-
-
-class ApprovingAPanelOpensBoardsVisibly(unittest.TestCase):
-    """B2.2 — 'I see another bug. The board is still locked.' It was not a
-    lock bug: approving is what opens stage 05 and the band never re-read, so
-    Boards opened silently on the next navigation instead."""
-
-    def test_every_approval_refreshes_the_band(self):
-        n = 0
-        for m in re.finditer(r"\$\{c\.candidate_id\} approved\.`\); refresh\(\);", JS):
-            self.assertIn("updateBand();", JS[m.end():m.end() + 700],
-                          "an approval that does not re-read the band")
-            n += 1
-        self.assertGreaterEqual(n, 2, "gallery and workbench both approve")
-
-    def test_withdrawal_refreshes_it_too(self):
-        """Withdrawing can CLOSE 05 again — the same fact reversed, and just
-        as invisible if the band is stale."""
-        n = 0
-        for m in re.finditer(r"/unapprove`\)", JS):
-            self.assertIn("updateBand()", JS[m.end():m.end() + 700])
-            n += 1
-        self.assertGreaterEqual(n, 2)
-
-
 
 class TheLauncherIntroducesTheRightProduct(unittest.TestCase):
     """B3.2 — reported repeated Windows security warnings."""
@@ -294,30 +251,6 @@ class StageFourIsCompleteWhenAPanelIsApproved(unittest.TestCase):
         """Not an assembled board, which is stage 05's own output."""
         comp = block("const complete = {", "const BLOCK_STAGE")
         self.assertIn("boards: (pn.approved || 0) > 0", comp)
-
-
-class TheGateIsHardToMiss(unittest.TestCase):
-    """Reported after the first attempt: 'Works but not obvious enough.'
-    The condition was stated, as dim caption text among eight other
-    controls in the repair toolbar."""
-
-    def test_it_is_a_chip_not_a_caption(self):
-        self.assertIn('class="repair-gate mono"', JS)
-        i = CSS.index(".repair-gate")
-        seg = CSS[i:i + 300]
-        self.assertIn("border:", seg)
-        self.assertIn("var(--ink)", seg)
-
-    def test_it_is_still_not_amber(self):
-        """Amber marks the action; this is the reason the action cannot be
-        taken. Same ruling as the tally."""
-        i = CSS.index(".repair-gate")
-        self.assertNotIn("--accent", CSS[i:i + 300])
-
-    def test_it_disappears_once_the_gate_is_met(self):
-        """An empty bordered box beside an enabled button is noise."""
-        b = block("const gate = $(\"[data-f=gate]\"", "let erasing = false;")
-        self.assertIn('gate.classList.toggle("hidden", painted && said)', b)
 
 
 class TheBandActuallyUnlocksFive(unittest.TestCase):

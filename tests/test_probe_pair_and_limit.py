@@ -103,12 +103,6 @@ class TheLimitIsAGateNotAnApiError(unittest.TestCase):
         self.assertIn("_require_prompt_fits(provider, override or prompt)",
                       GEN[i:i + 500])
 
-    def test_the_panel_states_the_room_before_generate(self):
-        """A gate must be readable BEFORE it is hit, not surfaced as an
-        error after the user acts."""
-        i = JS.index("MADE OF ·")
-        self.assertIn("THIS ENGINE ACCEPTS", JS[i - 400:i + 400])
-
     def test_the_engine_card_states_it_either_way(self):
         """"No stated limit" is a fact, not a blank."""
         self.assertIn("NO STATED PROMPT LIMIT", JS)

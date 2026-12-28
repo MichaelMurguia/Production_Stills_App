@@ -116,11 +116,6 @@ class TheRewritesLanded(unittest.TestCase):
         self.assertNotIn("when emotionally motivated", self.DOC)
         self.assertIn("where the moment carries feeling", self.DOC)
 
-    def test_the_reader_shows_them(self):
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        self.assertIn("HEDGED LINES", js)
-        self.assertIn("satisfy the line by doing LESS", js)
-
 
 if __name__ == "__main__":
     unittest.main()

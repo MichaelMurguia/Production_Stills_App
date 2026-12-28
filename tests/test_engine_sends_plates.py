@@ -82,22 +82,6 @@ class TheRewriterIsToldItIsTheOnlyWitness(unittest.TestCase):
 
 
 class EverySurfaceSaysWhichKind(unittest.TestCase):
-    def test_the_engine_list_marks_the_blind_one(self):
-        self.assertIn('sendsPlates(settings, v) ? "" : "  ·  NO REFERENCE IMAGES"', JS)
-
-    def test_the_generate_step_warns_before_the_spend(self):
-        self.assertIn('data-f="plates-warn"', JS)
-        self.assertIn("THIS ENGINE NEVER SEES YOUR ${nPlates} REFERENCE PLATE", JS)
-
-    def test_the_warning_only_fires_when_there_is_something_to_lose(self):
-        i = JS.index("const blind = nPlates > 0")
-        self.assertIn("!sendsPlates(appSettings, modelSel.value)", JS[i:i + 160])
-
-    def test_the_warning_names_the_way_out(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The warning states
-        # the condition; the advice that followed it went.
-        self.assertIn("THIS ENGINE NEVER SEES YOUR ${nPlates} REFERENCE PLATE", JS)
-        self.assertNotIn("PICK GEMINI OR GPT IMAGE 2 TO SEND THE IMAGES", JS)
 
     def test_the_client_reads_the_servers_declaration(self):
         """Not a hardcoded list in the JS — that is how the two drift."""

@@ -117,27 +117,6 @@ class SavingBetweenTakes(unittest.TestCase):
         self.assertEqual(rec.resolve(self.panel())["key"], "low-angle-heroic")
 
 
-class TheScreen(unittest.TestCase):
-    def test_both_screens_show_the_servers_answer(self):
-        self.assertIn("cam = b.cameras[pid]", SHEET)
-        self.assertIn('api("/api/panel-camera", { method: "POST", json: p })', SHEET)
-        self.assertIn('cameraRow("cam", p, cam)', JS)
-        self.assertIn('"/api/panel-camera"', JS)
-
-    @unittest.skipUnless(shutil.which("node"), "node not installed")
-    def test_only_one_half_is_live(self):
-        a = JS.index("const CAMERA_ANGLES"); b = JS.index("/* What the note under")
-        code = ("const esc = s => String(s ?? ''); const CINEMA_STYLES = [], CAMERA_RECIPES = [];"
-                "const recipeByKey = k => null; const framingNote = () => '';" + JS[a:b]
-                + "const n = o => cameraRow('x', {}, {override: o, camera: {}});"
-                  "const off = (h, f) => new RegExp(`data-f=\"x-${f}\" disabled`).test(h);"
-                  "console.log(JSON.stringify([false, true].map(o => ['grammar', 'framing', 'angle',"
-                  "'lens', 'scale'].map(f => off(n(o), f)))))")
-        got = json.loads(subprocess.run(["node", "-"], input=code, capture_output=True,
-                                        text=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(got, [[False, False, True, True, True], [True, True, False, False, False]])
-
-
 class TheObjectTags(unittest.TestCase):
     def test_a_tag_opens_its_reference_and_the_bin_removes_it(self):
         self.assertIn("data-ref-of=", SHEET)
@@ -147,11 +126,6 @@ class TheObjectTags(unittest.TestCase):
         self.assertIn('placeholder="Add an object"', SHEET)
         for gone in ("openAddObject", "add-typed", 'data-f="cast"', "data-f=suggest", "INHERITS BOARD"):
             self.assertNotIn(gone, SHEET)
-
-    def test_a_new_picture_reaches_the_next_render(self):
-        """Deleting a picture and supplying another left the object with none."""
-        self.assertIn("isChecked = g => replaced(g) ||", JS)
-        self.assertIn("lastTake.created_at", JS)
 
 
 if __name__ == "__main__":

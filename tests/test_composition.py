@@ -203,23 +203,5 @@ class CompositionApiTests(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
 
 
-class UiWiringTests(unittest.TestCase):
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-
-    def test_check_sits_with_the_free_actions_and_stays_text_act(self):
-        i = self.JS.index('data-f="compcheck"')
-        self.assertIn('class="verb"', self.JS[i - 120:i + 40],
-                      "never amber — Generate keeps the card's primacy; "
-                      "STEP_SEQUENCE_SPEC §1.4 makes a verb ink + underlined")
-        self.assertIn("/composition-check", self.JS)
-
-    def test_apply_goes_through_the_existing_camera_editor(self):
-        i = self.JS.index("data-f=comp-apply")
-        block = self.JS[i:i + 1400]
-        self.assertIn("camOpen.click()", block,
-                      "the suggestion prefills the one existing editor; "
-                      "the user still saves through the journaled POST")
-
-
 if __name__ == "__main__":
     unittest.main()

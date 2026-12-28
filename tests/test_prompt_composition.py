@@ -77,30 +77,6 @@ class ThePanelShowsIt(unittest.TestCase):
         main = (ROOT / "app/main.py").read_text(encoding="utf-8")
         self.assertIn('"composition": generate.prompt_composition(', main)
 
-    def test_the_preview_renders_it_biggest_first(self):
-        i = JS.index('const comp = $("[data-f=composition]", report);')
-        seg = JS[i:i + 1400]
-        self.assertIn("sort((a, b) => b.chars - a.chars)", seg)
-        self.assertIn("MADE OF", seg)
-
-    def test_it_says_why_a_large_block_matters(self):
-        """A number without a consequence is trivia."""
-        i = JS.index('const comp = $("[data-f=composition]", report);')
-        seg = " ".join(JS[i:i + 1600].split())
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The numbers stand
-        # on their own; the sentence about why they matter went.
-        self.assertNotIn("competes with the ones that do", seg)
-        self.assertNotIn("is not neutral", seg)
-        self.assertIn("MADE OF · ${cm.total.toLocaleString()} CHARACTERS", seg)
-
-    def test_the_bar_is_a_measurement_not_a_verdict(self):
-        """No block is good or bad on its own, so nothing here is painted
-        with --bad or the accent."""
-        i = CSS.index(".prompt-comp")
-        seg = CSS[i:i + 700]
-        self.assertNotIn("--bad", seg)
-        self.assertNotIn("--accent", seg)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,7 +42,9 @@ class TabsNeverLock(unittest.TestCase):
     def test_each_empty_stage_says_so_and_links_back(self):
         self.assertIn("NO BREAKDOWNS YET", JS)
         self.assertIn('stageEmpty("NO SCREENPLAY YET", "script")', fn("renderSpecs"))
-        self.assertIn('stageEmpty("NO PANELS YET", "boards")', fn("renderBoards"))
+        panels = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
+        self.assertIn("No panels yet", panels)
+        self.assertIn('showView("specs")', panels)
         self.assertIn('stageEmpty("NO BOARDS YET", "assembly")', fn("renderAssembly"))
 
     def test_opening_production_design_without_a_model_starts_nothing(self):

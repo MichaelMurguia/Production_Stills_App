@@ -36,66 +36,13 @@ def preview_block() -> str:
     return JS[i:j]
 
 
-class TheCompiledPromptIsEditable(unittest.TestCase):
-    def test_the_body_is_a_textarea_not_a_pre(self):
-        b = preview_block()
-        self.assertIn('data-f="prompt-edit"', b)
-        self.assertIn("<textarea", b)
-        self.assertNotIn('<pre style="white-space:pre-wrap;margin:0">', b,
-                         "the read-only body the verb was lying about")
-
-    def test_it_can_render_from_the_edited_text(self):
-        b = preview_block()
-        self.assertIn('data-f="generate-edited"', b)
-        self.assertIn("runGenerate(e2.target", b)
-
-    def test_unedited_text_is_not_sent_as_an_override(self):
-        """`render_prompt` is an override with consequences: it is archived
-        verbatim and the take is filed `edited`. Passing the untouched
-        compile through it would claim a hand edit that never happened."""
-        b = preview_block()
-        self.assertIn("const inForce = (saved || r.compiled).trim();", b)
-        self.assertIn('text === inForce ? "" : text', b)
-
-    def test_reverting_is_offered(self):
-        self.assertIn('data-f="revert"', preview_block())
-
-    def test_copy_and_download_take_what_is_on_screen(self):
-        """Both used to read the compiled `r.prompt`. With the box editable
-        that is a file that lies about the take it names."""
-        b = preview_block()
-        self.assertIn('copyText(promptBox.value', b)
-        self.assertIn("const shown = promptBox.value", JS,
-                      "the download handler sits past the editor block")
-        self.assertNotIn('copyText(r.prompt', b)
-
-
 class TheStateIsReadableBeforeItIsHit(unittest.TestCase):
-    def test_the_line_states_which_text_will_be_sent(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. Still a state for
-        # every case — as labels.
-        b = preview_block()
-        self.assertIn('"UNEDITED"', b)
-        self.assertIn('"EDITED · UNSAVED"', b)
-        self.assertNotIn("STEPS 01–04 COMPILE THIS", b)
-
-    def test_it_updates_while_you_type(self):
-        b = preview_block()
-        self.assertIn('promptBox.addEventListener("input", sayState)', b)
-        self.assertIn("        sayState();", b, "and once on open, before any typing")
 
     def test_the_edited_state_is_amber_and_is_a_stage_not_a_decoration(self):
         """§ amber is a signal: while this reads EDITED, the compiled panel
         below is not what gets rendered. It is the state of the render."""
         self.assertIn('.report [data-f="edit-state"].edited { color: var(--accent); }',
                       CSS)
-
-    def test_the_one_take_scope_is_stated_not_discovered(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The explanatory help
-        # paragraph went; the state label still says UNSAVED.
-        b = preview_block()
-        self.assertNotIn("Unsaved edits ride ONE take", b)
-        self.assertIn('"EDITED · UNSAVED"', b)
 
 
 class TheOverridePathIsUnchanged(unittest.TestCase):

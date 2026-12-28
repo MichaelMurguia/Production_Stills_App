@@ -68,14 +68,6 @@ the row.
 - `/api/sheets/candidates` — `sheet.fill_candidates()`, described in
   `ARCHITECTURE.md` as "the arrange room's tray". Wire it or delete it.
 
-### R4. `unverified_citations` has no surface
-
-`store.amend_panel_objects` returns it — the objects whose quote was not
-found in the screenplay and so filed `USER_DIRECTED` instead of
-`SCRIPT_EXPLICIT` — and nothing renders it. The user is told the object
-was added, not that its citation did not hold. Logged in the non-canon
-table for the designer.
-
 ### R5. Two surfaces neither side has reviewed
 
 Named so their absence is not read as approval.

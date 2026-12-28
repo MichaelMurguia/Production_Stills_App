@@ -229,29 +229,6 @@ class ThePanelSaysWhatItWithheld(unittest.TestCase):
         self.assertIn('"bible_selection": generate.bible_selection(spec, panel),',
                       (ROOT / "app/main.py").read_text(encoding="utf-8"))
 
-    def test_the_panel_states_it_beside_the_measurement(self):
-        i = JS.index("function bibleSelectionHtml")
-        seg = " ".join(JS[i:i + 1600].split())
-        self.assertIn("Withheld from this panel", seg)
-
-    def test_an_unsure_selection_is_not_a_blank_panel(self):
-        """"No saving here" is a result. An empty panel is not."""
-        i = JS.index("function bibleSelectionHtml")
-        seg = " ".join(JS[i:i + 1600].split())
-        self.assertIn("if (sel.unsure)", seg)
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. Still a result,
-        # not a blank — as a label.
-        self.assertIn("CHARACTERS · ALL CARRIED", seg)
-        self.assertNotIn("a chair someone has just left", seg)
-
-    def test_it_is_not_a_warning(self):
-        """Withholding a paragraph about someone who is not in the frame
-        is the system working."""
-        css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-        block = css.split(".pc-with {")[1].split("}")[0]
-        self.assertNotIn("--bad", block)
-        self.assertNotIn("--accent", block)
-
 
 if __name__ == "__main__":
     unittest.main()

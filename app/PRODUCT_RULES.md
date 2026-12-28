@@ -268,11 +268,32 @@ Tested by: `tests/test_scene_library.py`
 
 Cinematography and framing set the angle, view, lens, tilt and shot. Until
 someone picks a framing, the app takes the one the panel's own words and shot
-size call for. Manual (Override on Panels) hands the five to the user, and then no
+size call for. Manual hands the five to the user, and then no
 framing is sent. The screen and the prompt read the same answer.
 
 Enforced by: `app/camera_recipes.py::def camera_for`
 Tested by: `tests/test_panel_camera.py`
+
+## 28. Your notes reach every new take
+
+Whatever is written under "What should change?" goes with the next take and
+every one after it, until it is stopped or deleted. That holds for a take that
+was never rejected, for a panel with its own saved prompt, and after a
+rejection is undone. A failed render keeps the note.
+
+Enforced by: `app/generate.py::def save_note`, `app/generate.py::def carried_feedback`, `app/generate.py::def refresh_notes`, `app/static/panels.js::function newTake`
+
+Tested by: `tests/test_panels_page.py`, `tests/test_panels_screen.py`
+
+## 29. An edit changes only what was painted
+
+The AI model paints a patch, and the app puts only that patch into the
+picture. The edited take is kept, and the edit is a new one. "Whole picture"
+is the user's own choice to paint all of it.
+
+Enforced by: `app/static/panels.js::async function openEdit`, `app/generate.py::def repair_region`
+
+Tested by: `tests/test_panels_screen.py`
 
 ---
 

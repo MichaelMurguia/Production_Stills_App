@@ -435,21 +435,5 @@ class ATickedReferenceSurvives(unittest.TestCase):
         self.assertIn('@app.post("/api/specs/{spec_id}/panels/{panel_id}/refs")', main)
 
 
-class TheMissingPaletteIsOnScreen(unittest.TestCase):
-    """D3.2 — stated where the user is already looking at what will ride."""
-
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-
-    def test_the_note_renders_under_the_manifest(self):
-        self.assertIn("attached-note", self.JS)
-        i = self.JS.index("attachedHost.innerHTML")
-        self.assertIn("(m.notes || [])", self.JS[i:i + 700])
-
-    def test_it_is_not_painted_as_a_fault(self):
-        css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-        i = css.index(".attached-note")
-        self.assertNotIn("--bad", css[i:i + 200])
-
-
 if __name__ == "__main__":
     unittest.main()

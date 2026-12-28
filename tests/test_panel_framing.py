@@ -169,44 +169,5 @@ class TheAmendRouteValidates(unittest.TestCase):
         self.assertIn("camera_recipe_mods", store.PANEL_GRAMMAR_FIELDS)
 
 
-class ItIsReadableBeforeTheSpend(unittest.TestCase):
-    def test_the_picker_names_no_lens(self):
-        """"28–35mm, f/4–5.6" beside a lens control reading 18mm said two
-        cameras at once (user, 2026-12-28). The control below shows one."""
-        i = JS.index("function framingSelect")
-        seg = JS[i:JS.index("function framingNote")]
-        self.assertNotIn("focal", seg)
-        self.assertNotIn("aperture", seg)
-
-    def test_every_framing_is_offered_somewhere(self):
-        """Hidden non-sanctioned rows made `conflict()` unreachable — the
-        only way to see the note was to choose a framing and then change
-        the grammar underneath it (user, 2026-08-26: "why only 8
-        options?"). Gates are readable as state, never enforced by
-        absence."""
-        i = JS.index("function framingSelect")
-        seg = " ".join(JS[i:JS.index("function framingNote")].split())
-        self.assertIn("Outside this cinematography", seg)
-        self.assertIn("CAMERA_RECIPES.filter(r => !ids.includes(r.key))", seg)
-
-    def test_the_inherit_option_names_the_row_it_would_inherit(self):
-        """A bare "production default" is the phrasing that hid this
-        decision for two days."""
-        i = JS.index("function framingSelect")
-        seg = " ".join(JS[i:JS.index("function framingNote")].split())
-        self.assertIn("(automatic)", seg)
-
-    def test_changing_the_grammar_redraws_the_framings(self):
-        i = JS.index("function wireCameraRow")
-        seg = " ".join(JS[i:i + 1200].split())
-        self.assertIn("row.outerHTML = cameraRow(prefix, asked, cam)", seg)
-
-    def test_the_take_badge_states_the_optics_not_just_the_name(self):
-        i = JS.index("shot-tag-framing")
-        seg = " ".join(JS[i:i + 700].split())
-        self.assertIn("camera_recipe.focal", seg)
-        self.assertIn("camera_recipe.aperture", seg)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -73,29 +73,21 @@ present field with an empty value clears it back to the production default.
 
 ## UI — three surfaces, one control (`app/static/app.js`)
 
-`cameraRow(prefix, obj, blank, disabled)` renders a labelled row of five selects;
-`readCameraFields(prefix, root)` reads them back (resolving a Custom lens to
-`"<n>MM"`); `wireCameraRow(prefix, root, onChange)` toggles the Custom
-focal-length input and fires `onChange`. Vocabulary consts: `CAMERA_ANGLES`,
-`CAMERA_ORIENTATIONS`, `CAMERA_LENSES`, `CAMERA_TILTS`, `SHOT_SCALES`,
-`CAMERA_AXES` (near `TIMES_OF_DAY`). An axis may carry `unset: "<label>"` —
-used by orientation so it stays clearable on the defaults card, which renders
-with no blank option for the always-concrete axes.
+The controls are drawn by `openPanelDetails` in `breakdown.js`; Panels opens the
+same page. Vocabulary consts: `CAMERA_AXES`, `SHOT_SCALES` (`app.js`).
 
 | Surface | Prefix | Blank? | Persists |
 |---|---|---|---|
 | **Camera grammar card** — leads the Look Interview (`index.html` step 1, `#cam-default-row`) | `dcam` | no — always concrete (the production default) | POST `/api/camera-defaults` on change |
 | **Panel details** on Scene Breakdowns | `data-axis` | `Any`, for the view | saved with the panel (`openPanelDetails` in `breakdown.js`) |
-| **Panels workbench** — inline between-takes control | `cam` | `— from bible —` | POST `/panels/{id}/camera` on change; disabled when a take is approved |
 
-The lens select adds a **Custom…** option that reveals an inline `type=number`
-mm field (`.cam-lens` / `.cam-lens-mm`, marked `UNCANONIZED` in styles.css).
+The lens select adds a **Custom…** option with a field for any length in mm.
 
 ## Tests & extension
 
 - `tests/test_camera.py` — resolution, baseline, every enum + focal length has
   phrasing, legacy migration, amend (lock re-stamp / journal / frozen), and the
-  three-surface JS/HTML wiring.
+  JS/HTML wiring.
 - **Add an angle/tilt/shot value:** extend the set in `store.CAMERA_FIELDS`, add
   its phrasing dict entry in `generate.py`, and the `[value, label]` pair in the
   matching `app.js` const. **Lens is open-ended** — any `NNmm` already works, so

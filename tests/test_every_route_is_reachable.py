@@ -40,6 +40,16 @@ JS = "\n".join(p.read_text(encoding="utf-8")
                for p in sorted((ROOT / "app/static").glob("*.js")))
 HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
 CLIENT = JS + "\n" + HTML
+# panels.js names a route in two halves: a helper holds the take or the
+# panel, and the call names the act.
+_TAKE = "/api/specs/${s}/candidates/${c}/"
+_ACTS = (re.findall(r'(?:takePath|noteCall)\(.*?"([a-z-]+(?:/[a-z]+)?)"', JS, re.S))
+CLIENT += "\n" + "\n".join(f"`{_TAKE}{a}`" for a in _ACTS)
+CLIENT += "\n" + "\n".join(f"`/api/specs/${{s}}/panels/${{p}}/{a}`"
+                           for a in re.findall(r"\$\{base\}/([a-z-]+)", JS))
+if "/derive/${id.toLowerCase()}" in JS:
+    CLIENT += "\n" + "\n".join(f"/api/specs/${{s}}/derive/{d.lower()}" for d in
+                               re.findall(r"([A-Z]+):", re.search(r"const DERIVED = \{(.*?)\}", JS)[1]))
 
 ROUTE_RE = re.compile(r'@app\.(get|post|put|delete|patch)\("([^"]+)"[,)]')
 

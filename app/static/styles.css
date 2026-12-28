@@ -188,7 +188,6 @@ code, pre, .badge, .num, .pid, .pid-badge, .role, .subj-sub,
 }
 /* The stragglers: Courier by family, with no size of their own. */
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
-.panel-card .head .alloc input, .cam-lens .cam-lens-mm,
 .ref-group .mini, .loc-env-blank, .dsrow b,
 .mf-color input[type=text], .sc-mark, option.opt-debug {
   font-size: var(--t-body);
@@ -565,22 +564,13 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
   white-space: nowrap;
 }
 .panel-card .head input[data-f=title] { flex: 1; font-weight: 600; }
-.panel-card .head .alloc { flex: none; width: 124px; display: flex; align-items: center; gap: 6px; }
-.panel-card .head .alloc input { width: 64px; text-align: right; font-family: var(--mono); }
-.panel-card .head .alloc .unit { color: var(--ink-dim); font-size: var(--t-body); font-family: var(--mono); }
+
 .panel-card .head .ptod-wrap { width: auto; }
 .panel-card .head button.danger { flex: none; width: 34px; padding: 8px 0; }
 /* UNCANONIZED — 2026-08-09 — camera & composition axes. A labelled row of
    compact selects (angle/lens/tilt/shot), reused by the sheet editor, the
    panels workbench, and the bible-default card. Tokens only. */
-/* HARNESS_AUDIT U6: five peers never split one-off. The row is a grid
-   that fills whole columns — at width it sits 5 across; squeezed, it
-   breaks 3 + 2, never 4 + 1 with an orphaned fifth axis. */
-.cam-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; align-items: end; }
-.cam-field { display: flex; flex-direction: column; gap: 4px; }
-.cam-field > span { color: var(--ink-faint); font-family: var(--mono);
-  font-size: var(--t-mark); letter-spacing: .06em; text-transform: uppercase; }
-.cam-field select { min-width: 150px; }
+
 /* UNCANONIZED — 2026-08-25 — the framing field spans its row */
 /* Every other axis in this row is one word: LOW, WIDE, 24MM. A framing is
    a name AND its optics — `Extreme emotional isolation — 85–135mm, f/1.4–2`
@@ -588,30 +578,13 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
    part that matters. The whole reason this control exists is that the
    decision must be readable BEFORE the spend, so it takes the width it
    needs and the enum axes keep theirs. */
-/* `min-width: 0` on the ITEM, not only the select: a grid item's automatic
-   minimum size is its min-content width, and a select's min-content is its
-   longest OPTION — `Threatening / confrontational proximity — 24–32mm,
-   f/2.8–4`. Without this the track grows to fit an option nobody is
-   looking at and the row overflows the card it sits in. */
-.cam-field-wide { grid-column: 1 / -1; min-width: 0; }
-.cam-field-wide select { min-width: 0; width: 100%; }
+
 /* UNCANONIZED — 2026-08-25 — why this framing, and where it fights */
 /* Faint, under the control, empty most of the time. It says why the row
    was chosen and warns where it disagrees with the panel's grammar —
    both statements, never a gate: choosing a framing that pulls against a
    grammar is a director's decision. Amber would make it a verdict. */
-/* The voice has to be reset, not inherited: `.cam-field > span` is the
-   AXIS LABEL — Courier, caps, letterspaced, correct for the word ANGLE
-   and wrong for a sentence. This is prose, so it is Archivo in sentence
-   case. Rule 2 of the design system, and it read as a machine warning
-   until it was fixed. */
-.cam-field > .cam-note { color: var(--ink-faint); max-width: 92ch;
-  font-family: var(--sans); font-size: var(--t-body); letter-spacing: normal;
-  text-transform: none; line-height: 1.45; margin-top: 2px; }
-.cam-field > .cam-note:empty { display: none; }
-@media (max-width: 1000px) { .cam-row { grid-template-columns: repeat(3, minmax(150px, 1fr)); } }
-.cam-lens { display: flex; gap: 6px; align-items: center; }
-.cam-lens .cam-lens-mm { width: 70px; text-align: right; font-family: var(--mono); }
+
 .panel-card .two-col { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 15px 18px; align-items: start; }
 @media (max-width: 900px) { .panel-card .two-col { grid-template-columns: 1fr; } }
 
@@ -669,8 +642,7 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
 .report.fail { border-left-color: var(--bad); }
 .report ul { margin: 7px 0 0; padding-left: 20px; }
 .report li { margin: 3px 0; }
-.report-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.report-head button { font-size: var(--t-body); padding: 5px 12px; }
+
 /* UNCANONIZED — 2026-08-16 — the compiled prompt is editable.
    Amber marks a state the render will actually be made under, which is
    the "current stage" role, not decoration: while this reads EDITED the
@@ -882,13 +854,6 @@ input[title], select[title], textarea[title] { cursor: auto; }
 .chip.has-ref { border-color: var(--ok); color: var(--ink); }
 .chip.has-ref::before { content: "\2713"; color: var(--ok); font-weight: 700; margin-right: 1px; }
 
-/* ================================================ boards: generation row */
-.gen-row {
-  display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap;
-  margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-soft);
-}
-.gen-row .fgroup { min-width: 132px; }
-.gen-row .fgroup select { width: auto; min-width: 132px; }
 .gen-actions { display: flex; gap: 8px; margin-left: auto; align-items: flex-end; }
 @media (max-width: 900px) { .gen-actions { margin-left: 0; } }
 [data-f="gallery"] { margin-top: 14px; }
@@ -913,8 +878,7 @@ label.check {
 .crop-stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 20px; }
 .crop-wrap { position: relative; cursor: crosshair; }
 .crop-wrap img { max-width: 92vw; max-height: calc(100vh - 120px); display: block; user-select: none; }
-.crop-box { position: absolute; pointer-events: none; border: 2px dashed var(--accent); background: var(--accent-soft); }  /* R2 */
-.repair-canvas { position: absolute; inset: 0; touch-action: none; }
+.crop-box { position: absolute; pointer-events: none; border: 2px dashed var(--accent); background: var(--accent-soft); }
 
 /* ================================================ wizard style anchors */
 .wiz-cols { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 15px; }
@@ -1340,19 +1304,9 @@ body[data-reading="1"] .dash-main > .panel:not(#read-live) { display: none; }
    --bad: a settled panel is not an error. */
 .step-frozen { margin: 4px 0 0; color: var(--ink-dim); max-width: 76ch; }
 /* UNCANONIZED — 2026-08-25 — no colour reference */
-/* The third answer the palette menu never had. Its ramp is an empty
-   hatched slot rather than a colour, because the row's meaning is the
-   absence of one. */
-.pal-row-none { border-top: 1px solid var(--line-soft); margin-top: 4px; padding-top: 6px; }
-.pal-ramp-none {
-  background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px);
-  border: 1px solid var(--line);
-}
+
 /* UNCANONIZED — 2026-08-24 — an attachment the panel will NOT get */
-/* Stated beneath the attachment manifest: a design language with no
-   palette of its own attaches none, and says which languages do have one.
-   A fact about the render, not a fault — so ink, not --bad. */
-.attached-note { margin-top: 4px; color: var(--ink-dim); max-width: 70ch; }
+
 /* UNCANONIZED — 2026-08-23 — the production's period */
 /* WHEN this story is set, stated once and carried by every prompt. Sits
    with the logline because both are what the read understood, not what
@@ -1363,14 +1317,7 @@ body[data-reading="1"] .dash-main > .panel:not(#read-live) { display: none; }
 .read-period .rp-val { color: var(--ink); }
 .read-period .mini { color: var(--ink-faint); display: block; max-width: 60ch; }
 /* UNCANONIZED — 2026-08-23 — stated gate on a disabled primary */
-/* First user test: the condition WAS stated and still missed, as dim text
-   in a crowded toolbar beside eight other controls. A bordered chip at
-   full ink reads as a statement rather than a caption. Not amber: amber
-   marks the action, and this is the reason the action cannot be taken. */
-.repair-gate {
-  font-size: var(--t-body); letter-spacing: .09em; color: var(--ink);
-  border: 1px solid var(--line); padding: 5px 9px; white-space: nowrap;
-}
+
 /* UNCANONIZED — 2026-08-23 — answer edit row */
 /* The answer field had no save affordance at all: Enter or lose it. The
    act is NOT here — the row's own Answer button becomes Save while this is
@@ -1872,71 +1819,16 @@ details.meta pre {
 .slot-verdict.NO_CANDIDATE { color: var(--ink-faint); border-color: var(--line); }
 .slot-dims { font-family: var(--mono); font-size: var(--t-body); color: var(--ink-faint); }
 
-/* Judging room — canonical (plan v3 C6–C9, mock 3b): rail · stage ·
-   provenance as one flex row inside #board-panels. */
-.board-room { display: flex; gap: 20px; align-items: flex-start; }
-.board-rail { flex: 0 0 230px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.board-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
-.board-side { flex: 0 0 300px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.rail-block {
-  background: var(--panel); border: 1px solid var(--line-soft); padding: 13px 14px;
-  display: flex; flex-direction: column; gap: 7px;
-}
-.rail-label {
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .12em;
-  color: var(--ink-faint); display: flex; justify-content: space-between;
-}
 .rail-sheet { font-family: var(--mono); font-weight: 700; font-size: var(--t-body); letter-spacing: .02em; word-break: break-all; }
-.rail-state { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ok); display: flex; align-items: center; gap: 6px; }
-.rail-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.rail-panel {
-  display: flex; align-items: flex-start; gap: 10px; width: 100%;
-  background: none; border: none; border-left: 2px solid transparent;
-  padding: 6px 6px 6px 8px; margin: 0 -6px; cursor: pointer; font: inherit;
-  color: var(--ink-dim); text-align: left;
-}
-.rail-panel:hover { background: var(--panel2); color: var(--ink); }
-.rail-panel.sel { background: var(--panel2); border-left-color: var(--accent); color: var(--ink); }
-.rail-thumb {
-  flex: none; width: 44px; height: 28px; background: var(--field);
-  border: 1px solid var(--line); overflow: hidden;
-}
-.rail-thumb.empty { border-style: dashed; }
-.rail-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.rail-pid { flex: 1; font-family: var(--mono); font-size: var(--t-body); letter-spacing: .04em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-mark { flex: none; font-family: var(--mono); font-size: var(--t-body); }
-.rail-mark.okdot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.rail-mark.warn { color: var(--ink-faint);
-  border-left: 2px solid var(--hold); padding-left: 6px; }
-.rail-mark.bad { color: var(--ink-faint);
-  border-left: 2px solid var(--bad); padding-left: 6px; }
-.rail-mark.none { color: var(--ink-faint); }
-.rail-note { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); margin-top: 4px; }
 
-/* stage: one big render, status left, actions right, ghost row beneath */
-.stage-shot {
-  background: var(--field); border: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: center;
-  margin-top: 12px; min-height: 120px;
-}
-.stage-shot img { max-width: 100%; max-height: 62vh; display: block; cursor: zoom-in; }
-.stage-shot.empty { padding: 40px 20px; border-style: dashed; }
 .shot-under { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
-.shot-status {
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
-  border: 1px solid; padding: 3px 9px; flex: none;
-}
-.shot-status.CANDIDATE { color: var(--ink-faint); border-color: var(--hold); }  /* audit #6 */
-.shot-status.APPROVED { color: var(--ok); border-color: var(--ok); }
-.shot-status.REJECTED { color: var(--bad); border-color: var(--bad); }
+
 .shot-actions { flex: 1; display: flex; justify-content: flex-end; gap: 9px; }
 .shot-ghost-row { display: flex; justify-content: flex-end; gap: 9px; margin-top: 8px; }
 
 /* takes filmstrip: every candidate for the panel; rejected dims image only */
 .takes { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
-.takes-head { display: flex; align-items: center; gap: 12px; }
-.takes-head .danger { margin-left: auto; font-size: var(--t-body); padding: 3px 10px; }
-.takes-row { display: flex; gap: 12px; margin-top: 8px; overflow-x: auto; padding-bottom: 4px; }
+
 .take {
   flex: none; width: 118px; background: none; border: 1px solid var(--line);
   padding: 0; cursor: pointer; font: inherit; text-align: left;
@@ -1985,8 +1877,6 @@ details.meta pre {
 }
 .gen-go:hover { border-color: var(--ink); }
 
-/* provenance rail */
-.rail-label.bad { color: var(--ink-faint); }
 .anchor-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .anchor-meta { display: flex; flex-direction: column; min-width: 0; }
 .anchor-meta b { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2047,8 +1937,7 @@ details.meta pre {
 
 /* settings: engine cards (mock 4d) */
 .eng-powers { margin: 4px 0; font-size: var(--t-body); color: var(--ink-dim); }
-.eng-note { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-faint); margin: 4px 0 10px; }
-.eng-note.warn { color: var(--ink-faint); }
+
 .facts-row {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
   background: var(--line-soft); border: 1px solid var(--line-soft); margin-top: 20px;
@@ -2167,7 +2056,7 @@ details.meta pre {
   font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
   color: var(--ink-faint);
 }
-.size-cap { display: block; margin: 5px 0 0; }
+
 .prompt-full-pre {
   font-family: var(--mono); font-size: var(--t-body); line-height: 1.6;
   color: var(--ink-dim); white-space: pre-wrap; word-break: break-word;
@@ -2361,8 +2250,6 @@ details.meta pre {
 .firstrun-para { color: var(--ink-dim); font-size: var(--t-body); margin-bottom: 18px; }
 .firstrun-div { border-top: 1px solid var(--line-soft); margin: 22px 0 16px; }
 
-@media (max-width: 900px) {  }
-
 /* ratified changes (PRODUCTIONS_PASS_RATIFIED 2026-08-01) */
 .prod-next-clear { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
 .asm-none { margin-bottom: 12px; letter-spacing: .08em; color: var(--ink-faint); }
@@ -2455,23 +2342,8 @@ details.meta pre {
   color: var(--ink-dim); white-space: nowrap;
 }
 
-/* Forbidden chips are prohibitions, not content: dashed, faint. SCOPE is
-   machine truth — Courier. (PANEL_CARD_PLAN P3) */
-.forbid-chip {
-  border: 1px dashed var(--line); padding: 3px 10px;
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em;
-  color: var(--ink-faint); white-space: nowrap;
-}
 .scope-line { font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim); margin: 4px 0 12px; }
 
-/* Style anchors summarised: mandatory attachments state themselves once
-   (ALWAYS ON chip), roles carry plate counts, IDs live behind SHOW IDS.
-   (PANEL_CARD_PLAN P4) */
-.always-on {
-  border: 1px solid var(--ok); color: var(--ok);
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em;
-  padding: 2px 8px; margin-left: 10px; vertical-align: 2px;
-}
 .anchor-sum { border: 1px solid var(--line); border-bottom: none; }
 .anchor-sum-row {
   display: flex; justify-content: space-between; align-items: baseline;
@@ -2479,24 +2351,10 @@ details.meta pre {
 }
 .anchor-sum-row .mono { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
 
-/* The stated zero state (PANEL_CARD_PLAN P5): when the app decided and
-   the answer was "nothing matched", say so — a quality warning before a
-   spend, never four silently-unchecked boxes. */
-.nomatch {
-  border: 1px solid var(--bad); padding: 10px 14px; margin: 8px 0 10px;
-}
-.nomatch b { color: var(--ink-faint); font-size: var(--t-body); letter-spacing: .1em; }
-.nomatch p { margin: 5px 0 0; font-size: var(--t-body); color: var(--ink-dim); }
 /* A pre-checked match is the app's decision — distinguishable from a box
    the user ticked. */
 .ref-group.has-ref { border-left: 3px solid var(--ok); }
 
-/* Dispatch facts: what is about to be sent, at the moment of sending.
-   (PANEL_CARD_PLAN P6) */
-.dispatch-facts {
-  font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint);
-  line-height: 1.7; align-self: center; margin-left: auto; text-align: right;
-}
 .gen-actions .text-act { align-self: center; }
 
 /* 17a (2026-08-08) — one verdict, two lists, no wrap. Supersedes T2's
@@ -2537,34 +2395,11 @@ details.meta pre {
 .act-bar .danger:hover { border-color: var(--bad); background: transparent; }
 /* the fold: ⋯ renders only when the group is collapsed */
 .act-more { display: none; }
-.derive-collapsed .act-derive .act-items { display: none; }
-.derive-collapsed .act-more { display: inline; }
+
 .act-derive { position: relative; }
 .act-derive-menu { display: flex; flex-direction: column;
   align-items: flex-start; gap: 10px; padding: 12px 16px; }
 
-/* UNCANONIZED — 2026-08-08 — editable panel brief. The purpose line gains
-   its verb (canon: the verb sits with its object) and swaps in place for a
-   textarea; Save is ghost — amber stays on the card's verdict. Existing
-   tokens only. */
-.brief-row { display: flex; align-items: baseline; gap: 12px; }
-.brief-row .mini { margin: 0; flex: 1; }
-/* HARNESS_AUDIT U4: the verb keeps its stated-line place (R7) but never
-   cedes its label width to the prose beside it. */
-.brief-row .ghost { flex: none; margin-left: auto; }
-.brief-editor { margin: 4px 0 8px; }
-.brief-editor textarea { width: 100%; }
-.brief-acts { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
-
-/* T1: the tags themselves — legible on any take, on their own ground. */
-.stage-shot { position: relative; }
-.shot-tag { position: absolute; background: rgba(11, 12, 14, .82);
-  border: 1px solid var(--line); font-family: var(--mono); font-size: var(--t-body);
-  letter-spacing: .06em; padding: 4px 8px; }
-.shot-tag-state { top: 10px; left: 10px; }
-/* Corrected mock 14a: identity rides the TOP right, opposite the
-   state tag — the image's bottom edge stays clean for the artwork. */
-.shot-tag-id { right: 10px; top: 10px; color: var(--ink-dim); }
 /* B10 (RULE_PASS 2026-08-16): facts about an image ride ON it. Absent
    entirely on a take the grammar did not ride — a fact that is sometimes
    true is only readable if its absence is also a fact. */
@@ -2731,47 +2566,13 @@ details.meta pre {
 .bc-secs { color: var(--ink-dim); font-size: var(--t-body); letter-spacing: .04em; }
 .bc-q { color: var(--ink); margin-top: 4px; }
 .bc-why { color: var(--ink-faint); margin-top: 4px; }
-.prompt-comp { margin: 0 0 10px; max-width: 74ch; }
-.prompt-comp .pc-head { color: var(--ink-dim); margin-bottom: 6px; }
-.prompt-comp .pc-row {
-  display: grid; grid-template-columns: 1fr 3.5em 1fr 5em;
-  gap: 10px; align-items: center; padding: 2px 0; font-size: var(--t-body);
-}
-.prompt-comp .pc-bar { height: 8px; background: var(--line); display: block; }
-.prompt-comp .pc-pct { color: var(--ink); text-align: right; }
-.prompt-comp .pc-name { color: var(--ink-dim); }
-.prompt-comp .pc-n { color: var(--ink-faint); text-align: right; }
-.prompt-comp .mini { margin-top: 6px; color: var(--ink-faint); max-width: 74ch; }
+
 /* UNCANONIZED — 2026-08-25 — what the selection withheld */
-/* Same faint prose as the note above it, separated by a rule rather than
-   a ground: it is a second reading of the same measurement, not a second
-   kind of thing. Never amber and never --bad — withholding a paragraph
-   about someone who is not in the frame is the system working. */
-.pc-with { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft);
-  color: var(--ink-faint); max-width: 74ch; }
-.pc-with b { color: var(--ink-dim); font-weight: 600; }
+
 /* UNCANONIZED — 2026-08-25 — what a take was rendered from */
-/* Sits above the cinematography tag, same corner and grammar. A take
-   keeps two prompts — the compile, and the text actually sent when an
-   override rode — and until now no screen showed either. */
-.shot-tag-prompt { right: 10px; bottom: 58px; color: var(--ink-dim);
-  font: inherit; border: 0; cursor: pointer; }
-.shot-tag-prompt:hover { color: var(--ink); }
-.shot-tag-grammar { right: 10px; bottom: 34px; color: var(--ink-dim);
-  font: inherit; border: 0; cursor: pointer; }
-.shot-tag-grammar:hover { color: var(--ink); }
+
 /* UNCANONIZED — 2026-08-25 — the framing a take rode */
-/* Same right-hand stack, one step down from the grammar, because it is
-   the same kind of fact and the two are read together. NOT a button: the
-   grammar has a document to open, a framing is one table row and the tag
-   already says the whole of it — focal length, aperture, focus. A control
-   that opens nothing new is a control that teaches people not to click. */
-.shot-tag-framing { right: 10px; bottom: 82px; color: var(--ink-dim); }
-/* A framing that resolves on the panel but was not in the text this take
-   was sent. `--ink-faint`, not `--bad`: nothing is broken — a saved
-   prompt carries its own camera, which is the correct rule. What would be
-   wrong is the badge claiming otherwise, which it did. */
-.shot-tag-didnt { color: var(--ink-faint); }
+
 /* Take captions sit under the thumbnail, never overlaid or truncated mid-id. */
 .take-cap {
   display: block; font-family: var(--mono); font-size: var(--t-body); letter-spacing: .05em;
@@ -2781,38 +2582,7 @@ details.meta pre {
 .take.approved .take-cap { color: var(--ok); }
 .take.rejected .take-cap { color: var(--ink-faint); }
 
-/* The render dossier is ONE panel (PANEL_CARD_PLAN P8): rules between
-   sections, and the prompt gets the height the rail already occupied. */
-.side-dossier { padding: 0; }
-.side-sec { padding: 12px 14px; }
-.side-sec + .side-sec { border-top: 1px solid var(--line); }
 .side-prompt-tall { max-height: 340px; }
-
-/* Navigator legibility (PANEL_CARD_PLAN P9): titles under ids, a legend
-   that explains the dots, derived rows that state their condition. */
-.rail-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.rail-title {
-  /* §1.10 (STEP_SEQUENCE_SPEC): never truncate a title — two panel titles
-     that differ only in their last word are the SAME string once cut. In a
-     narrow rail the title wraps in full; height is the cheap axis there. */
-  font-size: var(--t-body); color: var(--ink-faint);
-  white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
-  font-family: var(--sans, inherit); letter-spacing: 0; text-transform: none;
-}
-.rail-legend {
-  display: flex; flex-direction: column; gap: 3px; margin-top: 8px;
-  font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint);
-}
-.rail-legend .dot {
-  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
-  margin-right: 6px; vertical-align: 0;
-}
-.rail-legend .dot.ok { background: var(--ok); }
-.rail-legend .dot.warn { background: var(--hold); }
-.rail-legend .dot.none { border: 1px solid var(--line-strong); }
-.rail-derived { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.rail-derived .drow { display: flex; justify-content: space-between; gap: 8px; }
-.rail-derived .drow .mono { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
 
 /* ==================================================================
    CONNECTORS_UI_PLAN (designer-ruled 2026-08-03) — the two AI roles,
@@ -2936,36 +2706,9 @@ details.meta pre {
 .cat-strip-txt { flex: 1; font-size: var(--t-body); color: var(--ink-dim); }
 .cat-strip-cost { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); white-space: nowrap; }
 
-/* C7 — the engine picker: search first, capability on every row */
-.picker-open { background: var(--field); border: 1px solid var(--line); color: var(--ink-dim);
-  width: 30px; cursor: pointer; font-size: var(--t-body); margin-left: 6px; align-self: stretch; }
-.picker-open:hover { border-color: var(--line-strong); color: var(--ink); }
 #engine-picker { position: fixed; z-index: 70; width: 400px; max-height: 430px;
   display: flex; flex-direction: column; background: var(--panel);
   border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0,0,0,.5); }
-.pick-search { display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-  border-bottom: 1px solid var(--line-soft); }
-.pick-search input { flex: 1; min-width: 0; }
-.pick-count { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); white-space: nowrap; }
-.pick-chips { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
-.pchip { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; padding: 4px 8px;
-  background: transparent; border: 1px solid var(--line); color: var(--ink-dim); cursor: pointer; }
-.pchip.on { border-color: var(--ink); color: var(--ink); background: var(--panel2); }
-.pick-list { overflow-y: auto; flex: 1; }
-.pick-group { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-faint); padding: 10px 12px 4px; }
-.pick-row { display: block; width: 100%; text-align: left; background: transparent;
-  border: none; border-left: 2px solid transparent; padding: 8px 12px; cursor: pointer; }
-.pick-row:hover { background: var(--panel2); }
-.pick-row.cur { border-left-color: var(--accent); background: var(--panel2); }
-.pick-name { display: block; font-size: var(--t-body); font-weight: 600; color: var(--ink); }
-.pick-facts { display: block; font-family: var(--mono); font-size: var(--t-body); letter-spacing: .05em;
-  color: var(--ink-faint); margin-top: 2px; }
-.pick-facts .pf-amber { font-style: normal; color: var(--accent); }
-.pick-none { padding: 14px 12px; font-size: var(--t-body); color: var(--ink-dim); }
-.pick-foot { display: flex; justify-content: space-between; align-items: center;
-  padding: 9px 12px; border-top: 1px solid var(--line-soft); }
-.pick-scope { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
 
 /* Four-anchor shelf (ruled 2026-08-03): movie group vs board group */
 .wiz-group-label { font-family: var(--mono); font-size: var(--t-kicker); letter-spacing: .12em;
@@ -3468,7 +3211,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 .door textarea { min-height: 62px; resize: vertical; }
 .door-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
-
 .door-run { display: flex; align-items: flex-end; gap: 12px; }
 .door-run label { flex: 1; min-width: 0; }
 .door-run .primary, .door-run .ghost { flex: none; }
@@ -3664,14 +3406,8 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
    stopped note stays legible and stated — the verb goes quiet. */
 .carried { display: block; }
 .carried .text-act { flex: none; font-size: var(--t-body); }
-.carried-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.carried-id { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-dim); }
-.carried-note { font-family: var(--sans); font-size: var(--t-body); color: var(--ink); margin: 3px 0 2px; }
-.carried-state { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
-.carried.retired .carried-note { color: var(--ink-dim); }
+
 .carried.retired [data-retire] { color: var(--ink-faint); }
-.rail-label.carried-label { color: var(--ink-dim); }
-.rail-label.carried-label span { color: var(--ink-faint); }
 
 /* UNCANONIZED — 2026-08-10 — Lookbook shelf & sheet composer
    (SHEET_SYSTEM_PLAN §11, mocks lb-1a..lb-3c). Tray · fitted sheet ·
@@ -3850,18 +3586,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 .sheet[data-style="TECH_DESIGN"] { --sheet-paper: #101216;
   --sheet-ink: #e2e6eb; }
 .sheet { background: var(--sheet-paper); color: var(--sheet-ink); }
-
-/* R7 (canon pass 2026-08-10, mock au-wb-camera): one control, two
-   presentations — the workbench states the camera in force on one
-   Courier line with the verb beside it, and opens the selects on ask. */
-.cam-stated { display: flex; align-items: baseline; gap: 14px; }
-.cam-sum { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink); }
-.cam-sum .cam-src { color: var(--ink-faint); }
-.cam-stated .text-act { margin-left: auto; flex: none; }
-.cam-stated .ghost { margin-left: auto; flex: none; } /* HARNESS_AUDIT U4 */
-.cam-open-k { display: block; font-size: var(--t-body); letter-spacing: .12em;
-  color: var(--ink-faint); margin-bottom: 8px; }
-.cam-editor-acts { display: flex; gap: 10px; margin: 10px 0 6px; }
 
 /* R10: the board's shape qualifies the brief, so it stands before it —
    a capped select, never full-width. */
@@ -4053,11 +3777,7 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   font-family: var(--mono); font-size: var(--t-mark); font-weight: 700;
   letter-spacing: .13em; text-transform: uppercase; color: var(--ink-dim); }
 .wiz-notes textarea { min-height: 68px; }
-/* The camera default sits INSIDE the Cinematography card (2026-08-16), and
-   an anchor column is a quarter of the page: five stacked axes made that
-   card three times its neighbours' height. Two up, and the auto-fit rule
-   above stops fighting it. */
-.wiz-col .cam-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+
 .pick-btn { width: 100%; text-align: left; font-family: var(--sans);
   font-size: var(--t-body); letter-spacing: 0; text-transform: none;
   color: var(--ink-faint); padding: 8px 10px; }
@@ -4082,7 +3802,7 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 .rs-extra > .wiz-thumbs { display: block; }
 .rs-extra > .wiz-offpage { display: flex; }
 .rs-extra { margin-top: 14px; }
-.rs-extra .cam-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
 /* The plate is a DIAGRAM of the axis, not a photograph of a film: for
    light, a lit form and where its shadow falls; for medium, the mark on
    the surface. Hard stops only — canon forbids gradients, and a plate
@@ -4375,13 +4095,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
    ========================================================================== */
 .seq { background: var(--bg2); padding: 0; overflow: hidden; }
 
-/* §1.2 — three sizes, and the largest anchors the rest. .seq is the
-   vocabulary class; .wb-card adds only what is the workbench's own. Two roles may share
-   15px separated by weight ONLY because 24px exists above them. */
-.wb-head {
-  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
-  padding: 18px 22px 14px;
-}
 .seq .seq-subject {
   /* Specificity matters here: .panel h2 sets 11px uppercase Courier, and
      the 24px anchor is the whole reason two roles may share 15px below. */
@@ -4389,34 +4102,9 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   letter-spacing: -.015em; text-transform: none; color: var(--ink);
   margin: 0; border: none; padding: 0;
 }
-.wb-facts { font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint); }
-.wb-progress {
-  margin-left: auto; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-dim);
-}
 
-/* §1.0/§2.15 — the take is the top of the surface, at the PANEL's own
-   shape and as wide as the column allows. aspect-ratio, never a fixed
-   height: a frame that lies about the shape is worse than no frame.
-   contain, never cover — a crop would hide pixels the user is judging. */
-.wb-card .stage-hero {
-  width: 100%; margin: 0; min-height: 0; display: block;
-  border-left: none; border-right: none;
-}
-.wb-card .stage-hero img {
-  width: 100%; height: 100%; max-height: none; object-fit: contain;
-}
-.shot-tag-size { right: 10px; bottom: 10px; color: var(--ink-dim); }
-
-.wb-card .act-bar { margin: 0; border: none; border-bottom: 1px solid var(--hairline); }
-.shot-tag-run { left: 10px; bottom: 10px; color: var(--ink-faint); }
-
-/* the filmstrip sits directly under the hero, at the same ratio */
-.wb-card .takes { margin: 0; border-top: none; padding: 14px 22px 16px; }
-.wb-card .take { width: 156px; }
 .take-frame { display: block; width: 100%; background: var(--field); }
 .take-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.wb-card .take img { height: auto; }
 
 /* §1.6 — the step number is the spine. A 46px gutter replaces the label
    gutter entirely: a label says what KIND of row this is, a number says
@@ -4460,21 +4148,9 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 }
 .step-content { margin-top: 10px; }
 
-/* §1.9 — prose measures are capped independent of surface width; extra
-   width goes to rails and grid columns, never to line length. */
-.step-prose, .seq .cam-sum {
-  font-size: var(--t-body); font-weight: 400; color: var(--ink-dim);
-  margin: 0; max-width: 720px;
-}
 .step-note {
   font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-faint);
   max-width: 900px; margin-top: 8px; line-height: 1.7;
-}
-.step-forbid { color: var(--ink-faint); opacity: .8; }
-.step-prompt {
-  font-size: var(--t-body); line-height: 1.7; color: var(--ink-faint);
-  max-width: 900px; margin: 0; white-space: pre-wrap;
-  max-height: 132px; overflow: hidden;
 }
 
 /* §1.4 — a verb is full ink and underlined. At 11.5px colour alone fails:
@@ -4494,25 +4170,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 }
 /* §1.2 — a standalone button is a string like any other: 15px, no fourth size. */
 .seq button.primary, .seq button.ghost { font-size: var(--t-body); }
-
-/* §1.3 — fill classifies, border does not. A set member is --tile + a
-   hairline stroke; it always sits one value above its ground. §1.8 — a
-   label with a grid under it does not earn a gutter: the grid takes the
-   full column. */
-.obj-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 8px;
-}
-.obj-tile {
-  background: var(--tile); border: 1px solid var(--line-soft);
-  padding: 7px 11px; font-size: var(--t-body); color: var(--ink-dim);
-  display: flex; align-items: baseline; gap: 8px; justify-content: space-between;
-}
-.obj-ref {
-  background: none; border: none; padding: 0; cursor: pointer; flex: none;
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em; color: var(--ok);
-}
-.obj-ref-add { color: var(--ink-faint); }
 
 /* §2.3 — references state their reason, on AND off. The marker is the
    pair's state, never a bare dot: a check is --ok, a ring is --ink-dim. */
@@ -4554,31 +4211,7 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 /* a plate the render will not work from reads as set aside, not deleted */
 /* Showing only what rides: the rest are hidden, not deleted — the header
    verb brings them back. */
-/* E1 (RULE_PASS_2 E, ruled 2026-08-18) — where a surface exists so you can
-   judge pictures, the pictures ARE the surface. This modal answers "do
-   these plates cover the angles?", which is a comparison the lightbox
-   cannot make: it shows one plate at a time. Plates run in one row at the
-   modal's full width, at their own ratios, capped at 60vh; a group of two
-   shows two big plates and a group of eight scrolls. Text is reduced to
-   what the picture cannot say. */
-.vr-strip { display: flex; gap: 14px; align-items: flex-start;
-  overflow-x: auto; padding: 0 14px 4px; max-height: 68vh; }
-.vr-plate { margin: 0; flex: 0 0 auto; max-width: 76vw;
-  display: flex; flex-direction: column; gap: 6px; }
-.vr-frame { position: relative; display: block; }
-.vr-plate img { display: block; max-height: 60vh; max-width: 100%;
-  width: auto; height: auto; border: 1px solid var(--line); cursor: zoom-in; }
-.vr-plate figcaption { display: flex; flex-direction: column; gap: 2px; }
-.vr-id { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-dim); }
-.vr-strip.vr-only .vr-plate.vr-off { display: none; }
-.vr-plate.vr-off { opacity: .38; }
-.vr-plate.vr-off img { filter: grayscale(1); }
-/* What rides the render is a property of the PICTURE, so the tick sits on
-   it rather than in a row beneath it. */
-.vr-use { position: absolute; left: 8px; top: 8px; display: inline-flex;
-  align-items: center; padding: 4px; cursor: pointer;
-  background: var(--field); border: 1px solid var(--line); }
-.vr-use input { accent-color: var(--ok); margin: 0; }
+
 /* E4/E5 (RULE_PASS_2 E, ruled 2026-08-18): the cast modal's Kind came from
    the read and is rarely wrong — a dropdown that is right 95% of the time
    should not be the first thing in a modal, so it states itself with a
@@ -4594,17 +4227,14 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
    rather than always-on because a 19-row list of ids is a wall — but they
    must be reachable WITHOUT a hover, which a title attribute is not. */
 .ref-ids { display: none; color: var(--ink-faint); letter-spacing: .06em; flex: none; }
-.ids-open .ref-ids { display: inline; }
-.ids-open .ref-kind { flex: none; }
-.ids-open .ref-row { gap: 10px; }
+
 .ref-off-head {
   display: flex; gap: 14px; margin: 12px 0 4px;
   font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint);
 }
 .ref-off { columns: 2; column-gap: 28px; }
 .ref-off .ref-row { break-inside: avoid; }
-.anchors-line { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; max-width: none; }
-.anchors-k { letter-spacing: .14em; color: var(--ink-dim); }
+
 .anchors-src { color: var(--ink-faint); }
 /* The manifest: every plate that will ride the next render, named,
    without a click (user 2026-08-14: "how can I see every one?"). It sits
@@ -4613,10 +4243,7 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   margin-top: 12px; font-size: var(--t-body); letter-spacing: .06em;
   color: var(--ink-dim); line-height: 1.8; max-width: 900px;
 }
-.attached .attached-k {
-  color: var(--ink-faint); letter-spacing: .14em; margin-right: 12px;
-}
-.attached.over .attached-k { color: var(--ink-faint); }
+
 /* The manifest: every plate that will ride the next render, named,
    without a click (user 2026-08-14: "how can I see every one?"). It sits
    at the end of the step because it is the step's answer. */
@@ -4625,71 +4252,21 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim);
   line-height: 1.9; max-width: 900px;
 }
-.attached .attached-k {
-  color: var(--ink-faint); letter-spacing: .14em; margin-right: 12px;
-}
-.attached.over .attached-k { color: var(--ink-faint); }
-.pal-group { position: relative; margin-top: 14px; }
-.dropdown-panel {
-  position: absolute; top: 100%; left: 0; z-index: 30;
-  background: var(--panel); border: 1px solid var(--line);
-  padding: 10px 12px; max-height: min(260px, 60vh); overflow: auto; min-width: 250px;
-}
 
-/* §2.4 — the step states its three values; the selects fold behind Change.
-   The gate is honest: unconfirmed steps do not block a render, so it says
-   so rather than greying the button. */
-.gen-stated { display: flex; gap: 28px; flex-wrap: wrap; font-size: var(--t-body); }
-.gen-stated i { font-style: normal; letter-spacing: .12em; color: var(--ink-faint); margin-right: 8px; }
-.gen-stated b { font-family: var(--sans); font-size: var(--t-body); font-weight: 400; color: var(--ink); }
-.wb-card .gen-row { margin-top: 12px; }
-/* A stated blocker keeps its state on a rule, not on its glyphs: these
-   two are the most consequential sentences on the card ("this will not
-   render, and here is why") and they were the least legible on it. The
-   `.cd-blocked` idiom — --bad for a mismatch, --hold for not-ready. */
-.gen-warn {
-  margin-top: 10px; font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-faint);
-  border-left: 2px solid var(--bad); padding-left: 9px;
-}
 .gen-gate {
   margin-top: 8px; font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint);
   border-left: 2px solid var(--hold); padding-left: 9px;
 }
-.gen-gate.gate-clear { color: var(--ok); }
 
 /* §1.11 — design width. Every other view keeps the 1560px measure. */
 body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px; }
 
-/* §2.15 — the anchored plates state their kind, not their thumbnails: the
-   rail holds only what has NO picture, and eleven ids read as four facts
-   when consecutive ones collapse to a range. */
-.anchor-kind {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 12px; padding: 2px 0; font-size: var(--t-body); letter-spacing: .06em;
-}
-.anchor-head { color: var(--ink-dim); }
-.anchor-ids { color: var(--ink-faint); flex: none; }
-
-/* The palette picker offers whole palettes, never loose colours (user,
-   2026-08-14): canon rules that a set meaning something as a set renders
-   as ONE object — the ramp IS the swatch, the colours are its inside — so
-   this reuses the shelf's own .sw-ramp and selects the group. */
-.pal-menu { min-width: 300px; max-width: 340px; padding: 10px 12px 8px; }
 .pal-row { display: block; cursor: pointer; margin-bottom: 12px; }
 .pal-row:last-of-type { margin-bottom: 6px; }
 /* the checkboxes stay in the DOM — they are what the render reads */
 .pal-row input { position: absolute; opacity: 0; pointer-events: none; }
-.pal-ramp { height: 30px; margin-top: 0; }
-/* selection is focus, one of amber's three sanctioned roles */
-.pal-row input:checked + .pal-ramp { outline: 2px solid var(--accent); }
-.pal-row input:focus-visible + .pal-ramp { box-shadow: var(--focus-ring); }
-.pal-row-label { margin-top: 5px; }
+
 .pal-foot { margin-top: 9px; color: var(--ink-faint); }
-.pal-sum-ramp {
-  display: inline-flex; width: 46px; height: 11px; margin-right: 8px;
-  vertical-align: middle; outline: 1px solid var(--line);
-}
-.pal-sum-ramp i { display: block; min-width: 0; }
 
 /* ==========================================================================
    UNCANONIZED — 2026-08-14 — stage 03 in the step vocabulary
@@ -4784,45 +4361,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
    canon already puts facts about a picture — in the bar they cost ~400px
    and folded three real tools behind ⋯ to protect a caption. */
 
-/* UNCANONIZED — 2026-08-15 — a strip of frames is FILM (user-directed).
-   ONE treatment, two surfaces: the takes strip on the workbench and the
-   board strip on the breakdown. It went on the takes strip first and the
-   user was looking at the board strip the whole time — a treatment that
-   belongs to "a row of frames" has to be written as that, not as one
-   page's styling.
-
-   Real 35mm: a dark base, ROUNDED perforations along both edges, edge
-   markings printed in the margin between the perfs and the image. The
-   perfs are one inline SVG tile repeated on x — a pattern, not an asset,
-   and the only rounded corner in the app: a perf depicts a physical
-   hole, not a control. A perforation is LIGHTER than the base, because a
-   hole passes light; drawn dark it reads as embossing (user-caught). */
-.filmroll {
-  position: relative;
-  --perf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='13'%3E%3Crect x='5' y='2.5' width='12' height='8' rx='2' fill='%236e767e'/%3E%3C/svg%3E");
-  background:
-    var(--perf) left 7px / 22px 13px repeat-x,
-    var(--perf) left bottom 7px / 22px 13px repeat-x,
-    var(--roll-body);
-  border: 1px solid var(--line);
-  /* just enough margin to carry the perforations — the edge marking was
-     costing two lines of height on a strip whose job is the pictures
-     (user 2026-08-15) */
-  padding: 26px 18px 28px;
-  align-items: flex-start;
-  /* the strip is dragged, so the bar is redundant chrome across a piece
-     of film. Scrolling still works by wheel, trackpad and keyboard. */
-  scrollbar-width: none;
-}
-.filmroll::-webkit-scrollbar { width: 0; height: 0; }
-
-/* the takes strip */
-.filmstrip .takes-row { gap: 0; }
-.wb-card .take {
-  width: 176px; background: none; padding: 0 9px;
-  border: none; border-right: 1px solid var(--roll-perf);
-}
-.wb-card .take:last-of-type { border-right: none; }
 .take-frame {
   display: block; width: 100%; aspect-ratio: 3 / 2;
   background: var(--roll-gate); border: 1px solid var(--line-soft);
@@ -4833,10 +4371,7 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
 .take.shown .take-frame { outline: 1px solid var(--ink); outline-offset: 1px; }
 .take.rejected .take-frame { border-color: var(--bad-line); }
 .take.rejected .take-frame img { opacity: .45; }
-.wb-card .take-cap {
-  padding: 6px 0 0; color: var(--ink-faint);
-  font-size: var(--t-body); letter-spacing: .08em;
-}
+
 .filmstrip .take.shown .take-cap { color: var(--ink); }
 .filmstrip .take.rejected .take-cap { color: var(--ink-faint); }
 
@@ -5293,8 +4828,7 @@ code, pre,
 .eng-powers, .rs-name, .rs-desc, .rs-films,
 .rs-chosen .rs-name, .rs-chosen .rs-desc,
 .text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act,
-.scr-file, .prod-slug, .bible-path, .wv-tag, .rp-val,
-.cam-lens .cam-lens-mm, .models-line, .panel-card .head .alloc input,
+.scr-file, .prod-slug, .bible-path, .wv-tag, .rp-val, .models-line,
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
 .mf-color input[type=text] {
   font-size: var(--t-body);

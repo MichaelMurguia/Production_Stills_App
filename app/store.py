@@ -1552,110 +1552,13 @@ def _refuse_carried(spec: dict, panel_id: str) -> None:
     file forever — the stored scope is what the unit's panel floors trust,
     so it must always match what actually happened to the panels. The way
     to change a carried panel is a newer revision that declares it
-    revised (or 'Add to revision' while this one is a draft)."""
+    revised, or 'Add to revision' on the newest one."""
     scope = spec.get("revision_scope")
     if scope and panel_id in (scope.get("carried") or []):
         raise PermissionError(
             f"{panel_id} is carried read-only in "
             f"{spec.get('specification_id')} — it is not part of this "
-            "revision. Use 'Add to revision' (while a draft) or a new revision "
-            "to change it.")
-
-
-@writes
-def amend_panel_objects(spec_id: str, panel_id: str, add: list[dict] | None = None,
-                        remove: list[str] | None = None) -> dict:
-    """Add or drop required objects between takes, from the workbench.
-
-    The brief and the camera have been amendable here since 2026-08-08;
-    the objects were not, so a screenplay scan run from the Panels page
-    had nowhere to put what it found (user 2026-08-17). Same lock
-    discipline as the others: journaled, lock re-stamped, refused only
-    where an APPROVED take already froze this panel.
-
-    Each added object carries its own evidence. A scan-sourced object
-    arrives with the VERBATIM screenplay line that produced it, so it is
-    filed SCRIPT_EXPLICIT against that quote rather than USER_DIRECTED —
-    which is the truth, and is what validation wants to see. Without a
-    PASS row the object would block approval, so writing the row is not
-    a nicety, it is the other half of adding the object."""
-    spec = get_spec(spec_id)
-    if spec is None:
-        raise KeyError(spec_id)
-    panel = next((p for p in spec.get("panels", []) if p.get("id") == panel_id), None)
-    if panel is None:
-        raise KeyError(f"{spec_id} has no panel {panel_id}")
-    _refuse_carried(spec, panel_id)
-    refuse_if_panel_approved(spec_id, panel_id, "required objects")
-
-    objs = [str(o) for o in (panel.get("required_objects") or [])]
-    have = {o.casefold() for o in objs}
-    ledger = list(spec.get("evidence_ledger") or [])
-    added: list[str] = []
-    unverified: list[str] = []
-    for item in (add or []):
-        obj = str(item.get("object", "")).strip()
-        if not obj or obj.casefold() in have:
-            continue
-        quote = str(item.get("quote", "")).strip()
-        # A citation is only a citation if the screenplay contains it
-        # (adversarial review F6). This filed SCRIPT_EXPLICIT/PASS on the
-        # mere PRESENCE of a quote string, so a hand-crafted request — or a
-        # scan that fell back to the sheet's model-written scene prose —
-        # could put a fabricated line into the ledger as the screenplay's
-        # word, and satisfy the lock gate with it.
-        #
-        # An unverifiable quote does not demote to WEAK_INFERENCE here, as
-        # it does in autofill: the USER asked for this object, so the honest
-        # class is USER_DIRECTED. Their direction is authority; the citation
-        # is the only part that was false.
-        # Imported here, not at module scope: insights imports store.
-        from . import insights
-        if quote and not insights.quote_is_in_screenplay(quote):
-            unverified.append(obj)
-            quote = ""
-        objs.append(obj)
-        have.add(obj.casefold())
-        added.append(obj)
-        ledger.append({
-            "panel_id": panel_id, "object": obj,
-            "evidence_class": "SCRIPT_EXPLICIT" if quote else "USER_DIRECTED",
-            "source": quote or "User direction",
-            "quote": quote,
-            "status": "PASS",
-        })
-
-    drop = {str(o).casefold() for o in (remove or [])}
-    dropped = [o for o in objs if o.casefold() in drop]
-    if dropped:
-        objs = [o for o in objs if o.casefold() not in drop]
-        ledger = [r for r in ledger
-                  if not (str(r.get("panel_id", "")).upper() == panel_id.upper()
-                          and str(r.get("object", "")).casefold() in drop)]
-
-    if not added and not dropped:
-        return {"panel_id": panel_id, "added": [], "removed": [],
-                "unverified_citations": unverified, "required_objects": objs}
-
-    panel["required_objects"] = objs
-    spec["evidence_ledger"] = ledger
-    _atomic_write_json(_spec_path(spec_id), spec)
-    if spec_locked(spec_id):
-        from common import stable_hash
-        locks = _load_locks()
-        prev = locks.get(spec_id, {})
-        locks[spec_id] = {**prev, "hash": stable_hash(spec), "amended_at": utcnow()}
-        _atomic_write_json(paths.SPEC_LOCKS, locks)
-    append_approval_log(
-        f"SPECIFICATION {spec_id} panel {panel_id} required objects amended"
-        + (f" — added {', '.join(added)}" if added else "")
-        + (f" — removed {', '.join(dropped)}" if dropped else "")
-        + ". Existing takes keep the hash they were generated against.")
-    return {"panel_id": panel_id, "added": added, "removed": dropped,
-            # Stated, so the UI can say the citation did not hold rather
-            # than quietly filing a weaker class.
-            "unverified_citations": unverified,
-            "required_objects": objs}
+            "revision. Use 'Add to revision' to change it.")
 
 
 @writes
@@ -2277,16 +2180,22 @@ def revise_spec(spec_id: str, revise_panels: list[str] | None = None) -> dict:
 
 @writes
 def upgrade_revision_panel(spec_id: str, panel_id: str) -> dict:
-    """'Add to revision' — a carried panel joins the revision.
-    DRAFT-only, one-way, journaled: the stored scope is what the panel
-    floors trust, so it only ever moves toward 'revised'."""
+    """'Add to revision' — a carried panel joins the revision. One-way,
+    journaled: the stored scope is what the panel floors trust, so it only
+    ever moves toward 'revised'.
+
+    Works on a locked revision too: the Panels page only shows locked ones,
+    and that is where the wish comes up. The panel's words do not change, so
+    the lock is stamped again rather than opened. Only the newest revision:
+    an older one's scope decides which takes the newer ones stand on."""
     spec = get_spec(spec_id)
     if spec is None:
         raise KeyError(spec_id)
     scope = spec.get("revision_scope")
-    if spec_locked(spec_id) or spec.get("status") == "APPROVED" or not scope:
-        raise ValueError(
-            f"{spec_id} is not a draft revision with a scope — nothing to upgrade")
+    if not scope:
+        raise ValueError(f"{spec_id} is not a revision — nothing to add to")
+    if revisions.revisions_of(revisions.base_of(spec_id))[-1] != spec_id:
+        raise ValueError("A newer revision exists. Add the panel there.")
     if panel_id in (scope.get("revised") or []):
         raise ValueError(f"{panel_id} is already being revised")
     if panel_id not in (scope.get("carried") or []):
@@ -2294,6 +2203,12 @@ def upgrade_revision_panel(spec_id: str, panel_id: str) -> dict:
     scope["carried"] = [p for p in scope["carried"] if p != panel_id]
     scope["revised"] = list(scope.get("revised") or []) + [panel_id]
     _atomic_write_json(_spec_path(spec_id), spec)
+    if spec_locked(spec_id):
+        from common import stable_hash  # scripts/common.py via paths sys.path hook
+        locks = _load_locks()
+        locks[spec_id] = {**locks.get(spec_id, {}), "hash": stable_hash(spec),
+                          "amended_at": utcnow()}
+        _atomic_write_json(paths.SPEC_LOCKS, locks)
     append_approval_log(
         f"SPECIFICATION {spec_id}: {panel_id} upgraded into the revision "
         "(carried → revised) — its board slot will ask for a new take.")

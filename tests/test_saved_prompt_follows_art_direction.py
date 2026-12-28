@@ -201,7 +201,7 @@ class TheArtDirectionIsNotThePanelsToFreeze(unittest.TestCase):
         i = src.index('asked = (render_prompt or "").strip()')
         seg = src[i:i + 700]
         self.assertIn("if override and not asked:", seg)
-        self.assertIn("refresh_art_direction(override, spec, panel)", seg)
+        self.assertIn("saved_prompt_now(spec, panel)", seg)
 
     def test_the_take_records_that_it_happened(self):
         src = (ROOT / "app" / "generate.py").read_text(encoding="utf-8")

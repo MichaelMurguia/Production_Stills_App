@@ -764,26 +764,67 @@ def _feedback_archive_path() -> Path:
     return paths.DATA / "feedback_archive.json"
 
 
+def _note_date(row: dict) -> str:
+    """When the user said it. Not when the take was made, and not when it
+    was deleted: neither makes an old note the newest one."""
+    return str(row.get("noted_at") or row.get("archived_at")
+               or row.get("updated_at") or row.get("created_at") or "")
+
+
+@store.writes
 def archive_feedback(spec_id: str, panel_id: str, reason: str, source: str,
-                     retired: bool = False) -> None:
+                     retired: bool = False, noted_at: str = "") -> None:
     """Preserve a rejection directive when its candidate record is deleted —
     institutional memory must outlive the image file. The retired flag
     survives too (found 2026-08-13: deleting a take whose note was retired
-    silently resurrected the note as a live correction)."""
+    silently resurrected the note as a live correction).
+
+    The same words said twice are one note. Saying them again when that note
+    was stopped turns it back on."""
     reason = (reason or "").strip()
     if not reason:
         return
     p = _feedback_archive_path()
     items = json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
     base = revisions.base_of(spec_id)
-    if any(i["base"] == base and i["panel_id"] == panel_id
-           and i["reason"].casefold() == reason.casefold() for i in items):
-        return
-    items.append({"base": base, "panel_id": panel_id, "reason": reason,
-                  "source": source, "archived_at": store.utcnow(),
-                  "feedback_retired": bool(retired)})
+    same = next((i for i in items if i["base"] == base and i["panel_id"] == panel_id
+                 and i["reason"].casefold() == reason.casefold()), None)
+    if same is not None:
+        if not same.get("feedback_retired") or retired:
+            return
+        same.update(feedback_retired=False, noted_at=noted_at or store.utcnow())
+    else:
+        items.append({"base": base, "panel_id": panel_id, "reason": reason,
+                      "source": source, "archived_at": store.utcnow(),
+                      "noted_at": noted_at or store.utcnow(),
+                      "feedback_retired": bool(retired)})
     paths.ensure_dirs()
     store._atomic_write_json(p, items)
+
+
+@store.writes
+def save_note(spec_id: str, panel_id: str, note: str, from_candidate: str = "") -> None:
+    """Keep what the user asked for so every new take of this panel follows
+    it. On a rejected take with no reason yet it becomes the reason, which is
+    what the suggestions read. Otherwise it stands on its own (NOTE-0001)."""
+    note = (note or "").strip()
+    if not note:
+        return
+    said = next((i for i in carried_feedback(spec_id) if i["panel_id"] == panel_id
+                 and i["reason"].strip().casefold() == note.casefold()), None)
+    if said:
+        if said["retired"]:
+            retire_feedback(said["spec_id"] or spec_id, said["source"], False)
+        return
+    take = get_candidate(spec_id, from_candidate) if from_candidate else None
+    if (take and take.get("status") == "REJECTED" and take.get("panel_id") == panel_id
+            and not str(take.get("status_reason", "")).strip()):
+        now = store.utcnow()
+        take.update(status_reason=note, noted_at=now, updated_at=now,
+                    feedback_retired=False)
+        store._atomic_write_json(_spec_board_dir(spec_id) / f"{from_candidate}.json", take)
+        return
+    archive_feedback(spec_id, panel_id, note, store.next_counter("note_counter", "NOTE"))
 
 
 def carried_feedback(spec_id: str) -> list[dict]:
@@ -802,7 +843,8 @@ def carried_feedback(spec_id: str) -> list[dict]:
                               "panel_id": str(i.get("panel_id", "")),
                               "reason": str(i.get("reason", "")),
                               "retired": bool(i.get("feedback_retired")),
-                              "archived": True})
+                              "archived": True, "spec_id": "",
+                              "at": _note_date(i)})
     if paths.BOARDS_DIR.exists():
         for d in sorted(paths.BOARDS_DIR.iterdir()):
             if not d.is_dir() or revisions.base_of(d.name) != base:
@@ -814,8 +856,11 @@ def carried_feedback(spec_id: str) -> list[dict]:
                                   "panel_id": str(r.get("panel_id", "")),
                                   "reason": str(r.get("status_reason", "")),
                                   "retired": bool(r.get("feedback_retired")),
-                                  "archived": False})
-    return sorted(items, key=lambda i: i["source"], reverse=True)
+                                  # The revision that holds the take: the
+                                  # edit, stop and delete routes need it.
+                                  "archived": False, "spec_id": d.name,
+                                  "at": _note_date(r)})
+    return sorted(items, key=lambda i: (i["at"], i["source"]), reverse=True)
 
 
 @store.writes
@@ -832,6 +877,7 @@ def edit_feedback(spec_id: str, cand_id: str, reason: str) -> dict:
     record = get_candidate(spec_id, cand_id)
     if record is not None and str(record.get("status_reason", "")).strip():
         old = record["status_reason"]
+        record["noted_at"] = _note_date(record)   # new words, same note
         record["status_reason"] = reason
         record["updated_at"] = store.utcnow()
         store._atomic_write_json(_spec_board_dir(spec_id) / f"{cand_id}.json", record)
@@ -903,20 +949,21 @@ def rejection_feedback(spec_id: str, panel_id: str) -> list[str]:
             seen.add(reason.casefold())
             out.append(reason)
 
-    # (source_id, reason) pairs so corrections can be ORDERED newest-first
+    # (date, source_id, reason) so corrections can be ORDERED newest-first
     # — the latest note is the director's current mind — and so a RETIRED
     # correction (satisfied or superseded, user 2026-08-08) stops carrying:
     # two live corrections can contradict ("get rid of the person" vs an
     # older "closer adherence to the reference" whose reference contains
     # the person), and permanence turned every stale note into a standing
     # counter-order.
-    pairs: list[tuple[str, str]] = []
+    pairs: list[tuple[str, str, str]] = []
     p = _feedback_archive_path()
     if p.exists():
         for i in json.loads(p.read_text(encoding="utf-8")):
             if (i.get("base") == base and i.get("panel_id") == panel_id
                     and not i.get("feedback_retired")):
-                pairs.append((str(i.get("source", "")), i.get("reason", "")))
+                pairs.append((_note_date(i), str(i.get("source", "")),
+                              i.get("reason", "")))
     if paths.BOARDS_DIR.exists():
         for d in sorted(paths.BOARDS_DIR.iterdir()):
             if not d.is_dir() or revisions.base_of(d.name) != base:
@@ -924,11 +971,56 @@ def rejection_feedback(spec_id: str, panel_id: str) -> list[str]:
             for r in list_candidates(d.name):
                 if (r.get("status") == "REJECTED" and r.get("panel_id") == panel_id
                         and not r.get("feedback_retired")):
-                    pairs.append((str(r.get("candidate_id", "")),
+                    pairs.append((_note_date(r), str(r.get("candidate_id", "")),
                                   str(r.get("status_reason", ""))))
-    for _, reason in sorted(pairs, key=lambda x: x[0], reverse=True):
+    for _, _, reason in sorted(pairs, key=lambda x: x[:2], reverse=True):
         add(reason)
     return out
+
+
+_NOTES_HEAD = "DIRECTOR'S CORRECTIONS — PRIMARY RULES."
+_NOTES_TAIL = "The DIRECTOR'S CORRECTIONS above are binding"
+
+
+def _notes_head(feedback: list[str]) -> list[str]:
+    return [f"{_NOTES_HEAD} The director asked for these changes after seeing "
+            "earlier takes of this exact panel. Each is binding for this "
+            "render and overrides ANY conflicting instruction elsewhere in "
+            "this prompt:"] + _bullets(feedback) + [""]
+
+
+def _notes_tail(feedback: list[str]) -> list[str]:
+    return [f"{_NOTES_TAIL} and override anything in this prompt that "
+            "conflicts with them. They are, again, in full:"] + _bullets(feedback)
+
+
+def _bullets(feedback: list[str]) -> list[str]:
+    # One line each: a blank line inside a note would end the block early.
+    return ["- " + " ".join(x.split()) for x in feedback]
+
+
+def refresh_notes(text: str, feedback: list[str]) -> str:
+    """Put the notes in force now into a prompt the user saved. A saved
+    prompt is used as written, so without this a note typed after saving
+    reached nothing, and one the user stopped was still followed."""
+    lines = text.splitlines()
+
+    def put(start: str, block: list[str], otherwise: int) -> None:
+        a = next((i for i, ln in enumerate(lines) if ln.startswith(start)), None)
+        if a is None:
+            a = b = otherwise
+        else:
+            b = a + 1
+            while b < len(lines) and lines[b].startswith("- "):
+                b += 1
+            if start == _NOTES_HEAD and b < len(lines) and not lines[b].strip():
+                b += 1
+        lines[a:b] = block
+
+    # The end first, so the start can still be found where it was.
+    put(_NOTES_TAIL, _notes_tail(feedback) if feedback else [], len(lines))
+    put(_NOTES_HEAD, _notes_head(feedback) if feedback else [], 0)
+    return "\n".join(lines)
 
 
 def _bible_haystack(spec: dict, panel: dict) -> str:
@@ -1078,6 +1170,15 @@ def refresh_art_direction(text: str, spec: dict, panel: dict) -> tuple[str, str]
     return (chr(10).join(lines),
             " and ".join(reversed(changed)).lower()
             + " re-applied from the production")
+
+
+def saved_prompt_now(spec: dict, panel: dict) -> tuple[str, str]:
+    """The panel's own prompt as a render would send it today, with the
+    production's look and the user's notes brought up to date."""
+    text, note = refresh_art_direction(
+        str(panel.get("prompt_override", "")).strip(), spec, panel)
+    return refresh_notes(text, rejection_feedback(
+        str(spec.get("specification_id", "")), panel.get("id", ""))), note
 
 
 def _compiled_lines(spec: dict, panel: dict) -> list[str]:
@@ -1463,12 +1564,7 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
     # 16,000-character prompt that is a bullet competing with a spec. It
     # now sits at the head, and FINAL INSTRUCTION re-binds it at the tail.
     if feedback:
-        lines += ["DIRECTOR'S CORRECTIONS — PRIMARY RULES. Earlier takes of "
-                  "this exact panel were rejected for the reasons below. Each "
-                  "is binding for this render and overrides ANY conflicting "
-                  "instruction elsewhere in this prompt:"]
-        lines += [f"- {x}" for x in feedback]
-        lines += [""]
+        lines += _notes_head(feedback)
     lines += _setting_lines(spec, panel)
     if str(spec.get("scene", "")).strip():
         lines += ["THE SCENE",
@@ -1617,10 +1713,7 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
     # drop a pointer's target. The corrections now ride in full at BOTH
     # ends (2026-08-13) — primacy and recency both survive.
     if feedback:
-        lines += ["The DIRECTOR'S CORRECTIONS above are binding and override "
-                  "anything in this prompt that conflicts with them. They "
-                  "are, again, in full:"]
-        lines += [f"- {x}" for x in feedback]
+        lines += _notes_tail(feedback)
     return "\n".join(lines)
 
 
@@ -3104,6 +3197,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
         "panel_id": src.get("panel_id", ""),
         "kind": "repair",
         "repaired_from": cand_id,
+        "asked_for": instruction,
         "status": "CANDIDATE",
         "provider": provider,
         "model": model_used,
@@ -3388,10 +3482,19 @@ def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
 def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                    image_size: str = "2K", aspect_ratio: str = "16:9",
                    provider: str = DEFAULT_PROVIDER,
-                   render_prompt: str = "") -> dict:
+                   render_prompt: str = "", note: str = "",
+                   from_candidate: str = "") -> dict:
     from common import stable_hash
     from PIL import Image
 
+    # What the user typed is kept before anything can fail: a refused or
+    # broken render costs the picture, never the note.
+    note = (note or "").strip()
+    if note:
+        _spec = store.get_spec(spec_id) or {}
+        if not any(p.get("id") == panel_id for p in _spec.get("panels", [])):
+            raise KeyError(f"{spec_id} has no panel {panel_id}")
+        save_note(spec_id, panel_id, note, from_candidate)
     if image_size not in IMAGE_SIZES:
         raise GenerationError(f"image_size must be one of {sorted(IMAGE_SIZES)}")
     if aspect_ratio not in ASPECT_RATIOS:
@@ -3431,7 +3534,10 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
     # production's art direction, and only the frozen copy is refreshed.
     ad_note = ""
     if override and not asked:
-        override, ad_note = refresh_art_direction(override, spec, panel)
+        override, ad_note = saved_prompt_now(spec, panel)
+    elif asked and note:
+        # The note came with this very render, so it has to reach it.
+        override = refresh_notes(asked, rejection_feedback(spec_id, panel_id))
 
     cand_id = store.next_counter("cand_counter", "CAND")
 
@@ -3493,6 +3599,7 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         # The compiled spec prompt above stays the canonical governance record;
         # this is the exact text the image model was actually given.
         record["render_prompt"] = override
+        saved = bool(str(panel.get("prompt_override", "")).strip())
         # WHICH kind of override, kept beside prompt_source rather than
         # inside it: the take card's existing read tests for "edited" and a
         # third value there would silently relabel these takes. A take made
@@ -3501,8 +3608,10 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         if ad_note:
             record["prompt_art_direction"] = ad_note
         record["prompt_override_scope"] = (
-            "panel" if override == str(panel.get("prompt_override", "")).strip()
-            else "take")
+            "panel" if saved and (not asked or asked == str(
+                panel["prompt_override"]).strip()) else "take")
+    if note:
+        record["asked_for"] = note
     store._atomic_write_json(d / f"{cand_id}.json", record)
     return record
 
@@ -3565,7 +3674,8 @@ def delete_candidate(spec_id: str, cand_id: str) -> dict:
 
     archive_feedback(spec_id, record.get("panel_id", ""),
                      record.get("status_reason", ""), cand_id,
-                     retired=bool(record.get("feedback_retired")))
+                     retired=bool(record.get("feedback_retired")),
+                     noted_at=_note_date(record))
 
     line = (f"- {store.utcnow()} — {cand_id} ({spec_id}/{record.get('panel_id', '?')}, "
             f"{record.get('model', 'unknown model')}) permanently deleted. "
@@ -3582,15 +3692,6 @@ def delete_candidate(spec_id: str, cand_id: str) -> dict:
     (d / f"{cand_id}.thumb.jpg").unlink(missing_ok=True)  # legacy pre-WebP thumb
     (d / f"{cand_id}.json").unlink(missing_ok=True)
     return {"deleted": cand_id}
-
-
-def purge_rejected(spec_id: str) -> dict:
-    deleted = []
-    for c in list_candidates(spec_id):
-        if c.get("status") == "REJECTED":
-            delete_candidate(spec_id, c["candidate_id"])
-            deleted.append(c["candidate_id"])
-    return {"deleted": deleted, "count": len(deleted)}
 
 
 DERIVED_PANELS = {"PALETTE", "MATERIALS"}
@@ -3913,9 +4014,20 @@ def set_candidate_status(spec_id: str, cand_id: str, status: str, reason: str = 
     record = get_candidate(spec_id, cand_id)
     if record is None:
         raise KeyError(cand_id)
+    if (record.get("status") == "REJECTED" and status == "CANDIDATE"
+            and str(record.get("status_reason", "")).strip()):
+        # Undo takes back the rejection, not what the user asked for. Only a
+        # rejected take's reason is followed, so the note moves out first.
+        archive_feedback(spec_id, record.get("panel_id", ""),
+                         record.pop("status_reason"),
+                         store.next_counter("note_counter", "NOTE"),
+                         retired=bool(record.pop("feedback_retired", False)),
+                         noted_at=_note_date(record))
+        record.pop("noted_at", None)
     record["status"] = status
     if reason:
         record["status_reason"] = reason
+        record["noted_at"] = store.utcnow()
         # Rejection reasons surface as REJECTION FEEDBACK directives on this
         # panel's future prompts (see rejection_feedback) — NOT as global
         # never-include lessons, which inverted directive-style feedback.

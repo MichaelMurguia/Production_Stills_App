@@ -365,14 +365,6 @@ class APanelCanSetItsOwnGrammar(unittest.TestCase):
 
     JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 
-    def test_the_control_offers_inherit_none_and_every_grammar(self):
-        JS = self.JS
-        self.assertIn("function grammarSelect", JS)
-        self.assertIn('>None</option>', JS)
-        self.assertIn('data-f="${prefix}-grammar"', JS)
-        i = JS.index("function cameraRow")
-        self.assertIn("${grammarSelect(prefix, panel, cam,", JS[i:i + 500])
-
     def test_the_picker_says_it_is_only_a_default(self):
         JS = self.JS
         i = JS.index('title: "Cinematography"')

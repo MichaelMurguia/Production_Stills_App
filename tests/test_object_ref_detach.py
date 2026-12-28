@@ -91,47 +91,6 @@ class TheOverruleIsStoredOnThePanel(unittest.TestCase):
         self.assertIn("never a take already rendered", log)
 
 
-class TheUiOffersIt(unittest.TestCase):
-    def test_the_matcher_honours_the_overrule(self):
-        self.assertIn("const excluded = obj => (p.ref_exclusions || {})[String(obj)] || [];", JS)
-        self.assertIn("!excluded(obj).includes(name) && namesPhrase(obj, name)", JS)
-
-    def test_the_plate_viewer_carries_the_verb(self):
-        self.assertIn('data-f="vr-detach"', JS)
-        # TRIAGE §1 (ruled 2026-08-18): `Remove reference` read as a
-        # library deletion, and the row's own note said the tooltip
-        # carried the whole burden — a verb that needs a tooltip to not
-        # be misread is the wrong verb.
-        self.assertIn(">Not this object's reference</button>", JS)
-
-    def test_the_copy_says_the_plates_are_not_deleted(self):
-        """The verb is "Remove reference" (user-chosen 2026-08-16), which
-        reads like a library deletion — so the tooltip carries the whole
-        weight of saying it is not one. It unpairs THIS object; the plates
-        survive and stay attached to every other object that names them."""
-        i = JS.index('data-f="vr-detach"')
-        seg = JS[i:i + 600]
-        self.assertIn("FROM THIS OBJECT only", seg)
-        self.assertIn("plates themselves are untouched", seg)
-        self.assertIn("stay in the library", seg)
-        self.assertIn("every other object that names them", seg)
-
-    def test_it_posts_the_exclusion(self):
-        self.assertIn("/object-refs`", JS)
-        self.assertIn("exclude: gs.map(g => g.name)", JS)
-
-    def test_choosing_a_group_deliberately_undoes_the_overrule(self):
-        """Otherwise the tile stays + REF while its plate rides — the two
-        halves disagreeing again, which is the whole family of bug this
-        day was spent on."""
-        self.assertIn("if (excluded(obj).includes(g.name))", JS)
-        self.assertIn("include: [g.name]", JS)
-
-    def test_the_endpoint_exists_and_has_a_caller(self):
-        self.assertIn('@app.post("/api/specs/{spec_id}/panels/{panel_id}/object-refs")', MAIN)
-        self.assertGreaterEqual(JS.count("/object-refs`"), 2)
-
-
 class AMisfiledReferenceCanBeRescoped(unittest.TestCase):
     """User-caught 2026-08-24: "I cant edit and change Dark Ship refference
     type."

@@ -57,9 +57,6 @@ class StageFivePins(unittest.TestCase):
         self.assertIn("candidates?scope=base", JS)
         self.assertIn("data-gate-keep", JS)
 
-    def test_stage_four_labels_revisions(self):
-        self.assertIn("· R${revOf(s)}", JS)
-
 
 if __name__ == "__main__":
     unittest.main()

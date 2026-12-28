@@ -159,21 +159,6 @@ class TheDirectorCanReadTheReasoning(unittest.TestCase):
         self.assertIn("is not a ${st.name} framing", seg)
         self.assertNotIn("pull against each other", seg)
 
-    def test_it_redraws_when_either_select_changes(self):
-        i = JS.index("function wireCameraRow")
-        seg = " ".join(JS[i:i + 2200].split())
-        self.assertIn("[`${prefix}-grammar`, `${prefix}-framing`].includes(f)) ask()", seg)
-
-    def test_the_note_is_never_amber(self):
-        """Amber marks the current stage, the one primary action, and
-        focus. A disagreement the director is allowed to make is none of
-        those."""
-        css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-        block = css.split(".cam-field > .cam-note {")[1].split("}")[0]
-        self.assertIn("var(--ink-faint)", block)
-        self.assertNotIn("--accent", block)
-        self.assertNotIn("--bad", block)
-
 
 if __name__ == "__main__":
     unittest.main()

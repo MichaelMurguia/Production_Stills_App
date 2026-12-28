@@ -138,20 +138,6 @@ class TheSourceKeepsOneCopy(unittest.TestCase):
             self.assertEqual(JS.count(decl), 1, decl)
             self.assertIn("\n" + decl, JS, f"{decl} must be at module scope")
 
-    def test_the_workbench_matcher_delegates(self):
-        """One shared rule, plus the production's own per-object overrule —
-        the matcher cannot read grammar, so it has to be correctable."""
-        self.assertIn("const matches = (obj, name) =>\n"
-                      "      !excluded(obj).includes(name) && namesPhrase(obj, name);", JS)
-        self.assertNotIn("return o.includes(n) || n.includes(o);", JS,
-                         "the narrow rule this replaced")
-
-    def test_the_marker_and_the_tick_default_share_it(self):
-        """If these ever diverge again, a green REF appears beside a group
-        that was not ticked, or the reverse."""
-        self.assertIn("const objHasRef = obj => groupList.some(g => matches(obj, g.name));", JS)
-        self.assertIn("reqObjs.some(o => matches(o, g.name))", JS)
-
 
 if __name__ == "__main__":
     unittest.main()

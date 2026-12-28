@@ -91,26 +91,5 @@ class TheStampReadsTheSentText(unittest.TestCase):
         self.assertTrue(any(ln.startswith(rec.LINE_HEAD) for ln in block))
 
 
-class TheBadgeSaysSo(unittest.TestCase):
-    def test_it_states_the_framing_was_not_in_this_prompt(self):
-        i = JS.index("shot-tag-didnt")
-        seg = " ".join(JS[i:i + 500].split())
-        self.assertIn("FRAMING — NOT IN THIS PROMPT", seg)
-        self.assertIn("WOULD RIDE A RECOMPILE", seg)
-
-    def test_it_is_not_painted_as_an_error(self):
-        """A saved prompt carrying its own camera is the correct rule.
-        What was wrong was the badge claiming otherwise."""
-        block = CSS.split(".shot-tag-didnt {")[1].split("}")[0]
-        self.assertIn("--ink-faint", block)
-        self.assertNotIn("--bad", block)
-        self.assertNotIn("--accent", block)
-
-    def test_the_two_states_cannot_both_render(self):
-        i = JS.index("staged.camera_recipe?.in_prompt === false")
-        seg = JS[i:i + 900]
-        self.assertIn(": staged.camera_recipe?.rides", seg)
-
-
 if __name__ == "__main__":
     unittest.main()

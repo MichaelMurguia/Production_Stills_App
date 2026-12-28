@@ -467,18 +467,7 @@
 </template>
 
 <template id="tpl-boards">
-  <section class="view">
-    <div class="panel">
-      <h2>Generate panels</h2>
-      <div class="row">
-        <label class="mini" title="Which signed-off breakdown to generate panels for. Drafts don't appear here — approve one on the Breakdowns tab first.">Breakdown&nbsp;
-          <select id="board-spec"></select>
-        </label>
-        <button class="ghost" id="board-add-panel" hidden title="Add a panel to this breakdown — it appears as a work order ready to generate. The breakdown's lock re-stamps; existing takes are untouched.">+ Add panel</button>
-      </div>
-    </div>
-    <div id="board-panels"></div>
-  </section>
+  <div class="sb pp" id="panels-page"></div>
 </template>
 
 <template id="tpl-firstrun">
@@ -704,6 +693,7 @@
 </script>
 <script src="/script_viewer.js"></script>
 <script src="/breakdown.js"></script>
+<script src="/panels.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

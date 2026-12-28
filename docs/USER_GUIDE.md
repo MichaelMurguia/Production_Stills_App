@@ -56,7 +56,7 @@ Core vocabulary:
 | **Breakdown** (specification) | The brief you'd give a concept artist, written down and enforceable: subject, board type, slugline setting, scene paragraph, render intent, panels, forbidden elements, and the evidence ledger. Breakdowns are DRAFT until **approved & locked**. (Renamed from "breakdown sheet" 2026-08-10 — "sheet" now names exactly one thing, below.) |
 | **Evidence ledger** | One row per visible object, saying why it may exist: the evidence class (screenplay-explicit → user-directed → weak inference), the cited quote or source, and a state — PASS renders, HOLD blocks the lock, REMOVE marks for removal. |
 | **Spec hash** | Locking a breakdown mints a content hash. Every candidate records the hash it was generated against — the audit trail of *exactly what brief* produced *exactly what image*. |
-| **Candidate / take** | A generated render. Always `CANDIDATE — UNAPPROVED` until you judge it. Rejected takes stay on file (dimmed) as a record, with your reason carried into future prompts as rejection feedback. |
+| **Take** | A picture made for a panel. It is **To review** until you approve or reject it. Rejected takes are kept, dimmed, until you delete them. Your notes go with every new take. |
 | **Board** | The assembled 4K wall. Itself a candidate needing your approval; once approved it can be promoted to a `SCENE_REFERENCE` so future renders anchor to it. Since 2026-08-10 a board is a **sheet** with the `BOARD` archetype — one layout mechanism under everything. |
 | **Sheet** | The board's presentation record: approved takes arranged on one page — masthead, blocks of slots, canon footer. Arranged in the **arrange room** (§9), inline on stage 05. |
 | **Lessons** | Standing project-wide rules (Settings on the Production Design page) injected into every prompt. Rejection reasons feed panel-scoped feedback automatically. |
@@ -231,11 +231,9 @@ framing that suits what the panel says. Change either and the camera follows.
 
 Choose **Manual** to set those five yourself. The render then uses your camera,
 and the cinematography still gives the light and mood. **Automatic** goes back,
-and switching between the two loses nothing. On **Panels** the same switch is a
-checkbox called **Override**.
-
-The controls are in **Panel details** and in step 03 of **Panels**. A panel with
-an approved take is frozen.
+and switching between the two loses nothing. The controls are in
+**Panel details**, on Scene Breakdowns and on Panels. A panel with an approved
+take is frozen.
 
 ### The four style anchors, and where their vocabularies come from
 
@@ -339,64 +337,68 @@ panel can be edited again. The others can still be edited and saved. **Unlock & 
 take or board depends on the breakdown. **Delete** in the list removes a
 breakdown with its takes and scene image, and is refused for the same reason.
 
-## 7. Stage 04 — Panels: the judging room
+## 7. Stage 04 — Panels
 
-Pick a locked breakdown; the room has three regions.
+Here you make takes of each panel and choose the one that is the shot. Pick the
+scene at the top; every approved breakdown is there.
 
-**Left rail** — the breakdown block (LOCKED · CAN GENERATE), the panel list with
-latest-take thumbnails and a readiness mark per panel: green dot = approved
-take ready · amber count = takes exist, none approved · red `SIZE` = the
-approved take is too small for its slot · `—` = no takes. Below: the
-DERIVED entry (palette & materials) and the pointer to assembly.
+**The list** shows each panel with its picture and one state:
 
-**Center — the stage.** The panel's question on top (with its allocation %,
-role, and aspect), then the **staged take** at full width. Under it:
+| State | Means |
+|---|---|
+| **No take yet** | Nothing has been made |
+| **To review** | There is a take you have not rejected |
+| **Rejected** | Every take was rejected |
+| **Approved** | One take is the shot |
+| **Not in revision** | This revision left the panel alone. **Add to revision** brings it in, and cannot be undone |
+| **Generating** | A take is being made. You can keep working |
 
-- the status chip, and the primary actions — **Reject** (asks your reason;
-  it is recorded verbatim and carried into this panel's future prompts),
-  **→ Reference** (disabled until the take is approved), and **Approve
-  panel** — deliberately the only amber on the screen.
-- the ghost row — **Repair region**, **Crop → reference** (approved takes
-  only; crops enter the library as approved canon), **→ Light study**
-  (approved only), and **Delete forever** (rejected takes only).
-- warnings, the rejection reason if any, and the model-notes/rewritten
-  prompt under a disclosure.
+**Too small for the board** means the approved take has fewer pixels than its
+place on the board needs. Choose **Make a full-size version**.
 
-**The takes filmstrip** — every take for this panel; rejected ones dim
-(image only) with the reason on hover; click any thumb to stage it. The
-purge button (delete all rejected, forever) lives here.
+**The picture** is the take you are looking at. Click it for full size. The
+takes below it are numbered from the oldest. **Details** shows how a take was
+made: its size, model, references and prompt.
 
-**The generation bench** — model / size / aspect selects, **Preview prompt**
-(the exact compiled prompt, free), **Draft prose** (GPT-5.6 rewrites the
-spec into editable render prose; *Generate from this prose* sends your
-edited text verbatim and archives it with the candidate), and **Generate
-candidate** — deliberately *not* amber; approval keeps that budget. Style
-anchors auto-attach; subject reference groups pre-check when they match the
-panel's required objects; the Courier counter tracks the 14-image limit.
+**The decision** is at the bottom right:
 
-**Right rail — provenance of the staged take.** THIS RENDER (model, pixel
-size, run time, spec hash), ANCHORED TO (the exact references attached),
-COMPILED PROMPT (excerpt, with Full), and CARRIED REJECTIONS — this panel's
-rejected takes and your reasons, i.e. what the next prompt already knows.
+- **Approve** makes this take the shot. If another take was approved, it goes
+  back to review.
+- **Reject** sets it aside. **Undo** brings it back.
+- **What should change?** Write it once, then choose how. **Edit this take**
+  keeps the picture and changes only what you paint over. **New take** makes a
+  new picture.
+- An approved panel is frozen. **Withdraw approval** opens it again.
 
-### Region repair (M7)
+**Your notes** are what you wrote for this panel. Every new take follows them.
+**Edit** changes one or deletes it, and **Stop using** keeps it without sending
+it. After a note on a rejected take, the AI may suggest changes to the panel;
+nothing changes until you choose **Apply**.
 
-**Repair region** opens the take full-screen: paint over the area to fix,
-describe the change, and pick the engine. **Either way, only your painted
-region can actually change**: the engine supplies a patch, and the app
-composites it into the original image — every pixel outside your paint is
-carried over from the source bit-identical, so provider re-encoding can
-never add noise to the rest of the frame (this was the confirmed source of
-the white-dot/crackle artifacts). The engines are simply different painters
-for the patch:
+**Change**, next to the model's name, opens **Take settings**: the model, size
+and shape, the references to match, the color palette and the prompt. Click a
+reference to turn it on or off, and the number under it to choose its pictures.
+The prompt is written from the panel. If you edit it, the edit is used for the
+next take only, unless you choose **Keep it for this panel**. A kept prompt no
+longer follows changes to the panel.
 
-- **GPT Image 2 — masked patch**: paints from a true mask.
-- **Gemini — guided patch**: paints from a magenta-highlighted guide copy —
-  a different hand when one engine keeps failing on a detail.
+**More** holds the rest: **Make a full-size version**, **Save as a reference**,
+**Crop part of it as a reference**, **Try other lighting**, and deleting
+rejected takes. A reference, a crop or other lighting needs an approved take.
 
-The result is a **new take** in the strip (`kind: repair`); the original is
-untouched. Subject identities mentioned in your instruction are injected
-into the repair prompt automatically.
+**Edit panel** opens Panel details, the same page as on Scene Breakdowns.
+**Add panel** adds one.
+
+### Edit part of a take
+
+Choose **Edit this take**, paint over what should change, and say what you want
+there. **Only the painted part changes.** The AI model paints a patch, and the
+app puts just that patch into your picture, so everything else stays exactly as
+it was. **Whole picture** paints all of it, for a change to the light or mood.
+The result is a new take, and the one you edited is kept.
+
+GPT Image 2 and Gemini can edit. If one keeps missing a detail, choose the other
+in Take settings and try again.
 
 ## 8. Stage 05 — Boards: assembly
 
@@ -430,9 +432,9 @@ judge it like any take; approve it, then **→ Reference** promotes it as a
 `SCENE_REFERENCE` and future renders anchor to it. That is how consistency
 tightens over time without drifting.
 
-**Derived panels** (from the judging room's rail): **Derive palette** —
+**Made from approved panels** (at the end of the list on Panels): **Palette** —
 dominant colors *measured* from the approved panels' pixels, no AI, zero
-drift; **Derive materials** — a generated close-up strip whose only allowed
+drift; **Materials** — a generated close-up strip whose only allowed
 sources are the board's own approved panels. Both land as candidates; both
 can join the board as a bottom strip.
 
@@ -508,7 +510,7 @@ structure commits whole; the server maps it to stored geometry).
 **The export gate** — one list, every kind of unready stated before a
 pixel is spent: `SLOT_PIXELS` (a take short of the pixels its size
 needs — regenerate larger or crop less), `SLOT_APPROVAL` (a placed take
-lost its approval — approve it again on the workbench), `TYPE_FLOOR`
+lost its approval — approve it again on Panels), `TYPE_FLOOR`
 (type would set under the medium's floor). While anything is listed,
 export is disabled and the gate below the board states every item.
 **Export PNG** and **Export PDF** are the two doors.
@@ -623,10 +625,10 @@ The command-line validators in `scripts/` are the same code the app calls.
 (02) → draft and lock the first breakdown (03) → generate and judge (04) →
 assemble (05) → approve the board and promote it to a reference.
 
-**Fight a wrong detail** (e.g. the GT40) — Reject with a *specific* reason
-(it feeds the next prompt) → attach tighter geometry references →
-regenerate; if the frame is right but the detail is wrong, **Repair region**
-and try the other engine when one keeps failing → the winning take gets
+**Fight a wrong detail** (e.g. the GT40) — Reject, and write a *specific* note
+(every new take follows it) → attach tighter geometry references →
+regenerate; if the frame is right but the detail is wrong, **Edit this take**
+and try the other model when one keeps failing → the winning take gets
 approved and its crop harvested as a reference so the fight never repeats.
 
 **New screenplay draft** — Upload on 01; read the toast; review any broken
@@ -639,7 +641,7 @@ each engine, compare in the filmstrip; every take records its model.
 (05) → swap, crop and resize takes in the arrange room until the page
 reads right → Export PNG for screens, Export PDF for the meeting.
 
-**Lighting study** — Approve a panel → **→ Light study** → a geometry-locked
+**Lighting study** — Approve a panel → **More** → **Try other lighting** → a geometry-locked
 draft breakdown appears on 03 with one panel per approved atmosphere → trim,
 lock, generate. Same place, same camera — only the light changes.
 

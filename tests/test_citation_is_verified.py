@@ -8,7 +8,7 @@ line exists in a document the server is holding, and nothing opened it.
 The incentive ran backwards, because classifying strongly was the route to
 a row that needed no human.
 
-Three routes wrote such rows:
+Three routes wrote such rows (the third is gone, 2026-12-28):
 
 - `autofill._coerce` — the PRIMARY one. Every evidence row of every
   breakdown, with the model's chosen class, status and source.
@@ -172,62 +172,6 @@ class TheNarrativeDraftRoute(unittest.TestCase):
         self.assertEqual(out["evidence_ledger"][0]["status"], "HOLD")
 
 
-class TheHandWrittenRoute(unittest.TestCase):
-    """F6 — store.amend_panel_objects, added 2026-08-17."""
-
-    def setUp(self):
-        from app import insights, paths
-        self.tmp = tempfile.TemporaryDirectory()
-        home = Path(self.tmp.name)
-        self._old = {k: getattr(paths, k)
-                     for k in ("SPECS_DIR", "SPEC_LOCKS", "APPROVAL_LOG")}
-        (home / "specs").mkdir(parents=True)
-        (home / "state").mkdir(parents=True)
-        paths.SPECS_DIR = home / "specs"
-        paths.SPEC_LOCKS = home / "specs" / "locks.json"
-        paths.APPROVAL_LOG = home / "state" / "approval_log.md"
-        (paths.SPECS_DIR / "T_V001.json").write_text(json.dumps({
-            "specification_id": "T_V001", "subject": "t",
-            "mode": "CANON_EXTRACTION", "board_type": "SCENE",
-            "panels": [{"id": "P01", "title": "t", "purpose": "p",
-                        "required_objects": []}],
-            "evidence_ledger": [],
-        }), encoding="utf-8")
-        self.real = insights.screenplay_text
-        insights.screenplay_text = lambda: SCREENPLAY
-
-    def tearDown(self):
-        from app import insights, paths
-        insights.screenplay_text = self.real
-        for k, v in self._old.items():
-            setattr(paths, k, v)
-        self.tmp.cleanup()
-
-    def _row(self):
-        from app import store
-        return store.get_spec("T_V001")["evidence_ledger"][-1]
-
-    def test_a_real_quote_files_script_explicit(self):
-        from app import store
-        r = store.amend_panel_objects("T_V001", "P01", add=[
-            {"object": "airlock hatch", "quote": "Behind him - an airlock hatch."}])
-        self.assertEqual(r["unverified_citations"], [])
-        self.assertEqual(self._row()["evidence_class"], "SCRIPT_EXPLICIT")
-
-    def test_a_fabricated_quote_files_user_directed_not_script_explicit(self):
-        """The user asked for the object, so their direction stands — only
-        the citation was false."""
-        from app import store
-        r = store.amend_panel_objects("T_V001", "P01", add=[
-            {"object": "a shrine of welded scrap", "quote": ABSENT}])
-        self.assertEqual(r["unverified_citations"], ["a shrine of welded scrap"])
-        row = self._row()
-        self.assertEqual(row["evidence_class"], "USER_DIRECTED")
-        self.assertEqual(row["source"], "User direction")
-        self.assertEqual(row["quote"], "")
-        self.assertIn("a shrine of welded scrap", r["added"])
-
-
 class TheScanRoute(unittest.TestCase):
     """F6's second half — an anchor miss must not produce a citation."""
 
@@ -270,9 +214,8 @@ class TheStandingNetSeesThemNow(unittest.TestCase):
         """One question, one implementation — the whole point of F21's fix."""
         src = (ROOT / "app/insights.py").read_text(encoding="utf-8")
         self.assertEqual(src.count("def quote_is_in_screenplay"), 1)
-        for mod in ("app/autofill.py", "app/store.py"):
-            body = (ROOT / mod).read_text(encoding="utf-8")
-            self.assertIn("quote_is_in_screenplay", body, mod)
+        body = (ROOT / "app/autofill.py").read_text(encoding="utf-8")
+        self.assertIn("quote_is_in_screenplay", body)
 
 
 if __name__ == "__main__":

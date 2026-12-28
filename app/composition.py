@@ -89,7 +89,7 @@ Return ONLY JSON:
 {{"findings": [{{"axis": "SUBJECT_PROMINENCE|ANGLE|ACTION_COVERAGE|COMPOSITION",
    "severity": "WARN|NOTE", "note": "...", "suggestion": "..."}}],
  "suggested_camera": {{"scale": "...", "camera_angle": "..."}},
- "purpose_amendment": ""}}
+ "purpose_amendment": "one sentence to ADD to the panel's description, or empty"}}
 """
 
 

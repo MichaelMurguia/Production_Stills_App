@@ -128,8 +128,8 @@ options need an OpenAI key in Settings. Caveat: OpenAI flags output above
 
 **Draft prose** (next to Preview prompt) has GPT-5.6 rewrite the compiled spec
 into render prose *without* generating an image. Review and edit the text, then
-**Generate from this prose** — the edited text goes to whichever model is
-selected, verbatim. The candidate archives both the canonical compiled spec
+**Generate take** — the edited text goes to whichever model is
+selected, verbatim, with your notes for the panel added. The candidate archives both the canonical compiled spec
 prompt and your exact edited render prompt (`prompt_source: "edited"`), so every
 board is reproducible: same prose + same references + same model = same recipe.
 
@@ -143,9 +143,8 @@ canon; reject it first if you truly mean to destroy it.
 
 ### Deleting rejected candidates
 
-Rejected candidate cards have a **Delete forever** button, and when a board has
-any rejected candidates a **Delete all rejected** button appears at the top of
-the takes filmstrip in the judging room. Deletion is permanent (image + record removed from disk) and
+On Panels, **More** has **Delete this take** for a rejected take, and **Delete all
+rejected takes** for that panel. No other panel's takes are touched. Deletion is permanent (image + record removed from disk) and
 only allowed for REJECTED candidates — reject first, then delete. Each deletion
 is logged to `project_state/rejection_history.md`, and rejection reasons stay in
 the lessons-learned list, so the institutional memory outlives the file.
@@ -159,7 +158,7 @@ Every spec has a **board type** governing slugline discipline:
   **time of day chosen per panel** (a select on each panel card).
 - **ASSET** — prop / vehicle / character. No slugline; panels get neutral,
   even subject presentation.
-- **LIGHTING_STUDY** — derived: use **→ Light study** on any approved panel.
+- **LIGHTING_STUDY** — derived: use **More**, then **Try other lighting**, on any approved panel.
   The panel is promoted to a `LOCATION_GEOMETRY` anchor (scope: geometry and
   composition only, never lighting) and a draft board is created with one
   panel per approved atmosphere from the Bible's Lighting Language. Same
@@ -171,15 +170,15 @@ DUSK`) that explicitly OVERRIDES the hour/hue of any attached style image.
 Time-of-day fields offer screenplay times (DAWN…NIGHT) plus the Bible's
 approved atmosphere studies.
 
-### Derived panels & harvesting
+### Palette, materials and crops
 
-- **Derive palette** (judging room rail → DERIVED): dominant colors sampled straight
+- **Palette** (end of the list on Panels): dominant colors sampled straight
   from the board's approved panels' pixels — a measurement, not a generation;
   zero drift by construction. Lands as a PALETTE candidate for approval.
-- **Derive materials**: a generated close-up materials strip whose only allowed
+- **Materials**: a generated close-up materials strip whose only allowed
   sources are the board's own approved panels (attached as `MATERIAL_SOURCE`) —
   this cabin's timber, not generic timber. Lands as a MATERIALS candidate.
-- **✂ Crop** (any approved candidate or reference): drag-select a region — e.g.
+- **Crop part of it as a reference** (any approved take, or a crop of a reference): drag-select a region — e.g.
   one cell of the master board — and it becomes a new approved reference with
   its own narrow role. Harvest cells; never attach whole boards as content.
 

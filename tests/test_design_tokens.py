@@ -299,9 +299,6 @@ class TokenContractTests(unittest.TestCase):
                           ["color: var(--ink-faint)",
                            "border-left: 2px solid var(--hold)"])
 
-    def test_stated_zero_state(self):
-        self.assert_decls(".nomatch", ["border: 1px solid var(--bad)"])
-
     # -- the amber budget's known former leaks stay plugged ----------------
 
     def test_canonization_pass_rulings_hold(self):
@@ -390,42 +387,6 @@ class TokenContractTests(unittest.TestCase):
     def test_the_sheets_table_is_labelled(self):
         self.assert_decls(".spec-table thead th", [
             "background: var(--field)", "font-family: var(--mono)"])
-
-    def test_take_bar_is_one_verdict_and_two_lists(self):
-        """17a, superseding T2's one-grammar row and 14a's peer cluster:
-        the code is not the authority on hierarchy — the decision is. One
-        filled-amber verdict; USE and DERIVE as Courier-kickered lists of
-        text acts; Reject --bad on hover only; wrap stays the last resort
-        behind the DERIVE fold."""
-        b = block(".act-bar")
-        self.assertIn("flex-wrap: wrap", b)
-        self.assertNotIn("overflow-x: auto", b)
-        self.assertNotIn(".act-bar .ghost", CSS,
-                         "the ghost-peer grammar is superseded")
-        self.assertNotIn("border: 1px solid var(--ok)", CSS.split(".act-bar")[1]
-                         if ".act-bar" in CSS else CSS,
-                         "Approve is the amber verdict, not a green peer")
-        self.assert_decls(".act-kicker", [
-            "font-family: var(--mono)", "color: var(--ink-faint)"])
-        self.assert_decls(".act-dim", ["color: var(--ink-dim)"])
-        self.assert_decls(".act-reject:hover", ["color: var(--ink-faint)"])
-        self.assert_decls(".act-use, .act-derive, .act-right",
-                          ["border-left: 1px solid var(--line)"])
-        self.assert_decls(".act-spacer", ["flex: 1"])
-        for sel in (".act-bar", ".act-zone", ".act-kicker", ".act-derive-menu"):
-            self.assertNotIn("border-radius", block(sel), sel)
-        # the fold renders ⋯ only when collapsed
-        self.assert_decls(".act-more", ["display: none"])
-        self.assert_decls(".derive-collapsed .act-more", ["display: inline"])
-
-    def test_take_tags_ride_the_image(self):
-        self.assert_decls(".stage-shot", ["position: relative"])
-        self.assert_decls(".shot-tag", [
-            "position: absolute", "background: rgba(11, 12, 14, .82)",
-            "border: 1px solid var(--line)", "font-family: var(--mono)"])
-        self.assert_decls(".shot-tag-state", ["top: 10px", "left: 10px"])
-        # Corrected mock 14a: identity rides the TOP right, opposite state.
-        self.assert_decls(".shot-tag-id", ["right: 10px", "top: 10px"])
 
     def test_hidden_always_wins(self):
         """A hiding utility that a component can out-order is not a
@@ -830,33 +791,10 @@ class HarnessAuditTests(unittest.TestCase):
         for d in decls:
             self.assertIn(d, b, f"{sel}: missing '{d}'")
 
-    def test_a_record_has_no_status_colour(self):
-        """U1: the carried-notes rail is history, not failure — no --bad
-        anywhere in the block; ids Courier dim, the person's sentence
-        Archivo ink as typed, status lines Courier faint."""
-        self.assertNotIn("--bad", block(".carried"))
-        self.assert_decls(".carried-id", [
-            "font-family: var(--mono)", "color: var(--ink-dim)"])
-        self.assert_decls(".carried-note", [
-            "font-family: var(--sans)", "color: var(--ink)"])
-        self.assert_decls(".carried-state", [
-            "font-family: var(--mono)", "color: var(--ink-faint)"])
-
-    def test_a_stopped_note_is_not_struck_through(self):
-        self.assertNotIn("line-through", block(".carried.retired .carried-note"))
-
     def test_verbs_never_wrap(self):
         """U4/U5: a verb that wraps is not a verb any more."""
         self.assert_decls("button.ghost, a.ghost", ["white-space: nowrap"])
         self.assert_decls(".text-act", ["white-space: nowrap"])
-
-    def test_camera_row_is_a_grid_that_never_orphans(self):
-        """U6/R6: five peers break 3+2, never 4+1."""
-        self.assert_decls(".cam-row", [
-            "display: grid",
-            "grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))"])
-        self.assertIn("repeat(3, minmax(150px, 1fr))", CSS,
-                      "the forced 3-column break below ~1000px")
 
 
 class TourContrast(unittest.TestCase):
@@ -977,35 +915,6 @@ class TheFramingFieldAndTag(unittest.TestCase):
     hiding the optics that are the entire reason the control exists.
     """
 
-    def test_the_framing_field_spans_the_row_and_can_shrink(self):
-        """`min-width: 0` on the ITEM, not only the select. A grid item's
-        automatic minimum is its min-content width, and a select's
-        min-content is its longest OPTION — so without this the track
-        grows to fit `Threatening / confrontational proximity — 24–32mm,
-        f/2.8–4` and the row overflows the card."""
-        block = CSS.split(".cam-field-wide {")[1].split("}")[0]
-        self.assertIn("grid-column: 1 / -1", block)
-        self.assertIn("min-width: 0", block)
-        sel = CSS.split(".cam-field-wide select {")[1].split("}")[0]
-        self.assertIn("width: 100%", sel)
-
-    def test_the_framing_tag_joins_the_stack_it_belongs_to(self):
-        """Same right edge and the next step up from the grammar tag —
-        they are the same kind of fact and are read together."""
-        block = CSS.split(".shot-tag-framing {")[1].split("}")[0]
-        self.assertIn("right: 10px", block)
-        self.assertIn("bottom: 82px", block)
-        for other, bottom in (("prompt", "58px"), ("grammar", "34px")):
-            seg = CSS.split(f".shot-tag-{other} {{")[1].split("}")[0]
-            self.assertIn(f"bottom: {bottom}", seg)
-
-    def test_it_is_not_amber_and_not_a_verdict(self):
-        """Amber marks the current stage, the one primary action, and
-        focus. What lens a take rode is none of those."""
-        block = CSS.split(".shot-tag-framing {")[1].split("}")[0]
-        self.assertNotIn("--accent", block)
-        self.assertNotIn("--bad", block)
-
     def test_a_ladder_row_states_only_what_landed(self):
         """An unfilled row keeps its em dash in `--ink-faint`; a filled
         one goes `--ink`. A row that printed 0 before its value arrived
@@ -1039,29 +948,6 @@ class TheFramingFieldAndTag(unittest.TestCase):
         rows = CSS.split(".rl-row {")[1].split("}")[0]
         self.assertNotIn("--bad", rows)
         self.assertNotIn("--accent", rows)
-
-    def test_the_framing_note_speaks_prose_not_machine(self):
-        """Rule 2: Courier carries machine data, Archivo carries prose.
-        The note is a sentence, and it sits inside `.cam-field`, whose
-        `> span` rule is the AXIS LABEL — Courier, caps, letterspaced.
-        Correct for the word ANGLE, wrong for a sentence, and it rendered
-        as a machine warning until the voice was reset. The selector has
-        to out-specify that rule, which `.cam-note` alone does not."""
-        self.assertIn(".cam-field > .cam-note {", CSS)
-        block = CSS.split(".cam-field > .cam-note {")[1].split("}")[0]
-        self.assertIn("var(--sans)", block)
-        self.assertIn("text-transform: none", block)
-        self.assertIn("letter-spacing: normal", block)
-
-    def test_the_tag_is_not_a_button(self):
-        """The grammar tag opens a document; a framing is one table row
-        and the tag already states all of it. A control that opens
-        nothing new teaches people not to click."""
-        block = CSS.split(".shot-tag-framing {")[1].split("}")[0]
-        self.assertNotIn("cursor: pointer", block)
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        i = js.index("shot-tag-framing")
-        self.assertIn("<span", js[i - 40:i + 10])
 
 
 class TheNarrowLanguageTiles(unittest.TestCase):

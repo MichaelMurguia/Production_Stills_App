@@ -252,20 +252,6 @@ class AmendPanelCameraTests(unittest.TestCase):
 
 
 class TheThreeSurfacesWireUp(unittest.TestCase):
-    def test_js_defines_the_vocabulary_and_a_reusable_row(self):
-        for c in ("CAMERA_ANGLES", "CAMERA_ORIENTATIONS", "CAMERA_LENSES",
-                  "CAMERA_TILTS", "SHOT_SCALES",
-                  "CAMERA_AXES", "function cameraSelect", "function cameraRow"):
-            self.assertIn(c, JS)
-
-    def test_orientation_wires_through_all_three_surfaces(self):
-        """The axis rides CAMERA_AXES, so every surface renders it; the
-        reader returns it; the defaults card keeps it clearable via the
-        per-axis unset label (that card renders with no blank option)."""
-        self.assertIn('["SIDE", "Side — profile"]', JS)
-        self.assertIn('key: "camera_orientation"', JS)
-        self.assertIn('unset: "— free —"', JS)
-        self.assertIn('camera_orientation: val("orient")', JS)
 
     def test_sheet_editor_row_and_serialize(self):
         sheet = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
@@ -273,12 +259,6 @@ class TheThreeSurfacesWireUp(unittest.TestCase):
         # custom focal length is stored as "28MM", never as "CUSTOM".
         self.assertIn("CAMERA_AXES.map(a =>", sheet)
         self.assertIn("p.camera_lens = t.value.trim() ? `${t.value.trim()}MM`", sheet)
-
-    def test_lens_is_focal_lengths_with_a_custom_option(self):
-        self.assertIn('["24MM", "24mm"]', JS)
-        self.assertIn('["135MM", "135mm"]', JS)
-        self.assertIn("Custom", JS)
-        self.assertIn("-lens-mm", JS)          # the custom focal-length input
 
     def test_shot_list_has_the_new_types(self):
         for s in ('["AERIAL", "Aerial"]', '["MACRO", "Macro"]', '["MICRO", "Micro"]'):
@@ -331,78 +311,6 @@ class TheThreeSurfacesWireUp(unittest.TestCase):
                       (ROOT / "app/main.py").read_text(encoding="utf-8"))
         self.assertNotIn("loadCameraDefault", JS)
 
-    def test_workbench_states_then_opens_then_freezes(self):
-        """Canon pass R7 (2026-08-10, mock au-wb-camera): the workbench
-        judges takes, so the camera in force is ONE Courier line with the
-        verb beside it; the selects open on ask; an approved take freezes
-        the act with the condition in its title."""
-        self.assertIn('cameraRow("cam"', JS)
-        self.assertIn("/panels/${p.id}/camera", JS)
-        # The verb now lives on the step's shared right edge (§1.4), which
-        # is authored before the body — so the window starts at the step.
-        i = JS.index('n: "03", id: "camera"')
-        block = JS[i:i + 3200]
-        self.assertIn("cam-stated", block)
-        self.assertIn("Change camera", block)
-        self.assertIn("Frozen by an approved take", block)
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The JOURNALED line
-        # under the camera editor was explanation.
-        self.assertNotIn('NEVER "CUSTOM"', block)
-        self.assertNotIn("NEXT TAKE PAINTS FROM THESE", block)
-        self.assertIn("Save camera", block)
-
-
-class ChangeCameraIsActuallyWired(unittest.TestCase):
-    """User-hit 2026-08-22: "on the panels screen there is the option to
-    Change camera but if you click it, nothing happens."
-
-    Nothing was bound to it. `seqStep` renders `verbs` inside the step's
-    HEAD and `body` beneath, so the button is a SIBLING of `.cam-inline`
-    and never a descendant — and both lookups scoped the query to
-    `.cam-inline`. `$()` returned null, the `if (openBtn ...)` guard
-    swallowed it, and the button sat there inert. The guard is what made
-    it silent: a missing element read as a disabled one."""
-
-    def test_the_button_is_rendered_in_the_steps_verbs(self):
-        i = JS.index('step({ n: "03", id: "camera"')
-        seg = JS[i:i + 900]
-        v, b = seg.index("verbs:"), seg.index("body:")
-        self.assertLess(v, b, "verbs come first in the step call")
-        self.assertIn('data-f="cam-open"', seg[v:b])
-        self.assertNotIn('data-f="cam-open"', seg[b:])
-
-    def test_the_editor_it_opens_is_inside_the_body(self):
-        """The two halves of the same step — which is exactly why one
-        scope cannot find both."""
-        i = JS.index('step({ n: "03", id: "camera"')
-        seg = JS[i:i + 1800]
-        b = seg.index("body:")
-        self.assertIn('data-f="cam-editor"', seg[b:])
-        self.assertIn('data-f="cam-inline"', seg[b:])
-
-    def test_both_lookups_scope_to_the_card(self):
-        """Not to cam-inline. The second one silently disabled the
-        composition check's Apply suggested camera as well, because
-        canApply needs the button it could not find."""
-        self.assertEqual(JS.count('$("[data-f=cam-open]", card)'), 2)
-        self.assertNotIn('$("[data-f=cam-open]", camInline)', JS)
-        self.assertNotIn('$("[data-f=cam-open]", camInl)', JS)
-
-    def test_opening_reveals_the_editor_and_hides_the_stated_line(self):
-        i = JS.index('const openBtn = $("[data-f=cam-open]", card);')
-        seg = JS[i:i + 400]
-        self.assertIn('editor.classList.remove("hidden")', seg)
-        self.assertIn('$(".cam-stated", camInline).classList.add("hidden")', seg)
-
-    def test_a_frozen_panel_still_refuses_to_open(self):
-        """The disabled state is the one case where nothing happening is
-        correct, and it states why in its title."""
-        i = JS.index('data-f="cam-open"')
-        seg = JS[i:i + 400]
-        self.assertIn("frozen ?", seg)
-        self.assertIn("Frozen by an approved take", seg)
-        self.assertIn("if (openBtn && !openBtn.disabled)", JS)
-
 
 class TheInheritLabelNamesTheRightPlace(unittest.TestCase):
     """User-caught 2026-08-16: "what does 'from Bible' mean on per panel
@@ -410,16 +318,6 @@ class TheInheritLabelNamesTheRightPlace(unittest.TestCase):
     camera grammar in data/camera_defaults.json, set on the Cinematography
     anchor in Production Design. The Art Direction Bible has never held
     it, so the label sent anyone who read it to the wrong document."""
-
-    def test_the_blank_option_names_what_it_inherits(self):
-        # only the comment explaining the rename may still say it
-        self.assertEqual(JS.lower().count("from bible"), 2)
-        self.assertNotIn('"— from bible —"', JS)
-        self.assertIn('"— production default —"', JS)
-
-    def test_the_step_meta_says_it_too(self):
-        """Only a camera set by hand is marked; the rest follows the framing."""
-        self.assertIn('meta: cam.override ? "OVERRIDE" : ""', JS)
 
     def test_the_default_really_does_live_there(self):
         st = (ROOT / "app/store.py").read_text(encoding="utf-8")

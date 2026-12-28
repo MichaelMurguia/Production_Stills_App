@@ -181,32 +181,6 @@ class TheAnchorPicksTheRightScene(unittest.TestCase):
 
 
 class TheUiOffersIt(unittest.TestCase):
-    def test_it_sits_beside_the_brief(self):
-        """User 2026-08-17: "It should be a button next to the purpose
-        field on the right." It began beside Required objects, which framed
-        it as an object scan."""
-        i = JS.index('${step({ n: "01", id: "brief", label: "BRIEF"')
-        seg = JS[i:i + 900]
-        self.assertIn('data-f="scan-scene"', seg)
-        self.assertIn("Refine with AI", seg)
-
-    def test_it_is_not_offered_on_a_frozen_panel(self):
-        """Both surfaces gate it — the workbench on `frozen`, the breakdown
-        row on its per-panel `ro`. It proposes changes to what the panel
-        says, which an approved take settles."""
-        i = JS.index('${step({ n: "01", id: "brief", label: "BRIEF"')
-        self.assertIn('${frozen ? "disabled" : ""}', JS[i:i + 900])
-        j = SHEET.index('data-f="tell">Refine with AI')
-        self.assertIn('ro || isNew ? ""', SHEET[j - 80:j])
-
-    def test_the_breakdown_row_offers_it_beside_purpose_too(self):
-        """It began beside Required objects on both surfaces, which framed
-        it as an object scan; the user asked for "next to the purpose
-        field on the right"."""
-        self.assertEqual(JS.count(">Refine with AI<"), 1)
-        j = SHEET.index('<h2 class="pn-h">Description</h2>')
-        self.assertIn("Refine with AI", SHEET[j:j + 200])
-        self.assertIn("scanScreenplayDialog({ specId: b.id, panelId: pid", SHEET)
 
     def test_the_modal_says_what_actually_happens(self):
         """Worded by the Panel details design, 2026-12-28."""
@@ -239,22 +213,11 @@ class TheUiOffersIt(unittest.TestCase):
         self.assertIn("Suggested description", JS)
         self.assertIn("await acceptBrief(r.brief)", JS)
 
-    def test_the_brief_goes_through_the_journaled_endpoint(self):
-        """Same path as the workbench's own Edit brief — journaled, lock
-        re-stamped, refused on an approved take."""
-        self.assertIn("/purpose`", JS)
-
     def test_nothing_changes_until_a_proposal_is_accepted(self):
         i = JS.index("function scanScreenplayDialog")
         seg = JS[i:i + 6500]
         self.assertIn("const added = await accept(b.dataset.add, b.dataset.quote", seg)
         self.assertIn("for you to accept or skip", seg)
-
-    def test_the_quote_travels_with_the_object(self):
-        self.assertIn('data-quote="${esc(f.quote)}"', JS)
-        self.assertIn('json: { add: [{ object: obj, quote: quote || "" }] }', JS)
-        self.assertIn('"evidence_class": "SCRIPT_EXPLICIT" if quote else "USER_DIRECTED"',
-                      STORE)
 
     def test_an_unproven_script_claim_is_reported_not_hidden(self):
         self.assertIn("CLAIMED THE SCRIPT AND COULD NOT SHOW IT", JS)

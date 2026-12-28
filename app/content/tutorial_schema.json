@@ -189,9 +189,9 @@
     { "name": "specs.table", "selector": "#spec-table",
       "label": "Stage 03 — the breakdown list" },
 
-    { "name": "boards.picker", "selector": "#board-spec",
+    { "name": "boards.picker", "selector": ".pp-scene",
       "label": "Stage 04 — breakdown picker" },
-    { "name": "boards.panels", "selector": "#board-panels",
+    { "name": "boards.panels", "selector": "#panels-page",
       "label": "Stage 04 — the panels workbench" },
 
     { "name": "assembly.picker", "selector": "#asm-spec",

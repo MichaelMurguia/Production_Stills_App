@@ -55,8 +55,6 @@ class TheRedrawnScreens(unittest.TestCase):
         rule for that control's state. The Derive menu had no button and a
         chosen chip looked unchosen. Each state is said again in sb.css."""
         for sel, prop in {
-                ".sb .derive-collapsed .act-more": "display",
-                ".sb .ids-open .ref-ids": "display",
                 ".sb nav.tools button.active": "border-bottom-color",
                 ".sb .vchip.on": "background",
                 ".sb .vchip.set": "background",

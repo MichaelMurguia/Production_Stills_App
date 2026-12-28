@@ -244,21 +244,5 @@ class IntakeApiTests(unittest.TestCase):
             json={"provider": "palantir"}).status_code, 422)
 
 
-class UiWiringTests(unittest.TestCase):
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-
-    def test_reject_triggers_a_proposal_and_the_rail_shows_it(self):
-        self.assertIn("proposeCorrections(specId, c.candidate_id, refresh)",
-                      self.JS)
-        self.assertIn("PROPOSED STRUCTURE — FROM THIS REJECTION", self.JS)
-        self.assertIn("data-apply-intake", self.JS)
-        self.assertIn("data-dismiss-intake", self.JS)
-
-    def test_the_acts_stay_text_acts(self):
-        i = self.JS.index("data-apply-intake=")
-        self.assertIn("text-act", self.JS[i - 200:i + 200],
-                      "apply/dismiss are ghosts — Generate keeps primacy")
-
-
 if __name__ == "__main__":
     unittest.main()

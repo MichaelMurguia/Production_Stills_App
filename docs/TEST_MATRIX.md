@@ -24,17 +24,17 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3145 tests** across 172 files.
+**2964 tests** across 172 files.
 
 
-## Product app — 2871 tests in 150 files
+## Product app — 2690 tests in 150 files
 
 | File | Tests | What it holds |
 |---|---:|---|
 | `test_a_pass_does_not_outlive_its_key.py` | 9 | A stored test result must not outlive the credential it tested. |
 | `test_a_read_names_the_draft_it_read.py` | 16 | A read names the draft it read, and a stage does not retract itself. |
 | `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
-| `test_add_panel.py` | 8 | Add a panel from the panels workbench (user 2026-08-09). |
+| `test_add_panel.py` | 5 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
 | `test_anchor_consolidation.py` | 127 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
@@ -48,44 +48,43 @@ temp home and external services are faked.
 | `test_bible.py` | 5 | Bible section model: every non-system ## section is a design language, environments ride the level-3 container, and render_context injects in the docu |
 | `test_bible_editor.py` | 26 | The Art Direction Bible panel: one button, at the top, four verbs. |
 | `test_bible_reader.py` | 28 | The Bible is written as markdown and read as a document. |
-| `test_bible_selection.py` | 22 | R1 — selection, not truncation. |
+| `test_bible_selection.py` | 19 | R1 — selection, not truncation. |
 | `test_bible_self_check.py` | 23 | R2 — does the Art Direction Bible agree with itself? |
 | `test_breakdown_page.py` | 17 | One open breakdown: what each save sends, and what is refused. |
-| `test_brief_amend.py` | 9 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
-| `test_camera.py` | 37 | Camera & composition language (user 2026-08-09). |
+| `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
+| `test_camera.py` | 26 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
 | `test_canon_2026_08_07.py` | 20 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
 | `test_cast_is_a_row_and_a_screen.py` | 21 | Step 03 is a row on the stage, and the cast is a screen. |
 | `test_cast_screen.py` | 18 | The cast screen — a roster, and a detail that is a screen. |
 | `test_casting_urls_and_plates.py` | 25 | Five reports from one session (user, 2026-10-17). |
-| `test_cinematography_grammar.py` | 39 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
-| `test_citation_is_verified.py` | 18 | No route may file SCRIPT_EXPLICIT for a line the screenplay does not contain. |
-| `test_composition.py` | 15 | Scene composition check (2026-08-13). |
+| `test_cinematography_grammar.py` | 38 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
+| `test_citation_is_verified.py` | 16 | No route may file SCRIPT_EXPLICIT for a line the screenplay does not contain. |
+| `test_composition.py` | 13 | Scene composition check (2026-08-13). |
 | `test_concurrent_generation.py` | 1 | Two panels rendered simultaneously must be two separate prompts. |
 | `test_connectors.py` | 19 | Connector registry, state derivation, filters, enable rules (N1) — all against a temp install home; no network anywhere in this file. |
 | `test_consolidate_revisions.py` | 29 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
-| `test_correction_intake.py` | 14 | Correction intake (2026-08-13): a rejection becomes structure. |
+| `test_correction_intake.py` | 12 | Correction intake (2026-08-13): a rejection becomes structure. |
 | `test_credential_blocker.py` | 67 | A missing credential is a blocker (user ruling 2026-08-18). |
 | `test_credentials_stay_put.py` | 19 | A pasted API key must not leave the machine it was pasted on. |
 | `test_debug_tools.py` | 8 | Debug tools (user request 2026-08-03): the mock engine — the whole pipeline scan → bible → breakdown → panels → board on static content, zero model ca |
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 18 | Every design-language card gets a thumbnail — rendered by the pipeline. |
-| `test_design_tokens.py` | 93 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 82 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
-| `test_engine_sends_plates.py` | 12 | Which engines put the reference IMAGES in front of the image model. |
+| `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
 | `test_file_pickers.py` | 4 | Programmatic file pickers must be attached to the document. |
 | `test_first_pass_is_the_pipeline.py` | 16 | The first pass is the product's pipeline, under the real Bible. |
-| `test_first_user_test_stop1.py` | 36 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
-| `test_first_user_test_stop2.py` | 39 | Stop 2: the panel renders what the panel says. |
-| `test_first_user_test_stop4.py` | 26 | Stop 4: the app fills it in, and says so. |
-| `test_framing_selection.py` | 19 | A3 — the pass that read the scene names the shot. |
+| `test_first_user_test_stop1.py` | 28 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
+| `test_first_user_test_stop2.py` | 37 | Stop 2: the panel renders what the panel says. |
+| `test_first_user_test_stop4.py` | 10 | Stop 4: the app fills it in, and says so. |
+| `test_framing_selection.py` | 17 | A3 — the pass that read the scene names the shot. |
 | `test_generate_units.py` | 5 | Engine-facing unit rules: size legality (×16, ≤3840, no upscaling), the ChatGPT-pipeline preset clamp, and deterministic keyword derivation. |
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
 | `test_image_variants.py` | 22 | Display-tier image serving (app.imaging + candidate/reference resolvers). |
 | `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
-| `test_ledger_ui.py` | 10 | Evidence ledger + workbench scope UX (user 2026-08-13) — JS pins. |
 | `test_loc_cap.py` | 20 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
 | `test_location_acts.py` | 27 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |
 | `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
@@ -96,43 +95,45 @@ temp home and external services are faked.
 | `test_narrative_calls_use_the_studios_engine.py` | 3 | Every narrative call with no provider named uses the studio's engine. |
 | `test_no_control_bytes.py` | 2 | No control bytes in source. |
 | `test_no_on_page_explanations.py` | 15 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
-| `test_no_scroll_jump.py` | 7 | Redrawing the panels host must not throw the reader to the top (user 2026-08-16: "when I click on the frames in the strip the page jumps to the top. |
+| `test_no_scroll_jump.py` | 1 | Redrawing the panels host must not throw the reader to the top (user 2026-08-16: "when I click on the frames in the strip the page jumps to the top. |
 | `test_not_a_valid_key.py` | 11 | A key the provider does not recognise reads "That is not a valid key." User-hit 2026-10-04, in the connect-a-key modal: the previous error |
-| `test_object_ref_detach.py` | 22 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
-| `test_object_ref_matching.py` | 11 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
-| `test_one_resolved_manifest.py` | 18 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
-| `test_p1_lifecycle.py` | 13 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
+| `test_object_ref_detach.py` | 16 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
+| `test_object_ref_matching.py` | 9 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
+| `test_one_resolved_manifest.py` | 11 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
+| `test_p1_lifecycle.py` | 12 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
 | `test_palette_distinctness.py` | 25 | Four design languages must not share one palette. |
 | `test_palette_order.py` | 24 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
-| `test_panel_camera.py` | 17 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
+| `test_panel_camera.py` | 14 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
 | `test_panel_details.py` | 8 | Panel details, as redesigned 2026-12-28: one list of what the panel must include, each object with what it rests on. |
-| `test_panel_framing.py` | 26 | A2 — the framing a panel renders at, chosen before the spend. |
+| `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
+| `test_panels_page.py` | 18 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
+| `test_panels_screen.py` | 33 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a new take is sent, and what is never done without asking. |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
-| `test_probe_pair_and_limit.py` | 24 | C6 and C9 — two small rules, both about not being fooled. |
+| `test_probe_pair_and_limit.py` | 23 | C6 and C9 — two small rules, both about not being fooled. |
 | `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
 | `test_production_design_r4.py` | 23 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 24 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
-| `test_prompt_composition.py` | 10 | R1.5 — what a compiled prompt is actually made of. |
-| `test_prompt_download.py` | 5 | The compiled-prompt download (user 2026-08-06). |
-| `test_prompt_edit.py` | 11 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
+| `test_prompt_composition.py` | 7 | R1.5 — what a compiled prompt is actually made of. |
+| `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
+| `test_prompt_edit.py` | 3 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
 | `test_read_progress.py` | 49 | The read, as it happens. |
 | `test_reference_locations.py` | 11 | The screenplay's places reach the Reference library (user 2026-08-08). |
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |
-| `test_rejection_notes.py` | 13 | Rejection notes survive their takes (user ruling 2026-08-13). |
-| `test_render_resilience.py` | 6 | A cut connection must not read as a failed render (user 2026-08-09). |
+| `test_rejection_notes.py` | 9 | Rejection notes survive their takes (user ruling 2026-08-13). |
+| `test_render_resilience.py` | 2 | A cut connection must not read as a failed render (user 2026-08-09). |
 | `test_required_object_refs.py` | 10 | A required object names a subject the way the SCRIPT does (user-caught 2026-08-16: "the script specifically mentions Sal — why would the required obje |
 | `test_rescan_and_questions.py` | 34 | Rescanning swatches, answered design questions, and the hour that wasn't. |
-| `test_revision_scope_ui.py` | 7 | One board across revisions — client wiring pins (2026-08-13). |
+| `test_revision_scope_ui.py` | 6 | One board across revisions — client wiring pins (2026-08-13). |
 | `test_revisions_are_inert.py` | 8 | After consolidation the revision machinery answers nothing. |
-| `test_revisions_board.py` | 32 | One board per creative unit (user model, 2026-08-13). |
-| `test_role_head_legacy.py` | 12 | A titled reference still belongs to its family (user 2026-08-07). |
-| `test_saved_panel_prompt.py` | 23 | A hand-edited prompt can be SAVED onto the panel (user 2026-08-16: "I need to be able to Save the prompt once I edit it — explicit button"). |
+| `test_revisions_board.py` | 34 | One board per creative unit (user model, 2026-08-13). |
+| `test_role_head_legacy.py` | 9 | A titled reference still belongs to its family (user 2026-08-07). |
+| `test_saved_panel_prompt.py` | 9 | A hand-edited prompt can be SAVED onto the panel (user 2026-08-16: "I need to be able to Save the prompt once I edit it — explicit button"). |
 | `test_saved_prompt_follows_art_direction.py` | 12 | Regression, user-hit 2026-08-22 and reproduced end to end. |
 | `test_saved_work_is_protected.py` | 25 | Saved work is never quietly replaced (app/PRODUCT_RULES.md, rule 21). |
 | `test_sb_styles.py` | 7 | sb.css: the styles of the redrawn screens (2026-12-27). |
-| `test_scan_screenplay.py` | 32 | Tell the app anything about a panel; it re-reads the screenplay. |
+| `test_scan_screenplay.py` | 27 | Tell the app anything about a panel; it re-reads the screenplay. |
 | `test_scene_anchor.py` | 14 | Scene anchor regression (user-hit 2026-08-06): a breakdown run for "INT_BRIEFING_ROOM_DAY_V01" drafted the crash site. |
 | `test_scene_images.py` | 17 | The scene card's picture: when it is made, what it is made from, and what can never happen to it (rule 24, rule 25). |
 | `test_scene_library.py` | 12 | Panel details offered the whole library: a character from another film half and a base the scene never visits (user, 2026-12-28). |
@@ -143,15 +144,15 @@ temp home and external services are faked.
 | `test_secrets_at_rest.py` | 30 | Credentials are wrapped on disk, and the app never lies about whether. |
 | `test_sheet.py` | 70 | The sheet grammar (SHEET_SYSTEM_PLAN §12 + tech spec §7, amended by the Lookbook rollback 2026-08-12): the size ladder with the R1 elastic/fixed rulin |
 | `test_stage_one_needs_no_engine.py` | 28 | Uploading a screenplay costs nothing, so it does not wait for a key. |
-| `test_stamp_reports_what_was_sent.py` | 11 | A take's framing badge must describe the text that was SENT. |
+| `test_stamp_reports_what_was_sent.py` | 8 | A take's framing badge must describe the text that was SENT. |
 | `test_step_numbers.py` | 8 | Copy that names a wizard step names the right one. |
-| `test_step_sequence.py` | 59 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
+| `test_step_sequence.py` | 25 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
 | `test_step_sequence_03.py` | 5 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
 | `test_storage_guard.py` | 14 | Disk space is a gate, not a 502 (user 2026-08-07). |
 | `test_story_anchor_examples.py` | 19 | Style anchor examples drawn from the story. |
 | `test_story_references.py` | 13 | References: supporting documents beside the screenplay. |
-| `test_style_anchors.py` | 16 | The four-anchor ruling (2026-08-03): three movie parameters + one board parameter auto-attach, capped per role; board layout is assembly grammar. |
-| `test_style_hedges.py` | 13 | C3 — a style's own hedges, reported to the author who wrote them. |
+| `test_style_anchors.py` | 13 | The four-anchor ruling (2026-08-03): three movie parameters + one board parameter auto-attach, capped per role; board layout is assembly grammar. |
+| `test_style_hedges.py` | 12 | C3 — a style's own hedges, reported to the author who wrote them. |
 | `test_style_libraries.py` | 39 | Three anchors, three documents, one parser. |
 | `test_style_plate_tooling.py` | 11 | The two scripts that stand between a folder of renders and the picker. |
 | `test_stylesheet_parses.py` | 4 | The stylesheet must actually parse. |
@@ -161,7 +162,6 @@ temp home and external services are faked.
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
 | `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
 | `test_tabs_never_lock.py` | 6 | Tabs never lock; an empty one is only empty (rule 22). |
-| `test_take_bar.py` | 20 | The take action bar — one verdict, two lists, no wrap (mock 17a, 2026-08-08; supersedes the 14a comparison contract in this file's own history). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
 | `test_the_anchor_row_shows_what_was_chosen.py` | 42 | The anchor cards wear the look they were set to. |
 | `test_the_character_screen_asks_for_a_verdict.py` | 38 | A character's own screen, and the verdict it asks for. |
@@ -175,8 +175,8 @@ temp home and external services are faked.
 | `test_tutorial_does_not_poll.py` | 9 | An idle tab must not talk to the server. |
 | `test_tutorials.py` | 42 | The tutorial system: content, vocabulary, and the two places it can rot. |
 | `test_vocabulary.py` | 5 | One act, one name. |
-| `test_what_the_take_rendered_from.py` | 9 | C4 — a take can say what it was actually rendered from. |
-| `test_withdraw_approval_ui.py` | 13 | An approved panel can go back to draft WITHOUT being rejected (user 2026-08-16: "I need to be able to put an approved panel back into draft without ha |
+| `test_what_the_take_rendered_from.py` | 1 | C4 — a take can say what it was actually rendered from. |
+| `test_withdraw_approval_ui.py` | 6 | An approved panel can go back to draft WITHOUT being rejected (user 2026-08-16: "I need to be able to put an approved panel back into draft without ha |
 | `test_wizard_merge.py` | 5 | Re-run merge semantics (Gap 5 rulings): confirmed work survives by name, fresh finds arrive PROPOSED, answered questions are never touched. |
 | `test_work_stays_in_its_production.py` | 7 | A request or a build stays in the production it started in. |
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |

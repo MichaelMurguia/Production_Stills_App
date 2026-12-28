@@ -159,7 +159,7 @@ deploy needed) — see `docs/WEBAPP_GUIDE.md`.
   `SCALE:`/`COMPOSITION ROLE:` tail). Per-panel edits between takes go through
   `store.amend_panel_camera` (same lock-restamp/journal/frozen contract as
   `amend_panel_purpose`). Full reference: `docs/CAMERA_AND_COMPOSITION.md`.
-- **Add a panel post-lock**: the panels workbench appends a panel to a locked
+- **Add a panel post-lock**: Panels appends a panel to a locked
   breakdown (`store.add_panel`) — append-only, so nothing upstream of an
   approval changes; it lands as a 0%-allocation work order, the lock
   re-stamps and the add is journaled (same contract as `amend_panel_purpose`).

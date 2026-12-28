@@ -51,7 +51,7 @@ def _write_take(spec_id, cand, panel="P01", status="REJECTED",
     d = paths.BOARDS_DIR / spec_id
     d.mkdir(parents=True, exist_ok=True)
     rec = {"candidate_id": cand, "panel_id": panel, "status": status,
-           "status_reason": reason}
+           "status_reason": reason, "created_at": f"2026-01-01T00:00:{cand[-2:]}+00:00"}
     if retired:
         rec["feedback_retired"] = True
     (d / f"{cand}.json").write_text(json.dumps(rec), encoding="utf-8")
@@ -140,39 +140,6 @@ class NoteLifecycleTests(unittest.TestCase):
         self.assertEqual([i["source"] for i in items],
                          ["CAND-0002", "CAND-0001"], "newest first")
         self.assertEqual([i["archived"] for i in items], [False, True])
-
-
-class UiWiringTests(unittest.TestCase):
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-
-    def test_the_rail_renders_the_carried_list_not_live_records(self):
-        self.assertIn("/carried-feedback", self.JS)
-        self.assertIn("TAKE DELETED, NOTE CARRIES", self.JS)
-
-    def test_the_rail_offers_two_verbs_only(self):
-        """HARNESS_AUDIT R17: Edit + one reversible Stop carrying — never
-        two verbs for one outcome. Hard delete left the rail entirely."""
-        for probe in ("data-fb-edit", "data-retire"):
-            self.assertIn(probe, self.JS)
-        self.assertNotIn("data-fb-delete", self.JS,
-                         "delete is no longer a rail verb")
-        self.assertIn(">Stop carrying</button>", self.JS)
-
-    def test_delete_lives_in_the_edit_modal_and_asks_first(self):
-        """R17: the destructive door sits inside the Edit modal, out of
-        pointer range, and is still a confirmed journaled act."""
-        i = self.JS.index('extraLabel: "Delete forever"')
-        seg = self.JS[i:i + 900]
-        self.assertIn("askConfirm", seg,
-                      "note deletion is an explicit confirmed act")
-        self.assertIn("feedback-delete", seg)
-
-    def test_a_stopped_note_reads_as_state_not_history_paint(self):
-        """U1: a record has no status colour — the stopped state is a
-        stated Courier line, not a struck-through red row."""
-        self.assertIn("NOT CARRIED", self.JS)
-        css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-        self.assertNotIn("text-decoration: line-through", css.split(".carried")[1][:400])
 
 
 if __name__ == "__main__":

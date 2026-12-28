@@ -114,26 +114,5 @@ class AddPanelTests(unittest.TestCase):
             store.add_panel("NOPE_V999", "x", "y")
 
 
-class TheWorkbenchOffersTheAdd(unittest.TestCase):
-    def test_the_button_lives_in_the_panels_header_as_ghost_reuse(self):
-        i = HTML.index('id="board-add-panel"')
-        block = HTML[i - 60:i + 300]
-        self.assertIn("ghost", block, "reuses the sheet editor's + Add panel vocabulary")
-        self.assertIn("+ Add panel", block)
-
-    def test_render_shows_and_wires_the_button(self):
-        i = JS.index('$("#board-add-panel")')
-        block = JS[i:i + 200]
-        self.assertIn("addPanelDialog(specId)", block)
-        self.assertIn("hidden = false", block)
-
-    def test_dialog_posts_to_panels_and_repaints(self):
-        i = JS.index("async function addPanelDialog")
-        block = JS[i:i + 1200]
-        self.assertIn("/panels`", block)
-        self.assertIn('method: "POST"', block)
-        self.assertIn("renderBoardPanels(specId)", block)
-
-
 if __name__ == "__main__":
     unittest.main()

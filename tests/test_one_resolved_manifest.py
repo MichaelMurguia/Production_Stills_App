@@ -73,11 +73,6 @@ class TheServerResolvesTheManifest(unittest.TestCase):
         wrong, so it is the server's to state."""
         self.assertIn('"auto": r.get("id", "") not in set(ref_ids)', resolved_src())
 
-    def test_the_endpoint_exists_and_has_a_caller(self):
-        self.assertIn(
-            '@app.get("/api/specs/{spec_id}/panels/{panel_id}/attachments")', MAIN)
-        self.assertIn("/attachments?refs=", JS)
-
     def test_it_costs_nothing(self):
         """Resolution only — the disk work lives in _reference_image_paths,
         which is why this can answer on every tick."""
@@ -90,38 +85,6 @@ class TheServerResolvesTheManifest(unittest.TestCase):
 
 
 class TheClientStoppedComputingIt(unittest.TestCase):
-    def test_the_cap_is_not_a_client_literal(self):
-        self.assertNotIn("OF 14 ATTACHED", JS)
-        self.assertIn("OF ${m.max} ATTACHED", JS)
-
-    def test_the_count_comes_from_the_server(self):
-        self.assertIn("= ${m.count} OF ${m.max} ATTACHED", JS)
-
-    def test_the_manifest_is_rendered_from_the_response(self):
-        seg = refcount_src()
-        self.assertIn("for (const a of m.attachments)", seg)
-        self.assertNotIn("styleAnchors.length", seg,
-                         "the client's own style tally is gone")
-
-    def test_a_failure_says_so_rather_than_guessing(self):
-        """A guessed manifest is what this replaced."""
-        seg = refcount_src()
-        self.assertIn("COULD NOT RESOLVE THE ATTACHMENTS", seg)
-
-    def test_a_later_tick_wins(self):
-        """It fires on every checkbox, so an out-of-order reply must not
-        paint a stale manifest."""
-        seg = refcount_src()
-        self.assertIn("const seq = ++refCountSeq;", seg)
-        self.assertIn("if (seq !== refCountSeq) return;", seg)
-
-    def test_the_two_role_list_is_gone(self):
-        """`isAutoStyle` had two of the four roles while AUTO_ATTACH_HEADS
-        in the same file had all four."""
-        self.assertIn("const isAutoStyle = r => AUTO_ATTACH_HEADS.includes(roleHead(r.role));",
-                      JS)
-        self.assertNotIn('["BOARD_RENDERING_STYLE", "CINEMATOGRAPHY_STYLE"]\n    .includes',
-                         JS)
 
     def test_the_correct_list_is_still_the_only_one(self):
         self.assertEqual(JS.count("const AUTO_ATTACH_HEADS ="), 1)

@@ -32,7 +32,8 @@ from app import paths, tutorials  # noqa: E402
 JS = (ROOT / "app/static/tutorial.js").read_text(encoding="utf-8")
 HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
 APPJS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-CLIENT = HTML + "\n" + APPJS
+PANELS = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
+CLIENT = HTML + "\n" + APPJS + "\n" + PANELS
 
 
 

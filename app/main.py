@@ -1204,8 +1204,8 @@ def api_approve_spec(spec_id: str) -> dict:
 
 @app.post("/api/specs/{spec_id}/revision-scope")
 def api_upgrade_revision_panel(spec_id: str, body: dict) -> dict:
-    """'Add to revision' — a carried panel joins the draft
-    revision. One-way, journaled."""
+    """'Add to revision' — a carried panel joins the
+    revision, locked or not. One-way, journaled."""
     try:
         return store.upgrade_revision_panel(spec_id,
                                             str(body.get("panel_id", "")))
@@ -1929,6 +1929,8 @@ def api_panel_prompt(spec_id: str, panel_id: str, refs: str = "") -> dict:
         raise HTTPException(422, str(e))
     compiled = generate.compile_panel_prompt(spec, panel, ref_records)
     saved = str(panel.get("prompt_override", "")).strip()
+    if saved:
+        saved = generate.saved_prompt_now(spec, panel)[0]
     # `prompt` is what a render would actually send — the workbench must not
     # have to work that out for itself. `compiled` rides alongside so the
     # editor can offer Revert without a second round trip, and so the state
@@ -1948,22 +1950,6 @@ def api_panel_prompt(spec_id: str, panel_id: str, refs: str = "") -> dict:
             "saved": bool(saved),
             "saved_at": panel.get("prompt_override_at", ""),
             "frozen": bool(store.approved_takes_by_panel(spec_id).get(panel_id))}
-
-
-@app.post("/api/specs/{spec_id}/panels/{panel_id}/objects")
-def api_amend_panel_objects(spec_id: str, panel_id: str, body: dict) -> dict:
-    """Add or drop a panel's required objects between takes. An added
-    object may carry the verbatim screenplay `quote` that produced it, and
-    is then filed SCRIPT_EXPLICIT against it. See store.amend_panel_objects."""
-    try:
-        return store.amend_panel_objects(
-            spec_id, panel_id,
-            add=list(body.get("add") or []),
-            remove=list(body.get("remove") or []))
-    except (KeyError, PermissionError) as e:
-        raise _err(e)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
 
 
 @app.post("/api/specs/{spec_id}/panels/{panel_id}/object-refs")
@@ -2067,7 +2053,8 @@ async def api_generate_panel(spec_id: str, panel_id: str, body: dict) -> dict:
             body.get("image_size", "2K"),
             body.get("aspect_ratio", "16:9"),
             body.get("provider") or generate.preferred_provider(),
-            body.get("render_prompt", ""))
+            body.get("render_prompt", ""), str(body.get("note") or ""),
+            str(body.get("from_candidate") or ""))
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
@@ -2396,14 +2383,6 @@ async def api_link_subject_ref(sid: str, body: dict) -> dict:
         return store.link_subject_ref(sid, ref_id)
     except KeyError as e:
         raise _err(e)
-
-
-@app.post("/api/specs/{spec_id}/candidates/purge-rejected")
-def api_purge_rejected(spec_id: str) -> dict:
-    try:
-        return generate.purge_rejected(spec_id)
-    except generate.GenerationError as e:
-        raise HTTPException(422, str(e))
 
 
 @app.get("/api/specs/{spec_id}/candidates/{cand_id}/image")
@@ -3556,7 +3535,7 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    for own in ("script_viewer", "breakdown"):
+    for own in ("script_viewer", "breakdown", "panels"):
         html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
