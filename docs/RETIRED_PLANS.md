@@ -485,3 +485,7 @@ delta as new instructions.
   `styles-treatment.css`, which were NOT implemented: the README names one
   plan this pass, and the stylesheet sets `--t-scale` back to 1, against
   the user's 2026-09-13 ruling to make everything 20% smaller.
+- `scene-breakdowns-build-bundle.zip` / `scene-breakdowns/` (START_HERE,
+  BUILD_PLAN, RULES, FUNCTIONS, mocks) — implemented 2026-12-28. It holds the
+  full screenplay, so it never goes in the repo or a release: if a folder
+  sync brings it back, delete it.

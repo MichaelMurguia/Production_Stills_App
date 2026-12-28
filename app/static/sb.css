@@ -1374,6 +1374,9 @@ main.sb {
 .sb .act-more {
   display:none;
 }
+.sb .derive-collapsed .act-more {
+  display:inline;
+}
 .sb .act-derive {
   position:relative;
 }
@@ -1922,6 +1925,7 @@ nav#nav.sb button {
 }
 .sb .ref-row {
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   gap:12px;
   font-size:var(--t-body);
@@ -1991,7 +1995,7 @@ nav#nav.sb button {
   flex:none;
 }
 .sb .ref-plates {
-  margin-left:14px;
+  margin-left:auto;
   flex:none;
 }
 .sb .ref-ids {
@@ -1999,6 +2003,12 @@ nav#nav.sb button {
   color:var(--ink-faint);
   letter-spacing:.05em;
   flex:none;
+}
+.sb .ids-open .ref-ids {
+  display:inline;
+  flex:0 1 auto;
+  min-width:0;
+  overflow-wrap:anywhere;
 }
 .sb .ref-off-head {
   display:flex;

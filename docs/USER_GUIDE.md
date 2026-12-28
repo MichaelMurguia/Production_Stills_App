@@ -43,7 +43,7 @@ pipeline:
 > 01 SCREENPLAY → 02 PROD. DESIGN → 03 BREAKDOWNS → 04 PANELS → 05 BOARDS
 
 Later stages are gated on earlier ones: only a saved Bible gives renders
-their language; only a **locked** breakdown can generate panels; a
+their language, and a new breakdown needs one; only a **locked** breakdown can generate panels; a
 board assembles only from **approved** panels. Gates are always shown as
 state (a disabled button with its reason beside it), never sprung as errors.
 
@@ -119,8 +119,7 @@ The root dependency gets its own room.
   lean on inference, and inference is budgeted. Locations already covered by
   a breakdown show its LOCKED/DRAFT chip (with a held-row count when
   evidence blocks the lock); uncovered ones offer **Create breakdown**,
-  which jumps to
-  Breakdowns with the location pre-filled.
+  which opens that scene in Breakdowns.
 - **While the read runs** ("reading the draft"): the read takes minutes,
   and stage 01 now shows it happening. A **scene ladder** lists every
   slugline the local parser found, each bar filling as its scene is read;
@@ -158,7 +157,7 @@ came from — the production or the panel.
 
 **One button runs the Bible**, at the top of the section, and its label is
 always the next thing to do: **Create Art Direction Bible** writes it from
-the anchors, the scan and the cast *and saves it*, so stage 03 unlocks from
+the anchors, the scan and the cast *and saves it*, so stage 03 can make breakdowns after
 that one press. After that it reads **Edit** — which unlocks the text and
 becomes **Save** — and a **Regenerate** button appears beside it. Escape
 discards an edit; saving without changing anything just re-locks. A saved
@@ -284,93 +283,56 @@ Bible is the fix, not regenerating the swatches.
 
 ## 6. Stage 03 — Breakdowns
 
-**Two doors, one section.** *Break it down for me* reads the screenplay;
-*Blank sheet* makes an empty sheet you fill yourself. They are different
-acts, so amber marks the one that does the work.
+**The page is your screenplay.** Every scene heading has a button:
+**Create Breakdown** if the scene has none, **Open** if it does. When one
+place runs across several headings, they can all open the same breakdown.
 
-In the reading door, **What should I get?** is also the search. Type
-`terra` and it lists every Terra Nova place with its scene count, then the
-individual scenes; `terra bridge` narrows to the one. Every word you type
-has to appear somewhere in the heading or its location, in any order.
+**Finding a scene.** Turn pages with the arrows or the page pictures, pick a
+scene from the menu, or type in **Search the script**.
 
-**Picking one leaves the title in the field and nothing else.** The line
-under it says what was saved — `SCENE SAVED · LINE 2857` — and a
-new row appears in the place of *Or paste a section*: **The scene**, with
-`READ EXACTLY — LINE 2857` beside it and the brief the scan will use.
-That brief is a starting point, not a verdict: edit it to ask for
-something narrower and the saved scene stays put.
+**Creating one.** A model reads that scene in the context of the screenplay
+and drafts its panels, required objects and evidence. You can leave the page
+while it works. The breakdown opens when it is ready, and its scene image
+starts by itself. Two headings with the same words make two separate
+breakdowns. Choose the **Mode** first:
 
-**Scan Screenplay** then reads exactly that scene rather than working out
-which scene your words meant. Picking a *location* saves no line — a
-location is several scenes and the board covers all of them — so it says
-`MATCHED BY NAME` instead.
+- `CANON_EXTRACTION`: an official board, with strict evidence.
+- `DESIGN_EXPLORATION`: the screenplay is silent and you want options.
+  Nothing is canon until you approve it.
 
-Two rows stand at the top of the results:
+**One scene card, one card for each panel.** An open breakdown takes the
+place of the list. **Close breakdown** brings the list back.
 
-- **None** — drops the selection. The field empties and *Or paste a
-  section* comes back.
-- **Paste a section** — hands the door over to the paste box and takes
-  the search out of play. Empty the box again to come back.
+**The scene image** shows the whole place. It is made from the scene
+details, the design languages and your answers. It is never a take: it is not
+approved and does not go on a board. If you change the details, the card says
+**Details changed since this image**, and the picture stays until you press
+**Regenerate**. Each image is one paid render. If one fails, the old
+picture stays. **Previous image** swaps back.
 
-They are there because a selection hides the paste row, so the list is the
-only way to reach it once you have chosen something.
+**Scene details** holds the description, the place and time of day, design
+languages, atmosphere, forbidden elements, lessons and open questions.
 
-Typing over the title drops the saved scene, and the brief with it: the
-title is the reference, and typing means you are searching again. If you
-replace the screenplay after picking, the scan says so and asks you to
-search again rather than reading whatever now sits at that line. If
-nothing matches what you typed, nothing is said — it is a perfectly good
-brief, and Scan Screenplay reads the screenplay for it the old way.
+**Panel details** holds one panel: its purpose, camera, light, required and
+forbidden objects, share of the board, and its evidence.
 
-**Or paste a section** is the alternative, not an addition: filling one
-makes the other unavailable, because a pasted section *replaces* the
-screenplay rather than adding to it. The submit says which one it is about
-to do, and a selection takes that row's place entirely. **Panels to include** names them one per line, or leave it empty
-and the content decides.
+**Nothing changes until you press Save.** If you close with unsaved
+changes, you are asked first. If the breakdown was changed somewhere else in
+the meantime, your save is refused and what you typed stays on screen.
 
-**Drafting.** Describe the board ("Charlie's cabin — the workshop scenes
-with the GT40") and **Run breakdown**: the research pass reads the whole
-screenplay and drafts the breakdown — panels, objects, and an evidence ledger
-where **every claim cites its source** and unknowns are left honest (HOLD).
-Or create a blank breakdown and write it yourself. Two modes:
-`CANON_EXTRACTION` (official board — strict evidence, tight weak-inference
-budget) and `DESIGN_EXPLORATION` (the screenplay is silent; pitch options —
-everything is proposed-not-canon until you promote a winner).
+**Evidence** says why each object may exist, and it sits with the panel that
+needs the object. An object you add yourself is marked `USER_DIRECTED` and
+`PASS`. The model marks its own guesses `HOLD`. Read the citation, and if you
+agree, set `PASS` yourself.
 
-**The editor.** Three sections — *Identity* (subject, mode, board type,
-canvas), *Setting* (the slugline: INT/EXT, location, time of day,
-atmosphere — fields follow the board type), *Direction* (the scene
-paragraph, render intent, forbidden elements, weak-inference budget) — then
-panels and the ledger.
+**Approve & lock.** `CANNOT LOCK` lists what is missing: a required object
+without a `PASS` row, panel shares that do not add up to 100%, an empty
+citation, or too many weak guesses.
 
-**Board types** govern slugline discipline: SCENE (one scene, one hour for
-all panels), LOCATION (a place across times — light chosen per panel),
-ASSET (no slugline; neutral presentation), LIGHTING_STUDY (derived,
-geometry-locked), MASTER (presentation grammar).
-
-**Panels.** Each answers one production question (its Purpose), carries
-required/forbidden objects and a board-allocation %. Adding a required
-object auto-creates its `USER_DIRECTED / PASS` ledger row; green chips mean
-reference material exists for that object. The cast picker adds subjects
-directly.
-
-**The ledger** reads `ID · Object · Source · Cited evidence · State`.
-HOLD rows carry a blue left edge, REMOVE red; non-PASS rows tint darker.
-Auto-fill deliberately marks weak inferences HOLD — **the model may not
-promote its own guesses**. Read the citation; if you agree, set PASS
-yourself (you are the evidence: `USER_DIRECTED`).
-
-**The lock gate.** While anything would fail approval, a `CANNOT LOCK`
-strip under the title lists each failing condition — required objects
-lacking a PASS row (missing, HOLD, and REMOVE all block), allocation ≠
-100%, empty citations, weak budget exceeded — with **Jump to first ↓**, and
-**Approve & lock** stays disabled. These are the same rules the server
-enforces; the strip just tells you before the button does.
-
-**After locking**: a panel with an approved take is frozen; the others can
-still be edited and saved. **Unlock & edit** voids the approval (journaled) — and is refused while any
-approved candidate or board depends on the breakdown. **Delete** removes a breakdown
-and all its takes, with the same canon guard.
+**After locking**, a panel with an approved take is frozen. The others can
+still be edited and saved. **Unlock & edit** is refused while any approved
+take or board depends on the breakdown. **Delete** in the list removes a
+breakdown with its takes and scene image, and is refused for the same reason.
 
 ## 7. Stage 04 — Panels: the judging room
 
@@ -623,8 +585,8 @@ Full reference: `docs/TUTORIALS.md`.
   generated against.
 - **The upstream promise**: nothing upstream of an approval can change. A
   breakdown with approved candidates or boards refuses unlock and deletion; to
-  edit anyway, create a revision or first reject that output (an explicit,
-  journaled act of destruction).
+  edit anyway, first reject that output (an explicit, journaled act of
+  destruction).
 - Renders are never upscaled — a too-small panel is flagged, not stretched.
 - Citation re-checks report; they never mutate a breakdown.
 - Every approval, rejection, and deletion is journaled

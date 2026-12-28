@@ -50,6 +50,15 @@ class TheRedrawnScreens(unittest.TestCase):
             for one in re.split(r",(?![^(]*\))", sel):
                 self.assertRegex(one.strip(), ok, "unscoped rule")
 
+    def test_a_folded_group_still_shows_its_way_in(self):
+        """sb.css hides these by default and loads last, so it must say
+        when they show. Without it the Derive menu had no button."""
+        for sel in (".sb .derive-collapsed .act-more",
+                    ".sb .ids-open .ref-ids"):
+            shown = [d for s, d in _rules() if s == sel]
+            self.assertTrue(shown, sel)
+            self.assertRegex(shown[0], r"display:\s*inline")
+
     def test_no_letter_is_under_the_floor(self):
         """15px is where a capital in Archivo stands 10px tall."""
         sizes = re.findall(r"(?:font-size|--t-[a-z]+):\s*([\d.]+)px", CSS)

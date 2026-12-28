@@ -1466,7 +1466,7 @@ def unlock_spec(spec_id: str) -> dict:
     Core promise enforced here: nothing upstream of an approval may change.
     A spec with APPROVED candidates or boards cannot be unlocked — that canon
     was approved against this exact spec hash. Reject that output first (an
-    explicit, journaled act of destruction) or create a revision instead.
+    explicit, journaled act of destruction).
 
     The lock hash is journaled before removal, and candidates keep the
     spec_hash they were generated against, so provenance survives the unlock.
@@ -1480,8 +1480,8 @@ def unlock_spec(spec_id: str) -> dict:
     if approved:
         raise PermissionError(
             f"{spec_id} has approved canon output ({', '.join(approved)}) generated "
-            "against its locked hash and cannot be unlocked. Create a revision, or "
-            "reject that output first if you truly intend to void it.")
+            "against its locked hash and cannot be unlocked. Withdraw that "
+            "approval first if you want to change it.")
     locks = _load_locks()
     old = locks.pop(spec_id)
     _atomic_write_json(paths.SPEC_LOCKS, locks)

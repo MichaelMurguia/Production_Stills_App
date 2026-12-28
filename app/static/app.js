@@ -14351,7 +14351,7 @@ async function renderBoardPanels(specId) {
               <span class="anchor-ids mono">${idSpan(ids)}</span>
             </div>`).join("");
         })()}
-        <div class="mini mono" style="margin-top:8px;color:var(--ink-faint)">${allRefs.length} PLATE${allRefs.length === 1 ? "" : "S"} RODE THIS RENDER</div>
+        <div class="mini mono k" style="margin-top:8px;color:var(--ink-faint)">${allRefs.length} PLATE${allRefs.length === 1 ? "" : "S"} RODE THIS RENDER</div>
       </div>
       ${carried.length ? `
       <div class="side-sec">
