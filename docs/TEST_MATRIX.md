@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3034 tests** across 176 files.
+**3038 tests** across 176 files.
 
 
-## Product app — 2760 tests in 154 files
+## Product app — 2764 tests in 154 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -139,7 +139,7 @@ temp home and external services are faked.
 | `test_sb_styles.py` | 7 | sb.css: the styles of the redrawn screens (2026-12-27). |
 | `test_scan_screenplay.py` | 27 | Tell the app anything about a panel; it re-reads the screenplay. |
 | `test_scene_anchor.py` | 14 | Scene anchor regression (user-hit 2026-08-06): a breakdown run for "INT_BRIEFING_ROOM_DAY_V01" drafted the crash site. |
-| `test_scene_images.py` | 17 | The scene card's picture: when it is made, what it is made from, and what can never happen to it (rule 24, rule 25). |
+| `test_scene_images.py` | 21 | The scene card's picture: when it is made, what it is made from, and what can never happen to it (rule 24, rule 25). |
 | `test_scene_library.py` | 12 | Panel details offered the whole library: a character from another film half and a base the scene never visits (user, 2026-12-28). |
 | `test_scenes.py` | 14 | The script by page and scene, and the scenes a breakdown covers. |
 | `test_screenplay_formats.py` | 9 | The five formats the app claims, actually read. |

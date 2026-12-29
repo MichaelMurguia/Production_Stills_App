@@ -187,6 +187,60 @@ class Changing(Base):
         self.assertEqual(got, [(50, 50), (200, 200)],
                          "the small copy must follow the picture")
 
+    def take(self, cid, colour, status="APPROVED", panel="P01"):
+        d = paths.BOARDS_DIR / "S1"
+        d.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (96, 54), (colour, 0, 0)).save(d / f"{cid}.png")
+        rec = {"candidate_id": cid, "spec_id": "S1", "panel_id": panel, "status": status}
+        (d / f"{cid}.json").write_text(json.dumps(rec), encoding="utf-8")
+        return d
+
+    def test_an_approved_panel_can_be_shown_instead(self):
+        """rule 25: a copy, so the take is only read, and the old one is kept."""
+        self.make(50)
+        d = self.take("CAND-0001", 200)
+        before = {p.name: p.read_bytes() for p in d.iterdir()}
+        self.shown("md")
+        page = TestClient(main.app)
+        st = page.post("/api/specs/S1/scene-image/take/CAND-0001").json()
+        self.assertEqual((st["status"], st["from_take"], st["stale"], st["has_previous"]),
+                         ("ready", "CAND-0001", False, True))
+        self.assertEqual((self.shown(), self.shown("md")), (200, 200))
+        self.assertEqual({p.name: p.read_bytes() for p in d.iterdir()}, before)
+        self.assertEqual(self.sent[1:], [], "choosing never spends")
+        page.post("/api/specs/S1/scene-image/take/CAND-0001")
+        self.assertEqual(len(list((paths.SCENE_IMAGES_DIR / "history").glob("*.png"))), 1,
+                         "the same one again is not a new version")
+        shutil.rmtree(d)
+        self.assertEqual(self.shown(), 200, "it does not depend on the take")
+        st = scene_images.previous("S1")
+        self.assertEqual((self.shown(), st["from_take"]), (50, ""))
+        self.assertFalse(list(paths.SCENE_IMAGES_DIR.glob(".*")), "no half-made files")
+
+    def test_only_an_approved_panel_can_be_chosen(self):
+        self.make(50)
+        self.take("CAND-0001", 200, "CANDIDATE")
+        self.take("CAND-0002", 200, panel="PALETTE")
+        page = TestClient(main.app)
+        codes = [page.post(f"/api/specs/S1/scene-image/take/{c}").status_code
+                 for c in ("CAND-0001", "CAND-0002", "CAND-0009")]
+        self.assertTrue(all(400 <= c < 500 for c in codes), codes)
+        self.assertEqual((self.shown(), scene_images.status("S1")["has_previous"]), (50, False))
+
+    def test_none_is_chosen_while_one_is_being_made(self):
+        self.take("CAND-0001", 200)
+        self.go.clear()
+        scene_images.start("S1")
+        with self.assertRaises(ValueError):
+            scene_images.choose("S1", "CAND-0001")
+        self.settle()
+        self.assertEqual(self.shown(), 10)
+
+    def test_choosing_clears_a_failure(self):
+        self.make(fail=generate.OutOfCredits("Mock is out of credits."))
+        self.take("CAND-0001", 200)
+        self.assertEqual(scene_images.choose("S1", "CAND-0001")["status"], "ready")
+
     def test_only_scene_details_make_it_stale(self):
         self.make()
         spec = json.loads(json.dumps(SPEC))

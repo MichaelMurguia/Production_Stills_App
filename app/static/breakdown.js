@@ -410,6 +410,7 @@ async function openSpecEditor(specId, { move = false, arrive = false } = {}) {
   drawSheet(b);
   watchImage(b);
   MODAL_OPENERS["scene-details"] = () => openSceneDetails(b);
+  MODAL_OPENERS["scene-image"] = () => pickSceneImage(b);
   for (const p of panelsOf(b))
     MODAL_OPENERS[`panel-${p.id}`] = () => openPanelDetails(b, p.id);
   MODAL_OPENERS["new-panel"] = () => openPanelDetails(b, null);
@@ -498,6 +499,35 @@ async function makeImage(b) {
   finally { b.asked = false; }
 }
 
+// An approved panel as the scene image. The server keeps the one it replaces.
+function pickSceneImage(b) {
+  const list = panelsOf(b).map(p => [p, takeOf(b, p.id)]).filter(([, c]) => c?.status === "APPROVED");
+  return ppWindow({ url: "scene-image", label: "Select a scene image", wide: true,
+    home: "#spec-editor [data-f=pick-image]", mount: (box, close) => {
+      box.innerHTML = `${windowTop("Select a scene image")}<div class="pp-db">${list.length
+        ? `<div class="pp-refs pp-big">${list.map(([p, c]) => `
+          <button type="button" class="pp-ref" data-take="${esc(c.candidate_id)}" aria-current="${c.candidate_id === b.image.from_take}">
+            <span class="pp-th"><img src="/api/specs/${b.id}/candidates/${encodeURIComponent(c.candidate_id)}/image${pictureQuery(c, "thumb")}" alt=""></span>
+            <span><b>${esc(p.title || p.id)}</b><span>${c.candidate_id === b.image.from_take ? "In use" : esc(p.id)}</span></span></button>`).join("")}</div>`
+        : `<p>No approved panels yet. Approve one in Render panels and it appears here.</p>`}
+        <p class="pp-amber" role="alert" data-x="bad" hidden></p></div>`;
+      $("[data-x=close]", box).onclick = close;
+      $$("[data-take]", box).forEach(t => t.onclick = async () => {
+        const all = $$("[data-take]", box);
+        all.forEach(x => x.disabled = true);
+        try {
+          showImage(b, await api(`/api/specs/${b.id}/scene-image/take/${encodeURIComponent(t.dataset.take)}`, { method: "POST" }));
+          close();
+        } catch (err) {
+          all.forEach(x => x.disabled = false);
+          const bad = $("[data-x=bad]", box);
+          bad.textContent = err.message; bad.hidden = false;
+        }
+      });
+      setTimeout(() => ($("[aria-current=true]", box) || $("[data-take]", box) || $("[data-x=close]", box))?.focus(), 0);
+    } });
+}
+
 // A take whose picture was replaced has a new address, so the old one is never shown from memory.
 const pictureQuery = (c, size = "") => [c.pixels ? `v=${c.pixels}` : "", size ? `size=${size}` : ""].filter(Boolean).join("&").replace(/^(?=.)/, "?");
 
@@ -549,7 +579,8 @@ function sceneCardHtml(b) {
         <span class="sc-f"><span class="k">${esc(facts)}</span><span class="sc-go">Scene details</span></span></span>
     </button>${making ? "" : `
     <div class="sc-re"><button type="button" class="sc-rb" data-f="${verb[0]}"${
-      verb[0] === "connect" ? ` title="${esc(noModelSentence())}"` : ""}>${verb[1]}</button>${
+      verb[0] === "connect" ? ` title="${esc(noModelSentence())}"` : ""}>${verb[1]}</button><button
+      type="button" class="sc-rb" data-f="pick-image" aria-label="Select an approved panel as the scene image">Select</button>${
       im.has_previous && im.url ? `<button type="button" class="sc-rb" data-f="previous">Previous image</button>` : ""}${
       note ? `<span class="sc-st" role="status">${esc(note)}</span>` : ""}</div>`}`;
 }
@@ -642,6 +673,7 @@ function drawSheet(b) {
     else if (hit("panel")) openPanelDetails(b, hit("panel").dataset.panel);
     else if (act === "scene") openSceneDetails(b);
     else if (act === "make") makeImage(b);
+    else if (act === "pick-image") pickSceneImage(b);
     else if (act === "connect") showView("settings");
     else if (act === "previous") api(`/api/specs/${b.id}/scene-image/previous`, { method: "POST" })
       .then(x => showImage(b, x), err => toast(err.message, true));

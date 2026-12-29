@@ -7,11 +7,15 @@ and it lives in its own folder so nothing can mistake it for one.
 
 It starts by itself once, when a breakdown is created. After that only a
 click makes another. Editing the scene marks it stale and spends nothing.
+
+The user can also show an approved panel here instead (choose). That is a
+copy: the take is only read, and changing it later changes nothing here.
 """
 from __future__ import annotations
 
 import contextvars
 import os
+import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -240,6 +244,7 @@ def status(spec_id: str) -> dict:
                   else "ready" if have else "none",
         "reason": reason,
         "stale": have and "made_from" in rec and _stale(spec, rec["made_from"]),
+        "from_take": rec.get("from_take", "") if have else "",
         "has_previous": bool(kept._history(spec_id, paths.SCENE_IMAGES_DIR)),
         "engine": bool(generate.image_engine()),
         "url": (f"/api/specs/{spec_id}/scene-image/file?v={img.stat().st_mtime_ns}"
@@ -256,6 +261,40 @@ def file(spec_id: str, size: str = "full") -> Path:
         return img
     edge, quality = imaging.VARIANTS[size]
     return imaging.variant_path(img, img.parent / size / f"{img.stem}.webp", edge, quality)
+
+
+def choose(spec_id: str, cand_id: str) -> dict:
+    """Show an approved panel's picture. The one it replaces is kept, and
+    choosing the one already shown changes nothing."""
+    spec = _spec(spec_id)
+    take = generate.get_candidate(spec_id, cand_id)
+    src = generate.candidate_image_path(spec_id, cand_id)
+    if take is None or src is None:
+        raise KeyError(cand_id)
+    if (take.get("status") != "APPROVED"
+            or take.get("panel_id") not in [p["id"] for p in spec.get("panels", [])]):
+        raise ValueError("Only an approved panel can be the scene image")
+    base = paths.SCENE_IMAGES_DIR
+    made = {"from_take": take["candidate_id"], "panel_id": take["panel_id"],
+            "pixels": take.get("pixels", 0)}
+    fd, name = tempfile.mkstemp(prefix=f".{spec_id}-", suffix=".png", dir=base)
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        shutil.copyfile(src, tmp)
+        with _lock:
+            if _key(spec_id) in _running:
+                raise ValueError("A new scene image is being made")
+            now = _record(spec_id)
+            if not (_image(spec_id).exists() and all(now.get(k) == v for k, v in made.items())):
+                kept._keep_previous(spec_id, base)
+                kept._move(tmp, _image(spec_id))
+                store._atomic_write_json(kept._record_path(spec_id, base),
+                                         {**made, "made_at": store.utcnow()})
+            _drop(*_small(spec_id), _last_run(spec_id))
+    finally:
+        _drop(tmp)
+    return status(spec_id)
 
 
 def previous(spec_id: str) -> dict:

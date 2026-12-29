@@ -1320,6 +1320,15 @@ def api_scene_image_file(spec_id: str, size: str = "full") -> FileResponse:
         raise _err(e)
 
 
+@app.post("/api/specs/{spec_id}/scene-image/take/{cand_id}")
+def api_choose_scene_image(spec_id: str, cand_id: str) -> dict:
+    """Show an approved panel as the scene image. Spends nothing."""
+    try:
+        return scene_images.choose(spec_id, cand_id)
+    except (KeyError, ValueError) as e:
+        raise _err(e)
+
+
 @app.post("/api/specs/{spec_id}/scene-image/previous")
 def api_previous_scene_image(spec_id: str) -> dict:
     try:

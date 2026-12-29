@@ -251,7 +251,11 @@ Tested by: `tests/test_scene_images.py`
 It is never approved, counted as a panel, put on a board or attached to a
 render, and it changes nothing in the breakdown.
 
-Enforced by: `app/scene_images.py::SCENE_IMAGES_DIR`
+An approved panel can be shown as the scene image. That is a copy: the take
+is only read, and withdrawing its approval later leaves the scene image as
+it is. The image it replaces is kept under Previous image.
+
+Enforced by: `app/scene_images.py::SCENE_IMAGES_DIR`, `app/scene_images.py::def choose`
 Tested by: `tests/test_scene_images.py`
 
 ## 26. A panel is offered what its scene names
