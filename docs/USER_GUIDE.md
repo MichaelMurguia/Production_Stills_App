@@ -300,7 +300,7 @@ details, the design languages and your answers. It is never a take: it is not
 approved and does not go on a board. If you change the details, the card says
 **Details changed since this image**, and the picture stays until you press
 **Regenerate**. Each image is one paid render. If one fails, the old
-picture stays. **Previous image** swaps back.
+picture stays.
 
 **Select** shows an approved panel there instead, and costs nothing. It lists
 every approved panel in the scene. It uses a copy, so the panel does not change.

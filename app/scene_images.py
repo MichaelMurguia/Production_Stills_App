@@ -245,7 +245,6 @@ def status(spec_id: str) -> dict:
         "reason": reason,
         "stale": have and "made_from" in rec and _stale(spec, rec["made_from"]),
         "from_take": rec.get("from_take", "") if have else "",
-        "has_previous": bool(kept._history(spec_id, paths.SCENE_IMAGES_DIR)),
         "engine": bool(generate.image_engine()),
         "url": (f"/api/specs/{spec_id}/scene-image/file?v={img.stat().st_mtime_ns}"
                 if have else ""),
@@ -264,8 +263,9 @@ def file(spec_id: str, size: str = "full") -> Path:
 
 
 def choose(spec_id: str, cand_id: str) -> dict:
-    """Show an approved panel's picture. The one it replaces is kept, and
-    choosing the one already shown changes nothing."""
+    """Show an approved panel's picture. The one it replaces stays on disk
+    (history/), with no button for it (2026-12-29). Choosing the one already
+    shown changes nothing."""
     spec = _spec(spec_id)
     take = generate.get_candidate(spec_id, cand_id)
     src = generate.candidate_image_path(spec_id, cand_id)
@@ -294,20 +294,6 @@ def choose(spec_id: str, cand_id: str) -> dict:
             _drop(*_small(spec_id), _last_run(spec_id))
     finally:
         _drop(tmp)
-    return status(spec_id)
-
-
-def previous(spec_id: str) -> dict:
-    """Swap with the one before it. Asked again, it swaps back."""
-    _spec(spec_id)
-    with _lock:
-        if _key(spec_id) in _running:
-            raise ValueError("A new scene image is being made")
-        if not kept._history(spec_id, paths.SCENE_IMAGES_DIR):
-            raise ValueError("There is no previous image")
-        kept.swap_previous(spec_id, paths.SCENE_IMAGES_DIR)
-        # The restored picture is older than the small copy of the other one.
-        _drop(*_small(spec_id), _last_run(spec_id))
     return status(spec_id)
 
 

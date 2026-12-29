@@ -253,7 +253,7 @@ render, and it changes nothing in the breakdown.
 
 An approved panel can be shown as the scene image. That is a copy: the take
 is only read, and withdrawing its approval later leaves the scene image as
-it is. The image it replaces is kept under Previous image.
+it is. The image it replaces stays in the project's files. The card has no button for it (ruled 2026-12-29).
 
 Enforced by: `app/scene_images.py::SCENE_IMAGES_DIR`, `app/scene_images.py::def choose`
 Tested by: `tests/test_scene_images.py`

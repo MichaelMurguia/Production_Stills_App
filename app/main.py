@@ -1329,14 +1329,6 @@ def api_choose_scene_image(spec_id: str, cand_id: str) -> dict:
         raise _err(e)
 
 
-@app.post("/api/specs/{spec_id}/scene-image/previous")
-def api_previous_scene_image(spec_id: str) -> dict:
-    try:
-        return scene_images.previous(spec_id)
-    except (KeyError, ValueError) as e:
-        raise _err(e)
-
-
 # ----------------------------------------------------------------- settings
 
 @app.get("/api/settings")

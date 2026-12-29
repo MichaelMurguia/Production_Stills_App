@@ -581,7 +581,6 @@ function sceneCardHtml(b) {
     <div class="sc-re"><button type="button" class="sc-rb" data-f="${verb[0]}"${
       verb[0] === "connect" ? ` title="${esc(noModelSentence())}"` : ""}>${verb[1]}</button><button
       type="button" class="sc-rb" data-f="pick-image" aria-label="Select an approved panel as the scene image">Select</button>${
-      im.has_previous && im.url ? `<button type="button" class="sc-rb" data-f="previous">Previous image</button>` : ""}${
       note ? `<span class="sc-st" role="status">${esc(note)}</span>` : ""}</div>`}`;
 }
 
@@ -675,8 +674,6 @@ function drawSheet(b) {
     else if (act === "make") makeImage(b);
     else if (act === "pick-image") pickSceneImage(b);
     else if (act === "connect") showView("settings");
-    else if (act === "previous") api(`/api/specs/${b.id}/scene-image/previous`, { method: "POST" })
-      .then(x => showImage(b, x), err => toast(err.message, true));
     else if (act === "add-panel") openPanelDetails(b, null);
     else if (act === "close-sheet") closeBreakdown();
     else if (act === "tick" || act === "untick") { tickStep(b, "panels", act === "tick"); drawSheet(b); }

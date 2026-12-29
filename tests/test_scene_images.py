@@ -78,6 +78,10 @@ class Base(unittest.TestCase):
         self.settle()
         return scene_images.status("S1")
 
+    def kept(self):
+        """How many replaced pictures are still on disk."""
+        return len(list((paths.SCENE_IMAGES_DIR / "history").glob("*.png")))
+
     def shown(self, size="full"):
         with Image.open(scene_images.file("S1", size)) as im:
             return round(im.convert("RGB").getpixel((5, 5))[0], -1)
@@ -149,7 +153,7 @@ class Failing(Base):
         self.make(50)
         st = self.make(fail=generate.OutOfCredits("Mock is out of credits."))
         self.assertEqual((st["status"], st["reason"]), ("failed", "Mock is out of credits."))
-        self.assertEqual((self.shown(), st["has_previous"]), (50, False))
+        self.assertEqual((self.shown(), self.kept()), (50, 0))
         self.assertTrue(st["url"])
         self.assertEqual(self.make(90)["status"], "ready")
         self.assertFalse(list(paths.SCENE_IMAGES_DIR.glob(".*")), "no half-made files")
@@ -176,16 +180,18 @@ class Failing(Base):
 
 
 class Changing(Base):
-    def test_previous_swaps_and_swaps_back(self):
+    def test_a_new_one_shows_and_the_old_file_is_kept(self):
         self.make(50)
+        self.shown("md")
         self.make(200)
-        self.assertEqual((self.shown(), self.shown("md")), (200, 200))
-        got = []
-        for _ in range(2):
-            scene_images.previous("S1")
-            got.append((self.shown(), self.shown("md")))
-        self.assertEqual(got, [(50, 50), (200, 200)],
+        self.assertEqual((self.shown(), self.shown("md")), (200, 200),
                          "the small copy must follow the picture")
+        self.assertEqual(self.kept(), 1)
+
+    def test_the_card_has_no_previous_image_button(self):
+        """Removed 2026-12-29 at the user's request."""
+        js = (Path(main.__file__).parent / "static" / "breakdown.js").read_text(encoding="utf-8")
+        self.assertNotIn("Previous image", js)
 
     def take(self, cid, colour, status="APPROVED", panel="P01"):
         d = paths.BOARDS_DIR / "S1"
@@ -203,18 +209,16 @@ class Changing(Base):
         self.shown("md")
         page = TestClient(main.app)
         st = page.post("/api/specs/S1/scene-image/take/CAND-0001").json()
-        self.assertEqual((st["status"], st["from_take"], st["stale"], st["has_previous"]),
-                         ("ready", "CAND-0001", False, True))
+        self.assertEqual((st["status"], st["from_take"], st["stale"], self.kept()),
+                         ("ready", "CAND-0001", False, 1))
         self.assertEqual((self.shown(), self.shown("md")), (200, 200))
         self.assertEqual({p.name: p.read_bytes() for p in d.iterdir()}, before)
         self.assertEqual(self.sent[1:], [], "choosing never spends")
         page.post("/api/specs/S1/scene-image/take/CAND-0001")
-        self.assertEqual(len(list((paths.SCENE_IMAGES_DIR / "history").glob("*.png"))), 1,
+        self.assertEqual(self.kept(), 1,
                          "the same one again is not a new version")
         shutil.rmtree(d)
         self.assertEqual(self.shown(), 200, "it does not depend on the take")
-        st = scene_images.previous("S1")
-        self.assertEqual((self.shown(), st["from_take"]), (50, ""))
         self.assertFalse(list(paths.SCENE_IMAGES_DIR.glob(".*")), "no half-made files")
 
     def test_only_an_approved_panel_can_be_chosen(self):
@@ -225,7 +229,7 @@ class Changing(Base):
         codes = [page.post(f"/api/specs/S1/scene-image/take/{c}").status_code
                  for c in ("CAND-0001", "CAND-0002", "CAND-0009")]
         self.assertTrue(all(400 <= c < 500 for c in codes), codes)
-        self.assertEqual((self.shown(), scene_images.status("S1")["has_previous"]), (50, False))
+        self.assertEqual((self.shown(), self.kept()), (50, 0))
 
     def test_none_is_chosen_while_one_is_being_made(self):
         self.take("CAND-0001", 200)
