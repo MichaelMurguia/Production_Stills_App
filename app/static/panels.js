@@ -132,11 +132,31 @@ function refGroups() {
   }
   return [...out.values()];
 }
+/* The references one object names. Any word of a name will do, unless other
+   references share its words: "GRM soldiers" is not the GRM hover jet, "blue
+   light" is not the GRM light truck, and "GRM light truck" is not the heavy
+   one. A person is still called by one name. */
+function groupsNamed(o) {
+  const all = refGroups().map(g => ({ g, words: nameWords(g.name),
+    person: roleHead(panelRoom.refs.find(r => r.id === g.ids[0])?.role || "").startsWith("CHARACTER") }));
+  const phrase = normName(o), holders = w => all.filter(x => x.words.includes(w)).length;
+  const hits = all.map(x => ({ ...x, said: x.words.filter(w => wordIn(w, phrase)) })).filter(x => {
+    if (!x.words.length) return namesPhrase(o, x.g.name);
+    if (x.person || !x.words.some(w => holders(w) > 1)) return x.said.length > 0;
+    const last = x.words.at(-1);
+    return x.said.length > 1 || (x.said.includes(last) && holders(last) === 1);
+  });
+  return hits.filter(x => x.person || !hits.some(y => y !== x && y.said.length > x.said.length
+    && x.said.every(w => y.said.includes(w)))).map(x => x.g.name);
+}
 const objectsNaming = (p, g) => (p.required_objects || []).filter(o =>
-  !(p.ref_exclusions?.[String(o)] || []).includes(g.name) && namesPhrase(o, g.name));
+  !(p.ref_exclusions?.[String(o)] || []).includes(g.name) && groupsNamed(o).includes(g.name));
+// Named by the panel, but the user's own choice leaves its picture out.
+const leftOut = p => refGroups().filter(g => !groupOn(p, g) && objectsNaming(p, g).length);
 
-/* Which groups are on. What the user chose wins, then what the last take
-   used, then what the panel's objects name. An empty choice is a choice. */
+/* Which groups are on. What the user chose wins, and an empty choice is a
+   choice. Otherwise what the last take used, and what the panel's objects name
+   now: an object added after a take brings its picture (2026-12-29). */
 function groupOn(p, g) {
   const last = takesOf(p.id).at(-1), saved = Array.isArray(p.ref_ids) ? p.ref_ids : null;
   const live = new Set(panelRoom.refs.filter(r => r.status === "APPROVED").map(r => r.id));
@@ -147,8 +167,8 @@ function groupOn(p, g) {
     && String(r.role).split("—")[1]?.trim().toUpperCase() === g.name.toUpperCase());
   if (replaced) return true;
   if (saved) return g.ids.some(id => saved.includes(id));
-  if (last) return g.ids.some(id => (last.references || []).some(r => r.id === id));
-  return objectsNaming(p, g).length > 0;
+  return g.ids.some(id => (last?.references || []).some(r => r.id === id))
+    || objectsNaming(p, g).length > 0;
 }
 const picksKey = p => `refpick.${panelRoom.id}.${p.id}`;
 // Which pictures of a group are used.
@@ -189,6 +209,9 @@ function settingsLine(p) {
   if (over) return { text: `${over} too many pictures`, warn: true };
   if (n && !sendsPlates(panelRoom.settings, s.model))
     return { text: `${shortModel(s.model)}, can’t use references`, warn: true };
+  const off = sendsPlates(panelRoom.settings, s.model) ? leftOut(p) : [];
+  if (off.length) return { warn: true,
+    text: off.length === 1 ? `${off[0].name} picture is off` : `${off.length} required objects’ pictures are off` };
   return { warn: false, text: [shortModel(s.model), s.size, plural(n, "reference"),
     ...(oncePrompt[takeKey(p.id)] || p.prompt_override ? ["edited prompt"] : [])].join(", ") };
 }

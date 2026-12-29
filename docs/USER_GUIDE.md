@@ -403,6 +403,9 @@ edit.
 **Change**, next to the model's name, opens **Take settings**: the model, size
 and shape, the references to match, the color palette and the prompt. Click a
 reference to turn it on or off, and the number under it to choose its pictures.
+An object you add to a panel brings its own picture to the next take. Once you
+choose references here, your choice stays, and the page says if a required
+object's picture is off.
 A model takes only so many pictures. Over that, the page says how many to turn
 off.
 The prompt is written from the panel. If you edit it, the edit is used for the

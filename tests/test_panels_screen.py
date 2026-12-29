@@ -1,4 +1,4 @@
-"""The Panels page, as redesigned 2026-12-28 (rule 28, rule 29): what each state offers, what a
+"""The Panels page, as redesigned 2026-12-28 (rule 28, rule 29, rule 33): what each state offers, what a
 new take is sent, and what is never done without asking.
 
 These run app/static/panels.js itself in node, with the page stubbed out."""
@@ -263,8 +263,33 @@ class WhichReferencesGo(unittest.TestCase):
 
     def test_then_what_the_last_take_used(self):
         got = run(self.REFS + """const t = takes("CANDIDATE"); t[0].references = [{ id: "R3", role: car.role }];
-          room({ refs: [jet, car], takes: t }); return refsFor(P());""")
+          room({ refs: [jet, car], takes: t }); P().required_objects = []; return refsFor(P());""")
         self.assertEqual(got, ["R3"])
+
+    def test_an_object_added_after_a_take_brings_its_picture(self):
+        """2026-12-29: the jet was added after take 1, which had no pictures.
+        Take 2 asked for it in words only, and the model made one up."""
+        got = run(self.REFS + """const t = takes("CANDIDATE"); t[0].references = [];
+          room({ refs: [jet, car], takes: t }); const a = [refsFor(P()), settingsLine(P()).text];
+          t[0].references = [{ id: "R3", role: car.role }]; return [...a, refsFor(P())];""")
+        self.assertEqual(got, [["R1"], "GPT Image 2, 2K, 1 reference", ["R1", "R3"]])
+
+    def test_a_required_picture_the_user_turned_off_is_said(self):
+        got = run(self.REFS + """room({ refs: [jet, car] }); P().ref_ids = ["R3"];
+          const a = settingsLine(P()); P().required_objects.push("GT40 on the road"); P().ref_ids = [];
+          return [a, settingsLine(P()), refsFor(P())];""")
+        self.assertEqual(got, [{"warn": True, "text": "GRM HOVER JET picture is off"},
+                               {"warn": True, "text": "2 required objects’ pictures are off"}, []])
+
+    def test_a_word_two_references_share_names_neither(self):
+        """Seen in a real scene: one truck brought both trucks and the jet."""
+        got = run("""room({ refs: [ref("J", "VEHICLE_GEOMETRY — GRM HOVER JET"), ref("L", "VEHICLE_GEOMETRY — GRM LIGHT TRUCK"),
+              ref("H", "VEHICLE_GEOMETRY — GRM HEAVY TRUCK"), ref("S", "CHARACTER_LIKENESS — SAL CRAFT"),
+              ref("C", "PROP — SAL'S CRYO-CHAMBER"), ref("O", "CHARACTER_LIKENESS — ONYX UNIT"), ref("X", "PROP — X-1")] });
+          return ["GRM LIGHT TRUCK", "Hover Jet", "the jet, burning", "GRM soldiers", "blue light entering the cockpit",
+            "Sal's eyes", "Sal inside the cryochamber", "four Onyx Units", "the X-1"].map(o => groupsNamed(o));""")
+        self.assertEqual(got, [["GRM LIGHT TRUCK"], ["GRM HOVER JET"], ["GRM HOVER JET"], [], [], ["SAL CRAFT"],
+                               ["SAL CRAFT", "SAL'S CRYO-CHAMBER"], ["ONYX UNIT"], ["X-1"]])
 
     def test_a_replaced_picture_keeps_its_object_on(self):
         got = run(self.REFS + """const t = takes("CANDIDATE"); t[0].references = [{ id: "GONE", role: jet.role }];

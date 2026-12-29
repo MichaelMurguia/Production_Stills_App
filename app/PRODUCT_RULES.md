@@ -340,6 +340,17 @@ Enforced by: `app/openai_models.py::def usable`, `app/generate.py::def refresh_o
 
 Tested by: `tests/test_openai_models.py`
 
+## 33. A required object brings its picture
+
+A new take sends the reference of every object the panel requires, also one
+added after the last take. The user's own choice in Take settings wins, and
+then the page says which required picture is off before the render is paid for.
+A word that several references share does not pick one of them.
+
+Enforced by: `app/static/panels.js::function groupOn`, `app/static/panels.js::function groupsNamed`, `app/static/panels.js::const leftOut`
+
+Tested by: `tests/test_panels_screen.py`
+
 ---
 
 ## The dev key-guard

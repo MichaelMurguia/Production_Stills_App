@@ -3292,6 +3292,7 @@ body[data-view=boards] > main.sb { width:100%; max-width:none; margin:0; padding
 .sb.pp .pp-two.even { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .sb.pp .pp-set { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:0; background:none; border:0; text-align:left; color:var(--ink-dim); }
 .sb.pp .pp-set span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sb.pp .pp-set.warn span:first-child { white-space:normal; }
 .sb.pp .pp-set u { color:var(--ink); text-decoration-color:var(--line-strong); text-underline-offset:5px; }
 .sb.pp .pp-set:hover u { text-decoration-color:var(--ink); }
 .sb.pp .pp-area { display:block; width:100%; min-height:96px; padding:11px 14px; background:var(--field); border:1px solid var(--line-strong); resize:vertical; }
