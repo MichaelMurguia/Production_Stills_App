@@ -1,0 +1,799 @@
+"""The places a production is set in (2026-12-29).
+
+Production Design owns the place. A breakdown owns what happens there. Set
+a location up once, and every scene set there uses it.
+
+data/locations.json holds the places. A heading no saved location claims is
+its own location, read from the script and not saved until something is set.
+data/location_links.json holds what one breakdown does with them, beside
+the sheets for the reason scene_links.json is: writing to a locked sheet
+changes its version.
+
+    {<spec_id>: {"swap": {<location>: <location>},   use another
+                 "only": {<location>: "words"},      a change for here only
+                 "uses": {<location>: 2}}}           an older version, kept
+                                                     until the user accepts
+A breakdown with no `uses` for a place has the current one.
+"""
+from __future__ import annotations
+
+import contextvars
+import copy
+import hashlib
+import json
+import os
+import re
+import tempfile
+import threading
+import uuid
+from pathlib import Path
+
+from . import insights, paths, scenes, store, worlds
+from .validation import norm_name, word_in
+
+DESIGN = ("description", "include", "exclude", "pictures")   # what a version is
+PICTURES_SENT = 3
+RESTARTED = "The app restarted while the picture was being made."
+PICTURE_ROLES = ("LOCATION_GEOMETRY", "SCENE_REFERENCE")
+
+
+class Changed(Exception):
+    """The location moved on after the page opened it."""
+
+
+class Ask(Exception):
+    """Needs the user's yes first. The message says what will happen."""
+
+
+# ----------------------------------------------------------- names and scenes
+
+_SMALL = {"a", "an", "and", "at", "by", "for", "from", "in", "near", "of",
+          "on", "or", "over", "the", "to", "with"}
+_INITIALS = {"POV", "UFO", "USA", "AI", "ID"}
+
+
+def display_name(heading: str) -> str:
+    """SHACK as a person writes it. GRM, GT40 and R&D stay as they are."""
+    def word(n: int, w: str) -> str:
+        bare = re.sub(r"[^A-Za-z]", "", w)
+        if (w.upper() in _INITIALS or re.search(r"\d", w)
+                or bare and not re.search(r"[AEIOUY]", bare.upper())):
+            return w.upper()
+        w = w.lower()
+        return w if n and w in _SMALL else re.sub(r"[a-z]", lambda m: m[0].upper(), w, count=1)
+    return " ".join(word(n, w) for n, w in enumerate(heading.split()))
+
+
+def _place_of(heading: str) -> str:
+    return (insights.heading_parts(heading) or ("", ""))[1]
+
+
+def _script() -> dict[str, list[dict]]:
+    """Every name the script gives a place, in story order, with its scenes."""
+    out: dict[str, list[dict]] = {}
+    for h in insights.scene_heads(insights.screenplay_text().splitlines()):
+        out.setdefault(h["location"], []).append(
+            {"line": h["line"], "heading": h["heading"]})
+    return out
+
+
+def _same(a: str, b: str) -> bool:
+    return norm_name(a).strip() == norm_name(b).strip()
+
+
+# ------------------------------------------------------------------ the store
+
+def _new_id(heading: str, taken: set[str]) -> str:
+    """The same id every time for a place nobody has saved yet."""
+    n = 0
+    while True:
+        lid = "loc_" + hashlib.sha1(f"{heading}|{n}".encode("utf-8")).hexdigest()[:8]
+        if lid not in taken:
+            return lid
+        n += 1
+
+
+def _blank(heading: str, lid: str) -> dict:
+    return {"id": lid, "name": display_name(heading), "headings": [heading],
+            "world": None, "description": "", "include": [], "exclude": [],
+            "pictures": [], "version": 1, "history": []}
+
+
+def _file() -> dict:
+    d = store._read_json(paths.LOCATIONS, {}) or {}
+    return {"locations": d.get("locations") or [], "joined": d.get("joined") or []}
+
+
+def _write(d: dict) -> None:
+    store._atomic_write_json(paths.LOCATIONS, d)
+
+
+def _pictures_named(heading: str) -> list[str]:
+    """Approved pictures of exactly this name. A near name is the user's
+    call, not ours."""
+    out = []
+    for r in store.list_references():
+        head, _, name = str(r.get("role") or "").partition("—")
+        if (r.get("status") == "APPROVED" and head.strip() in PICTURE_ROLES
+                and name.strip() and _same(name, heading)):
+            out.append(r["id"])
+    return out
+
+
+def _unsaved(d: dict, script: dict) -> list[dict]:
+    claimed = {h for x in d["locations"] for h in x["headings"]}
+    taken = {x["id"] for x in d["locations"]} | {j["was"]["id"] for j in d["joined"]}
+    out = []
+    for h in script:
+        if h not in claimed:
+            rec = _blank(h, _new_id(h, taken))
+            taken.add(rec["id"])
+            rec["pictures"] = _pictures_named(h)
+            rec["world"] = worlds.of_place([h]) or None
+            out.append(rec)
+    return out
+
+
+@store.writes
+def _load() -> tuple[dict, dict]:
+    """(the file, the script's places). The first time there is a script and
+    a read of it, each name is saved once, exactly as found."""
+    d, script = _file(), _script()
+    if script and not paths.LOCATIONS.exists() and store.load_wizard_analysis():
+        d["locations"] = _unsaved(d, script)
+        _write(d)
+    # Nobody has given it a world: the one that names it, from then on.
+    found = {r["id"]: w for r in d["locations"] if r["world"] is None
+             if (w := worlds.of_place(r["headings"]))}
+    if found:
+        for r in d["locations"]:
+            r["world"] = found.get(r["id"], r["world"])
+        _write(d)
+    return d, script
+
+
+def _everything(d: dict, script: dict) -> list[dict]:
+    """Saved and not, in story order. A saved one whose names have left the
+    script comes last, at no scenes."""
+    at = {h: n for n, h in enumerate(script)}
+    recs = d["locations"] + _unsaved(d, script)
+    return sorted(recs, key=lambda x: min([at[h] for h in x["headings"] if h in at],
+                                          default=len(at)))
+
+
+def _find(recs: list[dict], joined: list[dict], lid: str) -> dict | None:
+    """By id. One that was joined to another is that other."""
+    into = {j["was"]["id"]: j["into"] for j in joined}
+    seen = set()
+    while lid in into and lid not in seen and not any(x["id"] == lid for x in recs):
+        seen.add(lid)
+        lid = into[lid]
+    return next((x for x in recs if x["id"] == lid), None)
+
+
+def _saved(d: dict, script: dict, lid: str) -> dict:
+    """The record inside `d`, putting it there if nobody has saved it yet."""
+    rec = _find(_everything(d, script), d["joined"], lid)
+    if rec is None:
+        raise KeyError(lid)
+    if not any(x is rec for x in d["locations"]):
+        d["locations"].append(rec)
+    return rec
+
+
+def is_set_up(rec: dict | None) -> bool:
+    """A picture alone is not enough."""
+    return bool(rec and (str(rec.get("description") or "").strip()
+                         or rec.get("include") or rec.get("exclude")))
+
+
+def _approved(ids: list[str]) -> list[str]:
+    ok = {r["id"] for r in store.list_references() if r.get("status") == "APPROVED"}
+    return [x for x in ids if x in ok]
+
+
+# --------------------------------------------------- what a breakdown does here
+
+def _links() -> dict:
+    return store._read_json(paths.LOCATION_LINKS, {}) or {}
+
+
+def _links_of(links: dict, spec_id: str, spec: dict | None = None) -> dict:
+    """A revision starts with what the one before it said."""
+    if spec_id not in links:
+        parent = str((spec or store.get_spec(spec_id) or {}).get("revised_from") or "")
+        if parent in links:
+            return copy.deepcopy(links[parent])
+    return copy.deepcopy(links.get(spec_id) or {})
+
+
+def _set_in(spec: dict, recs: list[dict], joined: list[dict], mine: dict,
+            scene_links: dict | None = None) -> list[dict]:
+    """The places a breakdown is set in, most scenes first:
+    [{rec, from, lines}]. `from` is the script's own place."""
+    if str(spec.get("board_type") or "").upper() in ("ASSET", "MASTER"):
+        return []
+    sid = str(spec.get("specification_id") or "")
+    linked = (scene_links if scene_links is not None else scenes.links()).get(sid)
+    if linked is None:
+        return []                   # not a breakdown: a look being tried
+    at = {h: r for r in recs for h in r["headings"]}
+    found = [(at.get(_place_of(s["heading"])), s["line"]) for s in linked]
+    if not any(r for r, _ in found):
+        said = str((spec.get("setting") or {}).get("location") or "").strip()
+        found = [(r, None) for h, r in at.items() if said and _same(h, said)][:1]
+    out: list[dict] = []
+    for rec, line in found:
+        if rec is None:
+            continue
+        to = _find(recs, joined, (mine.get("swap") or {}).get(rec["id"], rec["id"])) or rec
+        row = next((x for x in out if x["rec"]["id"] == to["id"]), None)
+        if row is None:
+            row = {"rec": to, "from": rec["id"], "lines": []}
+            out.append(row)
+        if line is not None:
+            row["lines"].append(line)
+    return sorted(out, key=lambda x: -len(x["lines"]))
+
+
+def _as_used(rec: dict, mine: dict) -> tuple[dict, int, bool]:
+    """(the design this breakdown renders with, its version, has it changed
+    since)."""
+    pin = (mine.get("uses") or {}).get(rec["id"])
+    if pin and pin < rec["version"]:
+        old = next((h for h in rec["history"] if h["version"] == pin), None)
+        if old:
+            return old, pin, True
+    return rec, rec["version"], False
+
+
+def _hold_users(d: dict, script: dict, rec: dict) -> None:
+    """A place already set up is about to change. Every breakdown that uses
+    it keeps the one it has until the user says otherwise."""
+    if not is_set_up(rec):
+        return
+    recs, links, scene_links = _everything(d, script), _links(), scenes.links()
+    before = json.dumps(links, sort_keys=True)
+    for meta in store.list_specs():
+        sid = meta["specification_id"]
+        spec = store.get_spec(sid) or {}
+        mine = _links_of(links, sid, spec)
+        here = {x["rec"]["id"] for x in _set_in(spec, recs, d["joined"], mine, scene_links)}
+        for p in spec.get("panels") or []:
+            own = p.get("location_id") and _find(recs, d["joined"], p["location_id"])
+            if own:
+                here.add(own["id"])
+        if rec["id"] in here and rec["id"] not in (mine.get("uses") or {}):
+            mine.setdefault("uses", {})[rec["id"]] = rec["version"]
+            links[sid] = mine
+    if json.dumps(links, sort_keys=True) != before:
+        store._atomic_write_json(paths.LOCATION_LINKS, links)
+
+
+def _design(rec: dict) -> dict:
+    return {k: copy.deepcopy(rec[k]) for k in DESIGN}
+
+
+def _what_is_sent(rec: dict) -> list:
+    return [rec["description"], rec["include"], rec["exclude"],
+            _approved(rec["pictures"])[:PICTURES_SENT]]
+
+
+def _change(d: dict, script: dict, rec: dict, new: dict) -> None:
+    """Every change to the design goes through here: the version goes up,
+    the old one is kept, and nobody using it is surprised."""
+    was, sent = _design(rec), _what_is_sent(rec)
+    if _what_is_sent({**rec, **new}) != sent:
+        _hold_users(d, script, rec)
+        rec["history"].append({"version": rec["version"], "at": store.utcnow(), **was})
+        rec["version"] += 1
+    rec.update(new)
+
+
+def _words(v) -> list[str]:
+    out: list[str] = []
+    for x in v or []:
+        x = " ".join(str(x).split())[:200]
+        if x and x.casefold() not in [o.casefold() for o in out]:
+            out.append(x)
+    return out
+
+
+# ------------------------------------------------------------ Production Design
+
+def _picture_rows(ids: list[str]) -> list[dict]:
+    refs = {r["id"]: r for r in store.list_references()}
+    main = next(iter(_approved(ids)), "")
+    return [{"id": i, "status": refs[i]["status"], "main": i == main,
+             "name": str(refs[i].get("notes") or "")[:80]}
+            for i in ids if i in refs and refs[i]["status"] != "REJECTED"]
+
+
+def listing() -> dict:
+    """Every location, in story order, with everything the pages show."""
+    cover = insights.locations()
+    d, script = _load()
+    recs, links, scene_links = _everything(d, script), _links(), scenes.links()
+    act = {x["location"]: x["act"] for x in cover["locations"]}
+    used: dict[str, list[dict]] = {}
+    world = {w: (worlds.get(w) or {}).get("id", "") for w in {r["world"] for r in recs} if w}
+    for meta in store.list_specs():
+        sid = meta["specification_id"]
+        spec = store.get_spec(sid) or {}
+        mine = _links_of(links, sid, spec)
+        for x in _set_in(spec, recs, d["joined"], mine, scene_links):
+            used.setdefault(x["rec"]["id"], []).append({
+                "spec_id": sid, "name": spec.get("subject") or sid,
+                "scenes": len(x["lines"]), "panels": len(spec.get("panels") or []),
+                "only": (mine.get("only") or {}).get(x["rec"]["id"], ""),
+                "changed": _as_used(x["rec"], mine)[2]})
+    rows = []
+    for r in recs:
+        here = sorted((s for h in r["headings"] for s in script.get(h, [])),
+                      key=lambda s: s["line"])
+        pics = _picture_rows(r["pictures"])
+        rows.append({
+            **{k: r[k] for k in ("id", "name", "description", "include",
+                                 "exclude", "version")},
+            "world": world.get(r["world"], ""),
+            "set_up": is_set_up(r),
+            "headings": [{"heading": h, "name": display_name(h),
+                          "scenes": len(script.get(h, []))} for h in r["headings"]],
+            "scenes": len(here), "scene_list": here,
+            "act": next((act[h] for h in script if h in r["headings"] and h in act), 0),
+            "pictures": pics,
+            "picture": next((p["id"] for p in pics if p["main"]), ""),
+            "making": picture_status(r["id"]),
+            "used_in": used.get(r["id"], [])})
+    return {"available": cover["available"], "reason": cover.get("reason", ""),
+            "acts": cover.get("acts", []), "scene_count": cover.get("scene_count", 0),
+            "locations": rows}
+
+
+def one(lid: str) -> dict:
+    d, script = _load()
+    rec = _find(_everything(d, script), d["joined"], lid)
+    row = rec and next((x for x in listing()["locations"] if x["id"] == rec["id"]), None)
+    if row is None:
+        raise KeyError(lid)
+    return row
+
+
+@store.writes
+def save(lid: str, fields: dict, base: int | None = None) -> dict:
+    d, script = _load()
+    rec = _saved(d, script, lid)
+    if base is not None and int(base) != rec["version"]:
+        raise Changed(f"{rec['name']} was changed somewhere else, so this was not "
+                      "saved. Reopen it to see the newer one.")
+    if "name" in fields:
+        rec["name"] = " ".join(str(fields["name"]).split())[:120] or rec["name"]
+    if "world" in fields:
+        rec["world"] = str(fields["world"] or "").strip()
+        if rec["world"] and not worlds.get(rec["world"]):
+            raise ValueError("That world is no longer in this production.")
+    new = {}
+    if "description" in fields:
+        new["description"] = str(fields["description"] or "").strip()
+    for k in ("include", "exclude"):
+        if k in fields:
+            new[k] = _words(fields[k])
+    _change(d, script, rec, new)
+    _write(d)
+    return one(rec["id"])
+
+
+@store.writes
+def add_name(lid: str, heading: str, confirm: bool = False) -> dict:
+    """Another name in the script means this place. Its scenes come along."""
+    d, script = _load()
+    rec = _saved(d, script, lid)
+    if heading in rec["headings"]:
+        return one(rec["id"])
+    if heading not in script and not any(heading in x["headings"] for x in d["locations"]):
+        raise KeyError(heading)
+    other = next(x for x in _everything(d, script) if heading in x["headings"])
+    gone = other["headings"] == [heading]
+    if gone and is_set_up(other) and not confirm:
+        raise Ask(f"{other['name']} is already set up. {rec['name']} keeps its own "
+                  f"details and gets the pictures of {other['name']}.")
+    rec["headings"].append(heading)
+    if gone:
+        was = copy.deepcopy(other)
+        d["locations"] = [x for x in d["locations"] if x["id"] != other["id"]]
+        d["joined"].append({"into": rec["id"], "was": was})
+        more = [p for p in other["pictures"] if p not in rec["pictures"]]
+        if more:
+            _change(d, script, rec, {"pictures": rec["pictures"] + more})
+        _links_follow(other["id"], rec["id"])
+    else:
+        other["headings"].remove(heading)
+    _write(d)
+    return one(rec["id"])
+
+
+def _links_follow(old: str, new: str) -> None:
+    """What a breakdown said about a place that is now part of another."""
+    links = _links()
+    for mine in links.values():
+        for k in ("swap", "only", "uses"):
+            box = mine.get(k) or {}
+            if old not in box:
+                continue
+            v = box.pop(old)
+            if k == "only" and box.get(new):
+                box[new] = f"{box[new]}\n{v}"
+            elif k != "uses" and new not in box and v != new:
+                box[new] = v
+    if links:
+        store._atomic_write_json(paths.LOCATION_LINKS, links)
+
+
+@store.writes
+def remove_name(lid: str, heading: str) -> dict:
+    """That name is a different place after all. If it was one before it was
+    joined here, it comes back as it was."""
+    d, script = _load()
+    rec = _saved(d, script, lid)
+    if heading not in rec["headings"]:
+        raise KeyError(heading)
+    if len(rec["headings"]) == 1:
+        raise ValueError(f"{display_name(heading)} is this location's only name.")
+    rec["headings"].remove(heading)
+    old = next((j for j in reversed(d["joined"]) if j["was"]["headings"] == [heading]), None)
+    if old:
+        d["joined"].remove(old)
+        d["locations"].append(old["was"])
+    _write(d)
+    return one(rec["id"])
+
+
+# ------------------------------------------------------------------- pictures
+
+@store.writes
+def add_picture(lid: str, ref_id: str) -> dict:
+    d, script = _load()
+    rec = _saved(d, script, lid)
+    if ref_id not in rec["pictures"]:
+        _change(d, script, rec, {"pictures": rec["pictures"] + [ref_id]})
+        _write(d)
+    return one(rec["id"])
+
+
+@store.writes
+def picture(lid: str, ref_id: str, do: str) -> dict:
+    """main, accept or reject. Accepting one is the user's yes to renders
+    using it, the same as anywhere else."""
+    d, script = _load()
+    rec = _saved(d, script, lid)
+    if ref_id not in rec["pictures"]:
+        raise KeyError(ref_id)
+    if do == "accept":
+        # Adding it as if new is what lets _change see the difference.
+        rest = [p for p in rec["pictures"] if p != ref_id]
+        rec["pictures"] = rest
+        store.set_reference_status(ref_id, "APPROVED")
+        _change(d, script, rec, {"pictures": rest + [ref_id]})
+    elif do == "reject":
+        _change(d, script, rec, {"pictures": [p for p in rec["pictures"] if p != ref_id]})
+        store.set_reference_status(ref_id, "REJECTED", "not this place")
+    elif do == "main":
+        if ref_id not in _approved(rec["pictures"]):
+            raise ValueError("Accept this picture first.")
+        _change(d, script, rec, {"pictures": [ref_id] + [p for p in rec["pictures"]
+                                                         if p != ref_id]})
+    else:
+        raise ValueError(f"unknown: {do}")
+    _write(d)
+    return one(rec["id"])
+
+
+def upload(lid: str, name: str, content: bytes) -> dict:
+    """The user has seen their own picture, so it is approved as it lands."""
+    row = one(lid)
+    ref = store.add_reference(name or "location.png", content,
+                              f"LOCATION_GEOMETRY — {row['name'].upper()}", [], [],
+                              notes=Path(name or "Uploaded").stem[:80])
+    store.set_reference_status(ref["id"], "APPROVED", "ON SUPPLY")
+    return add_picture(row["id"], ref["id"])
+
+
+_running: dict[tuple[str, str], object] = {}
+_lock = threading.RLock()
+
+
+def _run_file(lid: str) -> Path:
+    return paths.DATA / "location_runs" / f"{paths.safe_id(lid)}.json"
+
+
+def picture_status(lid: str) -> dict:
+    with _lock:
+        if (str(paths.DATA), lid) in _running:
+            return {"status": "generating", "reason": ""}
+    run = store._read_json(_run_file(lid), None)
+    if run is None:
+        return {"status": "none", "reason": ""}
+    return {"status": "failed", "reason": run.get("reason") or RESTARTED}
+
+
+def render_picture(lid: str) -> dict:
+    """Make one in the background. Asked again while one is being made, it
+    changes nothing, so two tabs cannot pay twice."""
+    from . import generate
+    row = one(lid)
+    engine = generate.image_engine()
+    if not engine:
+        raise generate.GenerationError("No AI model connected")
+    key, mine = (str(paths.DATA), row["id"]), object()
+    with _lock:
+        if key in _running:
+            return row
+        _running[key] = mine
+    try:
+        store._atomic_write_json(_run_file(row["id"]), {"started": store.utcnow()})
+        with paths.pinned():
+            ctx = contextvars.copy_context()
+        threading.Thread(target=ctx.run, args=(_make, row["id"], engine, key),
+                         name=f"location-{row['id']}", daemon=True).start()
+    except BaseException:
+        with _lock:
+            _running.pop(key, None)
+        raise
+    return one(row["id"])
+
+
+def _make(lid: str, engine: str, key) -> None:
+    try:
+        _render(lid, engine)
+        _run_file(lid).unlink(missing_ok=True)
+    except Exception as e:
+        store._atomic_write_json(_run_file(lid), {
+            "reason": str(e).strip() or "The AI service stopped responding"})
+    finally:
+        with _lock:
+            _running.pop(key, None)
+
+
+def _render(lid: str, engine: str) -> None:
+    from . import generate
+    d, script = _load()
+    rec = _find(_everything(d, script), d["joined"], lid)
+    if rec is None:
+        raise KeyError(lid)
+    heads = [insights.heading_parts(s["heading"]) for h in rec["headings"]
+             for s in script.get(h, [])]
+    inside = [h[0] for h in heads if h]
+    prompt, refs = generate.lookdev_inputs(
+        look_id=f"LOCATION-{lid}", subject=rec["name"], board_type="LOCATION",
+        purpose=f"One wide view of {rec['name']}, showing the whole place and how it "
+                "is laid out. No people.",
+        location=rec["name"], int_ext=max(set(inside), key=inside.count) if inside else "",
+        place=as_place(rec), subject_refs=[
+            r for r in map(store.get_reference, _approved(rec["pictures"])[:1]) if r])
+    fd, name = tempfile.mkstemp(prefix=".location-", suffix=".png", dir=paths.DATA)
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        generate.lookdev_render(engine, prompt, refs, tmp, "2K", "16:9")
+        content = tmp.read_bytes()
+    finally:
+        tmp.unlink(missing_ok=True)
+    if not content:
+        raise generate.GenerationError("The AI service returned no image")
+    # Asking for a picture is not accepting the one that came back.
+    ref = store.add_reference(f"{lid}-{uuid.uuid4().hex[:6]}.png", content,
+                              f"LOCATION_GEOMETRY — {rec['name'].upper()}", [], [],
+                              notes="Rendered")
+    add_picture(lid, ref["id"])
+
+
+# ---------------------------------------------------------------- a first draft
+
+def draft(lid: str, provider: str) -> dict:
+    """The description and both lists, from every scene there. Fills only
+    what is empty. The model sees those scenes and nothing else."""
+    from . import autofill
+    row = one(lid)
+    if not row["scene_list"]:
+        raise ValueError(f"No scene in this script is set in {row['name']}.")
+    doc = scenes.scene_text(row["scene_list"])
+    notes = [str((store.get_spec(u["spec_id"]) or {}).get("scene") or "").strip()
+             for u in row["used_in"]]
+    said = "\n\n".join(n for n in notes if n)
+    ask = (
+        f"The text above is every scene set in {row['name']}. Describe THE PLACE, so "
+        "a production designer can draw it the same way in every one of these scenes.\n"
+        + (f"\nIt has already been broken down like this. Use only what is about the "
+           f"place:\n{said}\n" if said else "")
+        + "\nReturn JSON: {\"description\": \"two to four plain sentences: what it is, "
+        "how it is built and laid out, what it is made of\", \"include\": [\"short names "
+        "of up to 6 fixed things the text puts there\"], \"exclude\": [\"up to 4 things "
+        "the text rules out, or an empty list\"]}\n"
+        "Only what the text supports. Where it is silent, leave it out. No people, no "
+        "events, no weather, no time of day.")
+    got, _ = autofill._draft(provider, doc.encode("utf-8"), "text/plain", ask)
+    found = {"description": " ".join(str(got.get("description") or "").split()),
+             "include": _words(got.get("include") if isinstance(got.get("include"), list) else []),
+             "exclude": _words(got.get("exclude") if isinstance(got.get("exclude"), list) else [])}
+    if not found["description"]:
+        raise ValueError("The AI found nothing to say about this place. Describe it yourself.")
+    now = one(row["id"])            # the user may have typed while it read
+    return save(row["id"], {k: v for k, v in found.items() if v and not now[k]})
+
+
+# --------------------------------------------------------------- in a breakdown
+
+def as_place(rec: dict, mine: dict | None = None, named: bool = False) -> dict:
+    """What a prompt, a take and a screen need to know about one place."""
+    mine = mine or {}
+    used, version, changed = _as_used(rec, mine)
+    return {"id": rec["id"], "name": rec["name"], "version": version,
+            "world": rec.get("world") or "",
+            "set_up": is_set_up(used), "changed": changed, "named": named,
+            "only": str((mine.get("only") or {}).get(rec["id"]) or ""),
+            "description": used["description"], "include": list(used["include"]),
+            "exclude": list(used["exclude"]),
+            "pictures": _approved(used["pictures"])}
+
+
+def of_spec(spec_id: str) -> list[dict]:
+    """The strip: one row per place this breakdown is set in."""
+    spec = store.get_spec(spec_id)
+    if spec is None:
+        raise KeyError(spec_id)
+    d, script = _load()
+    mine = _links_of(_links(), spec_id, spec)
+    return [{**as_place(x["rec"], mine), "from": x["from"], "scenes": len(x["lines"]),
+             "lines": x["lines"], "design_version": x["rec"]["version"]}
+            for x in _set_in(spec, _everything(d, script), d["joined"], mine)]
+
+
+def for_panel(spec: dict, panel: dict) -> dict | None:
+    """Where this shot is: the panel's own choice, else the place whose
+    scene holds its quotes, else the breakdown's first."""
+    if "_place" in spec:
+        return spec["_place"]
+    if str(spec.get("board_type") or "").upper() in ("ASSET", "MASTER"):
+        return None
+    sid = str(spec.get("specification_id") or "")
+    scene_links = scenes.links()
+    if sid not in scene_links:
+        return None
+    d, script = _load()
+    recs = _everything(d, script)
+    mine = _links_of(_links(), sid, spec)
+    own = panel.get("location_id") and _find(recs, d["joined"], str(panel["location_id"]))
+    if own:
+        return as_place(own, mine, named=True)
+    here = _set_in(spec, recs, d["joined"], mine, scene_links)
+    if not here:
+        return None
+    pick = here[0]
+    if len(here) > 1:
+        lines = insights.screenplay_text().splitlines()
+        rows = store.evidence_rows_for_panel(spec, panel.get("id", ""))
+        cited = [h["line"] for h in scenes._cited_scenes(
+            {"evidence_ledger": rows}, lines, insights.scene_heads(lines))]
+        held = [sum(n in x["lines"] for n in cited) for x in here]
+        if max(held):
+            pick = here[held.index(max(held))]
+    return as_place(pick["rec"], mine, named=pick["rec"]["id"] != pick["from"])
+
+
+def on_panels(spec_id: str) -> dict[str, dict]:
+    spec = store.get_spec(spec_id)
+    if spec is None:
+        raise KeyError(spec_id)
+    out = {}
+    for p in spec.get("panels") or []:
+        same = for_panel(spec, {**p, "location_id": ""})
+        out[p["id"]] = {"same": same, "now": for_panel(spec, p)}
+    return out
+
+
+@store.writes
+def set_here(spec_id: str, lid: str, change: dict) -> list[dict]:
+    """One breakdown's own word on one of its places: {"swap": <id>},
+    {"only": "words"}, {"accept": true}, or {"to_location": "words"}."""
+    spec = store.get_spec(spec_id)
+    if spec is None:
+        raise KeyError(spec_id)
+    d, script = _load()
+    links = _links()
+    mine = _links_of(links, spec_id, spec)
+    here = _set_in(spec, _everything(d, script), d["joined"], mine)
+    row = next((x for x in here if lid in (x["rec"]["id"], x["from"])), None)
+    own = any(p.get("location_id") == lid for p in spec.get("panels") or [])
+    if row is None and not own:
+        raise KeyError(lid)
+    rec = _saved(d, script, row["rec"]["id"] if row else lid)
+    if "swap" in change:
+        if row is None:
+            raise KeyError(lid)
+        to = _saved(d, script, str(change["swap"]))
+        recs, box = _everything(d, script), mine.setdefault("swap", {})
+        # Two script places may show as one. Swapping it moves them all.
+        for x in _set_in(spec, recs, d["joined"], {}):
+            h = x["from"]
+            now = _find(recs, d["joined"], box.get(h, h)) or x["rec"]
+            if now["id"] == rec["id"]:
+                box.pop(h, None)
+                if to["id"] != h:
+                    box[h] = to["id"]
+    if "only" in change:
+        text = str(change["only"] or "").strip()
+        box = mine.setdefault("only", {})
+        box.pop(rec["id"], None)
+        if text:
+            box[rec["id"]] = text
+    if change.get("accept"):
+        (mine.get("uses") or {}).pop(rec["id"], None)
+    if "to_location" in change:
+        text = str(change["to_location"] or "").strip()
+        if not text:
+            raise ValueError("Say what should change first.")
+        said = rec["description"]
+        said = f"{said}{'' if not said or said[-1] in '.!?' else '.'} {text}".strip()
+        _change(d, script, rec, {"description": said})
+        links = _links()            # the others now hold the version they had
+        (mine.get("only") or {}).pop(rec["id"], None)
+        (mine.get("uses") or {}).pop(rec["id"], None)
+    links[spec_id] = {k: v for k, v in mine.items() if v}
+    if not links[spec_id]:
+        # An empty entry still says "not what the revision before me said".
+        links[spec_id] = {}
+    _write(d)
+    store._atomic_write_json(paths.LOCATION_LINKS, links)
+    return of_spec(spec_id)
+
+
+@store.writes
+def forget(spec_id: str) -> None:
+    """The breakdown is gone."""
+    links = _links()
+    if links.pop(spec_id, None) is not None:
+        store._atomic_write_json(paths.LOCATION_LINKS, links)
+
+
+def known(lid: str) -> str:
+    """The id a panel may keep, saved so it still means this place in the
+    next draft."""
+    with paths.SWITCH_LOCK:
+        d, script = _load()
+        rec = _saved(d, script, lid)
+        _write(d)
+        return rec["id"]
+
+
+# ------------------------------------------------------------------ in a prompt
+
+def _names(item: str, others: list) -> bool:
+    a = norm_name(item)
+    return any(word_in(norm_name(str(o)), a) or word_in(a, norm_name(str(o)))
+               for o in others if str(o).strip())
+
+
+def prompt_lines(place: dict | None, panel: dict) -> list[str]:
+    """The LOCATION block. Nothing for a place that is not set up, so its
+    prompt is exactly what it was. The panel wins over the place."""
+    if not place or not (place["set_up"] or place["only"]):
+        return []
+    inc = [x for x in place["include"] if not _names(x, panel.get("forbidden_objects") or [])]
+    exc = [x for x in place["exclude"] if not _names(x, panel.get("required_objects") or [])]
+    lines = [f"LOCATION: {place['name']}"]
+    if place["description"]:
+        lines.append(place["description"])
+    if inc:
+        lines.append(f"Always present, where the frame shows it: {', '.join(inc)}")
+    if exc:
+        lines.append(f"Never present: {', '.join(exc)}")
+    if place["only"]:
+        lines.append("In this scene only, and it overrides the lines above"
+                     + (" and the location's pictures" if place["pictures"] else "")
+                     + f": {place['only']}")
+    return lines + [""]
+
+
+def stamp(place: dict | None) -> dict | None:
+    """What a take remembers."""
+    return place and {"id": place["id"], "version": place["version"], "only": place["only"]}

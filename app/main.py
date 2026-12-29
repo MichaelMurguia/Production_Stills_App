@@ -14,8 +14,9 @@ from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition,
                scan, scene_images, scenes,
-               connectors, generate, insights, looks, paths, sheet,
-               secrets_at_rest, sheet_render, store, tutorials, wizard)
+               connectors, generate, insights, locations, looks, paths, sheet,
+               secrets_at_rest, sheet_render, store, tutorials, wizard,
+               worlds)
 from . import validation
 from .validation import check_spec, full_validate
 
@@ -912,6 +913,101 @@ async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
 def api_screenplay_locations() -> dict:
     """Deterministic slugline coverage map — see insights.locations()."""
     return insights.locations()
+
+
+@app.get("/api/worlds")
+def api_worlds() -> list[dict]:
+    """Which design language and environments are one world."""
+    return worlds.listing()
+
+
+@app.put("/api/worlds/link")
+def api_link_world(body: dict) -> list[dict]:
+    try:
+        return worlds.link(str(body.get("environment") or ""), str(body.get("world") or ""))
+    except KeyError as e:
+        raise _err(e)
+
+
+@app.get("/api/locations")
+def api_locations() -> dict:
+    """Every place in the script, with what Production Design says about it
+    and the breakdowns set there."""
+    return locations.listing()
+
+
+def _location(fn):
+    """Run one change to a location; every refusal has one shape."""
+    try:
+        return fn()
+    except locations.Changed as e:
+        raise HTTPException(409, str(e))
+    except locations.Ask as e:
+        raise HTTPException(409, {"ask": str(e)})
+    except generate.GenerationError as e:
+        raise HTTPException(422, str(e))
+    except (KeyError, ValueError) as e:
+        raise _err(e)
+
+
+@app.put("/api/locations/{lid}")
+def api_save_location(lid: str, body: dict, base: int | None = None) -> dict:
+    return _location(lambda: locations.save(lid, body, base))
+
+
+@app.post("/api/locations/{lid}/names")
+def api_location_names(lid: str, body: dict) -> dict:
+    if body.get("remove"):
+        return _location(lambda: locations.remove_name(lid, str(body["remove"])))
+    return _location(lambda: locations.add_name(
+        lid, str(body.get("add") or ""), bool(body.get("confirm"))))
+
+
+@app.post("/api/locations/{lid}/draft")
+async def api_draft_location(lid: str, body: dict = Body(default={})) -> dict:
+    """One narrative call, over the scenes set there and nothing else."""
+    try:
+        return await run_in_threadpool(locations.draft, lid, _narrative_provider(body))
+    except (KeyError, ValueError) as e:
+        raise _err(e)
+    except (autofill.AutofillError, generate.GenerationError) as e:
+        raise HTTPException(422, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"The AI service did not answer: {e}")
+
+
+@app.post("/api/locations/{lid}/picture", status_code=202)
+def api_render_location(lid: str) -> dict:
+    """Spends one image. Answers at once; the page asks how it is going."""
+    return _location(lambda: locations.render_picture(lid))
+
+
+@app.post("/api/locations/{lid}/upload")
+async def api_upload_location(lid: str, file: UploadFile = File(...)) -> dict:
+    content = await file.read()
+    if not content:
+        raise HTTPException(422, "empty file")
+    return _location(lambda: locations.upload(lid, file.filename or "", content))
+
+
+@app.post("/api/locations/{lid}/pictures/{ref_id}")
+def api_location_picture(lid: str, ref_id: str, body: dict) -> dict:
+    return _location(lambda: locations.picture(lid, ref_id, str(body.get("do") or "")))
+
+
+@app.get("/api/specs/{spec_id}/locations")
+def api_spec_locations(spec_id: str) -> dict:
+    return _location(lambda: {"locations": locations.of_spec(spec_id),
+                              "panels": locations.on_panels(spec_id)})
+
+
+@app.put("/api/specs/{spec_id}/locations")
+def api_set_spec_locations(spec_id: str, body: dict) -> dict:
+    def go():
+        locations.set_here(spec_id, str(body.get("location") or ""), body)
+        return {"locations": locations.of_spec(spec_id),
+                "panels": locations.on_panels(spec_id)}
+    return _location(go)
 
 
 @app.get("/api/screenplay/scenes")

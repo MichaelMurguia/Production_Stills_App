@@ -1106,6 +1106,8 @@ def merge_language(kind: str, src: str, into: str) -> dict:
             if ch:
                 store.update_subject(subj["id"], ch)
                 moved += 1
+    from . import worlds
+    worlds.merged(kind, src, t["name"])
     return {"kept": t["name"], "merged": src, "subjects_moved": moved}
 
 

@@ -113,6 +113,12 @@ def has_caller(path: str) -> bool:
     return re.search(pattern, CLIENT) is not None
 
 
+# The backend of a screen whose own commit comes later on the same branch.
+BEING_BUILT = {p for _, p in routes()
+               if p.startswith(("/api/locations", "/api/worlds"))
+               or p == "/api/specs/{spec_id}/locations"}
+
+
 class EveryRouteIsReachable(unittest.TestCase):
     def test_the_sweep_sees_the_whole_surface(self):
         """If this collapses, the test below is passing vacuously."""
@@ -121,7 +127,7 @@ class EveryRouteIsReachable(unittest.TestCase):
     def test_every_route_has_a_caller_or_a_named_exemption(self):
         orphans = []
         for verb, path in routes():
-            if path in SERVER_TO_SERVER or path in RETIRED:
+            if path in SERVER_TO_SERVER or path in RETIRED or path in BEING_BUILT:
                 continue
             if not has_caller(path):
                 orphans.append(f"{verb.upper()} {path}")

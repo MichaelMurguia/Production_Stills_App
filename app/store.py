@@ -1737,7 +1737,9 @@ def panel_refs(spec_id: str, panel_id: str) -> list | None:
     if panel is None or "ref_ids" not in panel:
         return None
     live = {r["id"] for r in _load_refs() if r.get("status") == "APPROVED"}
-    return [rid for rid in (panel.get("ref_ids") or []) if rid in live]
+    # "-REF-0012" is a location's picture the user turned off.
+    return [rid for rid in (panel.get("ref_ids") or [])
+            if rid.removeprefix("-") in live]
 
 
 def panel_prompt_override(spec_id: str, panel_id: str) -> str:
@@ -2123,8 +2125,9 @@ def delete_spec(spec_id: str) -> dict:
     if board_dir.exists():
         shutil.rmtree(board_dir)
     _spec_path(spec_id).unlink()
-    from . import scene_images, scenes
+    from . import locations, scene_images, scenes
     scenes.unlink(spec_id)
+    locations.forget(spec_id)
     scene_images.delete(spec_id)
     append_approval_log(
         f"SPECIFICATION {spec_id} permanently deleted"

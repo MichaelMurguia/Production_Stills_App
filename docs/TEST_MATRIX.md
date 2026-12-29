@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3042 tests** across 176 files.
+**3080 tests** across 178 files.
 
 
-## Product app — 2768 tests in 154 files
+## Product app — 2806 tests in 156 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -87,6 +87,7 @@ temp home and external services are faked.
 | `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
 | `test_loc_cap.py` | 20 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
 | `test_location_acts.py` | 27 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |
+| `test_locations.py` | 31 | The places a production is set in: Production Design owns the place, a breakdown owns what happens there. |
 | `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
 | `test_looks.py` | 19 | Board looks (2026-08-13): a look is a persisted sheet-level property that survives arrangement commits; dress is PURE DERIVATION resolved from canon a |
 | `test_medium_guard.py` | 4 | Regression (user-hit 2026-08-06): a bake-off sample rendered photo-real past an attached BOARD_RENDERING_STYLE anchor. |
@@ -185,6 +186,7 @@ temp home and external services are faked.
 | `test_work_stays_in_its_production.py` | 7 | A request or a build stays in the production it started in. |
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
+| `test_worlds.py` | 7 | A world is a design language and its environments, linked and never merged. |
 
 
 ## Storefront — 274 tests in 22 files

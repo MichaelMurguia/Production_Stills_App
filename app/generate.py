@@ -1285,8 +1285,33 @@ def saved_prompt_now(spec: dict, panel: dict) -> tuple[str, str]:
     production's look and the user's notes brought up to date."""
     text, note = refresh_art_direction(
         str(panel.get("prompt_override", "")).strip(), spec, panel)
-    return refresh_notes(text, rejection_feedback(
+    return refresh_notes(refresh_location(text, spec, panel), rejection_feedback(
         str(spec.get("specification_id", "")), panel.get("id", ""))), note
+
+
+def refresh_location(text: str, spec: dict, panel: dict) -> str:
+    """The location as it is now, in a prompt the user saved before it was
+    set up or changed. A prompt with no SETTING of ours has no place for it
+    and is left as written."""
+    from . import locations
+    block = locations.prompt_lines(locations.for_panel(spec, panel), panel)
+    lines = text.splitlines()
+
+    def end(a: int) -> int:
+        while a < len(lines) and lines[a].strip():
+            a += 1
+        return min(a + 1, len(lines))
+
+    a = next((n for n, x in enumerate(lines) if x.startswith("LOCATION: ")), None)
+    if a is None:
+        at = next((n for n, x in enumerate(lines) if x.strip() == "SETTING"), None)
+        if at is None or not block:
+            return text
+        a = b = end(at)
+    else:
+        b = end(a)
+    lines[a:b] = block
+    return "\n".join(lines)
 
 
 def _compiled_lines(spec: dict, panel: dict) -> list[str]:
@@ -1385,15 +1410,19 @@ def _setting_lines(spec: dict, panel: dict) -> list[str]:
                 "No dramatic scene lighting, no implied narrative moment, unless "
                 "the panel purpose explicitly asks for one.",
                 ""]
+    from . import locations
     s = spec.get("setting") or {}
+    place = locations.for_panel(spec, panel)
     int_ext = str(s.get("int_ext", "")).strip()
-    location = str(s.get("location", "")).strip()
+    location = (place["name"].upper() if place and place["named"]
+                else str(s.get("location", "")).strip())
     if btype in ("LOCATION", "LIGHTING_STUDY"):
         tod = str(panel.get("time_of_day", "")).strip() or str(s.get("time_of_day", "")).strip()
     else:
         tod = str(s.get("time_of_day", "")).strip()
+    here = locations.prompt_lines(place, panel)
     if not (int_ext or location or tod):
-        return []
+        return here
     place = f"{int_ext}. {location}".strip(". ").strip() if (int_ext or location) else ""
     slug = " — ".join(x for x in [place, tod.upper() if tod else ""] if x)
     lines = ["SETTING", slug,
@@ -1403,7 +1432,7 @@ def _setting_lines(spec: dict, panel: dict) -> list[str]:
     atmo = str(s.get("atmosphere", "")).strip()
     if atmo:
         lines.insert(2, f"Atmosphere: {atmo}")
-    return lines + [""]
+    return lines + [""] + here
 
 
 # Camera & composition language (user 2026-08-09). Image models under-respond to
@@ -2030,6 +2059,19 @@ def _resolve_generation_inputs(spec_id: str, panel_id: str, ref_ids: list[str],
     # language quietly spent eight of the fourteen slots.
     refs = palette_plate.collapse(refs)
 
+    # The location's own pictures, after the ones chosen for this panel and
+    # before the look. Only as many as fit: they never push out another.
+    from . import locations
+    place = locations.for_panel(spec, panel)
+    if place and place["set_up"]:
+        have = {r.get("id") for r in refs}
+        more = [store.get_reference(x) for x in place["pictures"][:locations.PICTURES_SENT]
+                if x not in have and x not in suppress]
+        room = max(0, MAX_REFERENCE_IMAGES - len(refs))
+        chosen = {*ref_ids, gid}
+        at = next((n for n, r in enumerate(refs) if r.get("id") not in chosen), len(refs))
+        refs[at:at] = [r for r in more if r][:room]
+
     if limit and len(refs) > MAX_REFERENCE_IMAGES:
         raise GenerationError(f"at most {MAX_REFERENCE_IMAGES} reference images per generation")
     return spec, panel, refs
@@ -2133,6 +2175,8 @@ def resolved_attachments(spec_id: str, panel_id: str,
     # surprise (first user test, 2026-08-23).
     langs = [str(x) for x in (panel.get("design_languages")
                               or spec.get("design_languages") or [])]
+    from . import locations
+    place = locations.for_panel(spec, panel)
     notes = []
     if langs and not any(store.role_head(r.get("role", "")) == "COLOR_PALETTE"
                          for r in refs):
@@ -2162,7 +2206,11 @@ def resolved_attachments(spec_id: str, panel_id: str,
              "head": store.role_head(r.get("role", "")),
              # Why it rides: the user ticked it, or the shelf attaches it to
              # every render. The distinction the client kept getting wrong.
-             "auto": r.get("id", "") not in set(ref_ids)}
+             "auto": r.get("id", "") not in set(ref_ids),
+             # A picture of the place this panel is in, which rides because
+             # the location is set up.
+             "location": bool(place and place["set_up"]
+                              and r.get("id", "") in place["pictures"])}
             for r in refs
         ],
     }
@@ -3335,6 +3383,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                           or approval_snapshot(spec, src.get("panel_id", ""))),
         "panel_id": src.get("panel_id", ""),
         "kind": "repair",
+        **({"location": src["location"]} if src.get("location") else {}),
         "repaired_from": cand_id,
         "asked_for": instruction,
         "status": "CANDIDATE",
@@ -3476,6 +3525,7 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
                           or approval_snapshot(spec, src.get("panel_id", ""))),
         "panel_id": src.get("panel_id", ""),
         "kind": "rerender",
+        **({"location": src["location"]} if src.get("location") else {}),
         "rerendered_from": cand_id,
         "status": "CANDIDATE",
         "provider": provider,
@@ -3621,7 +3671,8 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
                    board_type: str = "SCENE", atmosphere: str = "",
                    render_intent: str = "", forbidden: list | None = None,
                    answers: dict | None = None,
-                   subject_refs: list | None = None) -> tuple[str, list[dict]]:
+                   subject_refs: list | None = None,
+                   place: dict | None = None) -> tuple[str, list[dict]]:
     """The prompt and references a real panel with this content would get."""
     if not bible.load_text().strip():
         raise GenerationError("Write the Art Direction Bible first — every picture "
@@ -3643,6 +3694,8 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
         "render_intent": render_intent or (f"{medium}, exactly as the Rendering Language above locks it."
                           if medium else "Exactly as the Rendering Language above locks it."),
     }
+    if place:
+        spec["_place"] = place          # locations.for_panel reads it back
     panel = {"id": "P01", "purpose": purpose, "composition_role": "hero",
              "required_objects": [str(x) for x in (required or [])],
              "forbidden_objects": [], "design_languages": langs,
@@ -3710,6 +3763,8 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
 
     spec, panel, refs = _resolve_generation_inputs(spec_id, panel_id, ref_ids)
     prompt = compile_panel_prompt(spec, panel, refs)
+    from . import locations
+    place = locations.for_panel(spec, panel)    # as it was when this was sent
     ref_paths = _reference_image_paths(refs)
     # A prompt saved onto the panel is the panel's prompt: it rides EVERY
     # take, not just the one made from the editor (user 2026-08-16). A
@@ -3781,6 +3836,7 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         # sha256 and the whole generation surfaced as {"detail": "'sha256'"}).
         "references": [{"id": r.get("id", ""), "role": r.get("role", ""),
                         "sha256": r.get("sha256", "")} for r in refs],
+        **({"location": locations.stamp(place)} if place else {}),
         "prompt": prompt,
         "prompt_source": "edited" if override else "spec",
         "model_notes": notes,

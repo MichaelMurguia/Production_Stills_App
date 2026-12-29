@@ -389,5 +389,20 @@ def library_for(spec: dict) -> list[dict]:
                              "CHARACTER" if s.get("kind") == "CHARACTER" else "")
     lasts = [c[-1] for n, k in found.items() if not k and (c := _core(n))]
     shared = frozenset(w for w in lasts if lasts.count(w) > 1)
+    held = _places_pictures(spec)
     return [{"name": n, "kind": k} for n, k in found.items()
-            if _named(k, n, text, places, shared)]
+            if held.get(n, False) or _named(k, n, text, places, shared)]
+
+
+def _places_pictures(spec: dict) -> dict[str, bool]:
+    """Names whose picture belongs to the place this breakdown is mainly
+    set in, or that one of its panels chose. The link says so, not a name."""
+    from . import locations
+    ids = set()
+    for p in [{}, *(x for x in spec.get("panels") or [] if x.get("location_id"))]:
+        ids |= set((locations.for_panel(spec, p) or {}).get("pictures") or [])
+    out = {}
+    for r in store.list_references():
+        if r.get("id") in ids:
+            out[str(r.get("role") or "").partition("—")[2].strip().upper()] = True
+    return out

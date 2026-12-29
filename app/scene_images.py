@@ -20,7 +20,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import bible, generate, imaging, paths, scenes, store
+from . import bible, generate, imaging, locations, paths, scenes, store, worlds
 from . import language_previews as kept     # the versions helpers live there
 
 RATIOS = ("21:9", "16:9", "3:2")            # the first one the engine has
@@ -77,8 +77,12 @@ def inferred(spec: dict) -> dict:
            for p in spec.get("panels", [])]))
 
 
-def _environment(location: str) -> list[str]:
-    """The environment Production Design gave this location."""
+def _environment(location: str, world: str = "") -> list[str]:
+    """The environment Production Design gave this location: its world's,
+    else a guess from the name."""
+    mine = (worlds.get(world) or {}).get("environments") if world else None
+    if mine:
+        return mine[:1]
     loc = location.strip().lower()
     envs = [(str(e.get("name", "")), [str(x).lower() for x in e.get("locations") or []])
             for e in (store.load_wizard_analysis() or {}).get("environments") or []]
@@ -92,6 +96,7 @@ def details(spec: dict) -> dict:
     """Everything about the scene that the picture shows. Panels are not in
     it, so editing one never makes the picture out of date."""
     s = spec.get("setting") or {}
+    place = _place(spec)
     said = spec.get("question_answers") or {}
     return {
         **{k: str(spec.get(k) or "").strip() for k in ("subject", "scene", "render_intent")},
@@ -101,7 +106,15 @@ def details(spec: dict) -> dict:
         "question_answers": {str(q): str(a).strip() for q, a in said.items() if str(a).strip()},
         "design_languages": spec.get("design_languages"),
         "environments": spec.get("environments"),
+        # Only once there is something to say, or every picture made before
+        # locations could be set up would call itself out of date.
+        **({"place": locations.stamp(place)} if place else {}),
     }
+
+
+def _place(spec: dict) -> dict | None:
+    p = locations.for_panel(spec, {})
+    return p if p and (p["set_up"] or p["only"] or p["named"]) else None
 
 
 def _settled(spec: dict) -> dict:
@@ -109,14 +122,16 @@ def _settled(spec: dict) -> dict:
     if d["design_languages"] is None:
         d["design_languages"] = inferred(spec)["design_languages"]
     if d["environments"] is None:
-        d["environments"] = _environment(d["location"])
+        place = locations.for_panel(spec, {})
+        d["environments"] = _environment(d["location"], (place or {}).get("world", ""))
     return d
 
 
 def _stale(spec: dict, made_from: dict) -> bool:
     # A field the sheet leaves to be inferred is not a change to it.
-    return any(v is not None and v != made_from.get(k)
-               for k, v in details(spec).items())
+    now = details(spec)
+    return (any(v is not None and v != made_from.get(k) for k, v in now.items())
+            or bool(made_from.get("place")) and "place" not in now)
 
 
 def _speakers(spec_id: str) -> list[dict]:
@@ -196,6 +211,9 @@ def _make(spec_id: str, engine: str, key, mine) -> None:
 def _render(spec_id: str, engine: str, key, mine) -> None:
     spec = _spec(spec_id)
     d, base = _settled(spec), paths.SCENE_IMAGES_DIR
+    place = _place(spec)
+    there = [store.get_reference(x) for x in
+             (place["pictures"] if place and place["set_up"] else [])[:locations.PICTURES_SENT]]
     prompt, refs = generate.lookdev_inputs(
         # Its own name: under the breakdown's, it would inherit P01's rejections.
         look_id=f"SCENE-{spec_id}", subject=d["subject"],
@@ -205,7 +223,8 @@ def _render(spec_id: str, engine: str, key, mine) -> None:
         location=d["location"], int_ext=d["int_ext"], time_of_day=d["time_of_day"],
         atmosphere=d["atmosphere"], scene=d["scene"], render_intent=d["render_intent"],
         forbidden=d["forbidden_elements"], answers=d["question_answers"],
-        board_type=str(spec.get("board_type") or "SCENE"), subject_refs=_speakers(spec_id))
+        board_type=str(spec.get("board_type") or "SCENE"), place=place,
+        subject_refs=_speakers(spec_id) + there)
     ratio = _ratio(engine)
     fd, name = tempfile.mkstemp(prefix=f".{spec_id}-", suffix=".png", dir=base)
     os.close(fd)

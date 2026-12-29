@@ -351,6 +351,65 @@ Enforced by: `app/static/panels.js::function groupOn`, `app/static/panels.js::fu
 
 Tested by: `tests/test_panels_screen.py`
 
+## 34. A location never blocks
+
+A place that is not set up still works, by name only, and its prompts are
+exactly what they were. Set up means a description, or something it must
+include or exclude. A picture alone is not enough. The closest word wins:
+the panel, then this breakdown's change, then the location, then its world.
+
+Enforced by: `app/locations.py::prompt_lines`, `app/locations.py::is_set_up`
+
+Tested by: `tests/test_locations.py`
+
+## 35. Approved work keeps the location it was rendered with
+
+A take records the location, its version and the breakdown's own change. No
+edit to a location touches a take that exists.
+
+Enforced by: `app/generate.py::generate_panel`, `app/locations.py::stamp`
+
+Tested by: `tests/test_locations.py`
+
+## 36. Editing a location never changes a breakdown by itself
+
+A breakdown that uses a location keeps the version it had, says Location
+changed, and moves on only when the user presses Use the changes. Setting a
+location up for the first time is not a change.
+
+Enforced by: `app/locations.py::_hold_users`, `app/locations.py::_as_used`
+
+Tested by: `tests/test_locations.py`
+
+## 37. The app never guesses which place is which
+
+Only identical names are one place. Every other joining is the user's, is
+saved, and can be taken back with what was there before. Every scene is
+counted once.
+
+Enforced by: `app/locations.py::add_name`, `app/locations.py::remove_name`
+
+Tested by: `tests/test_locations.py`
+
+## 38. A locked breakdown is never written to for a location
+
+Which place it uses, its own changes and the version it renders with live in
+`data/location_links.json`, beside the sheets.
+
+Enforced by: `app/locations.py::set_here`
+
+Tested by: `tests/test_locations.py`
+
+## 39. A world is linked, never merged
+
+A design language and its environments are shown as one world. The read keeps
+both lists and prompts get both sections. The match is made once, only when
+one language clearly fits, and a new read never changes a saved link.
+
+Enforced by: `app/worlds.py::match`, `app/worlds.py::_load`
+
+Tested by: `tests/test_worlds.py`
+
 ---
 
 ## The dev key-guard
