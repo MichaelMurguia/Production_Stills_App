@@ -404,7 +404,9 @@ function panelHtml(p) {
     : `<div class="pp-pic pp-none${wait ? " busy" : ""}" data-keep="stage"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
         wait ? `Rendering take ${jobNo(p.id, wait)}` : "No take yet"}</b><br><span>${
         wait ? (wait.slow ? "Taking longer than usual" : "Usually 30 to 120 seconds")
-          : heldPanel(p.id) ? "" : "It will appear here"}</span></div>${wait ? sentHtml(p, wait) : ""}</div>`;
+          : heldPanel(p.id) ? "" : "It will appear here"}</span>${
+        wait || heldPanel(p.id) ? "" : `<p class="pp-prep">Did you prep this panel?</p>
+        <button type="button" class="pp-b" data-act="panel" data-k="panel-mid">Prepare Panel</button>`}</div>${wait ? sentHtml(p, wait) : ""}</div>`;
   return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${
       small && own?.status === "APPROVED" && tooSmall(p.id) ? smallHtml(p.id) : ""}${stage}${stripHtml(p.id)}</div>
     <aside class="pp-r" aria-label="${esc(p.title || p.id)}"><div class="pp-i" data-keep="info">

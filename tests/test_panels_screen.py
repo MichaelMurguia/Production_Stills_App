@@ -110,6 +110,17 @@ class WhatEachStateOffers(unittest.TestCase):
     def test_the_first_take(self):
         self.assertEqual(self.acts("{}"), ["generate", "settings"])
 
+    def test_a_panel_with_no_take_asks_if_it_was_prepared(self):
+        got = run("""stripHtml = () => ""; const held = { spec: { panels: [{ id: "P01" }], revision_scope: { carried: ["P01"] } } };
+          const say = more => { room(more); return panelHtml(panelRoom.spec.panels[0]); };
+          const all = [say({}), say({ takes: takes("CANDIDATE") }), say(held)];
+          room({}); takesUnderway["S1/P01"] = [{ id: "new-1" }];
+          return [...all, panelHtml(panelRoom.spec.panels[0])];""")
+        self.assertIn("Did you prep this panel?", got[0])
+        self.assertRegex(got[0], r'data-act="panel" data-k="panel-mid">Prepare Panel<')
+        for other in got[1:]:
+            self.assertNotIn("Did you prep", other)
+
     def test_a_panel_outside_the_revision(self):
         self.assertEqual(self.acts('{ spec: { panels: [{ id: "P01" }], revision_scope: { carried: ["P01"] } } }'),
                          ["revise"])

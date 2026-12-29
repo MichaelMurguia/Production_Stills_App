@@ -3248,6 +3248,8 @@ body[data-view=boards] > main.sb { width:100%; max-width:none; margin:0; padding
 .sb.pp .pp-pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 .sb.pp .pp-pic.gone img { opacity:.35; }
 .sb.pp .pp-none { align-content:center; gap:8px; text-align:center; border:1px dashed var(--line-strong); color:var(--ink-dim); padding:24px; cursor:default; }
+.sb.pp .pp-prep { margin:28px 0 12px; }
+.sb.pp .pp-prep, .sb.pp .pp-none .pp-b { color:var(--ink); }
 .sb.pp .pp-none b { font:600 23px/30px var(--sans); color:var(--ink); }
 .sb.pp .pp-ring { width:52px; height:52px; border:5px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:pp-turn 1s linear infinite; margin:0 auto 6px; }
 .sb.pp .pp-none.busy { overflow:auto; align-content:safe center; gap:18px; }

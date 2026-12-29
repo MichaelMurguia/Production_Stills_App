@@ -411,7 +411,8 @@ longer follows changes to the panel. **Go back to automatic** undoes it.
 rejected takes. A reference, a crop or other lighting needs an approved take.
 A saved reference is turned on for new takes in Take settings.
 
-**Prepare this panel** opens its details in Scene Breakdowns. On an approved panel
+**Prepare this panel** opens its details in Scene Breakdowns. A panel with no take
+yet also asks **Did you prep this panel?**, with the same door. On an approved panel
 it reads **See how it was prepared**. **Add panel** adds one there. A note you have
 not sent and a take being made are still here when you come back.
 
