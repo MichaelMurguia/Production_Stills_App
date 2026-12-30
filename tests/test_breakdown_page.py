@@ -168,6 +168,86 @@ class WhatStopsALock(unittest.TestCase):
             ("1 EVIDENCE ROW(S) WITHOUT A CITATION", ["P01"])])
 
 
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class WhatHoldsABreakdown(unittest.TestCase):
+    DRAW = """
+      let html = "";
+      b.image = { status: "none" }; b.places = { locations: [], panels: {} };
+      openSheetNow = b;
+      globalThis.document = { createElement: () => ({ set innerHTML(x) { html = x; } }) };
+      globalThis.$ = () => ({ replaceChildren() {} });
+      drawBar = () => {}; sceneCardHtml = () => "";
+      drawSheet(b);
+      return [html.match(/gate-text[^>]*>([^<]*)/)[1],
+              html.includes('data-f="lock-unlock" disabled')];"""
+
+    def strip(self, more):
+        return run(f"const b = sheet({{ locked: true, ...{more} }});" + self.DRAW)
+
+    def test_the_strip_says_what_to_withdraw_before_the_press(self):
+        self.assertEqual(self.strip("""{ frozen: new Set(["P01"]), settled: true,
+            approved: [{ candidate_id: "CAND-1", panel_id: "P01" }] }"""),
+            ["1 OF 2 PANELS FROZEN · WITHDRAW THE APPROVAL OF P01 TO UNLOCK", True])
+
+    def test_an_approved_board_alone_holds_it_too(self):
+        self.assertEqual(self.strip("""{ settled: true,
+            approved: [{ candidate_id: "BOARD-1", panel_id: "BOARD" }] }"""),
+            ["SCENE DETAILS FROZEN · WITHDRAW THE APPROVAL OF THE BOARD TO UNLOCK", True])
+
+    def test_nothing_approved_can_be_unlocked(self):
+        self.assertEqual(self.strip("{ approved: [] }"), ["NOTHING APPROVED · EDITABLE", False])
+
+    def test_two_are_named_and_more_are_counted(self):
+        got = run("""const at = (...p) => withdrawFirst(p.map(panel_id => ({ panel_id })), "unlock");
+          return [at(), at("P01", "P02"), at("P01", "P01"), at("P01", "P02", "P03", "BOARD")];""")
+        self.assertEqual(got, ["", "Withdraw the approvals of P01 and P02 to unlock",
+                               "Withdraw 2 approvals of P01 to unlock",
+                               "Withdraw 4 approvals to unlock"])
+
+    def test_the_pop_up_the_list_and_the_board_too(self):
+        self.assertIn('data-f="unlock"${b.approved?.length ? " disabled" : ""}', SHEET)
+        self.assertNotIn("READ-ONLY", SHEET)
+        self.assertIn('withdrawFirst(s.approved, "delete")', APP)
+        self.assertIn('data-bf="withdraw"', APP)
+
+    def test_the_page_takes_it_from_the_server(self):
+        got = run("""const b = await readSheet("S1"); return [b.settled, b.approved.length];""", """
+          const loadCinemaStyles = () => {}, loadCameraRecipes = () => {};
+          const api = async u => u.endsWith("/S1") ? { spec: SPEC, locked: true,
+              approved: [{ candidate_id: "BOARD-1", panel_id: "BOARD" }] }
+            : u.endsWith("/candidates") ? [] : {};
+          """)
+        self.assertEqual(got, [True, 1])
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class ThePageAndTheServerAgree(unittest.TestCase):
+    def test_the_servers_reasons_stop_an_approval(self):
+        got = run("""return lockReasons(sheet({ blocked: [{ text: "X", panels: ["P02"] }] }));""")
+        self.assertEqual(got, [{"text": "X", "panels": ["P02"]}])
+
+    def test_the_newest_of_two_approved_takes_is_shown(self):
+        got = run("""return takeOf(sheet({ takes: ["CAND-1", "CAND-2", "CAND-3"].map((candidate_id, n) =>
+          ({ candidate_id, panel_id: "P01", status: n < 2 ? "APPROVED" : "CANDIDATE" })) }), "P01").candidate_id;""")
+        self.assertEqual(got, "CAND-2")
+
+    def test_a_name_that_ends_like_a_revision_is_its_own(self):
+        base = APP[APP.index("const baseOf ="):APP.index("const revOf")]
+        got = run(base + """barScenes = [{ specification_id: "DECK_R2", base_id: "DECK_R2" }];
+          return [baseOf("DECK_R2"), baseOf("OLD_R3")];""")
+        self.assertEqual(got, ["DECK_R2", "OLD"])
+        self.assertIn('allSpecs = barScenes = await api("/api/specs")', APP)
+
+    def test_a_deleted_breakdown_leaves_nothing_for_the_next(self):
+        got = run("""const b = sheet();
+          tickStep(b, "scope", true); editField(b, "scene", "typed");
+          boardRoomSel.S1 = { panel: "P02" }; uiSet("roomSel", { S1: 1, S2: 2 });
+          forgetSheet("S1");
+          return [ticksOf(b), fieldNow(b, "scene"), boardRoomSel, uiGet("roomSel", {})];""")
+        self.assertEqual(got, [{}, "A shack.", {}, {"S2": 2}])
+        self.assertIn("forgetSheet(s.specification_id)", APP)
+
+
 class ClosingAsksFirst(unittest.TestCase):
     def test_every_way_of_closing_asks(self):
         """Close, Escape, a click outside and the browser's Back."""

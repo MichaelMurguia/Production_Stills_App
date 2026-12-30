@@ -4,6 +4,17 @@ from common import load_json, EVIDENCE_CLASSES
 
 REQUIRED=['specification_id','project','subject','mode','status','canon_sources','forbidden_elements','canon_budget','layout','panels','evidence_ledger']
 
+def missing_rows(spec: dict) -> list[tuple]:
+    """(panel, object) for each required object with no PASS row. Capitals
+    do not make it another object."""
+    passed={(r.get('panel_id'),str(r.get('object')).lower()) for r in spec.get('evidence_ledger',[]) if r.get('status')=='PASS'}
+    return [(p.get('id'),o) for p in spec.get('panels',[]) for o in p.get('required_objects',[]) if (p.get('id'),str(o).lower()) not in passed]
+
+def barred_rows(spec: dict) -> dict[str, list[dict]]:
+    """Included rows that may not be, by their evidence class."""
+    bars=['UNSUPPORTED']+(['PROPOSED_NOT_CANON'] if spec.get('mode')=='CANON_EXTRACTION' else [])
+    return {c:[r for r in spec.get('evidence_ledger',[]) if r.get('evidence_class')==c and r.get('status')=='PASS'] for c in bars}
+
 def validate(spec: dict) -> list[str]:
     errors=[]
     for k in REQUIRED:
@@ -24,25 +35,19 @@ def validate(spec: dict) -> list[str]:
     if len(panel_ids)!=len(set(panel_ids)): errors.append('panel ids must be unique')
     alloc=sum(float(p.get('allocation_percent',0)) for p in spec.get('layout',{}).get('panels',[]))
     if not (99.0 <= alloc <= 101.0): errors.append(f'layout allocation must total 100, got {alloc:g}')
-    weak=unsupported=0
+    weak=0
     for i,row in enumerate(spec.get('evidence_ledger',[])):
         ec=row.get('evidence_class'); status=row.get('status')
         if ec not in EVIDENCE_CLASSES: errors.append(f'evidence_ledger[{i}] invalid evidence_class: {ec}')
         if row.get('panel_id') not in panel_ids: errors.append(f'evidence_ledger[{i}] references unknown panel')
         if not row.get('source','').strip(): errors.append(f'evidence_ledger[{i}] has no source')
         if ec=='WEAK_INFERENCE' and status=='PASS': weak+=1
-        if ec=='UNSUPPORTED' and status=='PASS': unsupported+=1
         if status not in {'PASS','HOLD','REMOVE'}: errors.append(f'evidence_ledger[{i}] invalid status')
     if isinstance(weak_max,int) and weak>weak_max: errors.append(f'weak inference budget exceeded: {weak}>{weak_max}')
-    if unsupported>0: errors.append(f'unsupported objects passed: {unsupported}')
-    if mode=='CANON_EXTRACTION':
-        proposed=sum(1 for r in spec.get('evidence_ledger',[]) if r.get('evidence_class')=='PROPOSED_NOT_CANON' and r.get('status')=='PASS')
-        if proposed: errors.append('PROPOSED_NOT_CANON cannot pass in CANON_EXTRACTION mode')
-    required_by_panel={p['id']:set(p.get('required_objects',[])) for p in panels if 'id' in p}
-    passed={(r.get('panel_id'),r.get('object')) for r in spec.get('evidence_ledger',[]) if r.get('status')=='PASS'}
-    for pid,objs in required_by_panel.items():
-        for obj in objs:
-            if (pid,obj) not in passed: errors.append(f'required object lacks PASS evidence row: {pid} / {obj}')
+    barred=barred_rows(spec)
+    if barred['UNSUPPORTED']: errors.append(f"unsupported objects passed: {len(barred['UNSUPPORTED'])}")
+    if barred.get('PROPOSED_NOT_CANON'): errors.append('PROPOSED_NOT_CANON cannot pass in CANON_EXTRACTION mode')
+    for pid,obj in missing_rows(spec): errors.append(f'required object lacks PASS evidence row: {pid} / {obj}')
     return errors
 
 def main():

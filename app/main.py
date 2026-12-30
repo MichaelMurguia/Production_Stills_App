@@ -18,7 +18,7 @@ from . import (activity, assemble, autofill, backup, bible, camera_recipes, comp
                secrets_at_rest, sheet_render, store, tutorials, wizard,
                worlds)
 from . import validation
-from .validation import check_spec, full_validate
+from .validation import check_spec, full_validate, lock_reasons
 
 app = FastAPI(title="Screenboard Studio", version="0.2.0")
 paths.ensure_dirs()
@@ -1290,7 +1290,10 @@ def api_reference_image(ref_id: str, size: str = "full", thumb: bool = False):
 
 @app.get("/api/specs")
 def api_list_specs() -> list[dict]:
-    return store.list_specs()
+    from . import revisions
+    return [{**s, "base_id": revisions.base_of(s["specification_id"]),
+             "approved": store.approved_outputs(s["specification_id"])}
+            for s in store.list_specs()]
 
 
 def _require_production_design() -> None:
@@ -1324,6 +1327,9 @@ def api_get_spec(spec_id: str) -> dict:
     return {"spec": spec, "locked": store.spec_locked(spec_id),
             "lock_hash": store.spec_lock_hash(spec_id),
             "version": store.spec_version(spec),
+            # What refuses an unlock, and what refuses an approval.
+            "approved": store.approved_outputs(spec_id),
+            "blocked": lock_reasons(spec),
             # What one approval settles for the whole sheet: the editor sends
             # these back exactly as it got them.
             "board_level_fields": list(store.BOARD_LEVEL_FIELDS),

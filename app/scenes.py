@@ -262,11 +262,17 @@ def links() -> dict[str, list[dict]]:
                                     if x["line"] in now),
                                    key=lambda h: h["line"]))
                    for k, v in out.items()}
+            # A new heading over the same words is the same scene. One that
+            # is gone may be back in the draft after.
+            for sid in [k for k, v in out.items() if not v]:
+                spec = store.get_spec(sid) or {}
+                if spec.get("board_type") not in ("ASSET", "MASTER"):
+                    out[sid] = _slim(_cited_scenes(spec, lines, heads))
         for sid in ids:
             if sid in out:
                 continue
             spec = store.get_spec(sid) or {}
-            parent = str(spec.get("revised_from") or "")
+            parent = revisions.parent_of(spec)
             out[sid] = (list(out[parent]) if parent in out
                         else _slim(_first_match(spec, lines, heads)))
         keep = {"_draft": draft,
@@ -294,6 +300,17 @@ def unlink(spec_id: str) -> None:
     saved = store._read_json(paths.SCENE_LINKS, {}) or {}
     if saved.pop(spec_id, None) is not None:
         store._atomic_write_json(paths.SCENE_LINKS, saved)
+
+
+@store.writes
+def follow(old: list[str], base: str, mine: list[dict] | None) -> None:
+    """Revisions became one breakdown, which covers what the newest did."""
+    saved = store._read_json(paths.SCENE_LINKS, {}) or {}
+    for sid in old:
+        saved.pop(sid, None)
+    if mine is not None:
+        saved[base] = mine
+    store._atomic_write_json(paths.SCENE_LINKS, saved)
 
 
 def covered_by() -> dict[int, str]:

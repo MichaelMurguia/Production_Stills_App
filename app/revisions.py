@@ -51,6 +51,12 @@ def revision_of(spec_id: str) -> int:
     return int(m.group(1)) if m and not _own_breakdown(str(spec_id)) else 1
 
 
+def parent_of(spec: dict) -> str:
+    """The breakdown a revision was made from, "" for any other."""
+    was = spec.get("revised_from")
+    return str((was.get("specification_id") if isinstance(was, dict) else was) or "")
+
+
 def revisions_of(base: str) -> list[str]:
     """Every revision id of the unit, ordered oldest first. Anchored:
     CANYON_X must never swallow CANYON_XY_R2."""
@@ -322,7 +328,7 @@ def consolidate(base: str) -> dict:
     "I have two breakdowns" is the problem being solved. Every take moves
     to the base's directory and is retagged. A copy of every document
     touched is written to data/consolidations/ first."""
-    from . import store
+    from . import locations, scene_images, scenes, store
     base = base_of(base)
     revs = revisions_of(base)
     if len(revs) < 2:
@@ -335,6 +341,9 @@ def consolidate(base: str) -> dict:
     living = store.get_spec(living_id)
     if not living:
         raise KeyError(living_id)
+
+    covers = scenes.links().get(living_id)
+    places = locations._links_of(locations._links(), living_id, living)
 
     # --- 1. a copy of everything, before anything moves
     stamp = "".join(c for c in store.utcnow() if c.isdigit())
@@ -411,6 +420,11 @@ def consolidate(base: str) -> dict:
     prev = locks.get(living_id) or {}
     was_locked = bool(prev)
     store._atomic_write_json(_spec_path(base), living)
+    old = [r for r in revs if r != base]
+    for rid in old:                     # oldest first: the newest ends on top
+        scene_images.follow(rid, base)
+    scenes.follow(old, base, covers)
+    locations.follow(old, base, places)
 
     # --- 4. the revisions stop existing as breakdowns
     for rid in revs:

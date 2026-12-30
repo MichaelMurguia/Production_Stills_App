@@ -471,7 +471,9 @@ const namesPhrase = (obj, name) => {
   return nameWords(n).some(w => wordIn(w, o));
 };
 
-const baseOf = id => String(id).replace(/_R\d+$/, "");
+// The server says which is which: DECK_R2 can be a breakdown's own name.
+const baseOf = id => (barScenes || []).find(s => s.specification_id === id)?.base_id
+  || String(id).replace(/_R\d+$/, "");
 const revOf = s => Number(s?.revision || 1);
 
 /* F5 (SETTINGS_FIRST_RUN_PLAN) — the Authenticate modal: icon, name, one
@@ -5212,7 +5214,7 @@ function listSpecs(specs) {
   tbody.innerHTML = specs.length ? "" :
     `<tr><td colspan="6" class="mini mono">NO BREAKDOWNS YET</td></tr>`;
   for (const s of specs) {
-    const tr = document.createElement("tr");
+    const tr = document.createElement("tr"), held = withdrawFirst(s.approved, "delete");
     tr.innerHTML = `
       <td><b>${esc(s.specification_id)}</b></td>
       <td>${esc(s.subject)}</td>
@@ -5223,17 +5225,19 @@ function listSpecs(specs) {
         <button class="ghost" data-f="open">Open</button>
         <!-- B4: Delete is not this row's primary verb — the confirm dialog
            carries the danger at length. -->
-        <button class="ghost" data-f="del" title="Permanently delete this breakdown and its candidates">Delete</button>
+        <button class="ghost" data-f="del" title="Permanently delete this breakdown and its candidates"${held ? " disabled" : ""}>Delete</button>${
+          held ? `<div class="mini" style="white-space:normal">${esc(held)}</div>` : ""}
       </td>`;
     $("[data-f=open]", tr).onclick = () => openSpecEditor(s.specification_id, { move: true });
     $("[data-f=del]", tr).onclick = async () => {
       const warn = s.locked
-        ? `${s.specification_id} is APPROVED and LOCKED. Deleting it anyway removes all its candidate images. Refused automatically if it has any approved candidates or boards.`
-        : `All of ${s.specification_id}'s candidate images are removed with it. This cannot be undone.`;
+        ? `${s.specification_id} is APPROVED and LOCKED. Deleting it anyway removes all its candidate images, its notes and its board layout. Refused automatically if it has any approved candidates or boards.`
+        : `All of ${s.specification_id}'s candidate images, its notes and its board layout are removed with it. This cannot be undone.`;
       if (!(await askConfirm(`Delete ${s.specification_id} forever`, warn,
         "Delete forever", true))) return;
       try {
         const r = await api(`/api/specs/${s.specification_id}`, { method: "DELETE" });
+        forgetSheet(s.specification_id);
         toast(`${r.deleted} deleted — ${r.candidates_removed} candidate record(s), ${r.images_removed} image(s) removed.`);
         refreshSpecs();
       } catch (err) { toast(err.message, true); }
@@ -6034,7 +6038,7 @@ async function renderAssembly() {
   useTemplate("tpl-assembly");
   // One board per UNIT (2026-08-13): the picker lists bases, not
   // revisions — the newest locked revision labels the unit.
-  const allSpecs = await api("/api/specs");
+  const allSpecs = barScenes = await api("/api/specs");
   const byBase = {};
   const units = [];
   for (const s of allSpecs.filter(x => x.locked)) {
@@ -6176,6 +6180,7 @@ async function renderAssembly() {
           <span class="mini mono">${b.width}×${b.height} · ${esc(b.layout_variant || "aspect")} LAYOUT</span>
           <span style="flex:1"></span>
           ${b.status !== "APPROVED" ? `<button class="primary" data-bf="approve">Approve board</button>` : ""}
+          ${b.status === "APPROVED" ? `<button class="ghost" data-bf="withdraw">Withdraw approval</button>` : ""}
           ${b.status !== "REJECTED" ? `<button class="ghost" data-bf="reject">Reject</button>` : ""}
           <a class="ghost" style="text-decoration:none" href="/api/specs/${sid}/candidates/${esc(b.candidate_id)}/image" download="${esc(b.candidate_id)}.png" title="Download the composite: one flat 4K image of this board, typography drawn in">Export board</a>
         </div>`;
@@ -6190,6 +6195,12 @@ async function renderAssembly() {
         try {
           await post(`/api/specs/${sid}/candidates/${b.candidate_id}/status`, { status: "APPROVED" });
           toast(`${b.candidate_id} approved.`); renderAssembly();
+        } catch (err) { toast(err.message, true); }
+      });
+      $("[data-bf=withdraw]", bh)?.addEventListener("click", async () => {
+        try {
+          await post(`/api/specs/${sid}/candidates/${b.candidate_id}/unapprove`);
+          toast(`${b.candidate_id} is back to review`); renderAssembly();
         } catch (err) { toast(err.message, true); }
       });
       $("[data-bf=reject]", bh)?.addEventListener("click", async () => {

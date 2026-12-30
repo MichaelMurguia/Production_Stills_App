@@ -4,7 +4,7 @@ import re
 
 from . import paths  # noqa: F401  (installs scripts/ on sys.path first)
 
-from validate_spec import validate  # type: ignore
+from validate_spec import barred_rows, missing_rows, validate  # type: ignore  # noqa: F401
 from audit_spec import audit  # type: ignore
 
 
@@ -100,6 +100,31 @@ def word_in(needle: str, hay: str) -> bool:
                      hay) is not None
 
 
+def _empty_panels(spec: dict) -> list[str]:
+    return [p.get("id") for p in spec.get("panels", [])
+            if not str(p.get("purpose") or "").strip()
+            and not p.get("required_objects")]
+
+
+def lock_reasons(spec: dict) -> list[dict]:
+    """What stops an approval that the page does not work out as the user
+    types: {text, panels}. The rules are the ones full_validate refuses by."""
+    out = []
+    if not spec.get("panels"):
+        out.append({"text": "NO PANELS YET", "panels": []})
+    empty = _empty_panels(spec)
+    if empty:
+        out.append({"text": f"{len(empty)} PANEL(S) WITH NO DESCRIPTION AND NO OBJECTS",
+                    "panels": empty})
+    said = {"UNSUPPORTED": "UNSUPPORTED OBJECT(S) INCLUDED",
+            "PROPOSED_NOT_CANON": "PROPOSED OBJECT(S) INCLUDED IN CANON EXTRACTION"}
+    for cls, rows in barred_rows(spec).items():
+        if rows:
+            on = dict.fromkeys(str(r.get("panel_id") or "") for r in rows)
+            out.append({"text": f"{len(rows)} {said[cls]}", "panels": [p for p in on if p]})
+    return out
+
+
 def app_level_errors(spec: dict) -> list[str]:
     """Rules the schema requires but scripts/validate_spec.py doesn't enforce.
     Required objects are optional — a panel may be steered by its purpose alone
@@ -108,11 +133,8 @@ def app_level_errors(spec: dict) -> list[str]:
     errors = []
     if not spec.get("panels"):
         errors.append("specification has no panels")
-    for p in spec.get("panels", []):
-        if not str(p.get("purpose", "")).strip() and not p.get("required_objects"):
-            errors.append(
-                f"panel {p.get('id')} needs a purpose or at least one required object")
-    return errors
+    return errors + [f"panel {pid} needs a purpose or at least one required object"
+                     for pid in _empty_panels(spec)]
 
 
 def full_validate(spec: dict) -> list[str]:

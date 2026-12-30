@@ -1296,7 +1296,10 @@ def resolve_spec_current(spec_id: str) -> dict | None:
 
 
 def evidence_rows_for_panel(spec: dict, panel_id: str) -> list[dict]:
-    """Which evidence rows justify a panel's required objects.
+    """Which evidence rows justify a panel's required objects: its own, and
+    those that name one of its objects and no panel. Another panel's row for
+    the same object is that panel's: a truck in two panels used to freeze
+    both once one was approved (found 2026-12-29).
 
     ONE list, read by the approval SNAPSHOT and by the GATE that protects
     it. A comment above the snapshot copy already claimed they shared it —
@@ -1311,13 +1314,16 @@ def evidence_rows_for_panel(spec: dict, panel_id: str) -> list[dict]:
             for o in next((p.get("required_objects") or []
                            for p in (spec.get("panels") or [])
                            if p.get("id") == panel_id), [])}
-    return [r for r in (spec.get("evidence_ledger") or [])
-            if str(r.get("panel_id", "")).upper() == str(panel_id).upper()
-            or str(r.get("object", "")).lower() in objs]
+    def its_own(r: dict) -> bool:
+        pid = str(r.get("panel_id") or "").upper()
+        return (pid == str(panel_id).upper() if pid
+                else str(r.get("object", "")).lower() in objs)
+    return [r for r in (spec.get("evidence_ledger") or []) if its_own(r)]
 
 
 def _refuse_frozen_edits(spec_id: str, current: dict, incoming: dict) -> None:
-    """What a locked breakdown will not accept (user rulings 2026-08-16).
+    """What a breakdown will not accept once a take is approved, locked or
+    not (user rulings 2026-08-16).
 
     One breakdown, edited in place. An approval freezes exactly what it
     was approved against and nothing else: that panel's own fields, the
@@ -1403,7 +1409,13 @@ def save_spec(spec_id: str, spec: dict, base: str = "") -> dict:
     locked = spec_locked(spec_id)
     if locked:
         spec["status"] = current.get("status", "APPROVED")
-        _refuse_frozen_edits(spec_id, current, spec)
+    _refuse_frozen_edits(spec_id, current, spec)
+    shares = (spec.get("layout") or {}).get("panels")
+    if shares and not approved_takes_by_panel(spec_id):
+        # The share of a deleted panel stays while a take holds the layout.
+        # Left after that, no split could ever add up to 100.
+        ids = {p.get("id") for p in spec.get("panels") or []}
+        spec["layout"]["panels"] = [x for x in shares if x.get("id") in ids]
     _keep_panel_places(current, spec)
     _atomic_write_json(p, spec)
     if locked:
@@ -1463,7 +1475,7 @@ def panel_ids_with_takes(spec_id: str) -> set[str]:
             for r in _board_records(spec_id) if r.get("panel_id")}
 
 
-def _approved_outputs(spec_id: str) -> list[str]:
+def approved_outputs(spec_id: str) -> list[dict]:
     """Approved takes/boards generated AGAINST this spec id — scanned
     across the unit's sibling revision dirs (2026-08-13): board artifacts
     now land in the base dir but carry the structure revision's id, so a
@@ -1473,8 +1485,13 @@ def _approved_outputs(spec_id: str) -> list[str]:
         for r in _board_records(rid):
             if (r.get("status") == "APPROVED"
                     and str(r.get("specification_id") or rid) == spec_id):
-                out.append(r.get("candidate_id"))
+                out.append({"candidate_id": r.get("candidate_id"),
+                            "panel_id": str(r.get("panel_id") or "")})
     return out
+
+
+def _approved_outputs(spec_id: str) -> list[str]:
+    return [r["candidate_id"] for r in approved_outputs(spec_id)]
 
 
 @writes
@@ -2140,10 +2157,16 @@ def delete_spec(spec_id: str) -> dict:
         locks = _load_locks()
         locks.pop(spec_id, None)
         _atomic_write_json(paths.SPEC_LOCKS, locks)
+    from . import generate, locations, scene_images, scenes, sheet
+    base = revisions.base_of(spec_id)
+    if not [r for r in revisions.revisions_of(base) if r != spec_id]:
+        # The next breakdown of this place gets the same name. It must not
+        # start with this one's notes and board layout.
+        generate.forget_feedback(base)
+        sheet.forget_board(base)
     if board_dir.exists():
         shutil.rmtree(board_dir)
     _spec_path(spec_id).unlink()
-    from . import locations, scene_images, scenes
     scenes.unlink(spec_id)
     locations.forget(spec_id)
     scene_images.delete(spec_id)
