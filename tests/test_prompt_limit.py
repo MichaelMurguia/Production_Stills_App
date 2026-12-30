@@ -96,11 +96,6 @@ class TheLimitIsAGateNotAnApiError(unittest.TestCase):
         self.assertIn("_require_prompt_fits(provider, override or prompt)",
                       GEN[i:i + 500])
 
-    def test_the_engine_card_states_it_either_way(self):
-        """"No stated limit" is a fact, not a blank."""
-        self.assertIn("NO STATED PROMPT LIMIT", JS)
-        self.assertIn("PROMPTS UP TO ", JS)
-
 
 if __name__ == "__main__":
     unittest.main()

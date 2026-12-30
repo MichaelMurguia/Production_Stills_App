@@ -230,62 +230,6 @@ class TokenContractTests(unittest.TestCase):
             "background: var(--bg)", "border: 1px solid var(--line)",
             "padding: 30px"])
 
-    def test_subnav_active_marker(self):
-        self.assert_decls(".subnav button.active", [
-            "border-bottom-color: var(--accent)", "background: var(--bg)"])
-
-    # -- provider marquee (delivered snippet, 2026-08-04) ------------------
-
-    def test_marquee_channel(self):
-        self.assert_decls(".fr-marquee", [
-            "max-width: 560px", "border: 1px solid var(--line-soft)",
-            "background: var(--field)", "padding: 8px 0",
-            "mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)"])
-
-    def test_marquee_track_loops_seamlessly(self):
-        self.assert_decls(".mq-track", [
-            "gap: 8px", "width: max-content",
-            "animation: mq-scroll 36s linear infinite"])
-        self.assertIn("translateX(-50%)", CSS)
-
-    def test_marquee_tile(self):
-        self.assert_decls(".mq-tile", [
-            "flex: none", "border: 1px solid var(--line-soft)",
-            "background: var(--bg2)", "padding: 6px 12px 6px 6px",
-            "font-size: var(--t-body)", "color: var(--ink-dim)",
-            "white-space: nowrap"])
-        self.assert_decls(".mq-tile img", ["width: 22px", "height: 22px"])
-
-    # -- AI-models notice (delivered snippet, 2026-08-04) ------------------
-
-    def test_notice_column(self):
-        self.assert_decls(".fr-notice", [
-            "border-left: 1px solid var(--line-soft)", "padding-left: 34px",
-            "gap: 26px", "user-select: none", "caret-color: transparent"])
-        self.assert_decls(".fr-notice h3", [
-            "font-size: var(--t-title)", "font-weight: 600", "color: var(--ink)"])
-        self.assert_decls(".fr-notice p", [
-            "font-size: var(--t-body)", "line-height: 1.7", "color: var(--ink-dim)"])
-        self.assert_decls(".fr-notice p strong", [
-            "color: var(--ink)", "font-weight: 600"])
-
-    def test_notice_typewriter_grammar(self):
-        self.assert_decls(".fr-cursor", [
-            "width: 9px", "height: 17px", "background: var(--accent)",
-            "animation: cursor-blink 1.15s steps(1) infinite"])
-        self.assert_decls(".fr-rule", [
-            "width: 34px", "height: 2px", "background: var(--accent)",
-            "animation: rule-sweep 2.4s ease-out"])
-        # A fading caret reads as a glitch: steps(1), opacity snaps.
-        self.assertIn("@keyframes cursor-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }",
-                      CSS)
-
-    def test_reduced_motion_covers_the_animations(self):
-        m = re.search(r"@media \(prefers-reduced-motion: reduce\).*?}", CSS, re.DOTALL)
-        self.assertIsNotNone(m)
-        self.assertIn(".mq-track { animation: none; }", CSS)
-        self.assertIn(".fr-cursor { animation: none; }", CSS)
-
     # -- panel card (PANEL_CARD_PLAN) --------------------------------------
 
     def test_required_table_and_marks(self):
@@ -310,43 +254,6 @@ class TokenContractTests(unittest.TestCase):
         self.assertNotIn("rgba(224, 163, 63, .14)", CSS)
         self.assert_decls("option.opt-debug",
                           ["color: var(--ink-faint)", "font-family: var(--mono)"])
-
-    def test_two_mode_band(self):
-        """BAND_CONDENSE snippet: condensed geometry, receded surfaces,
-        survived progress borders, reduced-motion snap."""
-        self.assert_decls("body.tool-mode nav#nav button", [
-            "padding: 7px 18px 8px", "background: var(--bg)",
-            "transition: padding 150ms ease-out, background 150ms ease-out"])
-        self.assert_decls("body.tool-mode nav#nav .stage-l",
-                          ["color: var(--ink-faint)", "font-weight: 600"])
-        self.assertIn("body.tool-mode nav#nav .stage-sub,\nbody.tool-mode nav#nav .here-chip { display: none; }",
-                      CSS)
-        self.assert_decls("body.tool-mode nav#nav button:hover",
-                          ["background: var(--panel)"])
-
-    # -- settings control panel (SETTINGS_CONTROL_PANEL_PLAN, 2026-08-05) --
-
-    def test_control_panel_economy(self):
-        """P1: two Courier footnotes, a one-line MODELS summary, a live
-        --ok square inside a role selector. The stat tiles and the role
-        prose are deleted — a red on the NotIns means furniture crept
-        back."""
-        self.assert_decls(".sec-foot", [
-            "font-family: var(--mono)", "color: var(--ink-faint)"])
-        self.assert_decls(".models-line", [
-            "border-top: 1px solid var(--line)", "font-family: var(--mono)"])
-        self.assert_decls(".models-facts .m-bad", ["color: var(--ink-faint)"])
-        self.assert_decls(".role-sel.live::before", ["background: var(--ok)"])
-        for gone in (".reach-tile", ".rec-chip", ".bill-warn", ".role-jobs",
-                     ".cred-tag", ".cred-ident", ".cred-foot"):
-            self.assertNotIn(gone, CSS)
-
-    def test_brand_icon_tile_grammar(self):
-        """P3: a third-party mark rides a transparent icon on a --field
-        tile with a --line border; inline icons are 22px."""
-        self.assert_decls(".cred-tile", [
-            "background: var(--field)", "border: 1px solid var(--line)"])
-        self.assert_decls(".prov-ico", ["width: 22px", "height: 22px"])
 
     def test_three_anchor_row(self):
         """Four until 2026-08-29, when colour left this step for the

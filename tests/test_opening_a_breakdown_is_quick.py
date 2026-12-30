@@ -75,7 +75,7 @@ class OnAPhone(unittest.TestCase):
         css = (paths.ROOT / "app/static/styles.css").read_text(encoding="utf-8")
         phone = "".join(b.split("\n}\n")[0] for b in
                         css.split("@media (max-width: 760px) {")[1:])
-        for rule in (".subnav { overflow-x: auto", "#settings-firstrun .role-card"):
+        for rule in (".lib-head { flex-wrap: wrap",):
             self.assertIn(rule, phone)
 
 if __name__ == "__main__":

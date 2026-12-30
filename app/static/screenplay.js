@@ -120,7 +120,7 @@ function syDraw() {
 
 function syFirst() {
   const s = sy.s, ask = !sy.bad && s.file, say = sy.bad ? sy.bad : ask ? s.file : "";
-  const models = `<div class="sy-nt"><div><b>${s.keys_off ? "Keys are off on this server" : "Connect a model first"}</b><p>${
+  const models = `<div class="sy-nt"><div><b>${s.keys_off ? "Keys are off on this server" : esc(s.model_why && !s.model_why.startsWith("No text model") ? s.model_why : "Connect a model first")}</b><p>${
     s.keys_off ? "Start it with .\\dev.bat --keys to use them." : "The screenplay can’t be read without one."}</p></div>${syB("settings", "Open Settings", { c: "main" })}</div>`;
   const pages = sy.d.paged && sy.d.pages.length ? syS(sy.d.pages.length, "page") : "";
   return `<div class="sy-first"><div class="sy-pile${say ? " set" : ""}" data-f="pile"><span></span><span></span><span class="top"><b>${
@@ -632,7 +632,7 @@ function openPerson(id, label, go) {
   return showView("wizard");
 }
 const syActions = {
-  choose: () => syPickFile(syUpload), settings: () => showView("settings"),
+  choose: () => syPickFile(syUpload), settings: () => openModels("text"),
   read: () => syBegin({ period: $("#sy [data-i=when]").value.trim(), place: $("#sy [data-i=where]").value.trim() }),
   again: () => syBegin(), reread: () => syBegin(),
   keep: () => { uiSet("keepRead", sy.s.sha); $("#sy [data-f=note]").innerHTML = syNote(); $("#sy .sy-reel").focus({ preventScroll: true }); },

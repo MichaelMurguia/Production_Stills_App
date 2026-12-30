@@ -491,10 +491,13 @@ def _draft(provider: str, doc: bytes | None, mime: str | None,
     already inside `instructions`. Attaching a 130 KB screenplay to a
     question that is not about it would be paid for on every run and
     answer nothing."""
-    if provider == "openai":
-        return _draft_openai(doc, mime, instructions)
-    if provider == "gemini":
-        return _draft_gemini(doc, mime, instructions)
+    if provider in ("openai", "gemini"):
+        try:
+            return (_draft_openai if provider == "openai" else _draft_gemini)(
+                doc, mime, instructions)
+        except Exception as e:
+            generate.note_refused_text(provider, e)
+            raise
     from . import narrative
     try:
         text, model = narrative.complete(provider, doc, mime, instructions)

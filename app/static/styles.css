@@ -664,30 +664,6 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
    that has to be legible where the step is read, not only in the editor. */
 .step-meta-alert { color: var(--accent); }
 
-/* ================================================================== subnav */
-.subnav { display: flex; gap: 1px; background: var(--line-soft); border: 1px solid var(--line-soft); }
-/* D1 (RULE_PASS 2026-08-16): mark the seam. Productions is the only tab
-   you ACT on rather than SET, and that difference should be visible
-   before it is clicked. The device already exists for exactly this — the
-   band's own gap — so this is that, not a new component: no label, no
-   explanation, one column of ground. */
-.subnav-gap { flex: 0 0 15px; background: var(--bg); }
-.subnav button {
-  background: var(--bg2); border: none; border-bottom: 2px solid transparent;
-  color: var(--ink-dim); padding: 10px 20px; cursor: pointer;
-  font: inherit; font-size: var(--t-body); letter-spacing: .02em;
-}
-.subnav button:hover { color: var(--ink); background: var(--panel); }
-/* MOCK_PARITY D5: the active marker is a 2px --accent BOTTOM border on a
-   --bg tab — the left-edge accent belongs to list rows, never tabs. */
-.subnav button.active { color: var(--ink); background: var(--bg); border-bottom-color: var(--accent); font-weight: 600; }
-/* On a phone the bar scrolls inside itself, like the band. */
-@media (max-width: 760px) {
-  .subnav { overflow-x: auto; }
-  .subnav button { flex: none; white-space: nowrap; }
-}
-/* C9 — the productions pointer rides the right end of the subnav bar */
-
 /* ============================================================== doc panels */
 .doc h3 {
   margin: 22px 0 7px; font-size: var(--t-body); color: var(--ink);
@@ -1238,11 +1214,7 @@ details.meta pre {
 
 
 /* On a phone the scene's name has its own line; the four columns left it none. */
-@media (max-width: 760px) {
 
-  #settings-firstrun .role-card { flex-wrap: wrap; }
-  #settings-firstrun .role-card .wv-tag { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; }
-}
 
 /* Wizard read-locations rows (plan P4/R2): name · sheet-match state · verb.
    Same finder vocabulary, three columns instead of four; grouped rows
@@ -1292,11 +1264,6 @@ details.meta pre {
    Courier bold name, sans notes, Courier facts line; dashed --hold border
    while PROPOSED (the not-yet-real vocabulary). */
 /* UNCANONIZED — 2026-09-01 — a credential the process is refusing to see */
-/* Courier, because it is a machine fact and a command to type. It sits
-   where Authenticate would, since offering that button is the error. */
-.cred-fix { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint);
-  white-space: nowrap; }
-.cred-fix b { color: var(--ink-dim); font-weight: 500; }
 
 /* UNCANONIZED — 2026-08-31 — the cast detail's two doors (§3.4) */
 /* GENERATE ANOTHER closes the filmstrip, dashed, because it is the one
@@ -1431,7 +1398,6 @@ details.meta pre {
   font-family: var(--mono); font-size: var(--t-mark);
   letter-spacing: .1em; text-transform: uppercase; }
 .lang-basis .text-act { letter-spacing: 0; text-transform: none; }
-.lang-basis .busy-inline { margin: 0; }
 .lang-cost { margin: 2px 0 10px; color: var(--ink-faint); font-size: var(--t-mark);
   letter-spacing: .08em; }
 .lang-body { display: block; padding: 9px 11px 11px;
@@ -1602,30 +1568,6 @@ details.meta pre {
    right-aligned Courier counts. Anatomy documented in DESIGN_SYSTEM.md. */
 .shelf { margin-top: 28px; }
 
-/* settings: engine cards (mock 4d) */
-.eng-powers { margin: 4px 0; font-size: var(--t-body); color: var(--ink-dim); }
-
-.facts-row {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
-  background: var(--line-soft); border: 1px solid var(--line-soft); margin-top: 20px;
-}
-.facts-row > div { background: var(--panel); padding: 16px 18px; }
-/* Registry rows — canonical (design review 2026-07-30): user-registered
-   externals; sans name · Courier facts (ellipsized) · Courier test-state
-   (verdict word colored, date faint) · ghost actions; --line-soft splits. */
-.eng-row {
-  display: flex; align-items: center; gap: 14px; padding: 9px 0;
-  border-top: 1px solid var(--line-soft);
-}
-.eng-row-name { font-weight: 600; flex: none; }
-.eng-row-meta {
-  flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--t-body);
-  color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.eng-row-test { flex: none; font-family: var(--mono); font-size: var(--t-body); color: var(--ink-faint); }
-.eng-row-test .ok { color: var(--ok); }
-.eng-row-test .bad { color: var(--ink-faint); }
-.eng-row button { flex: none; font-size: var(--t-body); padding: 4px 12px; }
 
 /* App dialog — canonical (plan v3 C15): --panel2 on a --bg scrim, quiet
    Courier title, labeled fields, one primary/danger confirm + ghost cancel.
@@ -1785,6 +1727,9 @@ details.meta pre {
    doc pass: card reach band, per-card DO-THIS-NEXT, care escalation. */
 
 .lib-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 18px; }
+@media (max-width: 760px) {
+  .lib-head { flex-wrap: wrap; }
+}
 .lib-title { font-size: var(--t-screen); font-weight: 700; letter-spacing: -.01em; margin: 6px 0 8px; }
 .lib-intro { color: var(--ink-dim); font-size: var(--t-body); max-width: 64ch; }
 .lib-count { font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-faint); white-space: nowrap; }
@@ -1888,7 +1833,6 @@ details.meta pre {
 .firstrun { display: flex; justify-content: center; padding: 64px 24px; }
 .firstrun-panel { max-width: 560px; width: 100%; padding: 34px 38px; }
 .firstrun-title { font-size: var(--t-screen); font-weight: 700; letter-spacing: -.01em; line-height: 1.12; margin: 10px 0 12px; }
-.firstrun-para { color: var(--ink-dim); font-size: var(--t-body); margin-bottom: 18px; }
 .firstrun-div { border-top: 1px solid var(--line-soft); margin: 22px 0 16px; }
 
 /* ratified changes (PRODUCTIONS_PASS_RATIFIED 2026-08-01) */
@@ -2128,114 +2072,13 @@ details.meta pre {
 .sec-head { margin: 28px 0 12px; }
 .sec-foot { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .06em;
   color: var(--ink-faint); margin: 10px 2px 0; }
-.role-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.role-card { display: flex; flex-direction: column; }
-.role-kicker { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .12em;
-  color: var(--ink-faint); }
-.role-kicker b { font-family: var(--sans); font-size: var(--t-body); font-weight: 600;
-  letter-spacing: 0; color: var(--ink); margin-left: 8px; }
-.role-tag { float: right; font-family: var(--mono); font-size: var(--t-mark);
-  letter-spacing: .12em; color: var(--ink-faint); }
-.role-sel { position: relative; margin-top: 10px; }
-.role-sel select { width: 100%; }
-.role-sel.live::before { content: ""; position: absolute; left: 12px; top: 50%;
-  margin-top: -4px; width: 8px; height: 8px; background: var(--ok);
-  pointer-events: none; }
-.role-sel.live select { padding-left: 30px; }
-@media (max-width: 980px) { .role-cards { grid-template-columns: 1fr; } }
 
-/* C2 — §02 one credential list; fixed columns are load-bearing */
-.cred-list { border: 1px solid var(--line); background: var(--panel); }
-.cred-row { display: grid; grid-template-columns: 36px minmax(0,1fr) auto auto;
-  gap: 14px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line-soft); }
-.cred-row:first-child { border-top: none; }
-.cred-tile { width: 36px; height: 36px; background: var(--field); border: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .06em; color: var(--ink-dim); }
-.cred-tile.plus { color: var(--ink-faint); font-size: var(--t-body); }
-.cred-name { font-weight: 600; font-size: var(--t-body); display: block; }
-.cred-meta { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .04em; color: var(--ink-faint);
-  display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cred-state { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim); }
-.cred-mark { display: inline-block; width: 8px; height: 8px; margin-right: 7px; }
-.cred-mark.ok { background: var(--ok); }
-.cred-mark.bad { background: var(--bad); }
-.cred-mark.hold { background: var(--hold); }
-.cred-acts { text-align: right; white-space: nowrap; }
-.cred-acts .text-act + .text-act { margin-left: 16px; }
-.cchip { background: var(--field); border: 1px solid var(--line); color: var(--ink-dim);
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; padding: 2px 6px; cursor: pointer; }
-.cchip:hover { border-color: var(--line-strong); }
-.cred-expand { border-top: 1px dashed var(--line-soft); background: var(--bg2); padding: 14px 16px 14px 66px; }
-.cred-form-kicker { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-dim); margin-bottom: 4px; }
-@media (max-width: 980px) {
-  .cred-row { grid-template-columns: 36px minmax(0,1fr); }
-  .cred-state, .cred-acts { grid-column: 2; text-align: left; }
-}
 
-/* C3 — the expand strip survives for your-own-endpoint chips; every
-   other credential act goes through the Authenticate modal (P1). */
-.cred-form-foot { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
-  color: var(--ink-faint); margin-top: 10px; }
-.cred-form-foot a { color: var(--ink-dim); }
 
-/* C4 — SETTINGS_CONTROL_PANEL P1: the catalog is one Courier line of
-   counts. The stat tiles were furniture; the counts are the required
-   information. Deprecated-but-enabled is a failing state and reads
-   --bad. */
-.models-line { display: flex; align-items: baseline; gap: 14px;
-  border-top: 1px solid var(--line); margin-top: 28px; padding: 14px 2px 0;
-  font-family: var(--mono); font-size: var(--t-body); }
-.models-label { font-size: var(--t-body); font-weight: 700; letter-spacing: .12em; }
-.models-facts { flex: 1; font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim); }
-.models-facts .m-bad { color: var(--ink-faint); }
 
-/* C5 — the model browser: capability before vendor */
-.cat-wrap { border: 1px solid var(--line); background: var(--panel); margin-top: 16px; }
-.cat-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-  border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
-.cat-bar input#cat-q { flex: 1; min-width: 220px; }
-.cat-f { display: flex; align-items: center; gap: 6px; font-size: var(--t-body); color: var(--ink-dim);
-  border: 1px solid var(--line); padding: 5px 10px; cursor: pointer; white-space: nowrap; }
-.cat-f.on { border-color: var(--ok); color: var(--ink); }
-.cat-showing { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
-.cat-group-head { padding: 14px 16px 8px; }
-.cat-group-title { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .12em; color: var(--ink); }
-.cat-group-sub { font-size: var(--t-body); color: var(--ink-dim); margin-left: 10px; }
-.cat-row { display: grid; grid-template-columns: 36px minmax(0,1fr) 290px 104px;
-  gap: 14px; align-items: center; padding: 11px 16px; border-top: 1px solid var(--line-soft);
-  border-left: 2px solid transparent; }
-.cat-row.dep-on { border-left-color: var(--bad); }
-.cat-row.unsup .cat-name, .cat-row.unsup .cred-tile { color: var(--ink-faint); }
-.cat-row.unsup .cat-meta { color: var(--ink-faint); } /* never dimmer than its name */
-.cat-name { font-weight: 600; font-size: var(--t-body); display: block; }
-.cat-meta { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .05em; color: var(--ink-faint);
-  display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cat-badges { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-.cbadge { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em; padding: 2px 6px;
-  border: 1px solid var(--line); color: var(--ink-dim); white-space: nowrap; }
-.cbadge.ok { border-color: var(--ok); color: var(--ok); }
-.cbadge.hold { border-color: var(--hold); color: var(--ink-faint); }
-.cbadge.dim { border-color: var(--line); color: var(--ink-dim); }
-.cbadge.accent { border-color: var(--accent); color: var(--accent); }
-.cbadge.bad { border-color: var(--bad); color: var(--bad); }
-.cbadge.dline { border-style: dashed; color: var(--ink-faint); }
-.cbadge.dhold { border-style: dashed; border-color: var(--hold); color: var(--ink-faint); }
-.cat-enable { text-align: right; }
-.cat-en { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; padding: 5px 10px;
-  background: transparent; border: 1px solid var(--line); color: var(--ink-dim); cursor: pointer; }
-.cat-en.on { border-color: var(--ok); color: var(--ok); }
-.cat-noten { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-faint); }
 
-/* C6 — witnessed test frames; tiles stay typographic until WE render */
-.cat-thumb { width: 36px; height: 36px; object-fit: cover; border: 1px solid var(--line); display: block; }
-.cat-prevbtn { cursor: pointer; }
-.cat-prevbtn:hover { border-color: var(--line-strong); }
-.cat-strip { display: flex; align-items: center; gap: 14px; padding: 14px 16px;
-  border-top: 1px solid var(--line-soft); }
-.cat-strip .cred-tile { font-size: var(--t-body); line-height: 1.2; text-align: center; color: var(--ink-faint); }
-.cat-strip-txt { flex: 1; font-size: var(--t-body); color: var(--ink-dim); }
-.cat-strip-cost { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); white-space: nowrap; }
+ /* never dimmer than its name */
+
 
 #engine-picker { position: fixed; z-index: 70; width: 400px; max-height: 430px;
   display: flex; flex-direction: column; background: var(--panel);
@@ -2561,144 +2404,24 @@ body[data-cast="1"] .wiz-head { display: none; }
    page (the dropped-wrapper failure). D8: hero columns 26px apart. */
 #settings-firstrun { background: var(--bg); border: 1px solid var(--line); padding: 30px; }
 #settings-firstrun .fact-head.sec-head { margin: 30px 0 12px; }
-.fr-top { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 26px; margin-bottom: 30px; }
-/* 2026-10-07 (no on-page explanations): the .fr-notice column left the
-   markup, so the hero takes the row rather than leaving 340px empty. */
-.fr-top:not(:has(.fr-notice)) { grid-template-columns: minmax(0,1fr); }
-.fr-eyebrow { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .14em; color: var(--accent); }
-.fr-h { font-size: var(--t-screen); font-weight: 700; margin: 8px 0 20px; }
-.fr-connect-row { display: flex; align-items: center; gap: 16px; }
-.fr-connect { font-size: var(--t-body); padding: 12px 22px; }
-.fr-oneclick { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-faint); }
-.fr-chain { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
-.fr-chip { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim);
-  border: 1px solid var(--line); padding: 3px 8px; }
-.fr-arrow { color: var(--ink-faint); font-size: var(--t-body); }
-.fr-foot { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-faint); margin-top: 12px; }
 /* AI-models notice per the delivered reference snippet (2026-08-04),
    tokenized. Typewriter grammar: the rule draws itself once; the block
    caret SNAPS via steps(1) — a fading caret reads as a glitch. The
    column stays chrome: unselectable, no text caret ever. */
-@keyframes rule-sweep   { 0% { width: 0; } 55% { width: 34px; } 100% { width: 34px; } }
-@keyframes cursor-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
-.fr-notice { border-left: 1px solid var(--line-soft); padding-left: 34px;
-  display: flex; flex-direction: column; gap: 26px;
-  user-select: none; cursor: default; caret-color: transparent; }
-.fr-notice h3 { margin: 0 0 10px; font-size: var(--t-title); font-weight: 600;
-  letter-spacing: -0.01em; color: var(--ink); }
-.fr-notice p { margin: 0; font-size: var(--t-body); line-height: 1.7;
-  color: var(--ink-dim); text-wrap: pretty; }
-.fr-notice p strong { color: var(--ink); font-weight: 600; }
-.fr-cursor { display: inline-block; width: 9px; height: 17px;
-  background: var(--accent); margin-left: 9px; vertical-align: -2px;
-  animation: cursor-blink 1.15s steps(1) infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .fr-cursor { animation: none; }
-  .fr-rule { animation: none; }
-}
-/* The hero's fixed copy is chrome too — selectable prose invites the
-   caret and drag-highlight the mock never shows. Buttons stay live. */
-.fr-eyebrow, .fr-h, .fr-oneclick, .fr-chain, .fr-foot, .fr-marquee {
-  user-select: none; cursor: default; }
-.fr-rule { display: block; width: 34px; height: 2px; background: var(--accent);
-  margin-bottom: 10px; animation: rule-sweep 2.4s ease-out; }
-.fr-row { grid-template-columns: 36px minmax(0,1fr) 140px; }
-.prov-ico { width: 22px; height: 22px; object-fit: contain; display: block; }
+
 .wv-tag { display: inline-block; font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
   color: var(--ink-faint); border: 1px dashed var(--line); padding: 8px 12px; }
-/* MOCK_PARITY D3: title left, dashed withheld-verb chip right-aligned and
-   sized to its text — never a stacked full-width box. */
-#settings-firstrun .role-card { flex-direction: row; align-items: center;
-  justify-content: space-between; gap: 14px; }
-#settings-firstrun .role-card .role-kicker { margin: 0; }
-#settings-firstrun .role-card .wv-tag { flex: none; margin: 0; }
 /* MOCK_PARITY D6: an action speaks Archivo, not the machine voice. */
 #settings-firstrun .text-act { font-family: var(--sans); font-size: var(--t-body);
   font-weight: 400; letter-spacing: 0; text-decoration: underline; }
-#settings-firstrun .role-card .role-tag { float: none; margin-left: 10px; }
-.auth-modal .auth-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 
-/* A3 (RULE_PASS 2026-08-16): NOT a second busy vocabulary. `.busy`
-   replaces a region's contents, which a modal cannot do to its own form —
-   a difference of PLACEMENT, not of voice, and a new class name for the
-   same two facts is how a system grows a second way to say one thing.
-   The inline life sits under the act that fired it: same spinner, same
-   phase-as-a-sentence, same Courier progress, no ground of its own. */
-.busy.busy-inline {
-  background: none; border-left: none; padding: 0; margin: 0 0 12px;
-  gap: 8px; font-family: var(--mono); font-size: var(--t-body);
-  letter-spacing: .06em; line-height: 1.5; color: var(--ink-dim);
-}
-.busy.busy-inline:empty { display: none; }
-.busy.busy-inline .spinner { width: 11px; height: 11px; border-width: 1px; }
-.busy.busy-inline .elapsed {
-  font-family: var(--mono); font-size: var(--t-body); font-weight: 400;
-  color: var(--ink-faint); min-width: 0;
-}
-.busy.busy-inline.bad { color: var(--ink-faint); }
-.busy.busy-inline.ok { color: var(--ok); }
-/* The key modal RESERVES the progress line's space (user 2026-08-20: the
-   element is right, the modal changing shape under it is not). Elsewhere
-   an inline busy collapses when empty, which is correct — there the
-   surface is a page that can absorb it. Here it is a dialog the user is
-   looking straight at while a live call runs, so the box is laid out
-   whether it has something to say or not. A failure may still exceed it:
-   that is an end state the user reads, not a transient that moves the
-   furniture. */
-.auth-modal .busy.busy-inline { min-height: 32px; align-items: center; }
-.auth-modal .busy.busy-inline:empty { display: flex; }
 
-/* Reference implementation delivered 2026-08-04 (PROVIDER_MARQUEE
-   SNIPPET, tokenized): the CHANNEL is the dark ground (--field) with a
-   full --line-soft border; TILES are raised --bg2 with --line-soft
-   borders, 22px icons directly on them, 11.5px --ink-dim labels. Track:
-   sequence duplicated, gap-spaced, width max-content, -50% loop. */
-.fr-marquee { overflow: hidden; margin-top: 18px; max-width: 560px;
-  border: 1px solid var(--line-soft); background: var(--field); padding: 8px 0;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
-.mq-track { display: flex; gap: 8px; width: max-content; animation: mq-scroll 36s linear infinite; }
-.mq-tile { display: inline-flex; align-items: center; gap: 8px; flex: none;
-  border: 1px solid var(--line-soft); background: var(--bg2);
-  padding: 6px 12px 6px 6px; font-size: var(--t-body);
-  color: var(--ink-dim); white-space: nowrap; }
-.mq-tile img { display: block; width: 22px; height: 22px; object-fit: contain; }
-@keyframes mq-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { .mq-track { animation: none; } }
-@media (max-width: 980px) {
-  .fr-top { grid-template-columns: 1fr; }
-  .fr-notice { border-left: none; border-top: 1px solid var(--line-soft); padding: 16px 0 0; }
-}
+
+
 
 /* R16 (CANONIZATION_PASS): the debug tail in every model dropdown. */
 option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
 
-/* The two-mode band (BAND_CONDENSE_SNIPPET, verbatim, 2026-08-05): tools
-   are not stages — in tool mode the band condenses to one row, recedes a
-   surface step, and no cell reads "current"; progress borders survive. */
-body.tool-mode nav#nav button {
-  padding: 7px 18px 8px;
-  background: var(--bg);
-  transition: padding 150ms ease-out, background 150ms ease-out;
-}
-nav#nav button { transition: padding 150ms ease-out, background 150ms ease-out; }
-body.tool-mode nav#nav .stage-sub,
-body.tool-mode nav#nav .here-chip { display: none; }
-body.tool-mode nav#nav .stage-l { color: var(--ink-faint); font-weight: 600; }
-body.tool-mode nav#nav button.s-cur {
-  background: var(--bg);          /* no cell reads "current" in tool mode… */
-}
-body.tool-mode nav#nav button.s-cur .stage-l { color: var(--ink-faint); }
-body.tool-mode nav#nav button.s-cur .stage-n { color: var(--ink-faint); }
-/* …but its progress border stays amber — the map still reports. */
-body.tool-mode nav#nav button:hover {
-  background: var(--panel);       /* hover still invites the return trip */
-  color: var(--ink);
-}
-body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
-@media (prefers-reduced-motion: reduce) {
-  nav#nav button, body.tool-mode nav#nav button { transition: none; }
-}
 
 /* UNCANONIZED — 2026-08-05 — stale-tab update bar: a persistent stated
    line when the server has moved past this tab's build. Notification-dot
@@ -3780,10 +3503,9 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
    for its own reasons, and this is the floor overruling all of them. */
 code, pre,
 .ref-group .mini, .loc-env-blank, .sc-mark, option.opt-debug,
-.mono, .mini.mono, .doc .chain, nav#nav .stage-sub,
-.eng-powers, .rs-name, .rs-desc, .rs-films,
+.mono, .mini.mono, .doc .chain, nav#nav .stage-sub, .rs-name, .rs-desc, .rs-films,
 .rs-chosen .rs-name, .rs-chosen .rs-desc,
-.text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act, .prod-slug, .bible-path, .wv-tag, .rp-val, .models-line,
+.text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act, .prod-slug, .bible-path, .wv-tag, .rp-val,
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
 .mf-color input[type=text] {
   font-size: var(--t-body);

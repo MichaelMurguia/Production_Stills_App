@@ -357,9 +357,10 @@ Tested by: `tests/test_prepare_and_render.py`
 
 One connected OpenAI key offers every image model OpenAI lists for it. None is
 written into the app as the only one, a new one appears by itself, and one that
-OpenAI no longer lists is not offered. The default does not move because
-something newer exists: only the user changes it, or OpenAI retiring it. Asking
-costs nothing, and no answer changes nothing.
+OpenAI no longer lists is not offered. The one in use does not move because
+something newer exists or because OpenAI retired it: the page says so, and only
+the user changes it (rule 46). Asking costs nothing, and no answer changes
+nothing.
 
 Enforced by: `app/openai_models.py::def usable`, `app/generate.py::def refresh_openai_models`, `app/generate.py::def all_providers`, `app/generate.py::def preferred_provider`
 
@@ -505,6 +506,18 @@ sorted is never used.
 Enforced by: `app/reference_page.py::def set_match`, `app/reference_page.py::def send`, `app/store.py::def auto_style_references`, `app/generate.py::def _reference_role_lines`
 Tested by: `tests/test_reference_page.py`
 
+## 46. The two models in use are the user's choice
+
+One model is used for text and one for images, chosen in Settings, Models. The
+app never swaps one for another by itself: not when a new account is connected,
+a key is refused, an account is disconnected or a model is retired. It stops,
+says why, and offers the choice. Connecting an account fills only a job that
+has no model. A key is checked before it is saved, and one that does not work
+is never saved. No full key is ever sent back to the page or written to a log.
+
+Enforced by: `app/model_choice.py::def now`, `app/model_choice.py::def connect`, `app/model_choice.py::def fill`, `app/generate.py::def need_image_engine`, `app/connectors.py::def save_key`, `app/main.py::def api_models_connect`
+Tested by: `tests/test_models_page.py`
+
 ## The dev key-guard
 
 A development server started with `SCREENBOARD_NO_KEYS=1` hides every
@@ -523,9 +536,8 @@ Every surface the guard changes:
 | Band chip tooltip | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
 | Production Design | `keys_suppressed` | "Keys are off on this server", in What's left and beside each button that would spend |
 | Band stage chip | `any_credential` | "No model connected" |
-| Settings page branch | `any_credential` or any `engines[*].suppressed` | the control panel, not the setup form |
-| A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
-| Engine test badge | `last_test.stale` | `NO KEY HERE — LAST TEST <date>` |
+| Settings, the two models | the account's state, `off` | "Key saved, but off in this session", and how to start with keys |
+| Settings, an account | the account's state, `off` | "Off in this session", never Connect |
 | Scene card on a breakdown | `image_engine()` | "No model connected" |
 | Screenplay page | `any_credential` | the file button is off, with "Keys are off on this server" |
 | `POST /api/screenplay` | `any_credential` | 423 |

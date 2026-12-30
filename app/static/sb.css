@@ -1059,9 +1059,6 @@ main.sb {
 .sb .sw-ramp-label .hero.open {
   color:var(--accent);
 }
-@keyframes rule-sweep { 0% { width: 0; } 55% { width: 34px; } 100% { width: 34px; } }
-@keyframes cursor-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
-@keyframes mq-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 nav#nav.sb button {
   transition:padding 150ms ease-out, background 150ms ease-out;
 }

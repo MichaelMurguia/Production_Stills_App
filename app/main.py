@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
-               connectors, generate, insights, language_previews, locations, look_tests, paths,
+               connectors, generate, insights, language_previews, locations, look_tests, model_choice, paths,
                reference_page, sheet,
                secrets_at_rest, store, the_read, tutorials, wizard,
                worlds)
@@ -1538,8 +1538,8 @@ def api_choose_scene_image(spec_id: str, cand_id: str) -> dict:
 
 @app.get("/api/settings")
 def api_get_settings() -> dict:
-    import os
     generate.refresh_openai_models()
+    model_choice.settle()
     s = generate.load_settings()
     gkey = s.get("gemini_api_key", "")
     okey = s.get("openai_api_key", "")
@@ -1586,45 +1586,46 @@ def api_get_settings() -> dict:
             # panel silently matching or missing a reference.
             "name_stopwords": sorted(validation.NAME_STOPWORDS),
             "preferred_provider": generate.preferred_provider(),
-            "narrative_provider": (s.get("narrative_provider") or "openai"),
+            "narrative_provider": model_choice.now("text")["id"],
             "anthropic_model": narrative.anthropic_model(),
             "openrouter_narrative_ready": narrative.usable("openrouter"),
             "openrouter_narrative_model": narrative.OPENROUTER_NARRATIVE_MODEL,
-            "roles": _role_states(engines),
+            # One light for each job: can the model in use run?
+            "roles": {"narrative": model_choice.light("text"), "image": model_choice.light("image")},
             "engines": engines}
 
 
-def _role_states(engines: dict) -> dict:
-    """One state per AI role for the header marks (C8): the worst state
-    among everything that role needs. ok / warn (degraded, still runs) /
-    bad (blocked) / none (not configured)."""
-    def key_state(e):
-        if not e or not e.get("configured"):
-            return "none"
-        t = e.get("last_test")
-        if t and t.get("ok") is False:
-            return "bad"
-        if t and t.get("ok"):
-            return "ok"
-        return "warn"  # configured but never proven by a test
+@app.get("/api/models")
+def api_models() -> dict:
+    """The Models page: the two in use, and every account."""
+    generate.refresh_openai_models()
+    return model_choice.page()
 
-    narrative = key_state(engines.get("openai"))
 
-    image_states = [key_state(engines[k]) for k in engines]
-    for row in (connectors.connector_public(cid) for cid in connectors.REGISTRY):
-        if row["enabled_count"] == 0 and row["status"] == "NOT_CONNECTED":
-            continue
-        image_states.append({"SYNCED": "ok", "REJECTED": "bad",
-                             "NO_NETWORK": "warn",
-                             "NOT_CONNECTED": "bad"}[row["status"]])
-    live = [s for s in image_states if s != "none"]
-    if not live:
-        image = "none"
-    elif "ok" in live:
-        image = "ok" if "bad" not in live and "warn" not in live else "warn"
-    else:
-        image = "bad"
-    return {"narrative": narrative, "image": image}
+@app.post("/api/models/connect")
+async def api_models_connect(body: dict) -> dict:
+    """Save a key that was just checked, and give a model to any job that has
+    none. A key that doesn't work is never saved."""
+    acc, key = str(body.get("account") or ""), str(body.get("key") or "").strip()
+    if acc not in (*model_choice.KEY_FIELD, "fal"):
+        raise HTTPException(404, "no such account")
+    if not key or generate.malformed_key(key):
+        raise HTTPException(400, generate.NOT_A_KEY)
+    try:
+        done = await run_in_threadpool(model_choice.connect, acc, key)
+    except Exception as e:
+        raise _key_failure(acc, e)
+    return {"set": done, "page": await run_in_threadpool(model_choice.page)}
+
+
+def _key_failure(provider: str, e: Exception) -> HTTPException:
+    """400 the key was refused, 422 the app says why, 502 no answer."""
+    if generate.key_refused(e) or isinstance(e, generate.KeyRefused):
+        return HTTPException(400, f"{generate.NOT_A_KEY[:-1]} — "
+                                  f"{generate.provider_display_name(provider)} did not accept it.")
+    if isinstance(e, generate.GenerationError):
+        return HTTPException(422, str(e))
+    return HTTPException(502, f"{provider} connection failed: {e}")
 
 
 @app.post("/api/settings")
@@ -1639,13 +1640,12 @@ async def api_save_settings(body: dict) -> dict:
 
 def _apply_settings(body: dict) -> None:
     s = generate.load_settings()
-    if "gemini_api_key" in body:
-        s["gemini_api_key"] = str(body["gemini_api_key"]).strip()
-    if "openai_api_key" in body:
-        s["openai_api_key"] = str(body["openai_api_key"]).strip()
-    if "anthropic_api_key" in body:
-        # F6 backend live: the key now powers the narrative role directly.
-        s["anthropic_api_key"] = str(body["anthropic_api_key"]).strip()
+    for acc, field in model_choice.KEY_FIELD.items():
+        if field in body and s.get(field, "") != (new := str(body[field]).strip()):
+            s[field] = new
+            # What the last key's check said is not about this one.
+            for t in (acc, "openai-chat") if acc == "openai" else (acc,):
+                s.get("engine_tests", {}).pop(t, None)
     if "narrative_provider" in body:
         p = str(body["narrative_provider"]).strip()
         if p not in {"openai", "gemini", "anthropic", "openrouter"}:
@@ -1657,7 +1657,7 @@ def _apply_settings(body: dict) -> None:
         s["debug_mock"] = bool(body["debug_mock"])
         # Turning the dry-run engine off must never leave it selected.
         if not s["debug_mock"] and s.get("preferred_provider") == "mock":
-            s["preferred_provider"] = generate.DEFAULT_PROVIDER
+            del s["preferred_provider"]
     if "preferred_provider" in body:
         p = str(body["preferred_provider"]).strip()
         if p not in generate.all_providers():
@@ -1682,19 +1682,6 @@ def api_connectors_state() -> dict:
             "stats": connectors.stats()}
 
 
-@app.post("/api/connectors/{cid}/key")
-def api_connector_key(cid: str, body: dict = Body(...)) -> dict:
-    if cid not in connectors.REGISTRY:
-        raise HTTPException(404)
-    key = str(body.get("key", "")).strip()
-    if not key:
-        raise HTTPException(422, "key required")
-    try:
-        return connectors.save_key(cid, key)
-    except connectors.ConnectorError as e:
-        raise HTTPException(422, str(e))
-
-
 @app.post("/api/connectors/{cid}/refresh")
 def api_connector_refresh(cid: str) -> dict:
     if cid not in connectors.REGISTRY:
@@ -1716,6 +1703,8 @@ def api_connector_disconnect(cid: str) -> dict:
 @app.post("/api/connectors/enable")
 def api_connector_enable(body: dict = Body(...)) -> dict:
     mid = str(body.get("id", ""))
+    if not body.get("on") and mid == model_choice.now("image")["id"]:
+        raise HTTPException(409, "This is your image model. Choose another first")
     try:
         return connectors.set_enabled(mid, bool(body.get("on")))
     except connectors.ConnectorError:
@@ -1744,7 +1733,7 @@ def api_connectors_catalog(q: str = "", refs: bool = False, fourk: bool = False,
     if q and scope == "all" and not hits:
         fal_pub = connectors.connector_public("fal")
         if fal_pub["status"] == "SYNCED":
-            key = connectors.load_state().get("fal", {}).get("key", "")
+            key = connectors.key_of("fal")
             try:
                 server = connectors.fal_search(key, q)
                 known = {m["id"] for m in records}
@@ -1809,28 +1798,17 @@ def api_openrouter_auth(request: Request) -> dict:
 
 @app.get("/connectors/openrouter/callback")
 def api_openrouter_callback(code: str = ""):
+    """Back from OpenRouter's sign-in, to the page the user left."""
+    before = model_choice.none_ready()
     try:
         connectors.pkce_finish(code)
-    except Exception as e:
-        return HTMLResponse(
-            "<pre>OpenRouter connect did not complete: "
-            f"{str(e)[:300]}\n\nReturn to the app and start again from "
-            "Settings → Models.</pre>", status_code=400)
-    # F3 — the notice's promise: connecting sets the recommended defaults.
-    # gpt-image-2 via OpenRouter becomes the enabled starting engine (the
-    # narrative default is already gpt-5.6). A courtesy, never a failure.
-    try:
-        target = "or:openai/gpt-image-2"
-        if any(m["id"] == target for m in connectors.catalog_records()):
-            connectors.set_enabled(target, True)
-            s = generate.load_settings()
-            if not s.get("preferred_provider"):
-                s["preferred_provider"] = target
-                generate.save_settings(s)
+        if connectors.connector_public("openrouter")["status"] == "REJECTED":
+            raise connectors.ConnectorError("refused")
+        done = model_choice.fill("openrouter", before)
     except Exception:
-        pass
-    # The app restores the last view (Settings) on load.
-    return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/settings/models?signin=failed", status_code=303)
+    return RedirectResponse("/settings/models?connected=openrouter&set="
+                            + ",".join(done), status_code=303)
 
 
 # -------------------------------------------------- page-text edits
@@ -2058,12 +2036,28 @@ async def api_add_engine(body: dict) -> dict:
         limit = max(0, int(body.get("prompt_limit") or 0))
     except (TypeError, ValueError):
         raise HTTPException(422, "prompt_limit must be a whole number of characters")
+    # Checked before it is kept, like every other key. `check` stops there,
+    # so a window closed meanwhile saves nothing.
+    server = f"{base_url}\n{model}"
+    if body.get("check") or not model_choice.was_proved(server, api_key):
+        try:
+            await run_in_threadpool(generate.test_server, {
+                "api_key": api_key, "base_url": base_url, "model": model})
+        except Exception as e:
+            raise _key_failure(label, e)
+    if body.get("check"):
+        model_choice.proved(server, api_key)
+        return {"ok": True}
+    before, s = model_choice.none_ready(), generate.load_settings()
+    engines = s.get("custom_engines", [])
     engines.append({"id": eid, "label": label, "base_url": base_url,
                     "model": model, "api_key": api_key,
                     "prompt_limit": limit})
     s["custom_engines"] = engines
     generate.save_settings(s)
-    return await run_in_threadpool(api_get_settings)
+    generate.record_engine_test(f"custom:{eid}", True)
+    done = model_choice.fill(f"custom:{eid}", before)
+    return {"set": done, "page": await run_in_threadpool(model_choice.page)}
 
 
 @app.delete("/api/settings/engines/{eid}")
@@ -2075,7 +2069,7 @@ def api_delete_engine(eid: str) -> dict:
         raise HTTPException(404, f"no custom engine '{eid}'")
     s["custom_engines"] = [e for e in engines if e.get("id") != eid]
     if s.get("preferred_provider") == f"custom:{eid}":
-        s["preferred_provider"] = generate.DEFAULT_PROVIDER
+        s["preferred_provider"] = ""      # nothing takes its place by itself
     s.get("engine_tests", {}).pop(f"custom:{eid}", None)
     generate.save_settings(s)
     return api_get_settings()
@@ -2099,19 +2093,15 @@ async def api_test_settings(body: dict = None) -> dict:
     try:
         result = await run_in_threadpool(generate.test_connection, provider, key)
     except Exception as e:
-        if generate.key_refused(e):
-            status, msg = 400, (f"{generate.NOT_A_KEY[:-1]} — "
-                                f"{generate.provider_display_name(provider)} "
-                                "did not accept it.")
-        elif isinstance(e, generate.GenerationError):
-            status, msg = 422, str(e)
-        else:
-            status, msg = 502, f"{provider} connection failed: {e}"
-        if record:
-            _record_engine_test(provider, False, msg)
-        raise HTTPException(status, msg)
+        bad = _key_failure(provider, e)
+        # Only a refusal is kept. No connection says nothing about the key.
+        if record and bad.status_code == 400:
+            _record_engine_test(provider, False, bad.detail)
+        raise bad
     if record:
         _record_engine_test(provider, True)
+    else:
+        model_choice.proved(provider, key)
     return result
 
 

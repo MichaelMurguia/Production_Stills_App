@@ -61,10 +61,10 @@ Core vocabulary:
 
 ## 3. Reading the screen
 
-**Header** — project name, two **engine dots** (credentials only: filled
-green = key saved, blue = environment variable, hollow = none; never a fake
-"connected"), and the tools: **Reference · Productions ·
-Settings**. Tools are not stages — the band condenses while one is open.
+**Header** — project name, two **lights**, one for the text model and
+one for the image model (green: it can run; amber: the connection dropped;
+red: its key was refused or the model is gone; hollow: none, or keys are off),
+and the tools: **Reference** and **Settings**.
 
 **Every page is a shareable address** (2026-08-12). The URL always names
 what you're looking at, and pasting one lands anyone (after sign-in)
@@ -505,21 +505,24 @@ Two pictures of each part of the look are sent. **Send this one** chooses which.
 
 ## 11. Settings
 
-- **Engines & keys** — a card per engine: Gemini (`gemini-3-pro-image`),
-  and OpenAI. One OpenAI key gives you every image model OpenAI offers your
-  account: the app asks OpenAI for the list, so a new model appears by itself
-  and a retired one goes. Choose one in **Take settings** on Panels, or as the
-  starting engine here. GPT Image 2 stays the default until you choose another,
-  or OpenAI retires it. Status chips are honest: CONNECTED appears only after *your*
-  Test passed, otherwise KEY SET / ENV VAR / NO KEY; LAST TEST shows
-  PASS/FAIL and when. Note: OpenAI flags output above 2560×1440 as
-  experimental — prefer Gemini for 4K.
-- **Default engine** — any connected image model; pre-selected in
-  every Model dropdown, always overridable per render.
+- **Models** shows the two in use: a **text model** reads the screenplay and
+  writes breakdowns and descriptions, an **image model** makes every new take.
+  **Change** picks another. The app never changes either one by itself. If a
+  key is refused or an account goes away, it stops, says why and offers what
+  else you could use.
+- **Accounts** connects OpenRouter, OpenAI, Google, Anthropic, fal.ai or a
+  server of your own. Each company charges you for what you use. A key is
+  checked before it is saved, which is free, and one that doesn't work is not
+  saved. **Manage** checks it again, takes a new key, opens your charges or
+  disconnects it. A key can work even when the account has no credit.
+- **Your image models** are the ones you can pick for a take. One OpenAI key
+  gives you every image model OpenAI offers your account, and a new one
+  appears by itself. **Find more** adds models from OpenRouter and fal.ai; a
+  sample shows what one looks like and costs one picture.
+- To use another model for some takes, choose it in **Take settings** on
+  Panels. Changing the image model here applies to new takes again.
 - **Tutorials** *(owner installs only)* — the tutorial CMS. See §11a.
-- The footer states the privacy facts: everything lives in `data/`; the
-  approval record is `project_state/approval_log.md`; nothing leaves the
-  machine except generation calls.
+- **Storage** says how much room is left.
 
 ## 11a. Walkthroughs (2026-08-17)
 

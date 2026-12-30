@@ -27,6 +27,7 @@ Model record (internal, OpenRouter-aligned):
 
 import datetime as dt
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -119,6 +120,20 @@ def dev_tile(developer: str) -> str:
 # The stored record only keeps facts (key, last_sync, last_error kind);
 # the row state is derived so it can never drift from them.
 
+def key_of(cid: str) -> str:
+    """The key to call with. Closed by the dev key-guard, like every other."""
+    if os.environ.get("SCREENBOARD_NO_KEYS"):
+        return ""
+    return str(load_state().get(cid, {}).get("key", "")).strip()
+
+
+def note_refused(cid: str, detail: str = "") -> None:
+    """A render or a read was turned away because of the key."""
+    state = load_state()
+    if state.get(cid, {}).get("key"):
+        _record_error(state, cid, "auth", detail)
+
+
 def connector_public(cid: str, state: dict | None = None) -> dict:
     state = state if state is not None else load_state()
     meta = REGISTRY[cid]
@@ -140,6 +155,7 @@ def connector_public(cid: str, state: dict | None = None) -> dict:
         "auth": meta["auth"], "key_page": meta["key_page"],
         "prices_published": meta["prices_published"],
         "status": status,
+        "suppressed": bool(key) and bool(os.environ.get("SCREENBOARD_NO_KEYS")),
         "key_hint": (key[:4] + "…" + key[-4:]) if key else "",
         "identity": c.get("identity", ""),
         "model_count": len(catalog),
@@ -339,6 +355,9 @@ def pkce_finish(code: str, http=None) -> None:
     verifier = state.get("openrouter", {}).pop("pkce_verifier", "")
     if not verifier:
         raise ConnectorError("No pending connect — start again from Settings.")
+    save_state(state)       # a sign-in is used once, whatever comes of it
+    if not code:
+        raise ConnectorError("OpenRouter sent no code.")
     out = http("https://openrouter.ai/api/v1/auth/keys", method="POST", body={
         "code": code, "code_verifier": verifier,
         "code_challenge_method": "S256"})
@@ -446,7 +465,8 @@ def _fal_page(url: str, key: str, http) -> tuple[list[dict], str | None]:
     return items, cursor
 
 
-def fal_sync(key: str, http=None) -> list[dict]:
+def fal_probe(key: str, http=None) -> None:
+    """Raises when fal refuses the key. Costs nothing and saves nothing."""
     http = http or _http_json
     # A wrong key must read REJECTED, not sync happily off the public
     # catalog — probe the authenticated queue surface first.
@@ -457,6 +477,11 @@ def fal_sync(key: str, http=None) -> list[dict]:
         if e.code in (401, 403):
             raise
         # 404/422 = authenticated, request id simply doesn't exist. Good.
+
+
+def fal_sync(key: str, http=None) -> list[dict]:
+    http = http or _http_json
+    fal_probe(key, http)
     records, seen = [], set()
     for category in ("text-to-image", "image-to-image"):
         url = f"{FAL_API}/models?category={category}&limit=100"
@@ -598,12 +623,17 @@ def fal_generate(key: str, rec: dict, prompt: str, ref_paths: list,
 # --------------------------------------------------------------- sync core
 
 def save_key(cid: str, key: str, http=None) -> dict:
+    """A key that is refused is not kept: what was there before stays."""
     if cid not in REGISTRY:
         raise ConnectorError(f"unknown connector: {cid}")
     state = load_state()
+    was = dict(state.get(cid, {}))
     state.setdefault(cid, {})["key"] = key.strip()
     save_state(state)
-    return sync(cid, http=http)
+    got = sync(cid, http=http)
+    if got["status"] == "REJECTED":
+        save_state({**load_state(), cid: was})
+    return got
 
 
 def sync(cid: str, http=None) -> dict:

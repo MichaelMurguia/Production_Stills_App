@@ -333,8 +333,8 @@ def render(name: str, kind: str = "language") -> dict:
             "every picture renders from the Bible.")
     provider = engine()
     if not provider:
-        raise PreviewError("Connect an image model to render thumbnails — "
-                           "Settings → Models.")
+        from . import model_choice
+        raise PreviewError(model_choice.why("image") + ". Open Settings, Models.")
     s = slug(item["name"], kind)
     with _busy_lock:
         if (key := _key(s)) in _busy:

@@ -130,7 +130,8 @@ class NarrativeTests(unittest.TestCase):
     def test_settings_surface_and_role_persistence(self):
         s = self._save_anthropic()
         self.assertTrue(s["engines"]["anthropic"]["configured"])
-        self.assertEqual(s["narrative_provider"], "openai")
+        # The only account connected is the one it starts with.
+        self.assertEqual(s["narrative_provider"], "anthropic")
         s = self.client.post("/api/settings",
                              json={"narrative_provider": "anthropic"}).json()
         self.assertEqual(s["narrative_provider"], "anthropic")
@@ -181,9 +182,9 @@ class OpenRouterConnectFlowTests(unittest.TestCase):
         r = self.client.get("/connectors/openrouter/callback?code=bogus",
                             follow_redirects=False)
         # NOT a login redirect: the callback answers itself. With no
-        # pending verifier the exchange fails STATED.
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("start again", r.text)
+        # pending verifier the exchange fails, and the page says so.
+        self.assertEqual((r.status_code, r.headers["location"]),
+                         (303, "/settings/models?signin=failed"))
 
 
 if __name__ == "__main__":

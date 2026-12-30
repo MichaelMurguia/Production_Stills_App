@@ -42,8 +42,8 @@ class Words(unittest.TestCase):
     def test_no_page_says_it(self):
         bad = []
         for f in sorted((APP / "static").glob("*.js")):
-            # Settings and the model lists are in app.js, so names are fine there.
-            rule = AI if f.name == "app.js" else NAMES
+            # Settings and the model lists are in these two, so names are fine there.
+            rule = AI if f.name in ("app.js", "models.js") else NAMES
             for i, line in enumerate(script(f).splitlines(), 1):
                 for ok in ALLOWED:
                     line = line.replace(ok, "")

@@ -469,7 +469,6 @@ class OneAuthority(unittest.TestCase):
         """The fourth copy. It read the engine fields directly; it now
         reads the server's answer."""
         self.assertNotIn("engAll.openai?.configured || engAll.gemini?.configured", JS)
-        self.assertIn("settings.capability?.any_credential", JS)
 
     def test_the_settings_route_does_not_rebuild_the_engine_block(self):
         main = (ROOT / "app/main.py").read_text(encoding="utf-8")

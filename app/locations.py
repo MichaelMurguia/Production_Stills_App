@@ -600,9 +600,7 @@ def render_picture(lid: str) -> dict:
     changes nothing, so two tabs cannot pay twice."""
     from . import generate
     row = one(lid)
-    engine = generate.image_engine()
-    if not engine:
-        raise generate.GenerationError("No model connected")
+    engine = generate.need_image_engine()
     key, mine = (str(paths.DATA), row["id"]), object()
     with _lock:
         if key in _running:

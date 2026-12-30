@@ -705,7 +705,7 @@ function drawSheet(b) {
     else if (act === "scene") openSceneDetails(b);
     else if (act === "make") makeImage(b);
     else if (act === "pick-image") pickSceneImage(b);
-    else if (act === "connect") showView("settings");
+    else if (act === "connect") openModels("image");
     else if (act === "places-all") { b.allShown = !b.allShown; drawSheet(b); $("#spec-editor [data-f=places-all]")?.focus({ preventScroll: true }); }
     else if (act?.startsWith("place-")) placeActs[act](b, b.places.locations.find(l => l.id === e.target.closest("[data-lid]").dataset.lid));
     else if (act === "add-panel") openPanelDetails(b, null);

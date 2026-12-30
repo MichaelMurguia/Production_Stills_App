@@ -229,6 +229,19 @@ def list_openai_models(key: str = "") -> list[str]:
     return ids
 
 
+def suppressed_engines() -> set[str]:
+    """The engines with a key on disk that this session won't look at."""
+    import os
+    if not os.environ.get("SCREENBOARD_NO_KEYS"):
+        return set()
+    raw = _raw_settings()
+    return {pid for pid, field in (("gemini", "gemini_api_key"),
+                                   ("openai", "openai_api_key"),
+                                   ("openai-chat", "openai_api_key"),
+                                   ("anthropic", "anthropic_api_key"))
+            if str(raw.get(field, "")).strip()}
+
+
 def engine_credentials() -> dict:
     """Which engines hold a credential, and where it came from.
 
@@ -269,15 +282,7 @@ def engine_credentials() -> dict:
     # (2026-08-16 as a stale PASS badge; again 2026-09-01 as "my api key
     # is not saving"). Reported per engine, so a row can say what is
     # actually true of it rather than "Authenticate".
-    suppressed = set()
-    if os.environ.get("SCREENBOARD_NO_KEYS"):
-        raw = _raw_settings()
-        for pid, field in (("gemini", "gemini_api_key"),
-                           ("openai", "openai_api_key"),
-                           ("openai-chat", "openai_api_key"),
-                           ("anthropic", "anthropic_api_key")):
-            if str(raw.get(field, "")).strip():
-                suppressed.add(pid)
+    suppressed = suppressed_engines()
 
     def test_of(pid: str, configured: bool):
         t = tests.get(pid)
@@ -296,6 +301,8 @@ def engine_credentials() -> dict:
     oenv = env_key("OPENAI_API_KEY")
     gemini_src = "settings" if gkey else ("env" if genv else None)
     openai_src = "settings" if okey else ("env" if oenv else None)
+    # One key, one test: ChatGPT and the image models share it.
+    tests = {"openai-chat": tests.get("openai"), **tests}
 
     eng = {
         "gemini": {"configured": bool(gemini_src), "source": gemini_src,
@@ -375,10 +382,14 @@ def capability() -> dict:
     image = [p for p in eng if p in offered and p != "mock" and live(p)]
     image_configured = [p for p in eng
                         if p in offered and p != "mock" and configured(p)]
-    connector_models = [p for p in offered
-                        if p.startswith(("or:", "fal:"))]
-    image += connector_models
-    image_configured += connector_models
+    # A connector's models run while its account does.
+    from . import model_choice
+    accs = model_choice.accounts()
+    for p in offered:
+        if p.startswith(("or:", "fal:")):
+            st = accs[model_choice.account_of(p)]["state"]
+            image += [p] if st in model_choice.RUNS else []
+            image_configured += [p] if st != "gone" else []
 
     if mock:
         narr.append("mock")
@@ -392,16 +403,19 @@ def capability() -> dict:
     except Exception:
         pass  # a corrupt connectors file must never hide a real key
 
+    # `usable` is about the model that was CHOSEN (rule 46): another account
+    # that works does not make this job runnable. `engines` is every one that
+    # could be picked. `why` and `account` say what to fix.
+    def job(name: str, engines: list, configured: list) -> dict:
+        m = model_choice.now(name)
+        return {"usable": bool(model_choice.runs(name)), "engines": sorted(set(engines)),
+                "failed": m["state"] == "refused" or bool(configured) and not engines,
+                "why": model_choice.why(name),
+                "account": m["account"] if m["state"] in ("refused", "gone") else ""}
+
     return {
-        "narrative": {
-            "usable": bool(narr), "engines": sorted(set(narr)),
-            # Configured, but every one of them failed its own test.
-            "failed": bool(narr_configured) and not narr,
-        },
-        "image": {
-            "usable": bool(image), "engines": sorted(set(image)),
-            "failed": bool(image_configured) and not image,
-        },
+        "narrative": job("text", narr, narr_configured),
+        "image": job("image", image, image_configured),
         "any_credential": bool(
             [p for p in eng if p != "mock" and eng[p]["configured"]] or connected),
         # The dev loop blanks stored credentials so a mis-click cannot
@@ -681,10 +695,27 @@ def load_settings() -> dict:
     return {}
 
 
+def _keep_hidden(settings: dict) -> dict:
+    raw = _raw_settings()
+    for f, v in raw.items():
+        if f.endswith("_api_key") and v and not settings.get(f):
+            settings[f] = secrets_at_rest.unprotect(v)
+    had = {e.get("id"): e.get("api_key") for e in raw.get("custom_engines") or []
+           if isinstance(e, dict)}
+    for e in settings.get("custom_engines") or []:
+        if not e.get("api_key") and had.get(e.get("id")):
+            e["api_key"] = secrets_at_rest.unprotect(had[e["id"]])
+    return settings
+
+
 def save_settings(settings: dict) -> None:
     # Atomic — a truncated settings.json would 500 every route, including
     # the Settings page the user would need to repair it.
     paths.ensure_dirs()
+    # Under the dev key-guard this process holds blanks where the keys are.
+    # Saving a choice must not write those blanks over the keys (2026-12-30).
+    if os.environ.get("SCREENBOARD_NO_KEYS"):
+        settings = _keep_hidden(copy.deepcopy(settings))
     # Deep-copied first: callers hold this dict and must keep seeing plain
     # values. Wrapping in place handed one caller ciphertext as a key.
     store._atomic_write_json(
@@ -726,7 +757,7 @@ def _client(timeout_ms: int = 300_000, key: str = ""):
            or env_key("GOOGLE_API_KEY"))
     if not key:
         raise GenerationError(
-            "No Gemini API key configured. Add it under Settings on the Dashboard.")
+            "Google isn’t connected. Connect it in Settings, Models.")
     return genai.Client(api_key=key, http_options={"timeout": timeout_ms})
 
 
@@ -741,7 +772,7 @@ def _openai_client(timeout_s: float = 300.0, key: str = "", retries: int = 2):
     key = (key or "").strip() or openai_key()
     if not key:
         raise GenerationError(
-            "No OpenAI API key configured. Add it under Settings on the Dashboard.")
+            "OpenAI isn’t connected. Connect it in Settings, Models.")
     return OpenAI(api_key=key, timeout=timeout_s, max_retries=retries)
 
 
@@ -784,7 +815,26 @@ def provider_display_name(provider: str) -> str:
         except Exception:
             return provider[7:]
     return {"openai": "OpenAI", "openai-chat": "OpenAI", "gemini": "Gemini",
-            "anthropic": "Anthropic"}.get(provider, provider)
+            "anthropic": "Anthropic", "fal": "fal.ai"}.get(provider, provider)
+
+
+def test_server(eng: dict) -> str:
+    """Reach the user's own server with its key. It need not be saved."""
+    from openai import NotFoundError, OpenAI
+    client = OpenAI(api_key=eng["api_key"], base_url=eng["base_url"],
+                    timeout=20.0, max_retries=0)
+    try:
+        return getattr(client.models.retrieve(eng["model"]), "id", eng["model"])
+    except Exception as e:
+        if key_refused(e):
+            raise
+        # Not every OpenAI-compatible server has a list of models. Reaching
+        # it and being let in is what matters, so "no such page" will do.
+        try:
+            client.models.list()
+        except NotFoundError:
+            pass
+        return eng["model"]
 
 
 def test_connection(provider: str = DEFAULT_PROVIDER, key: str = "") -> dict:
@@ -801,22 +851,16 @@ def test_connection(provider: str = DEFAULT_PROVIDER, key: str = "") -> dict:
         except narrative.NarrativeError as e:
             raise GenerationError(str(e)) from e
         return {"ok": True, "provider": "anthropic", "model": model}
-    if provider not in all_providers():
+    if provider == "fal" and key:
+        from . import connectors as cx
+        cx.fal_probe(key)
+        return {"ok": True, "provider": "fal", "model": "fal.ai"}
+    # A key is proved by its account, whichever models that account offers.
+    if provider != "openai" and provider not in all_providers():
         raise GenerationError(f"unknown provider: {provider}")
     if provider.startswith("custom:"):
-        from openai import OpenAI
-        eng = _custom_engine(provider)
-        client = OpenAI(api_key=eng["api_key"], base_url=eng["base_url"],
-                        timeout=20.0)
-        try:
-            model = client.models.retrieve(eng["model"])
-            got = getattr(model, "id", eng["model"])
-        except Exception:
-            # Not every OpenAI-compatible server implements /models —
-            # reaching it and being authorized is the meaningful part.
-            client.models.list()
-            got = eng["model"]
-        return {"ok": True, "provider": provider, "model": got}
+        return {"ok": True, "provider": provider,
+                "model": test_server(_custom_engine(provider))}
     if provider.startswith(("or:", "fal:")):
         from . import connectors as cx
         rec = next((m for m in cx.enabled_records() if m["id"] == provider), None)
@@ -2512,9 +2556,9 @@ def narrative_default() -> str:
     """The text model a call uses when nobody names one: the narrative
     engine this studio HAS. One rule for every narrative call (2026-10-04),
     now including the unattended world build."""
-    cap = capability()["narrative"]
-    return (load_settings().get("narrative_provider")
-            or (cap["engines"][0] if cap["engines"] else "gemini"))
+    from . import model_choice
+    model_choice.settle()
+    return model_choice.runs("text") or model_choice.now("text")["id"] or "gemini"
 
 
 def thumb_size(provider: str) -> str:
@@ -2531,15 +2575,20 @@ def thumb_size(provider: str) -> str:
 
 
 def image_engine() -> str:
-    """The engine an unattended render uses: the studio's preferred image
-    engine when it can run, otherwise the first that can. "" when none can.
-    (subject_portrait used to fall back to a setting nothing writes, which
-    is always gemini — review 2026-10-04.)"""
-    usable = list(capability()["image"].get("engines") or [])
-    if not usable:
-        return ""
-    pref = preferred_provider()
-    return pref if pref in usable else usable[0]
+    """The image model in use, or "" when it can't run. Never another one
+    in its place (rule 46)."""
+    from . import model_choice
+    model_choice.settle()
+    return model_choice.runs("image")
+
+
+def need_image_engine() -> str:
+    """The image model in use, or a stop that says why there is none."""
+    got = image_engine()
+    if not got:
+        from . import model_choice
+        raise GenerationError(model_choice.why("image") + ". Open Settings, Models.")
+    return got
 
 
 def openai_size(image_size: str, aspect_ratio: str) -> str:
@@ -2744,9 +2793,9 @@ def _chat_model() -> str:
 
 
 def preferred_provider() -> str:
-    p = load_settings().get("preferred_provider", "")
-    if p in all_providers():
-        return p
+    """The image model that was chosen, whether or not it can run now; what
+    the app would start with when none was."""
+    from . import model_choice
     # User ruling 2026-08-20: with an OpenAI key the default is GPT Image 2
     # DIRECT, not the ChatGPT pipeline. CONNECTORS_UI_PLAN C1 had ruled the
     # pipeline; use answered it. All 47 takes in the proving production
@@ -2754,16 +2803,9 @@ def preferred_provider() -> str:
     # accepts only 1024/1536 sizes (`_chat_tool_size`), so it caps near
     # 1.5K in a product whose first rule is that nothing is ever upscaled.
     # A default that cannot reach the product's own output size is not a
-    # recommendation. Never a preselected broken option.
-    import os
-    if load_settings().get("openai_api_key", "").strip() or \
-            env_key("OPENAI_API_KEY"):
-        offered = all_providers()
-        # GPT Image 2 stays the default for as long as OpenAI offers it to
-        # this key. After that, the newest one it does.
-        return "openai" if "openai" in offered else next(
-            (p for p in offered if p.startswith("openai:")), DEFAULT_PROVIDER)
-    return DEFAULT_PROVIDER
+    # recommendation. `model_choice._choices` starts with GPT Image 2 for as
+    # long as OpenAI offers it to this key, then the newest one it does.
+    return model_choice.now("image")["id"] or DEFAULT_PROVIDER
 
 
 def draft_render_prose(spec_id: str, panel_id: str, ref_ids: list[str],
@@ -2813,11 +2855,11 @@ def _render_connector(provider: str, prompt: str, ref_paths: list[Path],
     rec = next((m for m in cx.enabled_records() if m["id"] == provider), None)
     if rec is None:
         raise GenerationError(f"unknown connector model: {provider}")
-    key = cx.load_state().get(rec["connector"], {}).get("key", "")
+    key = cx.key_of(rec["connector"])
     if not key:
         raise GenerationError(
-            f"{rec['label']}: its connector is NOT CONNECTED — reconnect in "
-            "Settings. The take was not rendered anywhere else.")
+            f"{rec['label']} can’t be used because {cx.REGISTRY[rec['connector']]['label']} "
+            "isn’t connected. The take was not rendered anywhere else.")
     try:
         if rec["connector"] == "openrouter":
             return cx.openrouter_generate(key, rec["provider_model_id"],
@@ -3011,7 +3053,7 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     subj = store.get_subject(sid)
     if subj is None:
         raise GenerationError(f"unknown subject: {sid}")
-    provider = provider or image_engine() or DEFAULT_PROVIDER
+    provider = provider or need_image_engine()
     if provider not in all_providers():
         raise GenerationError(f"provider must be one of {sorted(all_providers())}")
     # Cast before drawn (2026-10-17). The mock engine draws no one.
@@ -3670,12 +3712,30 @@ class KeyRefused(GenerationError):
 
 @store.writes
 def record_engine_test(provider: str, ok: bool, detail: str = "") -> None:
+    from . import model_choice
+    provider = model_choice.account_of(provider)     # the key is the account's
+    if provider in ("openrouter", "fal"):
+        from . import connectors as cx
+        if not ok:
+            cx.note_refused(provider, detail)
+        return
     s = load_settings()
     tests = s.get("engine_tests", {})
+    if provider == "openai":
+        tests.pop("openai-chat", None)
     tests[provider] = {"ok": ok, "at": store.utcnow(),
                        **({"detail": detail[:200]} if detail else {})}
     s["engine_tests"] = tests
     save_settings(s)
+
+
+def note_refused_text(provider: str, e: Exception) -> None:
+    """A read or a rewrite was turned away because of the key, so every page
+    says so before the next try."""
+    if key_refused(e):
+        from . import model_choice
+        record_engine_test(provider, False,
+                           f"{model_choice.account_name(provider)} refused its key.")
 
 
 def _named_failure(provider: str, e: Exception) -> GenerationError | None:

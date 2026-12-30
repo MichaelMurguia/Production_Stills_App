@@ -208,7 +208,8 @@ class EveryPageAndModalHasAnAddress(unittest.TestCase):
 
 
     def test_settings_tabs_are_paths(self):
-        self.assertIn('if (view === "settings" && sel) uiSet("settingsTab", sel);', JS)
+        self.assertIn('if (sel) uiSet("settingsTab", settingsTab(sel));', JS)
+        self.assertIn('t === "api" ? "models" : t', JS, "an old link still opens Models")
 
 
     def test_a_modals_verbs_stay_in_view(self):

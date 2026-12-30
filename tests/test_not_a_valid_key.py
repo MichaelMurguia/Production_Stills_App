@@ -156,13 +156,5 @@ class NotAValidKey(unittest.TestCase):
         self.assertNotIn("not a valid key", r.json()["detail"])
 
 
-class TheModalShowsTheSentenceAsIs(unittest.TestCase):
-    def test_a_400_is_not_prefixed_with_the_providers_refusal(self):
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        i = js.index('await api("/api/settings/test", {\n          method: "POST", json: { provider: P.test, key: k } });')
-        catch = js[i:i + 2500]
-        self.assertIn("err.status === 400 ? err.message", catch)
-
-
 if __name__ == "__main__":
     unittest.main()

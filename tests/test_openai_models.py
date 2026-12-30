@@ -126,14 +126,18 @@ class TheDefault(Base):
         self.settings["preferred_provider"] = "openai:gpt-image-2.6-flare"
         self.assertEqual(generate.preferred_provider(), "openai:gpt-image-2.6-flare")
 
-    def test_when_openai_retires_it_the_newest_takes_its_place(self):
-        """GPT Image 2 goes on 2027-02-10."""
+    def test_when_openai_retires_it_the_choice_stays_and_says_so(self):
+        """GPT Image 2 goes on 2027-02-10. Nothing takes its place by itself
+        (rule 46); a studio that never chose starts with the newest one."""
         self.openai("gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst")
         generate.refresh_openai_models()
-        self.settings["preferred_provider"] = "openai"
         self.assertEqual(generate.preferred_provider(), "openai:gpt-image-2.6-sunburst")
-        self.assertIn("openai", generate.capability()["narrative"]["engines"], "the key still writes")
-        self.assertNotIn("openai", generate.capability()["image"]["engines"])
+        self.settings["preferred_provider"] = "openai"
+        self.assertEqual((generate.preferred_provider(), generate.image_engine()), ("openai", ""))
+        cap = generate.capability()
+        self.assertEqual(cap["image"]["why"], "GPT Image 2 is no longer offered")
+        self.assertIn("openai", cap["narrative"]["engines"], "the key still writes")
+        self.assertNotIn("openai", cap["image"]["engines"])
 
 
 class Asking(Base):

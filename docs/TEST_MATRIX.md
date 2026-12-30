@@ -24,19 +24,19 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2626 tests** across 184 files.
+**2613 tests** across 185 files.
 
 
-## Product app — 2352 tests in 162 files
+## Product app — 2339 tests in 163 files
 
 | File | Tests | What it holds |
 |---|---:|---|
-| `test_a_pass_does_not_outlive_its_key.py` | 9 | A stored test result must not outlive the credential it tested. |
+| `test_a_pass_does_not_outlive_its_key.py` | 7 | A stored test result must not outlive the credential it tested. |
 | `test_a_read_names_the_draft_it_read.py` | 9 | A read names the draft it read, and a stage does not retract itself. |
 | `test_a_subject_has_a_profile_and_two_doors.py` | 23 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 5 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 76 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 64 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 27 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
@@ -74,7 +74,7 @@ temp home and external services are faked.
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
 | `test_design_page.py` | 27 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
-| `test_design_tokens.py` | 64 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 54 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
@@ -95,13 +95,14 @@ temp home and external services are faked.
 | `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
 | `test_look_tests.py` | 23 | Try the look: one cast member or one location, never both, one picture for each model chosen, and nothing paid for twice. |
 | `test_medium_guard.py` | 4 | Regression (user-hit 2026-08-06): a bake-off sample rendered photo-real past an attached BOARD_RENDERING_STYLE anchor. |
+| `test_models_page.py` | 19 | Settings, Models (2026-12-30). |
 | `test_name_acts.py` | 10 | Naming the acts is its own small call (user 2026-08-16: "No Act Titles", reported on an analysis that predates the field). |
 | `test_narrative.py` | 12 | F6 backend (narrative via OpenRouter/Claude): the narrative role runs on the stored Anthropic key or the OpenRouter connection — dispatch, gating, set |
 | `test_narrative_calls_use_the_studios_engine.py` | 3 | Every narrative call with no provider named uses the studio's engine. |
 | `test_no_control_bytes.py` | 2 | No control bytes in source. |
 | `test_no_on_page_explanations.py` | 9 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
 | `test_no_scroll_jump.py` | 1 | Redrawing the panels host must not throw the reader to the top (user 2026-08-16: "when I click on the frames in the strip the page jumps to the top. |
-| `test_not_a_valid_key.py` | 11 | A key the provider does not recognise reads "That is not a valid key." User-hit 2026-10-04, in the connect-a-key modal: the previous error |
+| `test_not_a_valid_key.py` | 10 | A key the provider does not recognise reads "That is not a valid key." User-hit 2026-10-04, in the connect-a-key modal: the previous error |
 | `test_object_ref_detach.py` | 14 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
 | `test_object_ref_matching.py` | 9 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
 | `test_one_resolved_manifest.py` | 5 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
@@ -115,7 +116,7 @@ temp home and external services are faked.
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
 | `test_panels_page.py` | 19 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
 | `test_panels_page_server.py` | 7 | What the Panels page asks the server for since 2026-12-28: a count that answers when there are too many, a crop that says what to copy, and failures t |
-| `test_panels_screen.py` | 53 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29, rule 33): what each state offers, what a new take is sent, and what is never done without |
+| `test_panels_screen.py` | 54 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29, rule 33): what each state offers, what a new take is sent, and what is never done without |
 | `test_panels_send_what_they_say.py` | 29 | What Panels shows, what is sent, what is paid for and what is kept agree (review of 2026-12-29). |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
@@ -128,7 +129,7 @@ temp home and external services are faked.
 | `test_prompt_composition.py` | 7 | R1.5 — what a compiled prompt is actually made of. |
 | `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
 | `test_prompt_edit.py` | 2 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
-| `test_prompt_limit.py` | 11 | C9: a prompt an engine cannot take is refused before the spend. |
+| `test_prompt_limit.py` | 10 | C9: a prompt an engine cannot take is refused before the spend. |
 | `test_reference_page.py` | 17 | The Reference page (2026-12-30): one thing is all its pictures, what shots match is one setting for them, and what the page says is what a take gets. |
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |
 | `test_rejection_notes.py` | 9 | Rejection notes survive their takes (user ruling 2026-08-13). |
@@ -153,7 +154,7 @@ temp home and external services are faked.
 | `test_screenplay_two_copies.py` | 6 | Two copies of the screenplay, and only one of them costs money (user rule, 2026-08-16). |
 | `test_script_page.py` | 9 | The Scene Breakdowns page: the script on top, one thing below it. |
 | `test_secrets_at_rest.py` | 30 | Credentials are wrapped on disk, and the app never lies about whether. |
-| `test_stage_one_needs_no_engine.py` | 29 | Uploading a screenplay costs nothing, so it does not wait for a key. |
+| `test_stage_one_needs_no_engine.py` | 22 | Uploading a screenplay costs nothing, so it does not wait for a key. |
 | `test_stamp_reports_what_was_sent.py` | 8 | A take's framing badge must describe the text that was SENT. |
 | `test_step_numbers.py` | 3 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 25 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |

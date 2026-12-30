@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="/boards.css">
 <link rel="stylesheet" href="/screenplay.css">
 <link rel="stylesheet" href="/reference.css">
+<link rel="stylesheet" href="/models.css">
 </head>
 <body>
 <header class="sb">
@@ -140,17 +141,16 @@
 
 <template id="tpl-settings">
   <section class="view">
-    <nav class="subnav" id="settings-subnav">
-      <button data-sub="productions">Productions</button>
-      <span class="subnav-gap" aria-hidden="true"></span>
-      <button data-sub="api" class="active">Models</button>
-      <button data-sub="workflow">Workflow &amp; Instructions</button>
-      <button data-sub="faq">FAQ</button>
-      <button data-sub="tutorials">Tutorials</button>
-      <button data-sub="debug">Debug tools</button>
-    </nav>
+    <div class="pz set-top"><div class="pz-bar"><nav class="pz-tabs" id="settings-subnav" aria-label="Settings">
+      <button type="button" class="pz-tab" data-sub="productions">Productions</button>
+      <button type="button" class="pz-tab" data-sub="models">Models</button>
+      <button type="button" class="pz-tab" data-sub="workflow">Workflow</button>
+      <button type="button" class="pz-tab" data-sub="faq">FAQ</button>
+      <button type="button" class="pz-tab" data-sub="tutorials">Tutorials</button>
+      <button type="button" class="pz-tab" data-sub="debug">Debug tools</button>
+    </nav></div></div>
 
-    <div data-subview="productions" class="hidden">
+    <div data-subview="productions" class="set-old hidden">
       <div class="lib-head">
             <div>
               <div class="fact-head">PRODUCTIONS &mdash; THIS INSTALL</div>
@@ -173,71 +173,10 @@
           </div>
     </div>
 
-    <div data-subview="api">
-      <!-- F1/F2 (SETTINGS_FIRST_RUN_PLAN) — the page has two lives: before
-           a credential exists it is a setup form; after one exists it is a
-           control panel. A dropdown is never an error message. -->
-      <div id="settings-firstrun" class="hidden">
-        <div class="fr-top">
-          <div class="fr-hero">
-            <p class="fr-eyebrow">RECOMMENDED QUICK START</p>
-            <h2 class="fr-h">Connect to many models.</h2>
-            <div class="fr-connect-row">
-              <button class="primary fr-connect" id="fr-connect">Connect OpenRouter &nbsp;&rarr;</button>
-            </div>
-            <div class="fr-marquee" id="fr-marquee" aria-hidden="true"></div>
-          </div>
-        </div>
-        <div class="fact-head sec-head">OR ADD YOUR ACCOUNTS</div>
-        <div class="cred-list" id="fr-accounts"></div>
-        <div class="fact-head sec-head">SET DEFAULT MODELS</div>
-        <div class="role-cards">
-          <div class="panel role-card">
-            <p class="role-kicker"><b>Narrative &amp; content evaluation</b></p>
-            <p class="wv-tag">WILL RUN ON ChatGPT gpt-5.6</p>
-          </div>
-          <div class="panel role-card">
-            <p class="role-kicker"><b>Image generation</b> <span class="role-tag">STARTING ENGINE</span></p>
-            <p class="wv-tag">NO IMAGE ENGINE YET</p>
-          </div>
-        </div>
-      </div>
-
-      <div id="settings-steady">
-      <!-- SETTINGS_CONTROL_PANEL P1 — the control panel states, it never
-           explains: three sections, two Courier footnotes, zero
-           paragraphs. Explanation lives in first run and the modal. -->
-      <div class="fact-head sec-head">SET DEFAULT MODELS</div>
-      <div class="role-cards">
-        <div class="panel role-card">
-          <p class="role-kicker"><b>Narrative &amp; content evaluation</b></p>
-          <div class="role-sel"><select id="role-narrative"></select></div>
-        </div>
-        <div class="panel role-card">
-          <p class="role-kicker"><b>Image generation</b> <span class="role-tag">STARTING ENGINE</span></p>
-          <div class="role-sel"><select id="role-image"></select></div>
-        </div>
-      </div>
-
-      <div class="fact-head sec-head">YOUR ACCOUNTS</div>
-      <div class="cred-list" id="cred-list"></div>
-
-      <div class="models-line">
-        <span class="models-label">MODELS</span>
-        <span class="models-facts" id="models-facts"></span>
-        <button class="text-act hidden" id="open-catalog">Browse catalog</button>
-      </div>
-      <div id="catalog-host"></div>
-      <div class="facts-row">
-        <div><div class="fact-head" style="border-top:none;margin-top:0;padding-top:0">EVERYTHING LIVES HERE</div>
-          <p class="eng-powers" style="font-family:var(--mono)">data/</p></div>
-        <div><div class="fact-head" style="border-top:none;margin-top:0;padding-top:0">APPROVAL RECORD</div>
-          <p class="eng-powers" style="font-family:var(--mono)">project_state/approval_log.md</p></div>
-        <div><div class="fact-head" style="border-top:none;margin-top:0;padding-top:0">LEAVES THIS MACHINE</div>
-          <p class="eng-powers" style="font-family:var(--mono)">generation calls only</p></div>
-      </div>
-      </div><!-- /settings-steady -->
-
+    <!-- Drawn by models.js. -->
+    <div data-subview="models" class="hidden">
+      <div class="pz mdl" id="md"></div>
+      <div class="set-old" id="set-storage">
       <!-- What the volume holds. A cloud studio is one service with one
            volume; nothing measured it, so a full one first surfaced as a
            502 from the middle of a paid render (user 2026-08-07). -->
@@ -245,9 +184,10 @@
         <h2>Storage <span class="step-cond" id="storage-cond"></span></h2>
         <div id="storage-body"><p class="mini">reading…</p></div>
       </div>
+      </div>
     </div>
 
-    <div data-subview="workflow" class="hidden">
+    <div data-subview="workflow" class="set-old hidden">
       <div class="panel doc">
         <h2>The workflow</h2>
         <p>This app builds <b>canon-locked art direction boards</b>. The chain is:</p>
@@ -268,7 +208,7 @@
       </div>
     </div>
 
-    <div data-subview="faq" class="hidden">
+    <div data-subview="faq" class="set-old hidden">
       <div class="panel doc">
         <h2>FAQ</h2>
         <h3>Why can't I render panels?</h3>
@@ -286,7 +226,7 @@
         <h3>Can a generated image become a reference?</h3>
         <p>Yes — that's the point. Approve it, then <b>→ Reference</b> with a role (e.g. <code>SCENE_REFERENCE</code>). It enters the library pre-approved and anchors future work.</p>
         <h3>Where is everything stored?</h3>
-        <p>Locally: <code>data/</code> holds references, screenplay, specs, boards, and your API key. <code>project_state/approval_log.md</code> is the running approval record. Nothing goes to any server except generation calls to Google.</p>
+        <p>On this computer, or in your studio if you use the hosted one. <code>data/</code> holds your references, screenplay, breakdowns, boards and keys. <code>project_state/approval_log.md</code> is the record of what you approved. Only what a model needs leaves it: your words and reference pictures go to the account you connected, when you ask for something.</p>
         <h3>What does a generation cost?</h3>
         <p>Each render is a paid API call to the engine you picked, billed to your key — rejected takes cost the same as approved ones, which is why validation runs before generation. Boards cost nothing to arrange or export.</p>
       </div>
@@ -296,11 +236,11 @@
          same gate as Debug tools); the runtime that CONSUMES tutorials
          ships to everyone. Rendered by tutorial-admin.js, fetched lazily
          the first time this tab is opened. -->
-    <div data-subview="tutorials" class="hidden">
+    <div data-subview="tutorials" class="set-old hidden">
       <div id="tut-admin"><p class="mini">loading the tutorial editor…</p></div>
     </div>
 
-    <div data-subview="debug" class="hidden">
+    <div data-subview="debug" class="set-old hidden">
       <div class="panel">
         <h2>Mock engine</h2>
         <label class="row" style="margin-top:12px;align-items:center;gap:8px">
@@ -348,6 +288,7 @@
 <script src="/boards.js"></script>
 <script src="/screenplay.js"></script>
 <script src="/reference.js"></script>
+<script src="/models.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

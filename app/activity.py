@@ -55,6 +55,12 @@ def _configured_secrets() -> tuple[str, ...]:
     for e in s.get("custom_engines", []) or []:
         if isinstance(e, dict) and isinstance(e.get("api_key"), str):
             out.append(e["api_key"])
+    try:
+        from . import connectors
+        out += [str(c.get("key") or "") for c in connectors.load_state().values()
+                if isinstance(c, dict)]
+    except Exception:
+        pass
     # Longest first: a key that contains another as a prefix must not be
     # half-scrubbed and leave a usable tail behind.
     return tuple(sorted({v for v in out if len(v.strip()) >= 8}, key=len, reverse=True))

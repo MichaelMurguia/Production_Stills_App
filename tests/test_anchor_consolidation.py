@@ -656,73 +656,7 @@ class TheModeIsOnDiskNotInMemory(unittest.TestCase):
         self.assertIn("Read it before any change to code", md)
 
 
-class TheKeyModalSaysWhatItIsDoing(unittest.TestCase):
-    """User-caught 2026-08-16: "the test and save process on the settings
-    page in the small modal is not good. You click the button, long
-    delay, no feedback." It made two network calls — a save, then a LIVE
-    provider test — and changed nothing on screen for either, while
-    staying clickable so a second press fired the pair again."""
-
-    def body(self):
-        i = JS.index("function authModal(key)")
-        return JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-
-    def test_the_button_states_which_half_is_running(self):
-        b = self.body()
-        self.assertIn('setBusy(true, "Saving…")', b)
-        self.assertIn('setBusy(true, "Testing…", testBtn)', b)
-        self.assertIn("ok.disabled = on", b, "and cannot be pressed twice")
-
-    def test_the_busy_label_lands_on_the_button_doing_the_work(self):
-        """Found in use 2026-08-20: a Test relabelled SAVE to `Testing…`,
-        which is the wrong button entirely."""
-        b = self.body()
-        self.assertIn("const setBusy = (on, label, which = null)", b)
-        self.assertIn("const btn = which || ok", b)
-
-    def test_the_modal_does_not_change_shape_while_it_tests(self):
-        """User 2026-08-20: the progress element is right; the modal
-        growing under it is not. The box is laid out whether it has
-        something to say or not."""
-        css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
-        self.assertIn(".auth-modal .busy.busy-inline:empty { display: flex; }", css)
-        self.assertIn(".auth-modal .busy.busy-inline { min-height:", css)
-
-    def test_the_slow_half_says_it_is_a_live_call(self):
-        b = self.body()
-        self.assertIn("live", b)
-        self.assertIn("few seconds", b)
-
-    def test_elapsed_seconds_separate_slow_from_hung(self):
-        """A3 ruled the threshold: elapsed appears only AFTER three
-        seconds — before that it is noise, and its whole job is telling a
-        slow call from a hung one."""
-        b = self.body()
-        self.assertIn('$(".elapsed", stateEl)', b)
-        self.assertIn("Date.now() - t0", b)
-        self.assertIn('secs >= 3 ? `${secs}s` : ""', b)
-
-    def test_cancel_stays_live_so_the_modal_cannot_lock(self):
-        """Disabling it was worse than the silence it replaced: a slow
-        provider left no way out. Since 2026-08-20 Test stores nothing, so
-        leaving mid-test costs nothing at all — and says so."""
-        b = self.body()
-        self.assertNotIn("cancel.disabled = on", b)
-        self.assertIn("Stopped waiting — nothing was saved.", b)
-
-    def test_testing_stores_nothing(self):
-        """User 2026-08-20: Test saved the key first, so a credential
-        EXISTED before the user agreed to keep it — the first-run
-        walkthrough advanced on Test, and Cancel left the key behind.
-        Only Save may write."""
-        b = self.body()
-        i = b.index("if (testBtn) testBtn.onclick")
-        test_half = b[i:b.index('$("[data-mf=ok]", ov).onclick', i)]
-        self.assertIn('json: { provider: P.test, key: k }', test_half,
-                      "the unsaved key is proved by being sent, not stored")
-        self.assertNotIn('"/api/settings"', test_half,
-                         "Test must not write the key")
-
+class ACheckIsRecordedOnlyForASavedKey(unittest.TestCase):
     def test_a_pass_is_only_recorded_for_a_key_the_studio_holds(self):
         """A green row for a credential that was never saved would be a
         lie on the settings page."""
@@ -731,52 +665,6 @@ class TheKeyModalSaysWhatItIsDoing(unittest.TestCase):
         seg = main[i:main.index("\n\n\n", i)]  # the whole handler
         self.assertIn("record = not key", seg)
         self.assertIn("if record:", seg)
-
-    def test_the_scrim_still_holds_mid_flight(self):
-        b = self.body()
-        self.assertIn("if (e.target === ov && !busy) done(null)", b)
-
-    def test_a_failure_lands_in_the_modal_not_only_a_toast(self):
-        """EVERY failure path, not just one — the modal gained a second
-        act on 2026-08-20 when `Test & save` was split, and a toast can be
-        missed while the user is looking here."""
-        b = self.body()
-        catches = [i for i in range(len(b)) if b.startswith("} catch (err) {", i)]
-        self.assertGreaterEqual(len(catches), 2, "Test and Save each report")
-        for i in catches:
-            seg = b[i:i + 260]
-            self.assertIn("setBusy(false", seg)
-            self.assertIn('"bad"', seg)
-            self.assertIn("err.message", seg)
-
-    def test_test_and_save_are_two_acts(self):
-        """User 2026-08-20: one button doing two things read as a single
-        confusing act. Test answers and stays open; Save closes."""
-        b = self.body()
-        self.assertIn('data-mf="test"', b)
-        self.assertIn('data-mf="ok"', b)
-        # Save is a local write and nothing else — no live call rides it
-        i = b.index('$("[data-mf=ok]", ov).onclick')
-        save = b[i:]
-        self.assertNotIn("/api/settings/test", save,
-                         "Save must not smuggle the provider call back in")
-
-    def test_an_empty_key_states_it_in_place(self):
-        self.assertIn('say("Paste the key first.", "bad")', self.body())
-
-    def test_it_adopts_the_one_busy_vocabulary(self):
-        """A3: NOT a second vocabulary. `.busy` gained an inline life and
-        the bespoke `.auth-state` markup is retired — a new class name for
-        the same two facts is how a system grows a second way to say one
-        thing."""
-        b = self.body()
-        self.assertIn('class="busy busy-inline"', b)
-        self.assertIn('class="spinner"', b)
-        self.assertIn('class="busy-label"', b)
-        for gone in ("auth-state", "auth-spin", "auth-elapsed"):
-            self.assertNotIn(gone, JS, gone)
-            self.assertNotIn(gone, CSS, gone)
-        self.assertIn(".busy.busy-inline {", CSS)
 
 
 class ProductionsIsASettingsTab(unittest.TestCase):
@@ -794,21 +682,17 @@ class ProductionsIsASettingsTab(unittest.TestCase):
         seg = HTML[i:HTML.index("</nav>", i)]
         subs = re.findall(r'data-sub="(\w+)"', seg)
         self.assertEqual(subs[0], "productions")
-        self.assertEqual(subs[1], "api")
+        self.assertEqual(subs[1], "models")
 
-    def test_but_a_first_visit_still_lands_on_ai_and_engines(self):
+    def test_but_a_first_visit_still_lands_on_models(self):
         """Order and default are two different decisions. With no key,
         nothing else in the app can run."""
-        i = HTML.index('id="settings-subnav"')
-        seg = HTML[i:HTML.index("</nav>", i)]
-        j = seg.index('data-sub="api"')
-        self.assertIn('class="active"', seg[j:j + 60])
-        self.assertNotIn('class="active"', seg[:j],
-                         "Productions is first, not default")
+        i = JS.index("async function renderSettings(")
+        self.assertIn('=== at) ? at : "models"', JS[i:i + 2600])
 
     def test_the_tab_carries_the_whole_library(self):
         i = HTML.index('data-subview="productions"')
-        seg = HTML[i:HTML.index('data-subview="api"')]
+        seg = HTML[i:HTML.index('data-subview="models"')]
         for probe in ('id="prod-cards"', 'id="proj-new"', 'id="proj-restore"',
                       'id="prod-count"'):
             self.assertIn(probe, seg, probe)
@@ -827,7 +711,7 @@ class ProductionsIsASettingsTab(unittest.TestCase):
         self.assertIn('projects: "productions"', JS)
         self.assertIn('projects: () => renderSettings("productions")', JS)
         i = JS.index("async function renderSettings(")
-        self.assertIn("openTab || uiGet(", JS[i:i + 900])
+        self.assertIn("openTab || uiGet(", JS[i:i + 2600])
 
 
 class CastingIsOneGestureIntoTheSubjectsScreen(unittest.TestCase):

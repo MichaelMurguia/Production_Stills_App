@@ -260,7 +260,8 @@ class WhatIsKept(Base):
 
     def test_every_usable_model_and_no_other(self):
         self.assertEqual([m["label"] for m in look_tests.models()], ["Model One", "Model Two", "Blind"])
-        self.assertEqual([m["default"] for m in look_tests.models()], [True, False, False])
+        with mock.patch.object(generate, "image_engine", lambda: "one"):
+            self.assertEqual([m["default"] for m in look_tests.models()], [True, False, False])
         with mock.patch.dict(MODELS, {"two": {"model": "2", "label": "Model One (OpenAI)"}}):
             self.assertEqual(look_tests.models()[1]["label"], "Model One (OpenAI)", "two with one name")
 

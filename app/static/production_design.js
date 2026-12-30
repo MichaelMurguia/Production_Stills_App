@@ -50,7 +50,7 @@ const PZ_BACK = `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" str
 function pzStop(kind = "image", { bible = true, words = true } = {}) {
   const cap = pz.d.capability;
   if (!cap[kind].usable) return cap.keys_suppressed ? { t: "Keys are off on this server" }
-    : { t: kind === "image" ? "No image model is connected" : "No text model is connected", a: "settings", b: "Open Settings" };
+    : { t: cap[kind].why || "No model is connected", a: "settings", b: "Open Settings" };
   if (bible && !pz.d.bible.saved) return { t: "The Art Bible comes first", a: "go", v: "art-bible", b: "Open it" };
   if (!words) return { t: "It needs a description first" };
   return null;
@@ -232,8 +232,8 @@ function pzLeft() {
     approve_look: () => ["Approve the look", "Every picture is drawn from it", "Review the look", "go", "look"],
     approve_worlds: () => ["Approve the worlds", `${pzPlural(pz.d.worlds.length, "world")}, made from your script`, "Review the worlds", "go", "worlds"],
     model: () => t.off ? ["Keys are off on this server", "Start it with .\\dev.bat --keys to use them", "Open Settings", "settings"]
-      : [t.needs === "image" ? "No image model is connected" : t.needs === "text" ? "No text model is connected" : "No model is connected",
-         "Nothing new can be made until one is", "Open Settings", "settings"],
+      : [(t.needs && pz.d.capability[t.needs === "text" ? "narrative" : "image"].why) || "No model is connected",
+         t.needs && !/connected$/.test(pz.d.capability[t.needs === "text" ? "narrative" : "image"].why) ? "Nothing new can be made until this is fixed" : "Nothing new can be made until one is", "Open Settings", "settings"],
     build: () => ["The world isn’t finished", t.why || "It stopped part way. What it made is kept", "Finish it", "finish"],
     choose: () => { const p = people(t.ids); return [`${pzList(p.map(pzShort))} ${p.length === 1 ? "has a picture" : "have pictures"} to choose from`,
       "Nothing uses one until you choose", "Choose", "person", p[0]?.id]; },
@@ -347,7 +347,7 @@ function tlSays(c) {
   const busy = tlBusy(), cap = pz.d.capability, open = [c.cast ? "person" : "place", c.id], notes = [];
   const off = (cost, fix) => ({ off: true, cost, fix, busy, notes });
   if (!pz.tl.models.length) return cap.keys_suppressed ? off("Keys are off on this server.")
-    : off("No image model is connected.", ["settings", "", "Open Settings"]);
+    : off(`${cap.image.why || "No image model is connected"}.`, ["settings", "", "Open Settings"]);
   if (!pz.d.bible.saved) return off("The Art Bible comes first. Every picture is drawn from it.", ["go", "art-bible", "Open the Art Bible"]);
   if (busy || pz.tl.sending) return off("You can leave this page. Finished pictures are kept.");
   if (c.bare) {
@@ -1103,7 +1103,7 @@ const askRerun = () => new Promise(done => {
 
 const pzActions = {
   go: v => pdOpen(v), item: v => pdOpen(pz.tab, v, { from: pz.from }), world: v => pdOpen("worlds", v), person: v => pdOpen("cast", v), place: v => pdOpen("locations", v), section: v => { pz.ed = ""; pdOpen("art-bible", v); },
-  back: () => pz.from.go(), settings: () => showView("settings"), script: () => showView("screenplay"), scenes: () => { uiSet("openSpec", ""); showView("specs"); },
+  back: () => pz.from.go(), settings: () => openModels(), script: () => showView("screenplay"), scenes: () => { uiSet("openSpec", ""); showView("specs"); },
   breakdown: v => { uiSet("openSpec", v); showView("specs"); },
   edit: v => { pz.ed = v; pzDraw(); $("#pz textarea, #pz .pz-edit input")?.focus({ preventScroll: true }); }, cancel: () => { pzEdited(); pzDraw(); },
   make: pzMakeWindow, stop: () => { pz.stop = true; pzDraw({ soft: true }); }, time: pzTimeWindow, questions: () => pzQuestions(pz.d.questions.some(q => !q.answer && !q.later) ? null : pz.d.questions.findIndex(q => !q.answer)), colour: pzColourWindow, pick: pzPick,

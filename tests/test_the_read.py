@@ -229,12 +229,9 @@ class KeptFromTheOldPage(unittest.TestCase):
         self.assertNotIn("api(", body[:body.index("\n}")])
 
     def test_the_key_test_does_not_claim_more_than_it_measured(self):
-        """The test spends nothing, so it passes on an account with no credit."""
-        j = APP.index("say(", APP.index('api("/api/settings/test"'))
-        line = APP[j:APP.index('"ok");', j)]
-        self.assertNotIn("the key works", line)
-        self.assertIn("does not", line)
-        self.assertIn("credit", line)
+        """The check spends nothing, so it passes on an account with no credit."""
+        md = (STATIC / "models.js").read_text(encoding="utf-8")
+        self.assertIn("A key can work even when the account has no credit.", md)
 
     def test_a_second_read_says_how_it_ended(self):
         pd = (STATIC / "production_design.js").read_text(encoding="utf-8")

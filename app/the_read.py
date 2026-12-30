@@ -78,8 +78,11 @@ def start(provider: str) -> dict:
     """Read the current draft. Asking twice never reads twice."""
     if not _sha():
         raise NotReady("There is no screenplay to read yet.")
-    if not generate.capability()["narrative"]["usable"]:
-        raise NotReady("Connect a model first. The screenplay can’t be read without one.")
+    cap = generate.capability()
+    if not cap["narrative"]["usable"]:
+        raise NotReady(f"{cap['narrative']['why']}. The screenplay can’t be read until that is fixed."
+                       if cap["any_credential"] else
+                       "Connect a model first. The screenplay can’t be read without one.")
     slug = paths.ACTIVE_PROJECT
     with _lock:
         t = _running.get(slug)
@@ -183,7 +186,7 @@ def about() -> dict:
         "when": known("period"), "where": known("place"),
         "gone": len(insights.gone_quotes()), "docs": len(story_refs.items()),
         "can_read": cap["narrative"]["usable"], "can_add": cap["any_credential"],
-        "keys_off": cap["keys_suppressed"]}
+        "keys_off": cap["keys_suppressed"], "model_why": cap["narrative"]["why"]}
 
 
 def _same_person(cue: str, name: str) -> bool:

@@ -65,8 +65,7 @@ def anthropic_model() -> str:
 
 
 def openrouter_key() -> str:
-    c = connectors.load_state().get("openrouter") or {}
-    return str(c.get("key", "")).strip()
+    return connectors.key_of("openrouter")
 
 
 def usable(provider: str) -> bool:
@@ -89,7 +88,7 @@ def anthropic_complete(doc: bytes, mime: str, instructions: str,
                        ref_paths: tuple = (), http=None) -> tuple[str, str]:
     key = anthropic_key()
     if not key:
-        raise NarrativeError("no Anthropic key — add one in Settings → Models")
+        raise NarrativeError("Anthropic isn’t connected. Connect it in Settings, Models.")
     http = http or _http_json
     model = anthropic_model()
     content: list = []
@@ -170,8 +169,7 @@ def openrouter_complete(doc: bytes, mime: str, instructions: str,
                         ref_paths: tuple = (), http=None) -> tuple[str, str]:
     key = openrouter_key()
     if not key:
-        raise NarrativeError("OpenRouter is not connected — connect it in "
-                             "Settings → Models")
+        raise NarrativeError("OpenRouter isn’t connected. Connect it in Settings, Models.")
     http = http or connectors._http_json
     model = OPENROUTER_NARRATIVE_MODEL
     if mime == "application/pdf":
@@ -204,8 +202,12 @@ def openrouter_complete(doc: bytes, mime: str, instructions: str,
 
 def complete(provider: str, doc: bytes, mime: str, instructions: str,
              ref_paths: tuple = (), http=None) -> tuple[str, str]:
-    if provider == "anthropic":
-        return anthropic_complete(doc, mime, instructions, ref_paths, http)
-    if provider == "openrouter":
-        return openrouter_complete(doc, mime, instructions, ref_paths, http)
+    from . import generate
+    run = {"anthropic": anthropic_complete, "openrouter": openrouter_complete}.get(provider)
+    if run:
+        try:
+            return run(doc, mime, instructions, ref_paths, http)
+        except Exception as e:
+            generate.note_refused_text(provider, e)
+            raise
     raise NarrativeError(f"unknown narrative provider: {provider}")

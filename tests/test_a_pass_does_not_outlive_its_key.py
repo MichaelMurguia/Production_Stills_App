@@ -96,20 +96,5 @@ class APassIsMarkedStaleWithoutAKey(unittest.TestCase):
         self.assertEqual(e["last_test"], bad)
 
 
-class TheRowSaysSo(unittest.TestCase):
-    def test_stale_reads_as_no_key_not_as_synced(self):
-        i = JS.index("const keyState = pid => {")
-        seg = " ".join(JS[i:i + 1400].split())
-        self.assertIn("if (e.last_test?.stale) return", seg)
-        self.assertIn("NO KEY HERE — LAST TEST", seg)
-
-    def test_it_is_checked_before_the_pass(self):
-        """Order is the whole fix: `ok` is true on a stale record."""
-        i = JS.index("const keyState = pid => {")
-        seg = JS[i:i + 1400]
-        self.assertLess(seg.index("e.last_test?.stale"),
-                        seg.index('if (e.last_test?.ok) return ["ok", "SYNCED"]'))
-
-
 if __name__ == "__main__":
     unittest.main()

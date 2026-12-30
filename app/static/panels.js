@@ -94,22 +94,34 @@ const promptLimit = id => (panelRoom.settings.custom_engines || [])
 function modelsNow(settings = panelRoom.settings) {
   const all = Object.keys(settings.providers || {}).filter(v => v !== "mock");
   const usable = all.filter(v => providerUsable(settings, v));
-  const failed = all.filter(v => settings.engines?.[v]?.configured
-    && settings.engines[v].last_test?.ok === false);
-  // The free test model, on a development install with nothing connected.
-  if (!usable.length && settings.engines?.mock?.configured) usable.push("mock");
+  const failed = all.filter(v => !usable.includes(v) && (settings.engines?.[v]?.configured || /^(or|fal):/.test(v)));
+  // The free test model stands in on a development install when the chosen
+  // one has no account.
+  if (settings.engines?.mock?.configured && (!usable.length
+    || (settings.capability.image.usable && !usable.includes(settings.preferred_provider)))) usable.push("mock");
   return { usable, failed };
 }
+
+/* The model for the next take: the Image model from Settings, or another
+   picked here. A pick is remembered with the Image model it replaced, so
+   changing that in Settings applies to new takes again. */
+function modelNow() {
+  const s = panelRoom.settings, main = s.preferred_provider, { usable, failed } = modelsNow();
+  const gen = uiGet("gen", {});
+  if (gen.model && !("over" in gen)) uiSet("gen", { ...gen, over: main });
+  if (gen.model && (gen.over ?? main) === main && [...usable, ...failed].includes(gen.model)) return gen.model;
+  return !usable.includes(main) && usable.includes("mock") ? "mock" : main;
+}
+const useModel = id => uiSet("gen", { ...uiGet("gen", {}), model: id, over: panelRoom.settings.preferred_provider });
 
 /* What the next take of this panel will be made with. The model and size are
    remembered for the production, the shape for the panel: one that was made
    in Scope must not come back at 16:9. */
 function takeSettings(p) {
-  const s = panelRoom.settings, gen = uiGet("gen", {}), { usable, failed } = modelsNow();
-  // A chosen model whose key stopped working stays chosen: the page says so
+  const s = panelRoom.settings, gen = uiGet("gen", {});
+  // A chosen model that stopped working stays chosen: the page says so
   // instead of quietly making the take with another one.
-  const model = [gen.model, s.preferred_provider].find(m => usable.includes(m) || (m === gen.model && failed.includes(m)))
-    || usable[0] || failed[0] || "";
+  const model = modelNow();
   const shapes = (s.aspects || ASPECT_FALLBACK).map(a =>
     ({ ...a, can: !a.engines?.length || a.engines.includes(model) }));
   // An OpenRouter model picks the shape itself, so that one was not chosen.
@@ -619,18 +631,18 @@ function nextPanel(p) {
 
 // Why nothing can be rendered, or null.
 function noModel() {
-  const { usable, failed } = modelsNow(), want = uiGet("gen", {}).model;
-  const down = failed.includes(want) ? want : usable.length ? "" : failed[0];
-  if (usable.length && !down) return null;
-  if (!usable.length && (panelRoom.settings.keys_suppressed || _bandState?.capability?.keys_suppressed))
+  const s = panelRoom.settings, { usable } = modelsNow(), on = modelNow(), cap = s.capability?.image || {};
+  if (usable.includes(on)) return null;
+  if (!usable.length && (s.keys_suppressed || s.capability?.keys_suppressed || _bandState?.capability?.keys_suppressed))
     return { title: "No model connected", text: "Your key is saved, but this session is hiding it.", act: "Open Settings" };
-  if (!down) return { title: "No model connected", text: "Connect one to render takes.", act: "Connect a model" };
-  const test = panelRoom.settings.engines[down].last_test || {};
-  const key = /valid key|refused|did not accept|401/i.test(`${test.detail || test.error || ""}`);
-  return { title: key ? "Your model needs a new key" : "Your model needs attention", act: "Open Settings", other: usable[0] || "",
-    line: key ? "Your model’s key was refused" : "Your model did not pass its test",
-    text: `${key ? "Its key was refused. Update it" : "Your model did not pass its last test. Check it"} in Settings${
-      usable.length ? ", or use another model" : ""}.` };
+  // The one from Settings says why itself; one picked here is asked about.
+  const mine = on === s.preferred_provider, why = mine ? cap.why || "" : "";
+  const other = usable.find(v => v !== "mock") || "", more = other ? ", or use another model" : "";
+  if (/^No image model/.test(why)) return { title: "No model connected", text: "Connect one to render takes.", act: "Connect a model", other };
+  const key = mine ? /refused its key$/.test(why) : s.engines?.[on]?.last_test?.ok === false;
+  return { title: key ? "Your model needs a new key" : "Your model needs attention", act: "Open Settings", other,
+    line: key ? "Your model’s key was refused" : why || "Your model can’t be used",
+    text: `${key ? "Its key was refused. Update it" : `${why || `${shortModel(on)} can’t be used now`}. Fix it`} in Settings${more}.` };
 }
 
 function actionHtml(p, c) {
@@ -717,7 +729,7 @@ function derivedHtml(id) {
 
 const modelOptions = on => {
   const { usable, failed } = modelsNow();
-  return usable.map(v => `<option value="${esc(v)}"${v === on ? " selected" : ""}>${esc(shortModel(v))}</option>`).join("")
+  return ([...usable, ...failed].includes(on) ? "" : `<option value="" disabled selected>Choose a model</option>`) + usable.map(v => `<option value="${esc(v)}"${v === on ? " selected" : ""}>${esc(shortModel(v))}</option>`).join("")
     + failed.map(v => `<option value="${esc(v)}" disabled${v === on ? " selected" : ""}>${esc(shortModel(v))}, needs attention</option>`).join("");
 };
 
@@ -970,7 +982,7 @@ const roomActs = {
   },
   take: ({ id }) => { showTake(panelRoom.id, roomPick().panel, id); moreOpen = askOpen = false; drawRoom(); },
   boards: () => showView("assembly"),
-  other: () => { uiSet("gen", { ...uiGet("gen", {}), model: noModel().other }); drawRoom(); },
+  other: () => { useModel(noModel().other); drawRoom(); },
   next: () => roomActs.go({ pid: nextPanel(panelNow()).id }),
   panel: () => toPrepare(panelNow().id),
   // To the location the box names, and back to this panel.
@@ -987,7 +999,7 @@ const roomActs = {
   details: () => { moreOpen = false; drawRoom(); openTakeDetails(); },
   more: () => { moreOpen = !moreOpen; drawRoom(); },
   settings: () => openTakeSettings(),
-  connect: () => { uiSet("settingsTab", "api"); showView("settings"); },
+  connect: () => openModels("image"),
   ask: () => { askOpen = true; moreOpen = false; drawRoom(); $("#pp-why")?.focus({ preventScroll: true }); },
   "ask-off": () => { askOpen = false; drawRoom(); },
   generate: () => newTake(),
@@ -1122,7 +1134,7 @@ function bindRoom(host) {
     if (e.target.dataset.f === "note-edit" && noteEdit) noteEdit.text = e.target.value;
   });
   host.addEventListener("change", e => {
-    if (e.target.dataset.f === "der-model") { uiSet("gen", { ...uiGet("gen", {}), model: e.target.value }); drawRoom(); }
+    if (e.target.dataset.f === "der-model") { useModel(e.target.value); drawRoom(); }
     if (e.target.dataset.f === "sug") {
       const k = `${e.target.dataset.id}:${e.target.dataset.n}`;
       if (e.target.checked) sugOff.delete(k); else sugOff.add(k);
@@ -1579,7 +1591,8 @@ function openTakeSettings() {
       const t = e.target, x = t.dataset.x;
       if (["model", "size", "shape"].includes(x)) {
         const was = takeSettings(p).shape;
-        uiSet("gen", { ...uiGet("gen", {}), [x === "shape" ? "aspect" : x]: t.value });
+        if (x === "model") useModel(t.value);
+        else uiSet("gen", { ...uiGet("gen", {}), [x === "shape" ? "aspect" : x]: t.value });
         if (x === "shape") uiSet("takeShape", { ...uiGet("takeShape", {}), [key]: t.value });
         const s = takeSettings(p);
         if (x === "model" && s.shape !== was) toast(`${shortModel(s.model)} can’t make ${was}. The shape is now ${s.shape}.`);

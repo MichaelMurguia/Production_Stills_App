@@ -240,9 +240,7 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         raise generate.GenerationError(
             "The screenplay read did not pick a story moment for this anchor. "
             "Draw these again to ask once more.")
-    provider = provider or generate.image_engine()
-    if not provider:
-        raise generate.GenerationError("Connect an image model first.")
+    provider = provider or generate.need_image_engine()
     # No anchor-conflict guard: these examples carry no anchor (2026-10-17).
     generate._require_room("these examples")
     styles = style_docs.styles(lib)

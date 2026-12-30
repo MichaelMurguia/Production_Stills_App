@@ -46,7 +46,7 @@ ROOM = """
 const engines = { gpt: { ok: true, configured: true }, gem: { ok: true, configured: true } };
 const room = (more = {}) => {
   panelRoom = { id: "S1", list: [], refs: [], older: [], slots: {}, notes: [], takes: [],
-    library: [], cameras: {}, settings: { providers: { gpt: "GPT Image 2 (OpenAI)", gem: "Gemini" }, engines },
+    library: [], cameras: {}, settings: { providers: { gpt: "GPT Image 2 (OpenAI)", gem: "Gemini" }, engines, preferred_provider: "gpt", capability: { image: { usable: true, why: "", engines: ["gpt", "gem"] } } },
     spec: { panels: [{ id: "P01", title: "One", required_objects: ["GRM hover jet"] },
                      { id: "P02", title: "Two", required_objects: [] }] }, ...more };
   boardRoomSel.S1 = { panel: "P01", staged: {} };
@@ -122,19 +122,29 @@ class WhatEachStateOffers(unittest.TestCase):
                          ["revise"])
 
     def test_no_model_says_why_and_leads_to_settings(self):
-        got = run("""const none = { providers: { gpt: "GPT Image 2 (OpenAI)" }, engines: {} };
+        got = run("""const none = { providers: { gpt: "GPT Image 2 (OpenAI)" }, engines: {}, preferred_provider: "gpt",
+            capability: { image: { usable: false, engines: [], why: "No image model is connected" } } };
+          const refused = { image: { ...none.capability.image, why: "OpenAI refused its key" } }, gone = { image: { ...none.capability.image, why: "GPT Image 2 is no longer offered" } };
           room({ settings: none }); const a = box();
           room({ settings: { ...none, keys_suppressed: true } }); const b = box();
-          room({ settings: { ...none, engines: { gpt: { configured: true, last_test: { ok: false, detail: "Expired <key>" } } } } });
+          room({ settings: { ...none, capability: refused } });
           const c = box(); room({ settings: none, takes: takes("CANDIDATE") });
-          return [a, b, c, box()];""")
+          const d = box(); room({ settings: { ...none, capability: gone } }); return [a, b, c, d, box()];""")
         self.assertIn("Connect one to render takes.", got[0])
         self.assertIn("this session is hiding it", got[1])
-        self.assertIn("Your model needs attention", got[2])
-        self.assertIn("did not pass its last test", got[2])
+        self.assertIn("Your model needs a new key", got[2])
+        self.assertIn("GPT Image 2 is no longer offered. Fix it in Settings", got[4])
         # Approving needs no model; a new take does.
         self.assertIn('data-act="approve"', got[3])
         self.assertRegex(got[3], r'data-act="generate"[^>]*disabled')
+
+    def test_a_model_picked_here_yields_when_the_main_one_changes(self):
+        """Rule 46: neither is swapped for another that happens to run."""
+        got = run("""room(); const p = panelRoom.spec.panels[0], on = () => takeSettings(p).model, s = panelRoom.settings, out = [on()];
+          useModel("gem"); out.push(on()); s.preferred_provider = "gem"; out.push(on()); s.preferred_provider = "gpt"; out.push(on());
+          s.engines = { ...engines, gem: { configured: true } }; out.push(on(), noModel().other);
+          memory = { gen: { model: "gem" } }; out.push(on()); s.preferred_provider = "new"; out.push(on()); return out;""")
+        self.assertEqual(got, ["gpt", "gem", "gem", "gem", "gem", "gpt", "gem", "new"])
 
     def test_a_failed_render_says_so_above_the_box_and_keeps_the_note(self):
         got = run("""room({ takes: takes("CANDIDATE") }); keepDraft("S1/P01", "more dust");

@@ -221,7 +221,7 @@ class TheRoutes(unittest.TestCase):
 
     def test_no_engine_is_a_stated_422(self):
         with mock.patch.object(lp, "engine", return_value=""):
-            with self.assertRaisesRegex(lp.PreviewError, "Connect an image model"):
+            with self.assertRaisesRegex(lp.PreviewError, "No image model is connected"):
                 lp.render("Terran Concord")
 
 

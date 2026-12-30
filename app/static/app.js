@@ -379,252 +379,6 @@ const baseOf = id => (barScenes || []).find(s => s.specification_id === id)?.bas
   || String(id).replace(/_R\d+$/, "");
 const revOf = s => Number(s?.revision || 1);
 
-/* F5 (SETTINGS_FIRST_RUN_PLAN) — the Authenticate modal: icon, name, one
-   key field, Test & save, and a deep link to the provider's key page.
-   Pasted keys live here now. */
-const AUTH_PROVIDERS = {
-  openai: { name: "OpenAI", icon: "openai", field: "openai_api_key", test: "openai",
-            link: "https://platform.openai.com/api-keys", linkText: "platform.openai.com/api-keys" },
-  gemini: { name: "Google Gemini", icon: "gemini-color", field: "gemini_api_key", test: "gemini",
-            link: "https://aistudio.google.com/apikey", linkText: "aistudio.google.com/apikey" },
-  anthropic: { name: "Anthropic Claude", icon: "claude-color", field: "anthropic_api_key", test: "anthropic",
-               link: "https://console.anthropic.com/settings/keys", linkText: "console.anthropic.com/settings/keys" },
-  // fal has no dark mark in the icon set — the Courier initials tile is
-  // the stated fallback (P3). Its key lands at the connector endpoint,
-  // which syncs the catalog as its own proof-of-key.
-  fal: { name: "fal.ai", icon: null, connector: "fal",
-         link: "https://fal.ai/dashboard/keys", linkText: "fal.ai/dashboard/keys" },
-};
-
-function authModal(key) {
-  const P = AUTH_PROVIDERS[key];
-  if (!P) return;
-  // Connector-grammar modal (user ruling 2026-08-04): the modal is the
-  // anchor — it never auto-opens anything (the focus-stealing tab read
-  // as "no modal appeared"). The provider's console CANNOT be iframed
-  // (frame-ancestors DENY on every auth page, by design) and none of
-  // these providers offer OAuth-for-API-keys, so the chain states the
-  // real steps and the user opens the key page when ready. Save/Test
-  // re-render in place — no page reload, ever.
-  return new Promise(resolve => {
-    // User 2026-08-20: "Test & save" was one button doing two things and
-    // it read as a single confusing act. Two acts now — Test answers and
-    // stays open, Save closes.
-    const ov = document.createElement("div");
-    ov.className = "modal-scrim";
-    ov.innerHTML = `
-      <div class="modal auth-modal" role="dialog" aria-modal="true">
-        <div class="auth-head">
-          <span class="cred-tile">${P.icon
-            ? `<img class="prov-ico" src="/provider-icons/${P.icon}.png" alt="" onerror="this.parentNode.textContent='${esc(P.name.slice(0, 3).toUpperCase())}'">`
-            : esc(P.name.slice(0, 3).toUpperCase())}</span>
-          <div class="modal-title" style="margin:0">${esc(P.name)}</div>
-        </div>
-        <div class="fr-chain" style="margin:0 0 14px">
-          <span class="fr-chip">OPEN THE KEY PAGE</span><span class="fr-arrow">&rarr;</span>
-          <span class="fr-chip">SIGN IN &amp; CREATE A KEY</span><span class="fr-arrow">&rarr;</span>
-          <span class="fr-chip">PASTE IT HERE</span>
-        </div>
-        <p style="margin:0 0 14px"><button class="ghost" data-mf="console">Open ${esc(P.name)}'s key page &nbsp;&#8599;</button></p>
-        <label class="modal-field">API key
-          <input type="password" data-mf="key" placeholder="paste the key">
-        </label>
-        ${P.note ? `<p class="wv-tag" style="margin:0 0 12px">${esc(P.note)}</p>` : ""}
-        <p class="cred-form-foot" style="margin:0 0 14px">SAVES TO THIS STUDIO ONLY${P.test ? ` · TEST CALLS ${esc(P.name.toUpperCase())} AND STORES NOTHING` : ""} · THE PAGE UPDATES IN PLACE — NO RELOAD</p>
-        <div class="busy busy-inline" data-mf="state" aria-live="polite"></div>
-        <div class="modal-actions">
-          <button class="ghost" data-mf="cancel">Cancel</button>
-          ${P.test ? `<button class="ghost" data-mf="test">Test</button>` : ""}
-          <button class="primary" data-mf="ok">${P.connector ? "Connect" : "Save"}</button>
-        </div>
-      </div>`;
-    document.body.append(ov);
-    const done = v => { ov.remove(); resolve(v); };
-    // User-initiated only — the modal keeps focus until YOU reach for
-    // the console.
-    $("[data-mf=console]", ov).onclick = () =>
-      window.open(P.link, "_blank", "noopener");
-    ov.addEventListener("mousedown", e => { if (e.target === ov) done(null); });
-    // The act takes seconds — it saves, then calls the provider for real
-    // — and it used to give nothing back: no disabled state, no label
-    // change, no line of text (user-caught 2026-08-16: "you click the
-    // button, long delay, no feedback"). It also stayed clickable, so a
-    // second click fired the whole pair again.
-    const ok = $("[data-mf=ok]", ov), cancel = $("[data-mf=cancel]", ov);
-    const stateEl = $("[data-mf=state]", ov);
-    const okLabel = ok.innerHTML;
-    let busy = false;
-    // A3: `.busy` inline — same spinner, same phase-as-a-sentence, same
-    // Courier progress as the block form, rendered under the act that
-    // fired it. Elapsed appears only AFTER three seconds: before that it
-    // is noise, and the whole reason it exists is telling a slow call
-    // from a hung one.
-    const say = (msg, kind = "") => {
-      stateEl.className = `busy busy-inline${kind ? " " + kind : ""}`;
-      stateEl.innerHTML = kind === "work"
-        ? `<span class="spinner"></span><span class="busy-label">${esc(msg)}</span>`
-          + `<span class="elapsed"></span>`
-        : `<span class="busy-label">${esc(msg)}</span>`;
-    };
-    // Elapsed seconds, because a provider call that takes eight seconds
-    // and one that has hung look identical without them.
-    let tick = null, t0 = 0;
-    // `which` is the button actually doing the work — without it a Test
-    // relabelled SAVE to "Testing…", which is the wrong button entirely
-    // (found in use, 2026-08-20).
-    const setBusy = (on, label, which = null) => {
-      const btn = which || ok;
-      busy = on;
-      ok.disabled = on;
-      // Cancel stays LIVE. Disabling it locked the modal whenever the
-      // provider was slow — worse than the silence it replaced. The key
-      // is already saved by the time the test runs, so leaving mid-test
-      // costs nothing but the verification.
-      if (which) btn.disabled = on;
-      btn.innerHTML = on ? esc(label) : (which ? "Test" : okLabel);
-      clearInterval(tick);
-      if (!on) { tick = null; return; }
-      t0 = Date.now();
-      tick = setInterval(() => {
-        const el = $(".elapsed", stateEl);
-        const secs = Math.round((Date.now() - t0) / 1000);
-        if (el) el.textContent = secs >= 3 ? `${secs}s` : "";
-      }, 1000);
-    };
-    // The scrim will not dismiss mid-flight — an accidental click should
-    // not end an act you are waiting on. Cancel still will, deliberately.
-    ov.addEventListener("mousedown", e => {
-      if (e.target === ov && !busy) done(null);
-    }, true);
-    cancel.onclick = () => {
-      if (busy) toast("Stopped waiting — nothing was saved.");
-      clearInterval(tick);
-      done(null);
-    };
-    // Test needs the key stored to call with it, so it saves first and
-    // the foot line says so. It never closes: the whole point is to read
-    // the answer and then decide.
-    const testBtn = $("[data-mf=test]", ov);
-    if (testBtn) testBtn.onclick = async () => {
-      if (busy) return;
-      const k = $("[data-mf=key]", ov).value.trim();
-      if (!k) { say("Paste the key first.", "bad"); return; }
-      const label = testBtn.innerHTML;
-      testBtn.disabled = true;
-      try {
-        setBusy(true, "Testing…", testBtn);
-        say(`A live call to ${P.name} — a few seconds.`, "work");
-        // Nothing is stored. Testing used to save first, which made a
-        // credential EXIST before the user agreed to keep it: the
-        // first-run walkthrough advanced on Test, and Cancel left the key
-        // behind (user 2026-08-20).
-        await api("/api/settings/test", {
-          method: "POST", json: { provider: P.test, key: k } });
-        setBusy(false, "", testBtn);
-        // What Test proves and what it does not (user, 2026-08-21). The
-        // test is deliberately a models call, so it spends nothing — but
-        // that means it passes on an account with no credit, and this
-        // said "the key works" three seconds before the read died on
-        // 429/insufficient_quota. Claiming more than was measured is the
-        // one thing this product does not do.
-        say(`${P.name} accepted the key — it is authentic. This does not `
-            + `prove the account has credit; a run is what proves that. `
-            + `Save to close.`, "ok");
-      } catch (err) {
-        setBusy(false, "", testBtn);
-        // 400 = "That is not a valid key." — a sentence already.
-        say(err.status === 400 ? err.message : `${P.name} refused it: ${err.message}`, "bad");
-      } finally {
-        testBtn.disabled = false;
-        clearInterval(tick);
-      }
-    };
-
-    $("[data-mf=ok]", ov).onclick = async () => {
-      if (busy) return;
-      const k = $("[data-mf=key]", ov).value.trim();      if (!k) { say("Paste the key first.", "bad"); return; }
-      try {
-        if (P.connector) {
-          setBusy(true, "Syncing…");
-          say(`Sending the key to ${P.name} and syncing its models…`, "work");
-          const pub = await api(`/api/connectors/${P.connector}/key`, { method: "POST", json: { key: k } });
-          if (pub.status !== "SYNCED") {
-            setBusy(false);
-            say(`${pub.label}: ${pub.status} — ${pub.last_error?.detail || "see the row"}`, "bad");
-            return;
-          }
-          toast(`${pub.label}: ${pub.model_count} models synced.`);
-        } else {
-          // Save is a local write and nothing else — it is fast, and it
-          // closes. Testing is the other button, by choice.
-          setBusy(true, "Saving…");
-          say("Saving the key to this studio…", "work");
-          await api("/api/settings", { method: "POST", json: { [P.field]: k } });
-          toast(`${P.name} key saved.`);
-        }
-        say("Done.", "ok");
-        clearInterval(tick);
-        done(true);
-        renderSettings();
-      } catch (err) {
-        // In the modal, not only a toast: the toast can be missed and the
-        // user is looking here.
-        setBusy(false);
-        say(err.message, "bad");
-      }
-    };
-    $("[data-mf=key]", ov).focus();
-  });
-}
-
-async function addCustomEngineModal() {
-  const r = await modal({
-    title: "Add your own image engine",
-    body: "The endpoint must speak the OpenAI Images API (images.generate / images.edit). The key is stored in settings.json and leaves this machine only to call this endpoint.",
-    fields: [
-      { name: "label", label: "Name", placeholder: "e.g. local SDXL, studio ComfyUI" },
-      { name: "base_url", label: "Base URL", placeholder: "https://api.example.com/v1" },
-      { name: "model", label: "Model", placeholder: "the model id this endpoint expects" },
-      { name: "api_key", label: "API key" },
-      // C9 — an endpoint you host is the only one whose prompt limit
-      // anyone here knows. Stated, it becomes a gate readable before a
-      // render; unstated, nothing is checked, which is the honest
-      // default because nobody has said.
-      { name: "prompt_limit", label: "Prompt limit (characters)",
-        placeholder: "leave blank if it has none, or you do not know" },
-    ],
-    confirmLabel: "Add engine",
-  });
-  if (r === null) return;
-  try {
-    await api("/api/settings/engines", { method: "POST", json: r });
-    toast(`${r.label} added — it now appears in every Model dropdown.`);
-    renderSettings();
-  } catch (err) { toast(err.message, true); }
-}
-
-/* F4 — the provider marquee: ~16 tiles, duplicated for a seamless ~36s
-   loop, mask-faded at the edges. Icons are the LobeHub static set served
-   locally from /provider-icons/ — never hotlinked. */
-const MARQUEE_PROVIDERS = [
-  // Tile names follow mock 18a (re-exported with SETTINGS_CONTROL_PANEL,
-  // 2026-08-05): the developer's name, not the product's.
-  ["openai", "OpenAI"], ["claude-color", "Anthropic"], ["gemini-color", "Google"],
-  ["meta-color", "Meta"], ["mistral-color", "Mistral"], ["deepseek-color", "DeepSeek"],
-  ["qwen-color", "Qwen"], ["xai", "xAI"], ["nvidia-color", "NVIDIA"],
-  ["aws-color", "Amazon"], ["cohere-color", "Cohere"], ["perplexity-color", "Perplexity"],
-  ["minimax-color", "MiniMax"], ["moonshot", "Moonshot"], ["nousresearch", "Nous"],
-  ["liquid", "Liquid"],
-];
-
-function buildProviderMarquee(host) {
-  if (!host) return;
-  const tile = ([slug, name]) =>
-    `<span class="mq-tile"><img src="/provider-icons/${slug}.png" alt="" onerror="this.remove()">${esc(name)}</span>`;
-  const seq = MARQUEE_PROVIDERS.map(tile).join("");
-  host.innerHTML = `<div class="mq-track">${seq}${seq}</div>`;
-}
-
 /* Inline rename (PRODUCTIONS_PLAN A5, canonical): a label the user owns is
    renamed in place — the label becomes an input at the same position and
    type size, pre-filled and selected; Enter commits, Esc reverts, blur
@@ -1038,7 +792,10 @@ const KEYS_SUPPRESSED_SENTENCE = "Your key is saved, but this dev session "
   + "`.\\dev.bat --keys` to let renders through.";
 const noModelSentence = () =>
   _bandState?.capability?.keys_suppressed
-    ? KEYS_SUPPRESSED_SENTENCE : NO_MODEL_SENTENCE;
+    ? KEYS_SUPPRESSED_SENTENCE : keyRefused() ? `${keyRefused()}. Fix it in Settings.` : NO_MODEL_SENTENCE;
+/* Which account refused its key, when that is what stopped a job (rule 46). */
+const keyRefused = () => ["narrative", "image"].map(k => _bandState?.capability?.[k]?.why || "")
+  .find(w => w.endsWith("refused its key"));
 /* A stage with nothing in it yet: one label, and the way to the stage that
    fills it. Every tab opens; an empty one is only empty (user, 2026-12-27). */
 const EMPTY_FROM = { script: ["screenplay", "Screenplay"],
@@ -1169,7 +926,10 @@ function applyRoute(pathname) {
   // Every page has an address (user 2026-10-17): Production Design's tabs
   // and item pages, and the settings tabs, ride in the path too.
   if (view === "wizard") _pdRoute = pdRouteFrom(segs.slice(1));
-  if (view === "settings" && sel) uiSet("settingsTab", sel);
+  if (view === "settings") {
+    if (sel) uiSet("settingsTab", settingsTab(sel));
+    mdRouteFrom(sub, location.search);
+  }
   if (view === "screenplay") syRouteFrom(location.search);
   if (view === "references") rfRouteFrom(location.search);
   return view;
@@ -1193,7 +953,8 @@ function currentPath() {
     }
   }
   if (activeView === "wizard" && $("#pz")) path += pdPathNow();
-  if (activeView === "settings" && uiGet("settingsTab", "")) path += "/" + enc(uiGet("settingsTab", ""));
+  if (activeView === "settings" && uiGet("settingsTab", ""))
+    path += "/" + enc(settingsTab(uiGet("settingsTab", ""))) + (md.more ? "/more" : "");
   return path;
 }
 
@@ -1201,8 +962,9 @@ function currentPath() {
    that was there already. */
 function pageSearch({ modal = "" } = {}) {
   const s = new URLSearchParams(location.search);
-  [...SY_KEYS, ...RF_KEYS].forEach(k => s.delete(k));
-  const mine = activeView === "screenplay" ? syQuery() : activeView === "references" ? rfQuery() : [];
+  [...SY_KEYS, ...RF_KEYS, ...MD_KEYS].forEach(k => s.delete(k));
+  const mine = activeView === "screenplay" ? syQuery() : activeView === "references" ? rfQuery()
+    : activeView === "settings" ? mdQuery() : [];
   mine.forEach(([k, v]) => { if (v) s.set(k, v); });
   if (modal !== "") { s.delete("m"); if (modal) s.set("m", modal); }
   const t = s.toString();
@@ -1306,24 +1068,21 @@ function modalFromUrl() {
   const first = (new URLSearchParams(location.search).get("m") || "").split("~")[0];
   if (!first || _modals.length) return;
   history.replaceState(null, "", location.pathname + pageSearch({ modal: null }));
-  MODAL_OPENERS[first]?.();
+  const [name, ...rest] = first.split("=");
+  MODAL_OPENERS[name]?.(rest.join("="));
 }
 
 async function showView(name, { push = true } = {}) {
   // Own keys only — #toString would otherwise "exist" via the prototype,
   // dispatch garbage, and persist a view name that renders nothing.
   if (!Object.hasOwn(views, name)) name = "screenplay";
-  // BAND_CONDENSE B2: tools are not stages — the band condenses while a
-  // tool view is open. Keyed here in the one router chokepoint, so boot
-  // restores (persistent UI state) and both nav bars stay in sync free.
-  document.body.classList.toggle("tool-mode",
-    ["projects", "settings"].includes(name));
   // The active view is addressable from CSS so a surface can own its
   // measure (§1.11: the workbench is authored at 1920 with fixed rails;
   // every other view keeps the standing 1560px measure).
   document.body.dataset.view = name;
   // The redrawn screens wear sb.css; the others keep styles.css alone.
   $("#main").classList.toggle("sb", ["screenplay", "specs", "boards", "wizard", "assembly", "references"].includes(name));
+  if (name !== "settings") md.more = false;
   activeView = name;
   uiSet("view", name);
   $("#scene-bar").hidden = !["specs", "boards"].includes(name);
@@ -1512,6 +1271,7 @@ async function updateBand() {
         why.textContent = "No model connected";
         $(".stage-top", btn)?.append(why);
       }
+      if (keyRefused()) why.textContent = "Key refused";
       why.title = noModelSentence();
     } else why?.remove();
   }
@@ -1886,569 +1646,47 @@ function openTutorialAdmin() {
     .catch(err => { host.innerHTML = `<p class="mini">${esc(err.message)}</p>`; });
 }
 
+// The Models tab was called api until 2026-12-30.
+const settingsTab = t => t === "api" ? "models" : t;
+
 async function renderSettings(openTab = "") {
   useTemplate("tpl-settings");
   renderStorage();
   renderProjectsView();
 
-  // FTUE stays put (user 2026-08-16): Productions reads FIRST in the tab
-  // strip because it is the widest thing on the page — which production
-  // am I in — but a first visit still lands on AI & engines, because with
-  // no key nothing else in the app can run. Order and default are two
-  // different decisions and this is the one place they meet.
-  const rememberedTab0 = openTab || uiGet("settingsTab", "");
-  const rememberedTab = ["debug", "tutorials"].includes(rememberedTab0) && !_debugTools
-    ? "" : rememberedTab0;
-  if (rememberedTab) {
-    const btn = $(`#settings-subnav button[data-sub="${CSS.escape(rememberedTab)}"]`);
-    if (btn) {
-      $$("#settings-subnav button").forEach(b => b.classList.toggle("active", b === btn));
-      $$("[data-subview]").forEach(v =>
-        v.classList.toggle("hidden", v.dataset.subview !== rememberedTab));
-    }
-  }
-  $("#settings-subnav").addEventListener("click", e => {
-    const btn = e.target.closest("button[data-sub]");
-    if (!btn) return;
-    uiSet("settingsTab", btn.dataset.sub);
-    syncUrl(true);
-    $$("#settings-subnav button").forEach(b => b.classList.toggle("active", b === btn));
-    $$("[data-subview]").forEach(v =>
-      v.classList.toggle("hidden", v.dataset.subview !== btn.dataset.sub));
-    if (btn.dataset.sub === "tutorials") openTutorialAdmin();
-  });
-  if (rememberedTab === "tutorials") openTutorialAdmin();
-
   const settings = await api("/api/settings");
   _debugTools = !!settings.debug_tools;
   if (!_debugTools) {
-    // Debug tools and the tutorial CMS exist only on the owner's installs
-    // — the tabs and their subviews are removed outright, never merely
-    // hidden. (The tutorial RUNTIME ships to everyone; only authoring is
-    // gated.)
+    // Debug tools and the tutorial CMS exist only on the owner's installs:
+    // the tabs and their pages are removed, never merely hidden. (The
+    // tutorial RUNTIME ships to everyone; only authoring is gated.)
     for (const sub of ["debug", "tutorials"]) {
       $(`#settings-subnav button[data-sub="${sub}"]`)?.remove();
       $(`[data-subview="${sub}"]`)?.remove();
     }
   }
 
-  // User-added engines render inside the §02 credential list (C2).
-  const customs = settings.custom_engines || [];
-
-  // C1 (CONNECTORS_UI_PLAN) — §01, the two AI roles. The recommendation
-  // is a bordered ink-dim Courier chip plus one sentence of reason —
-  // never amber, never unexplained. With no key it renders as the gate
-  // grammar, never a preselected broken default.
-  const engAll = settings.engines || {};
-  let cxRows = [], cxStats = { total: 0, enabled: 0 }, catalogAll = [];
-  try {
-    const cxState = await api("/api/connectors");
-    cxRows = cxState.connectors; cxStats = cxState.stats;
-    catalogAll = (await api("/api/connectors/catalog?scope=all")).records;
-  } catch { /* rows render NOT CONNECTED */ }
-
-  // F1 (SETTINGS_FIRST_RUN_PLAN) — the two lives. Before a credential
-  // exists the page is a setup form; after one exists it is a control
-  // panel. A dropdown is never an error message.
-  // Server-declared (generate.capability, 2026-08-18). This was a fourth
-  // copy of "does this install have a credential", and a copy of that
-  // question is how a keyless studio showed a control panel here and a
-  // setup form elsewhere.
-  /* An install whose keys this process is merely REFUSING TO LOOK AT is
-     not a first-run install. The dev loop blanks stored credentials so a
-     mis-click cannot spend, `any_credential` goes false, and this page
-     flipped to the setup form — so the user met "Connect to many models"
-     and a row of Authenticate buttons for an account they had already
-     connected, and connected it again (2026-09-01, twice).
-
-     Yesterday's fix taught the CONTROL PANEL's rows to say a key is
-     hidden. It never showed, because this flag sends the whole page to
-     the other branch first. Configured-or-suppressed is the honest
-     question: has this install got credentials, whatever this process
-     can see of them. */
-  const engSupp = Object.values(settings.engines || {})
-    .some(e => e && e.suppressed);
-  const anyCred = !!settings.capability?.any_credential || engSupp;
-  $("#settings-firstrun").classList.toggle("hidden", anyCred);
-  $("#settings-steady").classList.toggle("hidden", !anyCred);
-  if (!anyCred) renderFirstRun();
-
-  function renderFirstRun() {
-    $("#fr-connect").onclick = async () => {
-      try {
-        const { url } = await api("/api/connectors/openrouter/auth");
-        location.href = url;
-      } catch (err) { toast(err.message, true); }
-    };
-    buildProviderMarquee($("#fr-marquee"));
-    const ACCOUNTS = [
-      { key: "openai", name: "OpenAI", icon: "openai" },
-      { key: "gemini", name: "Google Gemini", icon: "gemini-color" },
-      { key: "anthropic", name: "Anthropic Claude", icon: "claude-color" },
-    ];
-    $("#fr-accounts").innerHTML = ACCOUNTS.map(a => `
-      <div class="cred-row fr-row">
-        <span class="cred-tile"><img class="prov-ico" src="/provider-icons/${a.icon}.png" alt="" onerror="this.parentNode.textContent='${esc(a.name.slice(0, 3).toUpperCase())}'"></span>
-        <span class="cred-id"><span class="cred-name">${esc(a.name)}</span></span>
-        <span class="cred-acts"><button class="ghost" data-auth="${a.key}">Authenticate</button></span>
-      </div>`).join("") + `
-      <div class="cred-row fr-row">
-        <span class="cred-tile plus">+</span>
-        <span class="cred-id"><span class="cred-name">Your own endpoints</span>
-          <span class="cred-meta">ADD ANY API KEY</span></span>
-        <span class="cred-acts"><button class="text-act" data-auth="custom">Add model</button></span>
-      </div>`;
-    $$("#fr-accounts [data-auth]").forEach(b => {
-      b.onclick = () => b.dataset.auth === "custom"
-        ? addCustomEngineModal() : authModal(b.dataset.auth);
+  const tabs = $$("#settings-subnav button");
+  const show = async tab => {
+    tabs.forEach(b => {
+      b.classList.toggle("on", b.dataset.sub === tab);
+      b.toggleAttribute("aria-current", b.dataset.sub === tab);
     });
-  }
-
-  if (anyCred) {
-  const cxStatus = Object.fromEntries(cxRows.map(r => [r.id, r.status]));
-  const usableProvider = pid => {
-    if (pid.startsWith("or:")) return cxStatus.openrouter === "SYNCED";
-    if (pid.startsWith("fal:")) return cxStatus.fal === "SYNCED";
-    const e = engAll[pid];
-    return !!(e?.configured && e?.last_test?.ok !== false);
+    $$("[data-subview]").forEach(v => v.classList.toggle("hidden", v.dataset.subview !== tab));
+    if (tab === "tutorials") openTutorialAdmin();
+    if (tab === "models") await renderModels();
   };
-  // Role 01 — narrative & content evaluation. Four possible homes now
-  // (F6 backend, 2026-08-04): the OpenAI key (default), the Gemini key,
-  // the Anthropic key, or the OpenRouter connector.
-  const nSel = $("#role-narrative");
-  const nDefault = settings.openai_chat_model_default;
-  const nCur = settings.openai_chat_model || nDefault;
-  const oaiConfigured = !!engAll.openai?.configured;
-  const nUsable = [];
-  if (oaiConfigured) {
-    nUsable.push(["openai", `ChatGPT — ${nCur}`]);
-    nUsable.push(["openai:__custom", "ChatGPT — custom model id…"]);
-  }
-  if (engAll.gemini?.configured) nUsable.push(["gemini", "Gemini (research pass)"]);
-  if (engAll.anthropic?.configured && engAll.anthropic?.last_test?.ok !== false)
-    nUsable.push(["anthropic", `Anthropic — ${settings.anthropic_model}`]);
-  if (settings.openrouter_narrative_ready)
-    nUsable.push(["openrouter", `OpenRouter — ${settings.openrouter_narrative_model}`]);
-  if (!nUsable.length) {
-    // F1: a dropdown is never an error message — the withheld-verb tag
-    // states the unmet condition instead of a disabled control.
-    nSel.closest(".role-sel").innerHTML =
-      `<p class="wv-tag">NEEDS A KEY OR THE OPENROUTER CONNECTION</p>`;
-  } else {
-    nSel.innerHTML = nUsable.map(([v, l]) =>
-      `<option value="${esc(v)}">${esc(l)}</option>`).join("");
-    nSel.value = nUsable.some(([v]) => v === settings.narrative_provider)
-      ? settings.narrative_provider : nUsable[0][0];
-    // P1 — a live role wears one --ok square inside the field; the words
-    // about what runs where belong to first run and the modal.
-    nSel.closest(".role-sel").classList.add("live");
-    nSel.onchange = async () => {
-      let v = nSel.value;
-      const json = {};
-      if (v === "openai:__custom") {
-        const r = await modal({
-          title: "Narrative model id",
-          body: "The exact OpenAI model id this install should use for every screenplay read, draft and rewrite.",
-          fields: [{ name: "id", label: "Model id", placeholder: nDefault }],
-          confirmLabel: "Use this model",
-        });
-        if (r === null || !r.id.trim()) { nSel.value = settings.narrative_provider || "openai"; return; }
-        json.openai_chat_model = r.id.trim() === nDefault ? "" : r.id.trim();
-        v = "openai";
-      }
-      json.narrative_provider = v;
-      try {
-        await api("/api/settings", { method: "POST", json });
-        toast(`Narrative runs on ${nSel.options[nSel.selectedIndex]?.textContent || v}.`);
-        renderSettings();
-      } catch (err) { toast(err.message, true); }
-    };
-  }
-
-  // Role 02 — image generation: the STARTING engine (preferred_provider).
-  const iSel = $("#role-image");
-  const usableProviders = Object.keys(settings.providers).filter(usableProvider);
-  if (!usableProviders.length) {
-    iSel.closest(".role-sel").innerHTML =
-      `<p class="wv-tag">NO IMAGE ENGINE YET</p>`;
-  } else {
-    iSel.innerHTML = usableProviders.map(v =>
-      `<option value="${esc(v)}">${esc(settings.providers[v])}</option>`).join("");
-    iSel.value = usableProviders.includes(settings.preferred_provider)
-      ? settings.preferred_provider : usableProviders[0];
-    iSel.closest(".role-sel").classList.add("live");
-    iSel.onchange = async () => {
-      try {
-        await api("/api/settings", { method: "POST", json: { preferred_provider: iSel.value } });
-        toast(`Starting engine: ${settings.providers[iSel.value]}.`);
-      } catch (err) { toast(err.message, true); }
-    };
-  }
-
-  // SETTINGS_CONTROL_PANEL P1 — one credential list, all rows equal. A
-  // connected row carries Courier machine facts, its state square and
-  // text acts; a row that isn't connected carries nothing but its name
-  // and Authenticate — no status chip for something that hasn't
-  // happened. Failing states stay: they are machine facts.
-  const stamp = t => (t || "").slice(0, 16).replace("T", " ");
-  const mark = kind => `<span class="cred-mark ${kind}"></span>`;
-  const keyState = pid => {
-    const e = engAll[pid] || {};
-    /* A PASS never outlives the credential it tested (2026-08-26). The
-       result is stored and persists; the key can stop being visible to
-       this process without the file changing — the dev loop blanks stored
-       keys unless `--keys` is passed, and does it by making the process
-       unable to see them rather than by editing anything. So this row
-       read SYNCED beside an engine holding no key, and every call failed.
-       The user read the screen correctly and the screen was wrong. */
-    if (e.last_test?.stale) return ["bad", `NO KEY HERE — LAST TEST ${stamp(e.last_test.at)}`];
-    if (e.last_test?.ok) return ["ok", "SYNCED"];
-    if (e.last_test && !e.last_test.ok) return ["bad", `KEY FAILED ${stamp(e.last_test.at)}`];
-    if (e.source === "env") return ["hold", "ENV VAR — UNTESTED"];
-    return ["hold", "KEY SET — UNTESTED"];
-  };
-  const keyActs = pid => [["Replace", "replace"],
-    ...((engAll[pid] || {}).source === "env" ? [] : [["Disconnect", "disconnect-key"]])];
-  const cxState = r => ({
-    SYNCED: ["ok", "SYNCED"],
-    REJECTED: ["bad", `401 — REJECTED ${stamp(r.last_error?.at)}`],
-    NO_NETWORK: ["hold", "NO NETWORK"],
-  })[r.status];
-  const cxActs = st => ({
-    SYNCED: [["Refresh", "refresh"], ["Disconnect", "disconnect"]],
-    REJECTED: [["Reconnect", "auth"], ["Disable models", "disable-all"]],
-    NO_NETWORK: [],
-  })[st] || [];
-
-  const orRow = cxRows.find(r => r.id === "openrouter") || { status: "NOT_CONNECTED" };
-  const falRow = cxRows.find(r => r.id === "fal") || { status: "NOT_CONNECTED" };
-  const credRows = [
-    { key: "openrouter", tile: "ORT", name: "OpenRouter",
-      connected: orRow.status !== "NOT_CONNECTED",
-      account: "https://openrouter.ai/settings/keys",
-      facts: (orRow.identity ? `${esc(orRow.identity)} · ` : "")
-        + "SCOPED KEY",
-      state: cxState(orRow), actions: cxActs(orRow.status) },
-    { key: "openai", tile: "OAI", icon: "openai", name: "OpenAI",
-      connected: !!engAll.openai?.configured,
-      account: "https://platform.openai.com/api-keys",
-      facts: esc([settings.openai_api_key_hint || settings.openai_env_key_hint,
-        (n => n && `${n} IMAGE MODEL${n === 1 ? "" : "S"}`)(Object.keys(settings.providers)
-          .filter(v => v === "openai" || v.startsWith("openai:")).length)].filter(Boolean).join(" · ")),
-      state: keyState("openai"), actions: keyActs("openai") },
-    { key: "gemini", tile: "GGL", icon: "gemini-color", name: "Google Gemini",
-      connected: !!engAll.gemini?.configured,
-      account: "https://aistudio.google.com/apikey",
-      facts: esc(settings.gemini_api_key_hint || ""),
-      state: keyState("gemini"), actions: keyActs("gemini") },
-    { key: "anthropic", tile: "ANT", icon: "claude-color", name: "Anthropic Claude",
-      connected: !!settings.anthropic_api_key_set,
-      account: "https://console.anthropic.com/settings/keys",
-      facts: esc(settings.anthropic_api_key_hint || ""),
-      state: keyState("anthropic"), actions: keyActs("anthropic") },
-    { key: "fal", tile: "FAL", name: "fal.ai",
-      connected: falRow.status !== "NOT_CONNECTED",
-      account: "https://fal.ai/dashboard/keys",
-      facts: esc(falRow.key_hint || ""),
-      state: cxState(falRow), actions: cxActs(falRow.status) },
-    { key: "custom", tile: "+", name: "Your own endpoints", custom: true,
-      facts: "ADD ANY API KEY", actions: [["Add model", "add-custom"]] },
-  ];
-
-  $("#cred-list").innerHTML = credRows.map(r => {
-    // P3 — a third-party service rides its real brand icon; Courier
-    // initials are the stated fallback (and ORT stands: no dark mark).
-    const tileHtml = r.custom
-      ? `<span class="cred-tile plus">+</span>`
-      : r.icon
-        ? `<span class="cred-tile"><img class="prov-ico" src="/provider-icons/${r.icon}.png" alt="" onerror="this.parentNode.textContent='${esc(r.tile)}'"></span>`
-        : `<span class="cred-tile">${esc(r.tile)}</span>`;
-    /* A row whose key IS on disk but which this process is refusing to
-       look at must not offer Authenticate. The dev loop blanks stored
-       credentials so a mis-click cannot spend, and it does it by making
-       the process unable to see them rather than by editing the file —
-       so this row rendered exactly like an install with no key, and the
-       user added theirs again and again (2026-09-01: "my api key is not
-       saving. If I add the key and save it — everything still says NO
-       ENGINE"). It was saving every time. */
-    const supp = (engAll[r.key] || {}).suppressed;
-    if (supp && !r.connected && !r.custom) return `
-    <div class="cred-row bare" data-cred="${esc(r.key)}">
-      ${tileHtml}
-      <span class="cred-id"><span class="cred-name">${esc(r.name)}</span></span>
-      <span class="cred-state">${mark("hold")}<span class="cred-stat mono"
-        >KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION</span></span>
-      <span class="cred-acts"><span class="cred-fix mono"
-        >RESTART WITH <b>.\\dev.bat --keys</b></span></span>
-    </div>
-    <div class="cred-expand hidden" data-expand="${esc(r.key)}"></div>`;
-    if (!r.connected && !r.custom) return `
-    <div class="cred-row bare" data-cred="${esc(r.key)}">
-      ${tileHtml}
-      <span class="cred-id"><span class="cred-name">${esc(r.name)}</span></span>
-      <span class="cred-state"></span>
-      <span class="cred-acts"><button class="ghost" data-act="auth">Authenticate</button></span>
-    </div>
-    <div class="cred-expand hidden" data-expand="${esc(r.key)}"></div>`;
-    const chips = r.custom ? customs.map(e =>
-      `<button class="cchip" data-cid="${esc(e.id)}">${esc((e.label || e.id).toUpperCase().slice(0, 14))}</button>`).join(" ") : "";
-    return `
-    <div class="cred-row" data-cred="${esc(r.key)}">
-      ${tileHtml}
-      <span class="cred-id">
-        <span class="cred-name">${esc(r.name)}</span>
-        ${r.facts || chips ? `<span class="cred-meta">${r.facts}${chips ? " " + chips : ""}</span>` : ""}
-      </span>
-      <span class="cred-state">${r.state ? mark(r.state[0]) + esc(r.state[1]) : ""}</span>
-      <span class="cred-acts">${r.account ? `<a class="text-act" href="${esc(r.account)}" target="_blank" rel="noopener" title="Open this provider's account — manage the key, usage and billing">Account ↗</a>` : ""}${(r.actions || []).map(([l, a]) =>
-        `<button class="text-act" data-act="${esc(a)}">${esc(l)}</button>`).join(" ")}</span>
-    </div>
-    <div class="cred-expand hidden" data-expand="${esc(r.key)}"></div>`;
-  }).join("");
-  $$("#cred-list .cred-row").forEach(row => {
-    const key = row.dataset.cred;
-    $$("button[data-act]", row).forEach(btn => {
-      btn.onclick = () => credAction(key, btn.dataset.act, row);
-    });
-    $$("button.cchip", row).forEach(ch => {
-      ch.onclick = () => expandCustomChip(ch.dataset.cid, row);
-    });
+  $("#settings-subnav").addEventListener("click", e => {
+    const tab = e.target.closest("button[data-sub]")?.dataset.sub;
+    if (!tab) return;
+    md.more = false; md.q = "";
+    uiSet("settingsTab", tab);
+    syncUrl(true);
+    show(tab).catch(err => toast(err.message, true));
   });
-
-  async function credAction(key, act, row) {
-    if (act === "auth" || act === "replace") {
-      // One grammar for every credential: OpenRouter's true OAuth goes
-      // straight to their authorisation page; everyone else gets the
-      // connector-grammar Authenticate modal.
-      if (key === "openrouter") {
-        try {
-          const { url } = await api("/api/connectors/openrouter/auth");
-          location.href = url;
-        } catch (err) { toast(err.message, true); }
-      } else authModal(key);
-    } else if (act === "disconnect-key") {
-      const field = { openai: "openai_api_key", gemini: "gemini_api_key",
-                      anthropic: "anthropic_api_key" }[key];
-      if (!field || !(await askConfirm(`Disconnect ${key}`,
-        "The key is deleted from settings.json on this machine. Work it generated keeps its records.",
-        "Disconnect", true))) return;
-      try { await api("/api/settings", { method: "POST", json: { [field]: "" } }); }
-      catch (err) { toast(err.message, true); }
-      renderSettings();
-    } else if (act === "add-custom") {
-      addCustomEngineModal();
-    } else if (act === "refresh") {
-      try {
-        const r = await api(`/api/connectors/${key}/refresh`, { method: "POST" });
-        toast(`${r.label}: ${r.model_count} models synced.`);
-      } catch (err) { toast(err.message, true); }
-      renderSettings();
-    } else if (act === "disconnect") {
-      if (!(await askConfirm(`Disconnect ${key}`,
-        "The credential is forgotten. Your synced catalog and enabled models are kept — they render again when you reconnect.",
-        "Disconnect", true))) return;
-      try { await api(`/api/connectors/${key}/disconnect`, { method: "POST" }); }
-      catch (err) { toast(err.message, true); }
-      renderSettings();
-    } else if (act === "disable-all") {
-      const mine = catalogAll.filter(m => m.connector === key && m.enabled);
-      for (const m of mine) {
-        try { await api("/api/connectors/enable", { method: "POST", json: { id: m.id, on: false } }); }
-        catch { /* stated on rerender */ }
-      }
-      toast(`${mine.length} model${mine.length === 1 ? "" : "s"} disabled for now.`);
-      renderSettings();
-    }
-  }
-
-  // SETTINGS_CONTROL_PANEL P1 — the catalog is one line of counts. The
-  // stat tiles were furniture; the counts are the required information.
-  // A deprecated-but-enabled count is a failing state and stays, in
-  // --bad, only when it is nonzero.
-  const lastSync = cxRows.map(r => r.last_sync).filter(Boolean).sort().pop();
-  const ago = t => {
-    const m = Math.max(1, Math.round((Date.now() - Date.parse(t)) / 60000));
-    if (m < 60) return `${m} MIN AGO`;
-    const h = Math.round(m / 60);
-    return h < 48 ? `${h} H AGO` : `${Math.round(h / 24)} D AGO`;
-  };
-  $("#models-facts").innerHTML =
-    `${cxStats.enabled || 0} ENABLED · ${cxStats.total || 0} IN CATALOG · `
-    + (lastSync ? `SYNCED ${esc(ago(lastSync))}` : "NO CATALOG SYNCED")
-    + (cxStats.deprecated_enabled
-      ? ` · <span class="m-bad">${cxStats.deprecated_enabled} ENABLED BUT DEPRECATED UPSTREAM</span>`
-      : "");
-  const catBtn = $("#open-catalog");
-  if (cxStats.total) {
-    catBtn.classList.remove("hidden");
-    catBtn.onclick = () => renderCatalogBrowser();
-  }
-
-  // C5 — the model browser: grouped by what they can do, not by who
-  // sells them. Reference capability is the product's first hard filter,
-  // so it is the first thing the layout expresses. C6 — imagery is the
-  // typographic tile plus the witnessed test frame, never vendor samples.
-  const DEVTILES = { "openai": "OAI", "google": "GGL", "black forest labs": "BFL",
-    "bytedance": "BDN", "ideogram": "IDG", "recraft": "RCF", "stability": "STB",
-    "higgsfield": "HGS", "qwen": "QWN", "krea": "KRA", "microsoft": "MSF",
-    "x-ai": "XAI", "xai": "XAI", "nvidia": "NVD", "hidream": "HDR" };
-  const devTile = d => DEVTILES[(d || "").toLowerCase()]
-    || ((d || "").split(/[\s-]+/).filter(Boolean).map(w => w[0]).join("").slice(0, 3).toUpperCase() || "???");
-  // P3 (SETTINGS_CONTROL_PANEL) — wherever a third-party service appears
-  // it rides its real brand icon; Courier initials are the stated
-  // fallback for developers with no dark mark in the local set.
-  const PROV_ICONS = { openai: "openai", google: "gemini-color",
-    anthropic: "claude-color", qwen: "qwen-color", "x-ai": "xai", xai: "xai",
-    nvidia: "nvidia-color", meta: "meta-color", deepseek: "deepseek-color",
-    mistral: "mistral-color", moonshot: "moonshot", minimax: "minimax-color",
-    cohere: "cohere-color", perplexity: "perplexity-color",
-    nousresearch: "nousresearch", "liquid ai": "liquid", amazon: "aws-color" };
-  const devTileHtml = d => {
-    const ico = PROV_ICONS[(d || "").toLowerCase()];
-    return ico
-      ? `<img class="prov-ico" src="/provider-icons/${ico}.png" alt="" onerror="this.parentNode.textContent='${esc(devTile(d))}'">`
-      : esc(devTile(d));
-  };
-  const badges = m => {
-    const b = [];
-    if (m.status !== "active") b.push(`<span class="cbadge bad">DEPRECATED UPSTREAM</span>`);
-    if (!m.supported) b.push(`<span class="cbadge dhold">UNSUPPORTED SHAPE</span>`);
-    if (m.supported && m.status === "active") {
-      b.push(m.refs ? `<span class="cbadge ok">REFS ≤${m.max_refs}</span>`
-                    : `<span class="cbadge hold">NO REFERENCES</span>`);
-      if ((m.max_px || 0) >= 3840) b.push(`<span class="cbadge dim">4K NATIVE</span>`);
-      else if (m.max_px) b.push(`<span class="cbadge accent">${m.max_px >= 2048 ? "2K" : "1K"} MAX</span>`);
-      if (m.price_per_image) b.push(`<span class="cbadge dim">$${esc(m.price_per_image)}/IMG</span>`);
-      else b.push(`<span class="cbadge dline">NO PRICE</span>`);
-    }
-    return b.join("");
-  };
-  const catState = uiGet("catalogFilters", null) || { q: "", refs: true, fourk: false, priced: false };
-
-  function renderCatalogBrowser() {
-    const host = $("#catalog-host");
-    const f = catState;
-    const hits = catalogAll.filter(m =>
-      (!f.refs || m.refs)
-      && (!f.fourk || (m.max_px || 0) >= 3840)
-      && (!f.priced || m.price_per_image)
-      && (!f.q || `${m.label} ${m.developer} ${m.provider_model_id}`.toLowerCase().includes(f.q.toLowerCase())));
-    const groups = [
-      ["ANCHORS REFERENCES", hits.filter(m => m.refs)],
-      ["STYLE STUDIES ONLY", hits.filter(m => !m.refs)],
-    ];
-    const row = m => `
-      <div class="cat-row${m.status !== "active" && m.enabled ? " dep-on" : ""}${!m.supported ? " unsup" : ""}">
-        ${m.preview
-          ? `<img class="cat-thumb" src="${esc(m.preview)}" alt="" title="Witnessed test frame — rendered through your key">`
-          : m.enabled && m.supported
-            ? `<button class="cred-tile cat-prevbtn" data-prev="${esc(m.id)}" title="Render a test frame — ${m.price_per_image ? `~$${esc(m.price_per_image)}` : "engine rate"}, billed to your key">${devTileHtml(m.developer)}</button>`
-            : `<span class="cred-tile">${devTileHtml(m.developer)}</span>`}
-        <span class="cat-id">
-          <span class="cat-name">${esc(m.label)}</span>
-          <span class="cat-meta">${esc((m.developer || "").toUpperCase())} · VIA ${esc(m.connector.toUpperCase())} · ${esc(m.provider_model_id)}${!m.supported ? " · PARAMETER SHAPE NOT YET MAPPED" : ""}</span>
-        </span>
-        <span class="cat-badges">${badges(m)}</span>
-        <span class="cat-enable">${!m.supported
-          ? `<span class="cat-noten">NOT ENABLEABLE</span>`
-          : `<button class="cat-en${m.enabled ? " on" : ""}" data-mid="${esc(m.id)}">${m.enabled ? "✓ ENABLED" : "ENABLE"}</button>`}</span>
-      </div>`;
-    host.innerHTML = `
-      <div class="cat-wrap">
-        <div class="cat-bar">
-          <input id="cat-q" placeholder="Search ${cxStats.total} models…" value="${esc(f.q)}">
-          <label class="cat-f${f.refs ? " on" : ""}"><input type="checkbox" id="cat-refs"${f.refs ? " checked" : ""}> Anchors references</label>
-          <label class="cat-f${f.fourk ? " on" : ""}"><input type="checkbox" id="cat-4k"${f.fourk ? " checked" : ""}> 4K native only</label>
-          <label class="cat-f${f.priced ? " on" : ""}"><input type="checkbox" id="cat-pr"${f.priced ? " checked" : ""}> Price published</label>
-          <span class="cat-showing">SHOWING ${hits.length}</span>
-          <button class="text-act" id="cat-close">Close</button>
-        </div>
-        ${groups.map(([title, rows]) => rows.length ? `
-          <div class="cat-group-head"><span class="cat-group-title">${title}</span></div>
-          ${rows.map(row).join("")}` : "").join("")}
-        ${!hits.length ? `<p class="mini mono" style="padding:16px 4px">NO MATCH IN ${cxStats.total} MODELS</p>` : ""}
-      </div>`;
-    $("#cat-q").oninput = e => {
-      f.q = e.target.value; uiSet("catalogFilters", f); renderCatalogBrowser();
-      const q = $("#cat-q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
-    };
-    $("#cat-refs").onchange = e => { f.refs = e.target.checked; uiSet("catalogFilters", f); renderCatalogBrowser(); };
-    $("#cat-4k").onchange = e => { f.fourk = e.target.checked; uiSet("catalogFilters", f); renderCatalogBrowser(); };
-    $("#cat-pr").onchange = e => { f.priced = e.target.checked; uiSet("catalogFilters", f); renderCatalogBrowser(); };
-    $("#cat-close").onclick = () => { $("#catalog-host").innerHTML = ""; };
-    $$(".cat-prevbtn", host).forEach(btn => {
-      btn.onclick = async () => {
-        const m = catalogAll.find(x => x.id === btn.dataset.prev);
-        const cost = m.price_per_image ? `~$${m.price_per_image}` : "the engine's rate";
-        if (!(await askConfirm(`Render a test frame with ${m.label}`,
-          `One standardised prompt through your own key (${cost} — billed to you). The result becomes this model's preview.`,
-          "Render"))) return;
-        btn.textContent = "…";
-        btn.disabled = true;
-        try {
-          const r = await api("/api/connectors/preview", { method: "POST", json: { id: m.id } });
-          m.preview = r.preview;
-          toast(`${m.label}: test frame rendered`);
-        } catch (err) { toast(err.message, true); }
-        renderCatalogBrowser();
-      };
-    });
-    $$(".cat-en", host).forEach(btn => {
-      btn.onclick = async () => {
-        const m = catalogAll.find(x => x.id === btn.dataset.mid);
-        try {
-          await api("/api/connectors/enable", { method: "POST",
-            json: { id: m.id, on: !m.enabled } });
-          m.enabled = !m.enabled;
-          const st = await api("/api/connectors");
-          cxStats = st.stats;
-          toast(m.enabled ? `${m.label} enabled` : `${m.label} disabled`);
-        } catch (err) { toast(err.message, true); }
-        renderCatalogBrowser();
-      };
-    });
-  }
-
-  function expandCustomChip(cid, row) {
-    const e = customs.find(x => x.id === cid);
-    if (!e) return;
-    const box = $(`.cred-expand[data-expand="custom"]`);
-    box.classList.remove("hidden");
-    const t = engAll[`custom:${cid}`]?.last_test;
-    box.innerHTML = `
-      <div class="cred-form">
-        <p class="cred-form-kicker">${esc((e.label || e.id).toUpperCase())} — YOUR ENDPOINT</p>
-        <p class="mini">${esc(e.model)} · ${esc(e.base_url)} · key ${esc(e.key_hint)}${
-          e.prompt_limit ? ` · PROMPTS UP TO ${e.prompt_limit.toLocaleString()} CHARACTERS`
-                         : " · NO STATED PROMPT LIMIT"}${
-          t ? ` · LAST TEST ${t.ok ? "PASS" : "FAIL"} ${esc(stamp(t.at))}` : ""}</p>
-        <div class="row" style="margin-top:8px">
-          <button class="ghost" data-f="t">Test</button>
-          <button class="danger" data-f="d">Remove</button>
-          <button class="ghost" data-f="x">Close</button>
-        </div>
-      </div>`;
-    $("[data-f=t]", box).onclick = async () => {
-      try {
-        const r = await api("/api/settings/test", { method: "POST", json: { provider: `custom:${cid}` } });
-        toast(`${cid} connection OK — ${r.model}`);
-      } catch (err) { toast(err.message, true); }
-      renderSettings();
-    };
-    $("[data-f=d]", box).onclick = async () => {
-      if (!(await askConfirm(`Remove engine ${cid}`,
-        "Its key is deleted from settings and it leaves every Model dropdown. Candidates it generated keep their records.",
-        "Remove", true))) return;
-      try {
-        await api(`/api/settings/engines/${encodeURIComponent(cid)}`, { method: "DELETE" });
-        toast(`${cid} removed.`);
-      } catch (err) { toast(err.message, true); }
-      renderSettings();
-    };
-    $("[data-f=x]", box).onclick = () => box.classList.add("hidden");
-  }
-
-  }  // end steady-state wiring (F1)
+  // A first visit lands on Models: with none connected nothing else runs.
+  const at = settingsTab(openTab || uiGet("settingsTab", ""));
+  await show(tabs.some(b => b.dataset.sub === at) ? at : "models");
 
   // Debug tools (user request 2026-08-03): the mock engine and page-text
   // edit mode. Both state exactly what they are; neither touches canon.
@@ -3000,9 +2238,9 @@ async function renderSpecs(openId = null) {
   $$(".vwhead label", page).forEach(l => { l.hidden = script.available && !script.gate.can_break_down; });
   why.hidden = !noModel || !script.gate?.can_break_down;
   if (!why.hidden) {
-    why.innerHTML = `<span class="mono">No model connected</span>
+    why.innerHTML = `<span class="mono">${esc(_bandState?.capability?.narrative?.why || "No model connected")}</span>
       <button type="button" class="verb">Connect a model</button>`;
-    $("button", why).onclick = () => showView("settings");
+    $("button", why).onclick = () => openModels("text");
   }
 
   // It is drawn above the panels, so they are kept where they are.
@@ -3700,10 +2938,7 @@ function framingNote(panel, cam) {
 // 2026-08-02): unconfigured engines are omitted entirely; a configured
 // key that FAILED its test lists disabled with the reason; with nothing
 // usable the select itself states the fix.
-const providerUsable = (settings, v) => {
-  const e = settings.engines?.[v];
-  return !!e?.configured && e.last_test?.ok !== false;
-};
+const providerUsable = (settings, v) => !!settings.capability?.image?.engines?.includes(v);
 // Does this engine hand the reference IMAGES to the image model, or only
 // words about them? Server-declared (generate.sends_plates) so the two can
 // never drift; a missing flag means yes, which is true of every engine

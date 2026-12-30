@@ -80,7 +80,8 @@ class TheGateNamesTheConditionItEnforces(unittest.TestCase):
         i = JS.index("const noModelSentence = () =>")
         seg = JS[i:i + 300]
         self.assertIn("_bandState?.capability?.keys_suppressed", seg)
-        self.assertIn("KEYS_SUPPRESSED_SENTENCE : NO_MODEL_SENTENCE", seg)
+        self.assertIn("? KEYS_SUPPRESSED_SENTENCE : keyRefused()", seg)
+        self.assertIn(": NO_MODEL_SENTENCE;", seg)
 
     def test_the_chip_asks_for_the_sentence_rather_than_the_constant(self):
         """Otherwise the branch above is dead code."""
@@ -104,29 +105,6 @@ class SettingsStopsOfferingAuthenticateForAKeyItHas(unittest.TestCase):
     badge beside an invisible key). That fix marked the TEST stale. This
     one marks the ROW."""
 
-    def test_an_engine_reports_whether_its_key_is_being_hidden(self):
-        i = JS.index("const supp = (engAll[r.key] || {}).suppressed;")
-        seg = JS[i:i + 900]
-        self.assertIn("KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION", seg)
-
-    def test_that_row_does_not_offer_to_authenticate(self):
-        """Offering it is the error — it is what sent the user round the
-        loop."""
-        i = JS.index("const supp = (engAll[r.key] || {}).suppressed;")
-        seg = JS[i:JS.index("if (!r.connected && !r.custom) return `", i)]
-        self.assertNotIn('data-act="auth"', seg)
-        self.assertIn("RESTART WITH", seg)
-
-    def test_the_remedy_is_typeable(self):
-        i = JS.index("RESTART WITH")
-        self.assertIn(chr(92) + chr(92) + "dev.bat --keys", JS[i:i + 120])
-
-    def test_a_genuinely_keyless_row_still_offers_authenticate(self):
-        """The guard is the exception, not the new default."""
-        i = JS.index("const supp = (engAll[r.key] || {}).suppressed;")
-        rest = JS[JS.index("if (!r.connected && !r.custom) return `", i):]
-        self.assertIn('data-act="auth">Authenticate', rest[:600])
-
     def test_the_flag_is_false_when_no_key_is_stored(self):
         import os
         was = os.environ.get("SCREENBOARD_NO_KEYS")
@@ -147,11 +125,10 @@ class SettingsStopsOfferingAuthenticateForAKeyItHas(unittest.TestCase):
         answer "is there a key on disk", and must never become a way to
         read one the guard is refusing."""
         src = (ROOT / "app/generate.py").read_text(encoding="utf-8")
-        i = src.index("    suppressed = set()")
-        seg = src[i:src.index("gkey = s.get(", i)]
-        self.assertIn("suppressed.add(pid)", seg)
+        i = src.index("def suppressed_engines(")
+        seg = src[i:src.index("\ndef ", i)]
         # Only the presence of the field is ever taken from it.
-        self.assertIn('if str(raw.get(field, "")).strip():', seg)
+        self.assertIn('if str(raw.get(field, "")).strip()}', seg)
         self.assertNotIn("raw[field]", seg)
 
 
@@ -251,43 +228,25 @@ class AConcurrentReadNoLongerFailsTheWrite(unittest.TestCase):
 
 
 class ASuppressedInstallIsNotAFirstRunInstall(unittest.TestCase):
-    """User, 2026-09-01, after the row fix shipped: "same issues as
-    yesterday... the Authenticate section in settings does not indicate
-    that I am authenticated."
+    """User, 2026-09-01: "the Authenticate section in settings does not
+    indicate that I am authenticated." A saved key this session is hiding
+    is not a missing one, so the page is not the first visit and the
+    account is not offered as new."""
 
-    They were right and the row fix was in the wrong place. Settings has
-    TWO renderers: `renderFirstRun` (the "Connect to many models" setup
-    form) and the steady-state control panel, chosen by `anyCred`. The
-    guard makes `any_credential` false, so the page went to the setup form
-    — and the row taught to say "key saved, hidden" lives on the panel,
-    which never rendered.
-
-    Verified from the DOM rather than the source this time. That is how
-    the miss happened: the branch was present in the served file and I
-    read that as it being on screen."""
-
-    def test_the_page_asks_configured_or_suppressed(self):
-        i = JS.index("const engSupp = Object.values(settings.engines || {})")
-        seg = JS[i:i + 300]
-        self.assertIn("e && e.suppressed", seg)
-        self.assertIn("!!settings.capability?.any_credential || engSupp", seg)
-
-    def test_the_reason_is_recorded_at_the_flag(self):
-        """A later pass simplifying this back to `any_credential` puts the
-        setup form in front of a configured install again."""
-        i = JS.index("const engSupp = Object.values(settings.engines || {})")
-        seg = JS[max(0, i - 1000):i]
-        self.assertIn("not a first-run install", seg)
-
-    def test_a_genuinely_empty_install_still_gets_the_setup_form(self):
-        """`engSupp` is false when nothing is stored, so the first-run
-        branch is unchanged for the case it was built for."""
-        i = JS.index("const engSupp = Object.values(settings.engines || {})")
-        self.assertIn(".some(e => e && e.suppressed)", JS[i:i + 200])
-
-    def test_the_setup_form_and_the_panel_are_still_the_two_branches(self):
-        self.assertIn('$("#settings-firstrun").classList.toggle("hidden", anyCred)', JS)
-        self.assertIn('$("#settings-steady").classList.toggle("hidden", !anyCred)', JS)
+    def test_the_page_says_off_and_not_first(self):
+        from unittest import mock
+        from app import model_choice, paths
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(paths, "SETTINGS", Path(d) / "settings.json"), \
+                mock.patch.object(paths, "HOME", Path(d)):
+            self.assertTrue(model_choice.page()["first"])
+            generate.save_settings({"openai_api_key": "sk-abcd1234"})
+            with mock.patch.dict(os.environ, {"SCREENBOARD_NO_KEYS": "1"}):
+                page = model_choice.page()
+        self.assertFalse(page["first"])
+        self.assertEqual((page["accounts"]["openai"]["state"], page["image"]["state"]), ("off", "off"))
+        self.assertEqual(page["accounts"]["openai"]["ends"], "", "and no part of it is shown")
 
 
 class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
@@ -340,9 +299,8 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
         "Band chip tooltip": "why.title = noModelSentence()",
         "Production Design": '"Keys are off on this server"',
         "Band stage chip": 'why.textContent = "No model connected"',
-        "Settings page branch": "|| engSupp",
-        "A credential row": "KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION",
-        "Engine test badge": "NO KEY HERE — LAST TEST",
+        "Settings, the two models": '"Key saved, but off in this session"',
+        "Settings, an account": 'off: ["Off in this session"',
         "Scene card on a breakdown": 'words("No model connected"',
         "Screenplay page": 's.keys_off ? "Keys are off on this server"',
     }
@@ -363,12 +321,12 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
             self.assertIsNotNone(needle, f"undocumented row: {name}")
             self.assertIn(needle, JS + "".join(
                 (ROOT / "app/static" / f).read_text(encoding="utf-8")
-                for f in ("breakdown.js", "production_design.js", "screenplay.js")), name)
+                for f in ("breakdown.js", "production_design.js", "screenplay.js", "models.js")), name)
 
     def test_no_surface_is_missing_from_the_table(self):
         """The other direction: a new reader of the guard that nobody
         listed is exactly how this went wrong."""
-        self.assertEqual(len(self.table()), 9)
+        self.assertEqual(len(self.table()), 8)
 
     def test_the_one_command_it_tells_you_to_run_returns_the_field(self):
         self.assertIn("keys_suppressed", self.CLAUDE)

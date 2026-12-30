@@ -166,9 +166,7 @@ def start(spec_id: str) -> dict:
     """Make one in the background. Asked again while one is being made, it
     changes nothing, so two tabs cannot pay twice."""
     _spec(spec_id)
-    engine = generate.image_engine()
-    if not engine:
-        raise generate.GenerationError("No model connected")
+    engine = generate.need_image_engine()
     key, mine = _key(spec_id), object()
     with _lock:
         if key in _running:

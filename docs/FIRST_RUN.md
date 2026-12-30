@@ -82,7 +82,7 @@ has no screenplay". Five steps:
 
 | # | Surface | Says | Moves on when |
 |---|---|---|---|
-| 1 | Spotlight — Settings → `Connect OpenRouter` | What the studio does, and that none of it can start until a model is connected | **A model is connected** (`capability.any_credential`) — skipped entirely if one already is |
+| 1 | Spotlight — Settings, the whole page left usable | What the studio does, and that none of it can start until a model is connected | **A model is connected** (`capability.any_credential`) — skipped entirely if one already is |
 | 2 | Spotlight — the band | Five stages, in order; a stage stays empty until the one before it feeds it | Next |
 | 3 | Spotlight — the Screenplay page's file box | Upload the draft. The box stays **clickable through the cutout** | The user actually uploads (`POST /api/screenplay`) |
 | 4 | Centred modal | What stages 02–05 do, and that the line under each stage says what is left there | Done |
@@ -102,17 +102,17 @@ there. It runs **once per install**, not once per production.
 
 ## Step 3 — credentials
 
-Settings → **Models** has two lives, and which one a user sees is
-decided by whether any credential exists:
+Settings → **Models** opens on **Connect a model to start** while no account
+is connected: OpenRouter first, which signs in with one click and covers text
+and images, then every other account. Connecting one gives a model to each job
+it can do, and the window says which. A sign-in that didn't finish says so and
+saves nothing.
 
-- **No credential** — the page is a *setup form*: one recommended path
-  (connect OpenRouter with one click, nothing to paste), a plain statement
-  of what the models are for, and the chain it will walk you through. A
-  dropdown is never an error message.
-- **A credential exists** — the same page is a control panel.
+Once an account is connected the page shows the two models in use and the
+accounts. A key saved but hidden by a development session is not a missing one:
+the page says it is off, never "Connect".
 
-The header's **engine dots** state the same fact from anywhere in the app:
-filled green (key saved here), blue (environment variable), hollow (none).
+The header's two lights state the same fact from anywhere in the app.
 
 ## Step 4 — upload, and the pipeline takes over
 

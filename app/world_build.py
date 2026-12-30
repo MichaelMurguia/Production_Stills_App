@@ -405,8 +405,7 @@ def _credit_gate(run: _Run) -> None:
 def _render_many(run: _Run, key: str, names: list, fn) -> str:
     if not names:
         return "nothing to render"
-    if not generate.image_engine():
-        raise RuntimeError("no image model connected")
+    generate.need_image_engine()
     _render_gate(run)
     _credit_gate(run)
     done, failed = 0, []
@@ -518,8 +517,7 @@ def _step_examples(run: _Run) -> str:
     the moment are cast and have a likeness to carry."""
     if not bible.load_text().strip():
         return "waits for the Bible"
-    if not generate.image_engine():
-        raise RuntimeError("no image model connected")
+    generate.need_image_engine()
     run.guard()
     wizard.suggest_anchors(generate.narrative_default())   # cached per draft
     due = anchor_plates.due()
