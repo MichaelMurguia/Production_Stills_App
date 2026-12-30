@@ -1143,6 +1143,7 @@ def list_specs() -> list[dict]:
             "status": spec.get("status", "DRAFT"),
             "revision": spec.get("revision", 1),
             "panel_count": len(spec.get("panels", [])),
+            "evidence_count": len(spec.get("evidence_ledger") or []),
             "locked": sid in locks,
         })
     return out

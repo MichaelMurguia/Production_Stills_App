@@ -2053,13 +2053,10 @@ async function renderScreenplay() {
     $("#dash-screenplay").innerHTML = `<p class="mini mono">NO SCREENPLAY YET</p>`;
   }
 
-  // Downstream counts: everything hanging off this file. Cited evidence rows
-  // are summed from the sheets themselves (a handful of small fetches).
+  // Downstream counts: everything hanging off this file. The list
+  // carries each breakdown's row count, so none has to be opened here.
   const specMetas = state.specs || [];
-  const fullSpecs = await Promise.all(specMetas.map(s =>
-    api(`/api/specs/${s.specification_id}`).catch(() => null)));
-  const citedRows = fullSpecs.filter(Boolean).reduce((n, r) =>
-    n + ((r.spec.evidence_ledger || []).length), 0);
+  const citedRows = specMetas.reduce((n, s) => n + (s.evidence_count || 0), 0);
   const langs = (analysis.design_worlds || []).length;
   $("#scr-downstream").innerHTML = sp ? `
     <div class="fact-head">DOWNSTREAM OF THIS FILE</div>

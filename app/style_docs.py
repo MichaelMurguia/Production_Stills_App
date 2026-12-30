@@ -32,6 +32,8 @@ asking a model to imitate a named work. One rule, three libraries.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import re
 
 from . import paths
@@ -44,6 +46,31 @@ LIBRARIES = {
     "texture": ("WORLD_TEXTURE_STYLES.md", "tex-", "world texture"),
     "rendering": ("RENDERING_STYLES.md", "rend-", "rendering style"),
 }
+
+
+def _until_edited(*docs):
+    """Read again only when one of its documents has changed on disk.
+    Opening one breakdown asked for the same three files 900 times. Callers
+    get their own copy, so none can change what the next one is given."""
+    def wrap(fn):
+        kept: dict = {}
+
+        @functools.wraps(fn)
+        def read(*args):
+            stamp = []
+            for d in docs:
+                p = d(*args)
+                try:
+                    st = p.stat()
+                    stamp.append((str(p), st.st_mtime_ns, st.st_size))
+                except OSError:
+                    stamp.append((str(p), 0, 0))
+            had = kept.get(args)
+            if had is None or had[0] != stamp:
+                had = kept[args] = (stamp, fn(*args))
+            return copy.deepcopy(had[1])
+        return read
+    return wrap
 
 
 def doc_path(lib: str):
@@ -208,6 +235,7 @@ def _recipe_ids(text: str) -> list[str]:
     return out
 
 
+@_until_edited(lambda lib: doc_path(lib), lambda *_: camera_doc_path())
 def styles(lib: str) -> list[dict]:
     """Every style the named document defines, in its own order.
 
@@ -311,6 +339,7 @@ def _plain(cell: str) -> str:
     return re.sub(r"[`*]", "", str(cell or "")).strip()
 
 
+@_until_edited(lambda: camera_doc_path())
 def camera_recipes() -> list[dict]:
     """The base framings, in the document's order.
 
@@ -339,6 +368,7 @@ def camera_recipes() -> list[dict]:
     return out
 
 
+@_until_edited(lambda: camera_doc_path())
 def camera_settings() -> dict[str, dict]:
     """What each framing sets the five camera controls to, by framing ID,
     with the shot sizes it can hold and the words that call for it."""
@@ -362,6 +392,7 @@ def camera_recipe(key: str) -> dict | None:
     return next((r for r in camera_recipes() if r["key"] == key), None)
 
 
+@_until_edited(lambda: camera_doc_path())
 def modifier_axes() -> list[dict]:
     """The thirteen axes, each with its settings.
 

@@ -731,6 +731,11 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
 /* MOCK_PARITY D5: the active marker is a 2px --accent BOTTOM border on a
    --bg tab — the left-edge accent belongs to list rows, never tabs. */
 .subnav button.active { color: var(--ink); background: var(--bg); border-bottom-color: var(--accent); font-weight: 600; }
+/* On a phone the bar scrolls inside itself, like the band. */
+@media (max-width: 760px) {
+  .subnav { overflow-x: auto; }
+  .subnav button { flex: none; white-space: nowrap; }
+}
 /* C9 — the productions pointer rides the right end of the subnav bar */
 
 /* ============================================================== doc panels */
