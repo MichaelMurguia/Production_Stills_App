@@ -18,7 +18,7 @@ const persistRoomSel = () => uiSet("roomSel", { ...uiGet("roomSel", {}), ...boar
 
 const takesUnderway = {};      // "<breakdown>/<panel>" → its jobs, { id, ctrl, slow }
 const takeTrouble = {};        // same key → { title, text, raw, open, again, verb, model, panel }
-let _job = 0;                  // a job's id stands in for its take in the strip
+const knownJobs = new Set();   // jobs this page started or picked up
 const landedTakes = new Set(); // takes a job has already claimed
 const sugOff = new Set();      // "<note>:<change>" the user unticked
 const oncePrompt = {};         // same key → prompt text for the next take only
@@ -42,7 +42,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const roomPick = () => boardRoomSel[panelRoom.id];
 const panelNow = () => panelRoom.spec.panels.find(p => p.id === roomPick().panel) || null;
 const takesOf = pid => panelRoom.takes.filter(c => c.panel_id === pid);   // oldest first
-const approvedOf = pid => takesOf(pid).find(c => c.status === "APPROVED") || null;
+// The newest, as the board does.
+const approvedOf = pid => takesOf(pid).findLast(c => c.status === "APPROVED") || null;
 const heldPanel = pid => (panelRoom.spec.revision_scope?.carried || []).includes(pid);
 const takeNo = c => takesOf(c.panel_id).findIndex(x => x.candidate_id === c.candidate_id) + 1;
 const jobsOf = pid => takesUnderway[takeKey(pid)] || [];
@@ -107,7 +108,8 @@ function takeSettings(p) {
     || usable[0] || failed[0] || "";
   const shapes = (s.aspects || ASPECT_FALLBACK).map(a =>
     ({ ...a, can: !a.engines?.length || a.engines.includes(model) }));
-  const want = uiGet("takeShape", {})[takeKey(p.id)] || takesOf(p.id).at(-1)?.aspect_ratio
+  // An OpenRouter model picks the shape itself, so that one was not chosen.
+  const want = uiGet("takeShape", {})[takeKey(p.id)] || takesOf(p.id).findLast(c => !String(c.provider).startsWith("or:"))?.aspect_ratio
     || gen.aspect || "16:9";
   let shape = shapes.find(a => a.id === want) || shapes.find(a => a.id === "16:9") || shapes[0];
   if (shape && !shape.can) {
@@ -193,9 +195,12 @@ function picturesOf(p, g) {
   const saved = uiGet(picksKey(p), {})[g.name], left = g.ids.filter(id => saved?.includes(id));
   if (left.length || (Array.isArray(saved) && !saved.length)) return left;
   const last = takesOf(p.id).at(-1), rode = new Set((last?.references || []).map(r => r.id));
+  // Chosen in another browser: the panel remembers which.
+  const kept = g.ids.filter(id => p.ref_ids?.includes(id));
+  if (kept.length && !g.ids.some(id => rode.has(id))) return kept;
   if (g.ids.some(id => rode.has(id)))
     // A picture added since that take is one the user means to see used.
-    return g.ids.filter(id => rode.has(id)
+    return g.ids.filter(id => (kept.length ? kept.includes(id) : rode.has(id))
       || String(panelRoom.refs.find(r => r.id === id)?.added_at || "") > String(last.created_at || ""));
   return g.ids;
 }
@@ -295,13 +300,15 @@ const refreshPanels = specId =>
 
 async function loadRoom(specId, list = panelRoom?.list) {
   const turn = ++_boardTurn, enc = encodeURIComponent(specId);
+  // Before the takes: one that lands in between is then in one of the two.
+  const said = api(`/api/specs/${enc}/carried-feedback`).catch(() => ({ items: [] }));
   let got;
   try {
     got = await Promise.all([
       api(`/api/specs/${enc}`), api("/api/references"),
-      api(`/api/specs/${enc}/candidates?scope=base`), api("/api/settings"),
+      said.then(() => api(`/api/specs/${enc}/candidates?scope=base`)), api("/api/settings"),
       api(`/api/specs/${enc}/slot-map`).catch(() => null),
-      api(`/api/specs/${enc}/carried-feedback`).catch(() => ({ items: [] })),
+      said,
       api(`/api/specs/${enc}/locations`).catch(() => ({ locations: [], panels: {} })),
       loadCinemaStyles(), loadCameraRecipes()]);
   } catch (err) {
@@ -337,6 +344,7 @@ async function loadRoom(specId, list = panelRoom?.list) {
   if (fresh) markPanel(specId, DERIVED[pick.panel] ? "" : pick.panel);
   drawRoom();
   if (fresh) showInList();
+  pickUp(specId, notes.making || []);
 }
 
 /* Draw over what is there without losing the reader's place: scroll, focus,
@@ -439,9 +447,9 @@ function panelHtml(p) {
         <img src="${takeUrl(c, "md")}" alt="${esc(p.title || p.id)}"></button>
        <div class="pp-u"><span class="pp-s b ${chip[0]}">${chip[1]}</span>
         ${own ? `<span class="pp-dim">Take ${takeNo(c)} of ${all.length}</span>` : ""}
-        <span class="pp-sp"></span>${own ? jobsOf(p.id).some(j => j.of === own.candidate_id) ? `<span class="pp-dim">Being edited</span>` : textBtn("replace", "Replace") : ""}${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
+        <span class="pp-sp"></span>${own ? usedBy(own) ? `<span class="pp-dim">${usedBy(own)}</span>` : textBtn("replace", "Replace") : ""}${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
         ${own && moreOpen ? moreHtml(c) : ""}</div>
-       ${own ? askedHtml(c) : ""}`
+       ${own ? askedHtml(c) : ""}${(c.warnings || []).map(w => `<div class="pp-tip"><p>${esc(w)}</p></div>`).join("")}`
     : `<div class="pp-pic pp-none${wait ? " busy" : ""}" data-keep="stage"><div>${wait ? `<div class="pp-ring"></div>` : ""}<b>${
         wait ? `Rendering take ${jobNo(p.id, wait)}` : "No take yet"}</b><br><span>${
         wait ? (wait.slow ? "Taking longer than usual" : "Usually 30 to 120 seconds")
@@ -480,10 +488,14 @@ const smallHtml = pid => {
   return `<div class="pp-tip"><b class="pp-amber">Too small for the board</b>${s.candidate_width && s.slot_width
     ? `<p>It is ${s.candidate_width} × ${s.candidate_height}. The board needs ${s.slot_width} × ${s.slot_height}.</p>` : ""}</div>`;
 };
+// One take at a time. An edit can start beside another.
+const waitsFor = (pid, bad) => !bad.edit && jobsOf(pid).length > 0;
+const ONE_COMING = "One is on its way";
 const failHtml = bad => `<div class="pp-fail" role="alert"><div class="pp-hr"><p class="pp-q">${esc(bad.title)}</p>${
     textBtn("dismiss", "Dismiss")}</div><p>${esc(bad.text)}</p>
   ${bad.raw && bad.open ? `<p class="pp-dim">${esc(bad.raw)}</p>` : ""}
-  <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again") : ""}${bad.panel ? textBtn("panel", "Prepare this panel") : ""}${
+  <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again", waitsFor(roomPick().panel, bad) ? "disabled" : "")
+    + (waitsFor(roomPick().panel, bad) ? `<span class="pp-dim">${ONE_COMING}</span>` : "") : ""}${bad.panel ? textBtn("panel", "Prepare this panel") : ""}${
     bad.model ? textBtn("settings", "Change the model") : ""}${
     bad.raw ? textBtn("said", bad.open ? "Hide what it said" : "What it said") : ""}</div></div>`;
 
@@ -540,17 +552,22 @@ function askedHtml(c) {
   return `<p class="pp-asked" title="${esc(c.asked_for)}"><b>${says}</b> ${esc(c.asked_for)}</p>`;
 }
 
+// What another take is being made from this one for, or "".
+const usedBy = c => {
+  const j = jobsOf(c.panel_id).find(x => x.of === c.candidate_id);
+  return !j ? "" : j.full ? "Full-size version on its way" : "Being edited";
+};
+const canGo = pid => takesOf(pid).filter(c => c.status === "REJECTED" && !usedBy(c));
 function moreHtml(c) {
-  const ok = c.status === "APPROVED", off = ok ? "" : "disabled";
-  const rejected = takesOf(c.panel_id).filter(x => x.status === "REJECTED").length;
+  const ok = c.status === "APPROVED", off = ok ? "" : "disabled", under = jobsOf(c.panel_id).length > 0, busy = usedBy(c);
   const item = (act, label, extra = "") => `<button type="button" data-act="${act}" data-k="${act}" ${extra}>${label}</button>`;
-  return `<div class="pp-menu" data-menu>${item("bigger", "Make a full-size version")}
+  return `<div class="pp-menu" data-menu>${item("bigger", "Make a full-size version", under ? "disabled" : "")}${under ? `<p>${ONE_COMING}</p>` : ""}
     ${ok ? "" : `<p>Approve this take first to use these</p>`}
     ${item("to-ref", "Save as a reference", off)}${item("crop", "Crop part of it as a reference", off)}
     ${item("light", "Try other lighting", off)}
     ${c.has_previous && !ok ? item("previous", "Previous picture") : ""}
-    ${c.status === "REJECTED" ? item("delete", "Delete this take", `class="pp-del"`) : ""}
-    ${rejected ? item("purge", "Delete all rejected takes", `class="pp-del"`) : ""}</div>`;
+    ${c.status === "REJECTED" ? item("delete", "Delete this take", `class="pp-del" ${busy ? "disabled" : ""}`) + (busy ? `<p>${busy}</p>` : "") : ""}
+    ${canGo(c.panel_id).length ? item("purge", "Delete all rejected takes", `class="pp-del"`) : ""}</div>`;
 }
 
 /* ---- your notes, and what the AI suggests from one ---- */
@@ -629,7 +646,7 @@ function actionHtml(p, c) {
   const canAsk = state === "rev" || state === "out", small = narrowPage.matches;
   const asking = canAsk && (!small || askOpen), line = none ? null : settingsLine(p);
   const off = none || under || over ? "disabled" : "";
-  const why = under ? "One is on its way" : over ? "Too many pictures" : "Makes a new one";
+  const why = under ? ONE_COMING : over ? "Too many pictures" : "Makes a new one";
   const way = (act, main, a, b, extra = "") => `<button type="button" class="pp-b pp-way${main ? " main" : ""}"
     data-act="${act}" data-k="${act}" ${extra}><b>${a}</b><span>${b}</span></button>`;
   const two = act => `<div class="pp-two even">${way("fix", false, "Edit this take", "Keeps this picture")}${
@@ -641,7 +658,7 @@ function actionHtml(p, c) {
         : n > 1 ? "Look at your other takes or another panel while you wait." : "You can work on another panel while you wait."}</p>
       ${wait.slow ? `<button type="button" class="pp-b" data-act="stop" data-k="stop">Stop waiting</button>` : ""}`,
     ok: () => `<p class="pp-q">Take ${takeNo(c)} is the shot</p>${tiny ? `${small ? "" : smallHtml(p.id)}${
-        bigBtn("bigger", "Make a full-size version", under ? "disabled" : "")}` : ""}${
+        bigBtn("bigger", "Make a full-size version", under ? "disabled" : "")}${under ? `<p>${ONE_COMING}</p>` : ""}` : ""}${
       next ? `<button type="button" class="pp-b big pp-wrap${tiny ? "" : " main"}" data-act="next" data-k="next">Next: ${esc(next.title || next.id)}</button>`
         : tiny ? "" : `<p>Every panel in this scene is approved.</p>${bigBtn("boards", "Go to Boards")}`}
       <div class="pp-hr">${textBtn("withdraw", "Withdraw approval")}${textBtn("fix", "Edit this take")}</div>`,
@@ -761,21 +778,22 @@ function troubleFrom(err, { engine = "", n = 0, edit = false }) {
 /* Everything that ends in a new picture goes through here. One new take at a
    time for each panel, though another take can be edited meanwhile. It carries on whatever the user moves to: when it is done
    it is shown only to someone still looking at its place in the strip. */
-async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null, said = null, of = "" } = {}) {
+async function makeTake(pid, send, { again = null, verb = "", engine = "", edit = false, match, landed = null, kept = null, said = null, of = "", full = false, back = "" } = {}) {
   const specId = panelRoom.id, key = `${specId}/${pid}`;
-  if (takesUnderway[key] && !edit) return null;
+  if (takesUnderway[key] && !edit && !back) return null;
   const before = new Set(panelRoom.takes.map(c => c.candidate_id));
-  const pick = boardRoomSel[specId], staged = pick.staged ??= {}, was = staged[pid];
+  const pick = boardRoomSel[specId], staged = pick.staged ??= {}, was = back ? "" : staged[pid];
   const p = panelRoom.spec.panels.find(x => x.id === pid), n = takesOf(pid).length + 1 + jobsOf(pid).length;
   const name = DERIVED[pid] || `Take ${n} of ${p?.title || pid}`;
-  const ctrl = new AbortController(), mine = { id: `new-${++_job}`, ctrl, slow: false, said, engine, of, sent: null };
-  const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  // The id stands in for its take in the strip, and is the same after a reload.
+  const token = back || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const ctrl = new AbortController(), mine = { id: `new-${token}`, ctrl, slow: false, said, engine, of, full, sent: null };
+  knownJobs.add(token);
   (takesUnderway[key] ??= []).push(mine);
   const slow = () => { if (!mine.slow) { mine.slow = true; drawRoom(); } };
   const clock = setTimeout(slow, 200000);
   delete takeTrouble[key];
-  staged[pid] = mine.id;
-  moreOpen = askOpen = false;
+  if (!back) { staged[pid] = mine.id; persistRoomSel(); moreOpen = askOpen = false; }
   drawRoom();
   if (said != null) hearBack(mine, key, token);
   let take = null, bad = null;
@@ -786,7 +804,7 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
       if (err instanceof TypeError || (err.gateway && err.status >= 500)) {
         slow();
         take = await pollForNewTake(specId, pid, before, { signal: ctrl.signal, match });
-      } else bad = { ...troubleFrom(err, { engine, n, edit }), verb };
+      } else bad = { ...troubleFrom(err, { engine, n, edit }), verb, edit };
     }
   }
   clearTimeout(clock);
@@ -813,6 +831,34 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   await refreshPanels(specId);
   await refreshTakes(specId);
   return take;
+}
+
+/* Takes the server is still making that this page did not start: it was
+   reloaded, or opened in another tab. They wait like any other. */
+function pickUp(specId, making) {
+  for (const m of making) {
+    if (knownJobs.has(m.job)) continue;
+    const match = c => m.kind === "edit" ? c.repaired_from === m.of : m.kind === "full" ? c.rerendered_from === m.of
+      : !c.repaired_from && !c.rerendered_from;
+    makeTake(m.panel, signal => untilMade(specId, m, match, signal), { back: m.job, match, engine: m.engine,
+      said: m.asked, of: m.of, edit: m.kind === "edit", full: m.kind === "full" });
+  }
+}
+async function untilMade(specId, m, match, signal) {
+  const at = `/api/specs/${encodeURIComponent(specId)}`;
+  let over = false;
+  while (!signal.aborted) {
+    await new Promise(r => setTimeout(r, 5000));
+    try {
+      over = !(await api(`${at}/carried-feedback`)).making.some(x => x.job === m.job);
+      if (!over) continue;
+      const made = (await api(`${at}/candidates`)).findLast(c => c.panel_id === m.panel
+        && c.created_at >= m.started && !landedTakes.has(c.candidate_id) && match(c));
+      if (made) return made;
+    } catch { continue; /* it may come back */ }
+    throw new Error("This page was opened after it started, so the reason is not known.");
+  }
+  return null;
 }
 
 // Ask what was really sent, until the server has sent it.
@@ -913,6 +959,8 @@ async function act(work, after = null) {
   catch (err) { toast(err.message, true); }
   finally { acting = false; }
 }
+// Paint belongs to the picture it was put on. The words stay.
+const unpaint = c => { if (editDrafts[c.candidate_id]) editDrafts[c.candidate_id].paint = null; };
 const setStatus = (c, status) => api(takePath(c, "status"), { method: "POST",
   json: status === "REJECTED" ? { status, reason: "" } : { status } });
 const deleteTake = c => api(takePath(c), { method: "DELETE" });
@@ -993,12 +1041,12 @@ const roomActs = {
     showTake(c.spec_id, c.panel_id, c.candidate_id);
     toast("Uploading your picture");
     act(() => api(`${takePath(c, "replace")}${ok ? "?withdraw=true" : ""}`, { method: "POST", body }),
-      () => { toast(`Take ${n} is now your picture. The old one is under More, Previous picture.`); updateBand(); });
+      () => { unpaint(c); toast(`Take ${n} is now your picture. The old one is under More, Previous picture.`); updateBand(); });
   },
   previous: () => {
     const c = shownTake(roomPick().panel);
     moreOpen = false; drawRoom();
-    act(() => api(takePath(c, "previous-picture"), { method: "POST" }));
+    act(() => api(takePath(c, "previous-picture"), { method: "POST" }), () => unpaint(c));
   },
 
   bigger: () => { moreOpen = false; drawRoom(); openFullSize(); },
@@ -1014,7 +1062,7 @@ const roomActs = {
   },
   // This panel's only. Every other panel's takes stay.
   purge: async () => {
-    const pid = roomPick().panel, gone = takesOf(pid).filter(c => c.status === "REJECTED");
+    const pid = roomPick().panel, gone = canGo(pid);
     moreOpen = false; drawRoom();
     if (!(await askSure({ title: `Delete ${plural(gone.length, "rejected take")}?`,
       text: "The pictures can’t be recovered. Your notes about them are kept." }))) return;
@@ -1050,7 +1098,7 @@ const roomActs = {
     const id = roomPick().panel, url = `/api/specs/${encodeURIComponent(panelRoom.id)}/derive/${id.toLowerCase()}`;
     const engine = id === "MATERIALS" ? takeSettings({ id }).model : "";
     const old = takesOf(id).filter(c => c.status === "CANDIDATE");
-    makeTake(id, signal => api(url, { method: "POST", signal, ...(engine ? { json: { provider: engine } } : {}) }), {
+    makeTake(id, (signal, job) => api(url, { method: "POST", signal, ...(engine ? { json: { provider: engine, job } } : {}) }), {
       engine, again: () => roomActs.derive(),
       // The new one takes its place once there is one. An approved one keeps
       // its place on the board until the new one is approved.
@@ -1157,8 +1205,8 @@ function openFullSize() {
     $("[data-x=go]", box).onclick = () => {
       const json = { image_size: $("[data-x=size]", box).value, provider: $("[data-x=model]", box).value };
       close();
-      makeTake(pid, signal => api(takePath(c, "rerender"), { method: "POST", signal, json }), {
-        engine: json.provider, match: x => x.rerendered_from === c.candidate_id,
+      makeTake(pid, (signal, job) => api(takePath(c, "rerender"), { method: "POST", signal, json: { ...json, job } }), {
+        engine: json.provider, of: c.candidate_id, full: true, match: x => x.rerendered_from === c.candidate_id,
         again: () => { showTake(c.spec_id, pid, c.candidate_id); drawRoom(); openFullSize(); } });
     };
   } });
@@ -1389,7 +1437,8 @@ function openTakeSettings() {
       ${blind ? `<div class="pp-tip"><b class="pp-amber">This model can’t use references</b><p>It only follows words, so characters and objects may not match.${
           others.length ? ` Choose ${esc(others.join(" or "))} to use them.` : ""}</p></div>`
         : g ? `${over ? `<p class="pp-amber">${count}</p>` : ""}${picturesHtml(g)}`
-        : `<p class="pp-dim">The new take will match what is selected. Your production’s look is always included.</p>${groupsHtml()}`}</div>`;
+        : `<p class="pp-dim">The new take will match what is selected. Your production’s look is always included.</p>${
+          m?.location_note ? `<p class="pp-dim">${esc(m.location_note)}</p>` : ""}${groupsHtml()}`}</div>`;
   };
 
   const SAYS = { auto: "Written automatically from this panel.", once: "Edited for the next take only.",
@@ -1438,7 +1487,8 @@ function openTakeSettings() {
       <div class="pp-3">${pick("model", "Model", modelOptions(s.model))}
         ${pick("size", "Size", [["1K", "1K, quick draft"], ["2K", "2K, for review"], ["4K", "4K, final"]].map(([v, t]) => opt(v, t, v === s.size)).join(""))}
         ${pick("shape", "Shape", s.shapes.filter(a => a.can || a.id === s.shape).map(a => opt(a.id, a.label || a.id, a.id === s.shape)).join(""))}</div>
-      ${s.model === "openai-chat" ? `<p class="pp-dim">${esc(shortModel(s.model))} makes pictures up to about 1.5K, whatever the size says.</p>` : ""}
+      ${s.model === "openai-chat" ? `<p class="pp-dim">${esc(shortModel(s.model))} makes pictures up to about 1.5K, whatever the size says.</p>`
+        : s.model.startsWith("or:") ? `<p class="pp-dim">${esc(shortModel(s.model))} chooses the size and shape itself, whatever is set here.</p>` : ""}
       ${none ? `<div class="pp-tip"><b class="pp-amber">${esc(none.title)}</b><p>${esc(none.text)}</p><button type="button" class="pp-b" data-x="connect" data-k="connect">${none.act}</button></div>` : ""}
       ${refsHtml(blind)}
       <div class="pp-pal">${pick("pal", "Color palette", [opt("", "Automatic", !pal), ...palettes().map(x => opt(x.name, x.name, x.name === pal)),
@@ -1502,12 +1552,12 @@ function openTakeSettings() {
         savePrompt("");
     },
     rewrite: () => ask("rewrite", async () => {
-      const r = await api(`${base}/draft-prose`, { method: "POST", json: { ref_ids: refsFor(p) } });
+      const r = await api(`${base}/draft-prose`, { method: "POST", json: { ref_ids: refsFor(p), render_prompt: oncePrompt[key] || "" } });
       setText(r.prose);
     }),
     check: () => ask("check", async () => {
       pr.check = await api(`${base}/composition-check`, { method: "POST",
-        json: { ref_ids: refsFor(p), provider: takeSettings(p).model === "mock" ? "mock" : "" } });
+        json: { ref_ids: refsFor(p), render_prompt: oncePrompt[key] || "", provider: takeSettings(p).model === "mock" ? "mock" : "" } });
     }),
     "use-cam": () => ask("Saving", async () => {
       await api(`${base}/camera`, { method: "POST", json: { ...Object.fromEntries(

@@ -533,6 +533,11 @@ def _px_dims(image_size: str, aspect_ratio: str) -> tuple[int, int]:
     return (width // 8) * 8, (height // 8) * 8
 
 
+class FewerSent(str):
+    """What to tell the user when fewer pictures went than were attached."""
+    refs_sent = 1
+
+
 def fal_generate(key: str, rec: dict, prompt: str, ref_paths: list,
                  image_size: str, aspect_ratio: str, out_path,
                  http=None, sleep=None) -> str:
@@ -548,7 +553,7 @@ def fal_generate(key: str, rec: dict, prompt: str, ref_paths: list,
             mime = "image/png" if str(p).lower().endswith(".png") else "image/jpeg"
             uris.append(f"data:{mime};base64,{b64.b64encode(p.read_bytes()).decode()}")
         payload["image_urls"] = uris
-    eid = rec["provider_model_id"]
+    eid, note = rec["provider_model_id"], ""
     try:
         job = http(f"{FAL_QUEUE}/{eid}", method="POST",
                    headers=_fal_headers(key), body=payload, timeout=120)
@@ -558,6 +563,9 @@ def fal_generate(key: str, rec: dict, prompt: str, ref_paths: list,
             payload["image_url"] = payload.pop("image_urls")[0]
             job = http(f"{FAL_QUEUE}/{eid}", method="POST",
                        headers=_fal_headers(key), body=payload, timeout=120)
+            if len(ref_paths) > 1:
+                note = FewerSent("This model takes one picture, so only the first "
+                                 f"of {len(ref_paths)} was sent.")
         else:
             raise
     status_url = job.get("status_url") or f"{FAL_QUEUE}/{eid}/requests/{job.get('request_id')}/status"
@@ -584,7 +592,7 @@ def fal_generate(key: str, rec: dict, prompt: str, ref_paths: list,
         out_path.write_bytes(_http_bytes(url))
     else:
         raise ConnectorError(f"{rec['label']}: no image in the queue result.")
-    return ""
+    return note
 
 
 # --------------------------------------------------------------- sync core

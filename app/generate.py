@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
+import inspect
 import io
 import json
 import os
@@ -730,17 +732,18 @@ def _client(timeout_ms: int = 300_000, key: str = ""):
     return genai.Client(api_key=key, http_options={"timeout": timeout_ms})
 
 
-def _openai_client(timeout_s: float = 300.0, key: str = ""):
+def _openai_client(timeout_s: float = 300.0, key: str = "", retries: int = 2):
     """`key` lets a caller verify a credential WITHOUT storing it first —
     the Test button's whole job (user 2026-08-20). Everything else passes
-    nothing and reads the studio's own."""
+    nothing and reads the studio's own. Whatever makes a picture passes
+    retries=0: a slow one asked for again by itself is paid for again."""
     import os
     from openai import OpenAI
     key = (key or "").strip() or openai_key()
     if not key:
         raise GenerationError(
             "No OpenAI API key configured. Add it under Settings on the Dashboard.")
-    return OpenAI(api_key=key, timeout=timeout_s)
+    return OpenAI(api_key=key, timeout=timeout_s, max_retries=retries)
 
 
 NOT_A_KEY = "That is not a valid key."
@@ -1289,6 +1292,50 @@ def saved_prompt_now(spec: dict, panel: dict) -> tuple[str, str]:
         str(spec.get("specification_id", "")), panel.get("id", ""))), note
 
 
+def refresh_references(text: str, refs: list[dict]) -> str:
+    """What each attached picture is, for the pictures going with this take.
+    An edited prompt named the ones it was written with. One with no place of
+    ours for the block is left as written."""
+    lines, block = text.splitlines(), _reference_block(refs)
+    a = next((i for i, x in enumerate(lines) if x.startswith(_ROLES_HEAD)), None)
+    if a is None:
+        a = b = next((i for i, x in enumerate(lines)
+                      if x.strip() == "FINAL INSTRUCTION"), None)
+        if a is None or not block:
+            return text
+    else:
+        b = a
+        while b < len(lines) and lines[b].strip():
+            b += 1
+        b = min(b + 1, len(lines))
+    lines[a:b] = block + [""] if block else []
+    return "\n".join(lines)
+
+
+def prompt_to_send(spec: dict, panel: dict, refs: list[dict],
+                   render_prompt: str = "", note: str = "") -> tuple[str, str]:
+    """The edited prompt a render sends, and what was brought up to date in
+    it. Empty when the panel's own words are compiled instead."""
+    # A prompt saved onto the panel is the panel's prompt: it rides EVERY
+    # take, not just the one made from the editor (user 2026-08-16). A
+    # per-call override still wins — that is the one-take test path, and a
+    # test has to be able to try something other than what is saved.
+    asked = (render_prompt or "").strip()
+    override = asked or str(panel.get("prompt_override", "")).strip()
+    # A per-call prompt is the one-take test path and renders as written,
+    # but for which pictures are attached. A SAVED prompt is the panel's
+    # words plus a frozen copy of the production's art direction, and only
+    # the frozen copy is refreshed.
+    ad_note = ""
+    if override and not asked:
+        override, ad_note = saved_prompt_now(spec, panel)
+    elif asked and note:
+        # The note came with this very render, so it has to reach it.
+        override = refresh_notes(asked, rejection_feedback(
+            str(spec.get("specification_id", "")), panel.get("id", "")))
+    return refresh_references(override, refs), ad_note
+
+
 def refresh_location(text: str, spec: dict, panel: dict) -> str:
     """The location as it is now, in a prompt the user saved before it was
     set up or changed. A prompt with no SETTING of ours has no place for it
@@ -1831,10 +1878,7 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
     # (the corrections themselves lead the prompt; nothing repeats here)
 
     if refs:
-        lines += ["", "APPROVED REFERENCE ROLES",
-                  "Each attached reference image controls ONLY its assigned scope. "
-                  "Match its subject closely within that scope; it controls nothing else."]
-        lines += _reference_role_lines(refs)
+        lines += [""] + _reference_block(refs)
     # Board-medium enforcement (user-hit 2026-08-06, bake-off — same guard
     # here so real panels can't drift photo-real past the board anchor).
     if any(store.role_head(r.get("role", "")) == "BOARD_RENDERING_STYLE" for r in refs):
@@ -1853,6 +1897,16 @@ def compile_panel_prompt(spec: dict, panel: dict, refs: list[dict]) -> str:
     if feedback:
         lines += _notes_tail(feedback)
     return "\n".join(lines)
+
+
+_ROLES_HEAD = "APPROVED REFERENCE ROLES"
+
+
+def _reference_block(refs: list[dict]) -> list[str]:
+    return [_ROLES_HEAD,
+            "Each attached reference image controls ONLY its assigned scope. "
+            "Match its subject closely within that scope; it controls nothing else.",
+            *_reference_role_lines(refs)] if refs else []
 
 
 def _reference_role_lines(refs: list[dict]) -> list[str]:
@@ -2190,8 +2244,16 @@ def resolved_attachments(spec_id: str, panel_id: str,
             "render carries none — its colour comes from the Bible's words "
             "alone."
             + (f" Palettes exist for: {', '.join(sorted(have))}." if have else ""))
+    # The location's pictures never push out another, so near the limit some
+    # stay behind. The card still says On, so this says how many go.
+    off = {str(x)[1:].strip().upper() for x in ref_ids if str(x).startswith("-")}
+    mine = ([x for x in place["pictures"][:locations.PICTURES_SENT] if x not in off]
+            if place and place["set_up"] else [])
+    fit = sum(x in {r.get("id") for r in refs} for x in mine)
     return {
         "panel_id": panel_id,
+        "location_note": "" if fit == len(mine) else
+            f"Only {fit} of {len(mine)} location pictures will be sent. There is no room for more.",
         "max": MAX_REFERENCE_IMAGES,
         "count": len(refs),
         "over": len(refs) > MAX_REFERENCE_IMAGES,
@@ -2467,7 +2529,7 @@ def _render_openai(prompt: str, ref_paths: list[Path],
                    quality: str = "high", model: str = OPENAI_MODEL) -> str:
     import base64
 
-    client = _openai_client()
+    client = _openai_client(retries=0)
     size = openai_size(image_size, aspect_ratio)
     try:
         if ref_paths:
@@ -2503,7 +2565,7 @@ def _render_custom(provider: str, prompt: str, ref_paths: list[Path],
     from openai import OpenAI
 
     eng = _custom_engine(provider)
-    client = OpenAI(api_key=eng["api_key"], base_url=eng["base_url"])
+    client = OpenAI(api_key=eng["api_key"], base_url=eng["base_url"], max_retries=0)
     size = openai_size(image_size, aspect_ratio)
     name = eng.get("label") or eng["id"]
     try:
@@ -2660,12 +2722,14 @@ def preferred_provider() -> str:
     return DEFAULT_PROVIDER
 
 
-def draft_render_prose(spec_id: str, panel_id: str, ref_ids: list[str]) -> dict:
+def draft_render_prose(spec_id: str, panel_id: str, ref_ids: list[str],
+                       render_prompt: str = "") -> dict:
     """ChatGPT-style prompt crafting as a first-class, reviewable artifact:
     rewrite the compiled spec into render prose WITHOUT generating an image,
     so the user can edit the exact text before committing a render to it."""
     spec, panel, refs = _resolve_generation_inputs(spec_id, panel_id, ref_ids)
-    compiled = compile_panel_prompt(spec, panel, refs)
+    compiled = (prompt_to_send(spec, panel, refs, render_prompt)[0]
+                or compile_panel_prompt(spec, panel, refs))
     client = _openai_client(timeout_s=120.0)
     chat_model = _chat_model()
     try:
@@ -2726,7 +2790,7 @@ def _render_openai_chat(prompt: str, ref_paths: list[Path],
     import base64
     import mimetypes
 
-    client = _openai_client()
+    client = _openai_client(retries=0)
     size = _chat_tool_size(aspect_ratio)
     chat_model = _chat_model()
 
@@ -3087,6 +3151,72 @@ def what_was_sent(job: str) -> dict:
     return _SENT.get(job) or {"prompt": ""}
 
 
+# The takes being made now, so a page that was reloaded can show them and pick
+# them up. Memory only: a restart ends the work too.
+_MAKING: dict[str, dict] = {}
+
+
+def listed(kind: str):
+    """Keep this call in the list until it ends, whichever way it ends. A take
+    it is made from is held meanwhile (reading_take)."""
+    def wrap(fn):
+        sig = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        def run(*args, **kw):
+            got = sig.bind(*args, **kw)
+            got.apply_defaults()
+            x = got.arguments
+            of, panel = x.get("cand_id", ""), x.get("panel_id", "MATERIALS")
+            if of:
+                panel = (get_candidate(x["spec_id"], of) or {}).get("panel_id", "")
+            job = x.get("job") or uuid.uuid4().hex
+            _MAKING[job] = {
+                "production": paths.ACTIVE_PROJECT, "spec_id": x["spec_id"],
+                "panel": panel, "job": job, "kind": kind, "of": of,
+                "engine": x["provider"], "started": store.utcnow(),
+                "asked": x.get("note", x.get("instruction"))}
+            try:
+                with reading_take(of):
+                    return fn(*args, **kw)
+            finally:
+                _MAKING.pop(job, None)
+        return run
+    return wrap
+
+
+def being_made(spec_id: str) -> list[dict]:
+    return [m for m in list(_MAKING.values()) if m["spec_id"] == spec_id
+            and m["production"] == paths.ACTIVE_PROJECT]
+
+
+# What Gemini 3 Pro Image makes at 1K, from its documentation. 2K and 4K are
+# exactly two and four times it.
+_GEMINI_1K = {"1:1": (1024, 1024), "2:3": (848, 1264), "3:2": (1264, 848),
+              "3:4": (896, 1200), "4:3": (1200, 896), "4:5": (928, 1152),
+              "5:4": (1152, 928), "9:16": (768, 1376), "16:9": (1376, 768),
+              "21:9": (1584, 672)}
+
+
+def _gemini_shape(w: int, h: int) -> str:
+    return min(_GEMINI_1K, key=lambda a: abs(aspect_value(a) - w / max(1, h)))
+
+
+def _edit_size(provider: str, w: int, h: int) -> tuple[str, str, int, int]:
+    """The shape and size to ask an edit for: the smallest that covers the
+    picture, or the largest the model makes. Last, its pixels."""
+    if provider == "gemini":
+        shape = _gemini_shape(w, h)
+        a, b = _GEMINI_1K[shape]
+        k = next((k for k in (1, 2, 4) if a * k >= w and b * k >= h), 4)
+        return shape, f"{k}K", a * k, b * k
+    a, b = (max(256, -(-x // 16) * 16) for x in (w, h))
+    if max(a, b) > 3840 or a * b > 8_294_400:
+        a, b = (int(x) for x in legal_openai_size(w, h).split("x"))
+    return "", f"{a}x{b}", a, b
+
+
+@listed("edit")
 def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                   instruction: str, ref_ids: list[str] | None = None,
                   provider: str = "openai", job: str = "") -> dict:
@@ -3118,7 +3248,8 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
         raise GenerationError(f"image file missing for {cand_id}")
 
     refs = []
-    for rid in (ref_ids or []):
+    # "-REF-0012" is one the user turned off.
+    for rid in (x for x in ref_ids or [] if not str(x).startswith("-")):
         r = store.get_reference(rid)
         if r is None:
             raise KeyError(f"unknown reference: {rid}")
@@ -3133,6 +3264,14 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
             raise GenerationError(
                 f"mask is {m.size[0]}x{m.size[1]} but the image is "
                 f"{s.size[0]}x{s.size[1]} — they must match")
+        # Painted all over, the result is a picture of its own.
+        whole = m.convert("RGBA").getchannel("A").getextrema()[1] < 128
+        shape, ask, most_w, most_h = _edit_size(provider, src_w, src_h)
+        if provider != "mock" and not whole and (most_w < src_w or most_h < src_h):
+            raise GenerationError(
+                f"This take is {src_w} × {src_h}, and this model makes at most "
+                f"{most_w} × {most_h}, so the painted part would be blurry. "
+                "Nothing was spent. Use another model, or edit the whole picture.")
         if provider == "gemini":
             src_im = s.convert("RGB")
             # Mask is opaque where the image stays, transparent where the
@@ -3208,14 +3347,10 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
             _im = Image.open(p)
             _im.load()  # release the handle before the long model call
             contents.append(_im)
-        cfg = {"response_modalities": ["TEXT", "IMAGE"]}
-        # Gemini's ImageConfig only accepts its own enum — a film-format
-        # source (e.g. 2.55:1 from GPT Image 2) repairs without a size hint.
-        if src.get("image_size") in IMAGE_SIZES \
-                and src.get("aspect_ratio") in GEMINI_RATIOS:
-            cfg["image_config"] = types.ImageConfig(
-                aspect_ratio=src["aspect_ratio"],
-                image_size=src["image_size"])
+        # Gemini accepts only its own shapes, and makes 1K when no size is
+        # named, so the nearest shape goes at a size that covers the source.
+        cfg = {"response_modalities": ["TEXT", "IMAGE"],
+               "image_config": types.ImageConfig(aspect_ratio=shape, image_size=ask)}
         try:
             response = _client().models.generate_content(
                 model=MODEL, contents=contents,
@@ -3237,7 +3372,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
     else:
         import base64
 
-        client = _openai_client()
+        client = _openai_client(retries=0)
         files = [src_path.open("rb")]
         files += [p.open("rb") for p in ref_paths]
         try:
@@ -3250,7 +3385,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                 image=files if len(files) > 1 else files[0],
                 mask=("mask.png", mask_png, "image/png"),
                 prompt=prompt, quality="high",
-                size=legal_openai_size(src_w, src_h))
+                size=ask)
         except Exception as e:
             raise _named_failure(provider, e) or GenerationError(
                 f"region repair failed: {e}") from e
@@ -3274,12 +3409,17 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
             Image.open(io.BytesIO(mask_png)) as m2:
         src_rgb = src_img.convert("RGB")
         patch = patch_img.convert("RGB")
-        if patch.size != src_rgb.size:
-            patch = patch.resize(src_rgb.size, Image.LANCZOS)
-        hole = m2.convert("RGBA").getchannel("A").point(
-            lambda a: 255 if a < 128 else 0)
-        hole = hole.filter(ImageFilter.GaussianBlur(6))
-        composed = Image.composite(patch, src_rgb, hole)
+        # It is paid for, so it is kept, and the take says so.
+        small = patch.width < src_w or patch.height < src_h
+        if whole:
+            composed = patch        # its own size and shape, never stretched
+        else:
+            if patch.size != src_rgb.size:
+                patch = patch.resize(src_rgb.size, Image.LANCZOS)
+            hole = m2.convert("RGBA").getchannel("A").point(
+                lambda a: 255 if a < 128 else 0)
+            hole = hole.filter(ImageFilter.GaussianBlur(6))
+            composed = Image.composite(patch, src_rgb, hole)
         composed.save(out_path)
 
     with Image.open(out_path) as im:
@@ -3300,15 +3440,18 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
         "status": "CANDIDATE",
         "provider": provider,
         "model": model_used,
-        "warnings": [],
+        "warnings": [] if not small else [
+            "This edit came back smaller than the take it was made from." if whole else
+            "The painted part came back smaller than this take, so it may look soft."],
         "image_size": src.get("image_size", "-"),
         "aspect_ratio": src.get("aspect_ratio", "-"),
         "width": width, "height": height,
         "references": [{"id": r["id"], "role": r["role"],
                         "sha256": r.get("sha256", "")} for r in refs],
         "prompt": prompt,
-        "model_notes": (f"region repair of {cand_id} — outside-mask pixels "
-                        "carried over from the source unchanged (composited)"
+        "model_notes": ((f"edit of the whole of {cand_id}" if whole else
+                         f"region repair of {cand_id} — outside-mask pixels "
+                         "carried over from the source unchanged (composited)")
                         + (f" — {notes}" if notes else "")),
         "created_at": store.utcnow(),
     }
@@ -3338,8 +3481,9 @@ readable surfaces: ground reads as ground, grass as grass, in large value
 shapes. Texture only where it states material, scale, or wear."""
 
 
+@listed("full")
 def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
-                  provider: str = "openai") -> dict:
+                  provider: str = "openai", job: str = "") -> dict:
     """Re-performance for resolution: the take is fed to the engine as its
     own sole anchor with a locked reproduce-exactly instruction and rendered
     at the requested size. Detail is re-synthesized, never interpolated —
@@ -3378,7 +3522,7 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
         model_used = mockflow.MODEL_NAME
     elif openai_image_model(provider):
         import base64
-        client = _openai_client()
+        client = _openai_client(retries=0)
         with src_path.open("rb") as f:
             try:
                 response = client.images.edit(
@@ -3396,10 +3540,11 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
         from google.genai import types
         with Image.open(src_path) as s:
             src_im = s.convert("RGB")
-        cfg = {"response_modalities": ["TEXT", "IMAGE"]}
-        if aspect in GEMINI_RATIOS:
-            cfg["image_config"] = types.ImageConfig(
-                aspect_ratio=aspect, image_size=image_size)
+        # With no shape named it makes 1K, whatever size was asked for.
+        aspect = _gemini_shape(src_w, src_h)
+        cfg = {"response_modalities": ["TEXT", "IMAGE"],
+               "image_config": types.ImageConfig(
+                   aspect_ratio=aspect, image_size=image_size)}
         try:
             response = _client().models.generate_content(
                 model=MODEL, contents=[RERENDER_PROMPT, src_im],
@@ -3635,6 +3780,7 @@ def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
                      out, quality=quality) or ""
 
 
+@listed("take")
 def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                    image_size: str = "2K", aspect_ratio: str = "16:9",
                    provider: str = DEFAULT_PROVIDER,
@@ -3681,22 +3827,8 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
     from . import locations
     place = locations.for_panel(spec, panel)    # as it was when this was sent
     ref_paths = _reference_image_paths(refs)
-    # A prompt saved onto the panel is the panel's prompt: it rides EVERY
-    # take, not just the one made from the editor (user 2026-08-16). A
-    # per-call override still wins — that is the one-take test path, and a
-    # test has to be able to try something other than what is saved.
     asked = (render_prompt or "").strip()
-    override = asked or str(panel.get("prompt_override", "")).strip()
-    # A per-call prompt is the one-take test path and renders verbatim —
-    # a test has to be able to try something other than what is saved. A
-    # SAVED prompt is the panel's words plus a frozen copy of the
-    # production's art direction, and only the frozen copy is refreshed.
-    ad_note = ""
-    if override and not asked:
-        override, ad_note = saved_prompt_now(spec, panel)
-    elif asked and note:
-        # The note came with this very render, so it has to reach it.
-        override = refresh_notes(asked, rejection_feedback(spec_id, panel_id))
+    override, ad_note = prompt_to_send(spec, panel, refs, asked, note)
 
     cand_id = store.next_counter("cand_counter", "CAND")
 
@@ -3716,6 +3848,14 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                       aspect_ratio, img_path, verbatim=bool(override))
     with Image.open(img_path) as im:
         width, height = im.size
+    # What really went and came back, where that is not what was asked.
+    warnings = []
+    fewer = getattr(notes, "refs_sent", None)
+    if fewer is not None:
+        refs, warnings = refs[:fewer], [str(notes)]
+    if provider.startswith("or:"):
+        image_size, aspect_ratio = "-", nearest_catalog_aspect(width, height)
+        warnings.append("This model chose the size and shape.")
 
     from . import cinematography as _cine
     from .camera_recipes import stamp as _rec_stamp
@@ -3755,6 +3895,7 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                         **({"location": True} if place and place["set_up"]
                            and r.get("id") in place["pictures"]
                            and r.get("id") not in ref_ids else {})} for r in refs],
+        **({"warnings": warnings} if warnings else {}),
         **({"location": {**locations.stamp(place), "name": place["name"]}} if place else {}),
         "prompt": prompt,
         "prompt_source": "edited" if override else "spec",
@@ -3971,6 +4112,9 @@ def delete_candidate(spec_id: str, cand_id: str) -> dict:
         raise GenerationError(
             f"{cand_id} is {record['status']} — only REJECTED candidates can be "
             "permanently deleted. Reject it first.")
+    if cand_id in _READING:
+        raise GenerationError("This take is being edited. Delete it when "
+                              "the edit is done.")
 
     archive_feedback(spec_id, record.get("panel_id", ""),
                      record.get("status_reason", ""), cand_id,
@@ -4102,8 +4246,9 @@ def derive_palette(spec_id: str) -> dict:
     return record
 
 
+@listed("take")
 def derive_materials(spec_id: str, provider: str = DEFAULT_PROVIDER,
-                     image_size: str = "2K") -> dict:
+                     image_size: str = "2K", job: str = "") -> dict:
     """Generated materials panel, anchored to the board's own approved
     imagery: the timber in the strip is THIS cabin's timber."""
     from common import stable_hash

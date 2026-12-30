@@ -326,7 +326,7 @@ class WhileATakeIsBeingMade(unittest.TestCase):
           const b = box(); done({ candidate_id: "C3" }); return [a, strip, b, shownTake("P01").candidate_id];""")
         self.assertIn("Rendering take 3", got[0])
         self.assertNotIn("Stop waiting", got[0])
-        self.assertRegex(got[1], r'data-id="new-1"[^>]*aria-current="true"')
+        self.assertRegex(got[1], r'data-id="new-[a-z0-9]+"[^>]*aria-current="true"')
         self.assertRegex(got[2], r'data-act="approve" data-k="approve" >')
         self.assertRegex(got[2], r'data-act="fix" data-k="fix" >')
         self.assertRegex(got[2], r'data-act="generate"[^>]*disabled><b>New take</b><span>One is on its way')
@@ -440,7 +440,7 @@ class NothingGoesWithoutAQuestion(unittest.TestCase):
 
     def test_clearing_rejected_takes_stays_on_this_panel(self):
         body = self.act("purge")
-        self.assertIn("takesOf(pid).filter", body)
+        self.assertIn("canGo(pid)", body)
         self.assertNotIn("purge-rejected", PANELS)
 
     def test_a_question_starts_on_cancel(self):

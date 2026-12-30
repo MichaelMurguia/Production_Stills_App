@@ -169,9 +169,7 @@ def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
     outcome (prose-only correction), not an error."""
     _record, reason, panel = _note(spec_id, cand_id)
 
-    settings = generate.load_settings()
-    provider = str(provider or settings.get("narrative_provider")
-                   or "openai").strip()
+    provider = str(provider or generate.narrative_default()).strip()
     if provider not in narrative_choices() and not (
             provider == "mock" and generate.mock_enabled()):
         raise AutofillError(
