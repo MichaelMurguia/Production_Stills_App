@@ -3228,6 +3228,7 @@ def _edit_size(provider: str, w: int, h: int) -> tuple[str, str, int, int]:
     return "", f"{a}x{b}", a, b
 
 
+@store.draws
 @listed("edit")
 def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                   instruction: str, ref_ids: list[str] | None = None,
@@ -3493,6 +3494,7 @@ readable surfaces: ground reads as ground, grass as grass, in large value
 shapes. Texture only where it states material, scale, or wear."""
 
 
+@store.draws
 @listed("full")
 def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
                   provider: str = "openai", job: str = "") -> dict:
@@ -3779,6 +3781,7 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
     return compile_panel_prompt(spec, panel, refs), refs
 
 
+@store.draws
 def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
                    size: str = "1K", aspect: str = "16:9", quality: str = "") -> str:
     """Render a look-dev panel exactly as a panel is rendered."""
@@ -3792,6 +3795,7 @@ def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
                      out, quality=quality) or ""
 
 
+@store.draws
 @listed("take")
 def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                    image_size: str = "2K", aspect_ratio: str = "16:9",
@@ -4258,6 +4262,7 @@ def derive_palette(spec_id: str) -> dict:
     return record
 
 
+@store.draws
 @listed("take")
 def derive_materials(spec_id: str, provider: str = DEFAULT_PROVIDER,
                      image_size: str = "2K", job: str = "") -> dict:

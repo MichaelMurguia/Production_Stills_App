@@ -206,6 +206,36 @@ class AConcurrentReadNoLongerFailsTheWrite(unittest.TestCase):
             paths.set_project(was["slug"])
             tmp.cleanup()
 
+    def test_a_save_outlasts_a_slow_reader(self):
+        """A busy machine held the file longer than the old 140ms."""
+        import os
+        import tempfile as tf
+        import time
+        from unittest import mock
+        from app import store
+        real, start = os.replace, time.monotonic()
+
+        def busy(a, b):
+            if time.monotonic() - start < 0.4:
+                raise PermissionError(5, "Access is denied")
+            return real(a, b)
+        with tf.TemporaryDirectory() as d:
+            f = Path(d) / "x.json"
+            with mock.patch.object(store.os, "replace", busy):
+                store._atomic_write_text(f, "{}")
+            self.assertEqual(f.read_text(encoding="utf-8"), "{}")
+
+    def test_a_read_refused_once_is_read_again(self):
+        import tempfile as tf
+        from unittest import mock
+        from app import store
+        with tf.TemporaryDirectory() as d:
+            f = Path(d) / "x.json"
+            f.write_text('{"a": 1}', encoding="utf-8")
+            with mock.patch.object(Path, "read_text", side_effect=[
+                    PermissionError(13, "Permission denied"), '{"a": 1}']):
+                self.assertEqual(store._read_json(f, {}), {"a": 1})
+
     def test_the_retry_is_bounded(self):
         """A file held open for good must reach the caller as an error
         rather than spin."""

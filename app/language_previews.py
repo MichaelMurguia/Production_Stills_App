@@ -51,7 +51,7 @@ KINDS = {
                               "light and its atmosphere. No character in focus.")},
 }
 
-_busy: set[str] = set()
+_busy: set[tuple[str, str]] = set()     # (production, card)
 _busy_lock = threading.Lock()
 
 
@@ -61,6 +61,11 @@ class PreviewError(Exception):
 
 def _dir() -> Path:
     return paths.DATA / "language_previews"
+
+
+def _key(s: str) -> tuple[str, str]:
+    """Two productions can hold a world of the same name."""
+    return str(paths.DATA), s
 
 
 def slug(name: str, kind: str = "language") -> str:
@@ -162,7 +167,7 @@ def state(item: dict, kind: str = "language", b: dict | None = None) -> dict:
     due = bool(b["kind"]) and (st == "missing"
                                or rec.get("basis") == "guess" and not chosen)
     with _busy_lock:
-        busy = s in _busy
+        busy = _key(s) in _busy
     return {
         "name": name, "slug": s, "kind": kind,
         "state": st, "due": due and not busy, "rendering": busy, "chosen": chosen,
@@ -265,15 +270,15 @@ def restore_previous(name: str, kind: str = "language") -> dict:
     if not _history(s, base):
         raise PreviewError(f"{item['name']} has no earlier picture.")
     with _busy_lock:
-        if s in _busy:
+        if (key := _key(s)) in _busy:
             raise PreviewError(f"{item['name']} is rendering.")
-        _busy.add(s)
+        _busy.add(key)
     try:
         swap_previous(s, base)
         store._atomic_write_json(_record_path(s, base), {**_read_record(s), "chosen": True})
     finally:
         with _busy_lock:
-            _busy.discard(s)
+            _busy.discard(key)
     return state(item, kind)
 
 
@@ -332,9 +337,9 @@ def render(name: str, kind: str = "language") -> dict:
                            "Settings → AI & engines.")
     s = slug(item["name"], kind)
     with _busy_lock:
-        if s in _busy:
+        if (key := _key(s)) in _busy:
             raise PreviewError(f"{item['name']} is already rendering.")
-        _busy.add(s)
+        _busy.add(key)
     # The folder is fixed NOW: a production switched mid-render must not
     # receive this production's picture.
     base = _dir()
@@ -367,5 +372,5 @@ def render(name: str, kind: str = "language") -> dict:
         })
     finally:
         with _busy_lock:
-            _busy.discard(s)
+            _busy.discard(key)
     return state(item, kind, b)

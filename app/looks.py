@@ -201,6 +201,7 @@ def dressed(rec: dict) -> dict:
     geometry, the crops, and every pixel verdict are identical bare and
     dressed."""
     out = copy.deepcopy(rec or {})
+    sheet.refresh_title(out)
     key = (out.get("look") or {}).get("key")
     if key not in LOOKS:
         return out

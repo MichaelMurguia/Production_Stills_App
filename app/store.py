@@ -145,6 +145,27 @@ def writes(fn):
     return held
 
 
+_DRAWING: list[str] = []        # the productions requests are drawing for
+
+
+def draws(fn):
+    """Marks a render that runs inside its request, so an import into the
+    same production waits for it (backup.rendering)."""
+    @functools.wraps(fn)
+    def held(*args, **kwargs):
+        here = str(paths.DATA)
+        _DRAWING.append(here)
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _DRAWING.remove(here)
+    return held
+
+
+def drawing() -> bool:
+    return str(paths.DATA) in _DRAWING
+
+
 def _atomic_write_json(path: Path, data: Any) -> None:
     _atomic_write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + chr(10))
 
@@ -181,21 +202,29 @@ def _atomic_write_text(path: Path, text: str) -> None:
             except PermissionError:
                 if attempt == _REPLACE_TRIES - 1:
                     raise
-                time.sleep(0.004 * (attempt + 1))
+                time.sleep(min(0.004 * (attempt + 1), 0.05))
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
 
 
-# ~140ms of retries in total: long enough to outlast any reader on this
-# machine, short enough that a genuinely locked file is still an error.
-_REPLACE_TRIES = 8
+# About a second of retries in total. It was 140ms, which a busy machine
+# outlasted (2026-12-29): the save was lost. Still short enough that a
+# genuinely locked file is an error.
+_REPLACE_TRIES = 26
 
 
 def _read_json(path: Path, default: Any) -> Any:
     if not path.exists():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    # Windows can refuse the READ too, while a save is being moved in.
+    for attempt in range(_REPLACE_TRIES):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except PermissionError:
+            if attempt == _REPLACE_TRIES - 1:
+                raise
+            time.sleep(min(0.004 * (attempt + 1), 0.05))
 
 
 def sha256_file(path: Path) -> str:

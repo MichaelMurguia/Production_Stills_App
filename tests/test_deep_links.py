@@ -111,16 +111,15 @@ class DeepLinkClientWiring(unittest.TestCase):
         self.assertIn('uiSet("openSpec", sel)', block)
         self.assertIn('uiSet("boardSpec", sel)', block)
         self.assertIn('uiSet("asmSpec", sel)', block)
-        self.assertIn('uiSet("asm.room", sel)', block)
-        self.assertIn('uiSet("openBoard", sub)', block)
+        self.assertIn('uiSet("asm.room", sub === "arrange" ? sel : "")', block)
+        self.assertIn('uiSet("drilledBoard", sub === "arrange" ? "" : sub)', block)
 
     def test_history_stays_wired(self):
         self.assertIn('window.addEventListener("popstate"', JS)
         self.assertIn("applyRoute(location.pathname)", JS)
         # a drilled board is addressable — by its UNIT's base id since
         # one-board-across-revisions (2026-08-13)
-        self.assertIn('"/boards/"\n      + encodeURIComponent(b._base || baseOf(b._spec.specification_id))',
-                      JS)
+        self.assertIn('uiSet("asmSpec", b._base)', JS)
 
     def test_selection_changes_update_the_address(self):
         # Every selection door calls syncUrl so a copied address is

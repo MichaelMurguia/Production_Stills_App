@@ -3370,17 +3370,10 @@ async def api_assemble(spec_id: str, body: dict) -> dict:
 def api_list_boards(spec_id: str) -> list[dict]:
     """The UNIT's assembled boards — aggregated across every revision's
     directory (new boards land in the base dir; legacy per-revision
-    boards still list), ordered by board id."""
-    from . import revisions
-    import json as _json
-    out = []
-    for rid in revisions.revisions_of(revisions.base_of(spec_id)) or [spec_id]:
-        d = paths.BOARDS_DIR / paths.safe_id(rid)
-        if not d.exists():
-            continue
-        out += [_json.loads(p.read_text(encoding="utf-8"))
-                for p in sorted(d.glob("BOARD-*.json"))]
-    return sorted(out, key=lambda b: str(b.get("candidate_id", "")))
+    boards still list), ordered by board id. `changed` names the panels
+    whose take has changed or gone since the board was made."""
+    return [{**b, "changed": assemble.changed_since(b)}
+            for b in assemble.boards_of(spec_id)]
 
 
 # ------------------------------------------------- sheets & lookbooks (§9)
@@ -3437,6 +3430,8 @@ def api_get_sheet(sheet_id: str) -> dict:
     # inferred from their slot geometry (not persisted by a read).
     if rec.get("archetype") == "BOARD" and "arrangement" not in rec:
         rec["arrangement"] = sheet.derive_arrangement(rec)
+        if rec.get("spec_id"):
+            sheet.bench_missing(rec)
     # The sheet states where its panels actually live (derived, never
     # persisted): blocks render inside the content rect — margins plus
     # the masthead band — not the full page. The arrange room MUST work

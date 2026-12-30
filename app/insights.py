@@ -406,7 +406,7 @@ def next_verb(summary: dict, blockers: list[dict]) -> dict:
         return {"text": "Generate and approve panels",
                 "action": "boards"}
     if summary["boards"]["assembled"] == 0:
-        return {"text": "Assemble the first 4K board", "action": "boards"}
+        return {"text": "Assemble the first 4K board", "action": "assembly"}
     return {"text": "Generate panels or assemble a board",
             "action": "boards"}
 

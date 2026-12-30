@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2793 tests** across 185 files.
+**2822 tests** across 186 files.
 
 
-## Product app — 2519 tests in 163 files
+## Product app — 2548 tests in 164 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -43,13 +43,14 @@ temp home and external services are faked.
 | `test_assemble_layout.py` | 8 | Board layout invariants: the aspect variant honors take ratios with a uniform minimal residual, variants resolve per the ruling, and geometry stays in |
 | `test_audit_fixes.py` | 14 | Regression tests for the 2026-08-02 product-app audit batch: path traversal guards, canvas bounds, corrupt-state resilience, model-JSON shape, quarant |
 | `test_autofill_board_type.py` | 20 | The board's shape is the user's decision (user-hit 2026-08-07). |
-| `test_backup_import.py` | 22 | Importing a backup INTO an existing production (2026-08-06). |
+| `test_backup_import.py` | 30 | Importing a backup INTO an existing production (2026-08-06). |
 | `test_backup_security.py` | 7 | Backup roundtrip + security invariants: no keys in backups, zip-slip refused, restore never overwrites, traversal ids 404, headers present, and the re |
 | `test_bible.py` | 5 | Bible section model: every non-system ## section is a design language, environments ride the level-3 container, and render_context injects in the docu |
 | `test_bible_editor.py` | 1 | The Art Direction Bible panel: one button, at the top, four verbs. |
 | `test_bible_reader.py` | 5 | The Bible is written as markdown and read as a document. |
 | `test_bible_selection.py` | 19 | R1 — selection, not truncation. |
 | `test_bible_self_check.py` | 16 | R2 — does the Art Direction Bible agree with itself? |
+| `test_boards_follow_the_work.py` | 17 | A board and the work under it say the same thing. |
 | `test_breakdown_lifecycle.py` | 15 | A breakdown from its first save to its deletion: nothing is lost, nothing is left for the next one, and no order of steps ends where the user cannot g |
 | `test_breakdown_page.py` | 27 | One open breakdown: what each save sends, and what is refused. |
 | `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
@@ -106,7 +107,7 @@ temp home and external services are faked.
 | `test_object_ref_matching.py` | 9 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
 | `test_one_resolved_manifest.py` | 11 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
 | `test_openai_models.py` | 18 | One OpenAI key offers every image model OpenAI lists for it (rule 32). |
-| `test_opening_a_breakdown_is_quick.py` | 5 | Opening one breakdown read the same three style documents about 900 times, and the Screenplay page opened every breakdown to add up one number (found  |
+| `test_opening_a_breakdown_is_quick.py` | 7 | Opening one breakdown read the same three style documents about 900 times, and the Screenplay page opened every breakdown to add up one number (found  |
 | `test_p1_lifecycle.py` | 12 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
 | `test_palette_distinctness.py` | 18 | Four design languages must not share one palette. |
 | `test_palette_order.py` | 12 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
@@ -155,7 +156,7 @@ temp home and external services are faked.
 | `test_script_page.py` | 9 | The Scene Breakdowns page: the script on top, one thing below it. |
 | `test_secrets_at_rest.py` | 30 | Credentials are wrapped on disk, and the app never lies about whether. |
 | `test_sheet.py` | 70 | The sheet grammar (SHEET_SYSTEM_PLAN §12 + tech spec §7, amended by the Lookbook rollback 2026-08-12): the size ladder with the R1 elastic/fixed rulin |
-| `test_stage_one_needs_no_engine.py` | 28 | Uploading a screenplay costs nothing, so it does not wait for a key. |
+| `test_stage_one_needs_no_engine.py` | 30 | Uploading a screenplay costs nothing, so it does not wait for a key. |
 | `test_stamp_reports_what_was_sent.py` | 8 | A take's framing badge must describe the text that was SENT. |
 | `test_step_numbers.py` | 3 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 25 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |

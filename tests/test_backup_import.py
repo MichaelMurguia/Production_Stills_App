@@ -11,11 +11,14 @@ import io
 import json
 import shutil
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
-from app import backup, paths
+from app import backup, generate, look_tests, paths, storage, store
 
 
 def zip_of(name: str, files: dict[str, str], **meta) -> bytes:
@@ -140,6 +143,58 @@ class ImportInto(unittest.TestCase):
         for junk in (".import-staging", ".import-replaced"):
             self.assertFalse((self.base / junk).exists(), junk)
 
+    def test_it_waits_for_a_render_that_is_running(self):
+        """The picture would be filed in the imported work, under a number
+        that work may already use (found 2026-12-29)."""
+        drawing, done = threading.Event(), threading.Event()
+
+        @store.draws
+        def slow():
+            drawing.set()
+            done.wait(10)
+
+        def request():
+            with paths.pinned("my-show"):
+                slow()
+        t = threading.Thread(target=request)
+        t.start()
+        drawing.wait(10)
+        try:
+            with self.assertRaisesRegex(backup.BackupError, "picture is being made"):
+                backup.import_into("my-show", self.payload())
+            self.assertTrue((self.base / "data" / "gone.txt").exists())
+            self.assertFalse(list(self.base.glob("pre-import-*.zip")))
+        finally:
+            done.set()
+            t.join()
+        backup.import_into("my-show", self.payload())
+
+    def test_it_waits_for_a_background_render_too(self):
+        with paths.pinned("my-show"):
+            key = look_tests._key("LT-1", 1)
+        with mock.patch.object(look_tests, "_running", {key}):
+            with self.assertRaisesRegex(backup.BackupError, "picture is being made"):
+                backup.import_into("my-show", self.payload())
+        with mock.patch.object(look_tests, "_running", {("elsewhere", "LT-1", 1)}):
+            backup.import_into("my-show", self.payload())
+
+    def test_every_paid_panel_render_is_seen(self):
+        for f in (generate.generate_panel, generate.rerender_full, generate.repair_region,
+                  generate.derive_materials, generate.lookdev_render):
+            seen = []
+            real = store._DRAWING
+            with mock.patch.object(store, "_DRAWING", mock.Mock(
+                    wraps=real, append=lambda d: seen.append(d), remove=lambda d: None)):
+                with self.assertRaises(Exception):
+                    f()
+            self.assertEqual(len(seen), 1, f.__name__)
+
+    def test_a_full_disk_refuses_before_anything_moves(self):
+        with mock.patch.object(storage, "free_bytes", return_value=1024):
+            with self.assertRaisesRegex(backup.BackupError, "Not enough disk space"):
+                backup.import_into("my-show", self.payload())
+        self.assertTrue((self.base / "data" / "gone.txt").exists())
+
     def test_round_trip_through_a_real_backup(self):
         """The zip the app itself produces must import cleanly."""
         payload, _ = backup.make_backup("my-show")
@@ -147,6 +202,41 @@ class ImportInto(unittest.TestCase):
         backup.import_into("my-show", payload)
         self.assertEqual((self.base / "data" / "screenplay.txt").read_text(encoding="utf-8"),
                          "ORIGINAL")
+
+
+GB = 1 << 30
+
+
+class HowBigABackupMayBe(unittest.TestCase):
+    """The disk decides. A fixed 4 GB total refused large productions' own
+    backups, and their safety copies (found 2026-12-29)."""
+
+    def members(self, sizes, archive, free):
+        z = SimpleNamespace(
+            fp=SimpleNamespace(seek=lambda *a: archive),
+            infolist=lambda: [SimpleNamespace(
+                filename=f"data/{i}.png", file_size=s, is_dir=lambda: False)
+                for i, s in enumerate(sizes)])
+        with mock.patch.object(storage, "free_bytes", return_value=free):
+            return backup._validated_members(z)
+
+    def test_a_large_production_restores_when_it_fits(self):
+        self.assertEqual(len(self.members([GB] * 9, 9 * GB, 100 * GB)), 9)
+
+    def test_it_is_refused_when_it_does_not_fit(self):
+        with self.assertRaisesRegex(backup.BackupError, "Not enough disk space"):
+            self.members([GB] * 9, 9 * GB, 9 * GB)
+
+    def test_a_bomb_is_refused_however_much_room_there_is(self):
+        with self.assertRaisesRegex(backup.BackupError, "far more"):
+            self.members([GB] * 9, 9 * GB // 1000, 10_000 * GB)
+
+    def test_a_member_may_not_write_more_than_it_declared(self):
+        info = SimpleNamespace(filename="data/a.png", file_size=3)
+        z = SimpleNamespace(open=lambda i: io.BytesIO(b"x" * 4096))
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(backup.BackupError, "declared size"):
+                backup._extract_members(z, [info], Path(d))
 
 
 class InspectBackup(unittest.TestCase):

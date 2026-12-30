@@ -1487,6 +1487,16 @@ details.meta pre {
    For any >30-item findable list. */
 .loc-search { max-width: 380px; margin: 8px 0 4px; padding: 7px 11px; font-size: var(--t-body); }
 .loc-scroll { max-height: 460px; overflow-y: auto; }
+/* On a phone the scene's name has its own line; the four columns left it none. */
+@media (max-width: 760px) {
+  #dash-locations .loc-row { grid-template-columns: 32px 64px minmax(0, 1fr); }
+  #dash-locations .loc-row .loc-slug { grid-column: 1 / -1; white-space: normal; }
+  #dash-locations .loc-headrow { display: none; }
+  #settings-firstrun .role-card { flex-wrap: wrap; }
+  #settings-firstrun .role-card .wv-tag { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; }
+  #assembly-host .asm-head { flex-wrap: wrap; }
+  #assembly-host .asm-head > div { flex: 1 1 100% !important; }
+}
 .scene-row {
   display: flex; align-items: center; gap: 12px; padding: 4px 0 4px 26px;
   border-top: 1px dashed var(--line-soft);
