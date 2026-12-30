@@ -336,7 +336,11 @@ def correction_deltas(reason: str, panel: dict) -> dict:
             continue
         if any(w in cl for w in ("should", "must", "need", "would like")):
             deltas.append({"kind": "require", "value": c[:120]})
-    return {"deltas": deltas}
+    rest = [c.strip() for c in re.split(r"[.;]", reason) if c.strip()
+            and not any(p in c.lower() for p, _ in _ORIENT_WORDS)
+            and not re.search(r"\bno [a-z]", c.lower())
+            and not any(d["value"] == c.strip()[:120] for d in deltas)]
+    return {"deltas": deltas, "rest": ". ".join(rest)}
 
 
 def bible_markdown(answers: dict) -> str:

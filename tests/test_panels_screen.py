@@ -392,7 +392,7 @@ class WhatWentWrong(unittest.TestCase):
 @node
 class WhatTheAIOffers(unittest.TestCase):
     NOTE = """const note = (source, more = {}) => ({ panel_id: "P01", source, reason: "stripe " + source, spec_id: "", ...more,
-        intake: { deltas: [{ kind: "require", value: "red stripe" }, { kind: "camera", field: "scale", value: "CLOSE" }], ...more.intake } });
+        intake: { deltas: [{ kind: "require", value: "red stripe" }, { kind: "camera", field: "scale", value: "CLOSE" }], rest: "", ...more.intake } });
       const P = () => panelRoom.spec.panels[0], axisWord = (f, v) => v;"""
 
     def test_the_newest_and_only_while_it_can_be_used(self):
@@ -405,6 +405,21 @@ class WhatTheAIOffers(unittest.TestCase):
         got = run(self.NOTE + """room({ notes: [note("NOTE-1")] }); sugOff.add("NOTE-1:1");
           roomActs["sug-apply"]({ id: "NOTE-1" }); await 0; return [sent[0][0], sent[0][1].json];""")
         self.assertEqual(got, ["/api/specs/S1/candidates/NOTE-1/correction-intake/apply", {"indices": [0]}])
+
+    def test_one_button_says_what_it_will_do(self):
+        got = run(self.NOTE + """globalThis.axisWord = (f, v) => v; room({ notes: [note("NOTE-1", { intake: { rest: "hopeless" } })] }); const a = suggestionsHtml(P());
+          sugOff.add("NOTE-1:0"); sugOff.add("NOTE-1:1"); const b = suggestionsHtml(P());
+          roomActs["sug-apply"]({ id: "NOTE-1" }); await 0; return [a, b, sent[0][1].json];""")
+        self.assertIn("Add to panel", got[0])
+        self.assertIn("This stays as your note: “hopeless”", got[0])
+        self.assertIn("Leave these out", got[1])
+        self.assertNotIn("disabled", got[1])
+        self.assertNotIn("No thanks", got[0] + got[1])
+        self.assertEqual(got[2], {"indices": []})
+
+    def test_one_read_before_this_is_not_offered(self):
+        got = run(self.NOTE + """const n = note("NOTE-1"); delete n.intake.rest; room({ notes: [n] }); return offerFor(P());""")
+        self.assertIsNone(got)
 
 
 @node

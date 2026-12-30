@@ -2367,23 +2367,13 @@ def api_correction_apply(spec_id: str, cand_id: str, body: dict) -> dict:
     doors (amend_panel_camera / amend_panel_content). An approved take's
     freeze propagates as the same stated refusal those doors give."""
     from . import corrections
+    if not isinstance(body.get("indices"), list):
+        raise HTTPException(422, "Say which changes to add.")
     try:
-        return corrections.apply(spec_id, cand_id,
-                                 list(body.get("indices") or []))
+        return corrections.apply(spec_id, cand_id, body["indices"])
     except (KeyError, PermissionError) as e:
         raise _err(e)
     except (ValueError, generate.GenerationError) as e:
-        raise HTTPException(422, str(e))
-
-
-@app.post("/api/specs/{spec_id}/candidates/{cand_id}/correction-intake/dismiss")
-def api_correction_dismiss(spec_id: str, cand_id: str) -> dict:
-    from . import corrections
-    try:
-        return corrections.dismiss(spec_id, cand_id)
-    except KeyError as e:
-        raise _err(e)
-    except generate.GenerationError as e:
         raise HTTPException(422, str(e))
 
 

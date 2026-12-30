@@ -190,19 +190,78 @@ class ProposeApplyTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             corrections.apply("INTAKE_V001", "CAND-0001", [0])
 
-    def test_end_to_end_the_correction_reaches_the_prompt_twice(self):
-        """Applied structure AND the verbatim carry coexist: the camera
-        block says SIDE VIEW, and the rejection text rides head + tail."""
-        r = corrections.propose("INTAKE_V001", "CAND-0001", "mock")
-        corrections.apply("INTAKE_V001", "CAND-0001",
-                          list(range(len(r["deltas"]))))
+    def sent(self):
         spec, panel, refs = generate._resolve_generation_inputs(
             "INTAKE_V001", "P01", [])
-        prompt = generate.compile_panel_prompt(spec, panel, refs)
-        self.assertIn("SIDE VIEW", prompt)
-        self.assertIn("DIRECTOR'S CORRECTIONS", prompt)
-        self.assertEqual(prompt.count("Would like a side view"), 2,
+        return (generate.prompt_to_send(spec, panel, refs)[0]
+                or generate.compile_panel_prompt(spec, panel, refs))
+
+    def offer(self, rest="Make it feel hopeless", **more):
+        from unittest import mock
+        draft = {"deltas": [
+            {"kind": "camera", "field": "camera_orientation", "value": "SIDE"},
+            {"kind": "forbid", "value": "neon signage"}], "rest": rest, **more}
+        with mock.patch.object(mockflow, "correction_deltas", return_value=draft):
+            return corrections.propose("INTAKE_V001", "CAND-0001", "mock")
+
+    def notes(self):
+        return {n["reason"]: n["retired"] for n in generate.carried_feedback("INTAKE_V001")}
+
+    def test_an_offer_left_alone_changes_nothing(self):
+        self.offer()
+        self.assertEqual(self.sent().count("Would like a side view"), 2,
                          "verbatim at the head and the tail echo")
+
+    def test_ticked_stays_unticked_goes_and_the_rest_is_still_a_note(self):
+        """Unticking one used to leave the whole note in every prompt
+        (Michael, 2026-12-30)."""
+        self.offer()
+        corrections.apply("INTAKE_V001", "CAND-0001", [0])
+        p = self.sent()
+        self.assertIn("SIDE VIEW", p)
+        self.assertNotIn("neon signage", p)
+        self.assertNotIn("Would like a side view", p)
+        self.assertEqual(p.count("Make it feel hopeless"), 2)
+        self.assertEqual(self.notes(), {REASON: True, "Make it feel hopeless": False})
+
+    def test_none_ticked_leaves_them_all_out(self):
+        self.offer(rest="")
+        before = json.dumps(self.panel())
+        corrections.apply("INTAKE_V001", "CAND-0001", [])
+        self.assertEqual(json.dumps(self.panel()), before)
+        self.assertNotIn("DIRECTOR'S CORRECTIONS", self.sent())
+        self.assertEqual(self.notes(), {REASON: True}, "kept, and can be used again")
+
+    def test_a_saved_prompt_still_gets_what_was_ticked(self):
+        """It is not rewritten from the panel, so its notes must say it."""
+        store.amend_panel_prompt("INTAKE_V001", "P01", "My own words. " * 60)
+        self.offer()
+        corrections.apply("INTAKE_V001", "CAND-0001", [1])
+        p = self.sent()
+        self.assertIn("Must not include: neon signage", p)
+        self.assertIn("Make it feel hopeless", p)
+        self.assertNotIn("orientation: side", p)
+
+    def test_the_rest_being_the_whole_note_keeps_the_note(self):
+        generate.save_note("INTAKE_V001", "P01", "Hopeless")
+        src = next(n["source"] for n in generate.carried_feedback("INTAKE_V001")
+                   if n["reason"] == "Hopeless")
+        generate.set_archived_intake("INTAKE_V001", src, {
+            "deltas": [{"kind": "forbid", "value": "x", "applied": False}],
+            "rest": "Hopeless", "dismissed": False})
+        corrections.apply("INTAKE_V001", src, [])
+        self.assertFalse(self.notes()["Hopeless"])
+
+    def test_a_change_that_cannot_be_offered_is_not_lost(self):
+        r = self.offer(deltas=[
+            {"kind": "forbid", "value": "neon"},
+            {"kind": "camera", "field": "camera_orientation", "value": "SIDEWAYS"}])
+        self.assertEqual(r["rest"], "Make it feel hopeless. Camera orientation: sideways")
+
+    def test_a_note_only_partly_read_is_not_offered(self):
+        with self.assertRaises(corrections.AutofillError):
+            self.offer(rest=None)
+        self.assertEqual(self.notes(), {REASON: False})
 
 
 class IntakeApiTests(unittest.TestCase):
@@ -221,7 +280,7 @@ class IntakeApiTests(unittest.TestCase):
         os.environ.pop("SCREENBOARD_DEBUG_TOOLS", None)
         _restore_home()
 
-    def test_propose_apply_dismiss_round_trip(self):
+    def test_propose_apply_round_trip(self):
         base = "/api/specs/INTAKE_V001/candidates/CAND-0001/correction-intake"
         r = self.client.post(base, json={"provider": "mock"})
         self.assertEqual(r.status_code, 200, r.text)
@@ -230,12 +289,12 @@ class IntakeApiTests(unittest.TestCase):
         a = self.client.post(base + "/apply", json={"indices": [0]})
         self.assertEqual(a.status_code, 200, a.text)
         self.assertEqual(a.json()["applied"], 1)
-        d = self.client.post(base + "/dismiss")
-        self.assertEqual(d.status_code, 200)
+        self.assertEqual(self.client.post(base + "/apply", json={}).status_code, 422,
+                         "saying nothing is not saying none")
         rec = generate.get_candidate("INTAKE_V001", "CAND-0001")
         self.assertTrue(rec["correction_intake"]["dismissed"])
 
-    def test_a_note_of_its_own_can_be_read_added_and_turned_down(self):
+    def test_a_note_of_its_own_can_be_read_and_added(self):
         """Only a rejected take's reason was read; a note on any other take
         got a refusal (2026-12-28)."""
         _write_rejection(cand="CAND-0002", status="CANDIDATE", reason="")
@@ -250,10 +309,10 @@ class IntakeApiTests(unittest.TestCase):
         kept = generate.carried_feedback("INTAKE_V001")[0]["intake"]
         self.assertEqual(kept["deltas"], r.json()["deltas"])
         self.assertEqual(self.client.post(base + "/apply", json={"indices": [0]}).status_code, 200)
-        after = generate.carried_feedback("INTAKE_V001")[0]
+        after = next(n for n in generate.carried_feedback("INTAKE_V001")
+                     if n["source"] == note["source"])
         self.assertTrue(after["intake"]["dismissed"], "an answered offer is not made again")
-        self.assertEqual(after["reason"], REASON, "the note still applies")
-        self.assertEqual(self.client.post(base + "/dismiss").status_code, 200)
+        self.assertEqual((after["reason"], after["retired"]), (REASON, True), "kept, not sent")
 
     def test_new_words_drop_the_offer_read_from_the_old_ones(self):
         generate.save_note("INTAKE_V001", "P01", "Must have more dust in the air")

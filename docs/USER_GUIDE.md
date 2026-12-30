@@ -427,8 +427,11 @@ picture** swaps them. At full size, **Download** saves the picture as a file.
 
 **Your notes** are what you wrote for this panel. Every new take follows them.
 **Edit** changes one or deletes it, and **Stop using** keeps it without sending
-it. After a new note, the AI may offer to make it part of the panel. Untick what
-you do not want and choose **Add to panel**. Nothing changes until you do.
+it. After a new note, the AI may offer to make it part of the panel. Uncheck what
+you do not want and choose **Add to panel**. What is checked stays with the panel,
+and what is not is left out of new takes. Anything the AI's list did not cover
+stays as a shorter note. Your original is kept, stopped, and **Use again** brings
+it back. Until you choose, nothing changes and your note is still followed.
 
 **While a take is being made**, its place shows what you asked for, whether
 those words are in the prompt that was sent, and any earlier notes it follows.

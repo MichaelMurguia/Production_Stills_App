@@ -15,10 +15,12 @@ take's record, or on the note's own row (NOTE-0001) when it was not about
 a rejected take (2026-12-28). One per note, replaced on re-propose. Applying routes every delta through
 the existing controlled-edit contract: store.amend_panel_camera and
 store.amend_panel_content — approved-take freeze, lock re-stamp,
-approval-log entry naming the source rejection. The verbatim block and
-the applied structure coexist until the director retires the former
-(the existing Retire button; never auto-retired — prose can carry nuance
-the deltas don't).
+approval-log entry naming the source rejection.
+
+Answering an offer settles its note (Michael, 2026-12-30): what was ticked is
+the panel's, what was not is gone, and the note stops being sent. `rest`, the
+words no delta covers, goes on as a shorter note. The original is kept,
+stopped, and can be used again. An offer nobody answers changes nothing.
 """
 from __future__ import annotations
 
@@ -63,36 +65,46 @@ generalise, or editorialise. Prefer a camera delta over prose whenever the
 reason names an angle, view, distance or framing. A reason with no
 structural content yields zero deltas; that is a valid answer.
 
+"rest": whatever the director asked for that NO delta covers, in their own
+words. Tone, mood, performance and light often belong here. Leave nothing out:
+what is in neither a delta nor "rest" is lost. "" when the deltas cover it all.
+
 Return ONLY JSON:
 {{"deltas": [
   {{"kind": "camera", "field": "camera_orientation", "value": "SIDE"}},
   {{"kind": "require", "value": "the hover jet exploding in a fireball"}},
   {{"kind": "forbid", "value": "an open flat horizon"}},
   {{"kind": "purpose_append", "value": "canyon walls rise close on both sides"}}
-]}}
+], "rest": "make it feel hopeless"}}
 """
 
 
-def _coerce_deltas(draft: dict, panel: dict) -> list[dict]:
+def _coerce_deltas(draft: dict, panel: dict, dropped: list | None = None) -> list[dict]:
     """Enum-validate camera deltas, dedupe content against the panel's
     current lists (so a re-proposal after partial application stays
     clean), cap length and volume. Invalid rows drop silently — the
-    worst outcome of a misparse is a bad PROPOSAL, never a bad spec."""
+    worst outcome of a misparse is a bad PROPOSAL, never a bad spec.
+    `dropped` collects the words of the ones that could not be offered."""
     have_req = {str(x).casefold() for x in panel.get("required_objects", [])}
     have_forb = {str(x).casefold() for x in panel.get("forbidden_objects", [])}
     purpose = str(panel.get("purpose", "")).casefold()
     out: list[dict] = []
     seen: set[tuple] = set()
+    lost = [] if dropped is None else dropped
     for d in (draft.get("deltas") or []):
-        if not isinstance(d, dict) or len(out) >= MAX_DELTAS:
+        if not isinstance(d, dict):
             break
         kind = str(d.get("kind", "")).strip()
         value = str(d.get("value", "")).strip()[:MAX_TEXT]
-        if kind not in KINDS or not value:
+        if not value:
+            continue
+        if kind not in KINDS or len(out) >= MAX_DELTAS:
+            lost.append(value)
             continue
         if kind == "camera":
             field = str(d.get("field", "")).strip()
             if field not in store.CAMERA_FIELDS:
+                lost.append(value)
                 continue
             v = value.upper()
             if field == "camera_lens":
@@ -100,6 +112,7 @@ def _coerce_deltas(draft: dict, panel: dict) -> list[dict]:
             elif field == "scale":
                 v = store.LEGACY_SCALE.get(v, v)
             if not store._camera_valid(field, v):
+                lost.append(_said({"kind": kind, "field": field, "value": value}))
                 continue
             if camera_recipes.camera_for(panel).get(field) == v:
                 continue  # already set — nothing to propose
@@ -118,6 +131,23 @@ def _coerce_deltas(draft: dict, panel: dict) -> list[dict]:
         seen.add(key)
         out.append({**row, "applied": False})
     return out
+
+
+def _said(d: dict) -> str:
+    """One change, in words a prompt can carry."""
+    if d["kind"] == "camera":
+        name = d["field"].removeprefix("camera_").replace("_", " ")
+        return f"Camera {name}: {d['value'].replace('_', ' ').lower()}"
+    return {"require": "Must include: ", "forbid": "Must not include: "}.get(
+        d["kind"], "") + d["value"]
+
+
+def _rest(draft: dict, deltas: list[dict], dropped: list[str]) -> str:
+    said = draft.get("rest")
+    if deltas and not isinstance(said, str):
+        # Without it, answering the offer could lose what the user asked for.
+        raise AutofillError("the note was only partly read, so nothing is suggested")
+    return ". ".join(x.strip().rstrip(".") for x in [str(said or ""), *dropped] if x.strip())
 
 
 def _note(spec_id: str, source: str) -> tuple[dict, str, dict]:
@@ -183,9 +213,11 @@ def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
         draft, model = _draft(provider, reason.encode("utf-8"), "text/plain",
                               _instructions(reason, panel))
 
+    dropped: list[str] = []
+    deltas = _coerce_deltas(draft, panel, dropped)
     intake = {
         "provider": provider, "model": model, "created_at": store.utcnow(),
-        "deltas": _coerce_deltas(draft, panel), "dismissed": False,
+        "deltas": deltas, "rest": _rest(draft, deltas, dropped), "dismissed": False,
     }
     if not _keep(spec_id, cand_id, reason, intake):
         intake["deltas"] = []
@@ -196,15 +228,21 @@ def propose(spec_id: str, cand_id: str, provider: str = "") -> dict:
 def apply(spec_id: str, cand_id: str, indices: list[int]) -> dict:
     """Apply the selected proposed deltas to the panel through the
     controlled-edit doors. PermissionError (approved take) propagates —
-    that freeze is the point, not an obstacle. Applying answers the whole
-    offer: what was left unticked was turned down."""
-    record, words, _panel = _note(spec_id, cand_id)
+    that freeze is the point, not an obstacle. This answers the whole offer:
+    the note stops being sent, and what was left unticked goes with it. No
+    index at all leaves every change out."""
+    record, words, panel = _note(spec_id, cand_id)
     intake = record.get("correction_intake") or {}
     deltas = intake.get("deltas") or []
     picked = [deltas[i] for i in indices
               if isinstance(i, int) and 0 <= i < len(deltas)]
-    if not picked:
+    if not deltas or (indices and not picked):
         raise generate.GenerationError("no valid deltas selected")
+    if intake.get("dismissed"):
+        return {"candidate_id": cand_id, "applied": 0, "deltas": deltas}
+    if "rest" not in intake:        # read before 2026-12-30
+        raise generate.GenerationError(
+            "These suggestions are out of date. Your note is still used.")
 
     camera = {d["field"]: d["value"] for d in picked if d["kind"] == "camera"}
     required = [d["value"] for d in picked if d["kind"] == "require"]
@@ -223,17 +261,15 @@ def apply(spec_id: str, cand_id: str, indices: list[int]) -> dict:
     for d in picked:
         d["applied"] = True
     _keep(spec_id, cand_id, words, {**intake, "dismissed": True})
+    rest = [intake["rest"]] if intake["rest"] else []
+    if str(panel.get("prompt_override", "")).strip():
+        # A saved prompt does not read the panel, only its notes.
+        rest += [_said(d) for d in picked]
+    # Stopped first: should the rest be the very same words, saying them
+    # again turns the note back on.
+    generate.retire_feedback(spec_id, cand_id, True)
+    generate.archive_feedback(spec_id, panel_id, ". ".join(rest),
+                              store.next_counter("note_counter", "NOTE") if rest else "",
+                              noted_at=generate._note_date(record))
     return {"candidate_id": cand_id, "applied": len(picked),
             "deltas": deltas}
-
-
-@store.writes
-def dismiss(spec_id: str, cand_id: str) -> dict:
-    """An unwanted proposal stops being offered; the note and its verbatim
-    carry are untouched."""
-    record, words, _panel = _note(spec_id, cand_id)
-    intake = record.get("correction_intake")
-    if not intake:
-        raise KeyError("no correction intake on this note")
-    _keep(spec_id, cand_id, words, {**intake, "dismissed": True})
-    return {"candidate_id": cand_id, "dismissed": True}

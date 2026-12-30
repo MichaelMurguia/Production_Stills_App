@@ -583,19 +583,19 @@ function offerFor(p) {
   if (approvedOf(p.id)) return null;
   return panelRoom.notes.find(n => n.panel_id === p.id && !n.retired
     && (!n.spec_id || n.spec_id === panelRoom.id)
-    && n.intake && !n.intake.dismissed && n.intake.deltas?.some(d => !d.applied)) || null;
+    && n.intake && !n.intake.dismissed && "rest" in n.intake && n.intake.deltas?.some(d => !d.applied)) || null;
 }
 const offered = n => n.intake.deltas.map((d, i) => ({ d, i, on: !sugOff.has(`${n.source}:${i}`) })).filter(x => !x.d.applied);
 
 function suggestionsHtml(p) {
   const n = offerFor(p);
   if (!n) return "";
-  const all = offered(n), at = `data-id="${esc(n.source)}"`;
+  const all = offered(n), at = `data-id="${esc(n.source)}"`, some = all.some(x => x.on);
   return `<div class="pp-sug"><h2 class="pp-h2">Make your note part of the panel?</h2><p class="pp-dim">“${esc(n.reason)}”</p>
     <div>${all.map(({ d, i, on }) => { const [what, how] = suggestionWord(d); return `<label class="pp-ck"><input type="checkbox"
       data-f="sug" ${at} data-n="${i}" data-k="sug-${esc(n.source)}-${i}" ${on ? "checked" : ""}><span><b>${esc(what)}</b>${esc(how)}</span></label>`; }).join("")}</div>
-    <div class="pp-two even"><button type="button" class="pp-b" data-act="sug-drop" ${at} data-k="sug-drop">No thanks</button>
-      <button type="button" class="pp-b" data-act="sug-apply" ${at} data-k="sug-apply" ${all.some(x => x.on) ? "" : "disabled"}>Add to panel</button></div></div>`;
+    <p class="pp-dim">Anything you uncheck is left out of new takes.${n.intake.rest ? ` This stays as your note: “${esc(n.intake.rest)}”` : ""}</p>
+    <button type="button" class="pp-b" data-act="sug-apply" ${at} data-k="sug-apply">${some ? "Add to panel" : "Leave these out"}</button></div>`;
 }
 
 function notesHtml(p) {
@@ -906,7 +906,8 @@ async function newTake(retry = null) {
     },
   });
   // Read once. A note already answered, or found to change nothing, is not asked about again.
-  if (mine && !mine.intake && !mine.retired && (!mine.spec_id || mine.spec_id === specId))
+  const old = mine?.intake?.deltas?.length && !mine.intake.dismissed && !("rest" in mine.intake);   // read before 2026-12-30
+  if (mine && (!mine.intake || old) && !mine.retired && (!mine.spec_id || mine.spec_id === specId))
     proposeCorrections(specId, mine.source, () => offerArrived(specId, p.id));
 }
 async function offerArrived(specId, pid) {
@@ -1090,9 +1091,8 @@ const roomActs = {
   },
   "sug-apply": ({ id }) => {
     const n = panelRoom.notes.find(x => x.source === id), indices = offered(n).filter(x => x.on).map(x => x.i);
-    act(() => noteCall(n, "correction-intake/apply", { indices }), () => toast("Added to the panel"));
+    act(() => noteCall(n, "correction-intake/apply", { indices }), () => toast(indices.length ? "Added to the panel" : "Left out of new takes"));
   },
-  "sug-drop": ({ id }) => act(() => noteCall(panelRoom.notes.find(x => x.source === id), "correction-intake/dismiss", {})),
 
   derive: () => {
     const id = roomPick().panel, url = `/api/specs/${encodeURIComponent(panelRoom.id)}/derive/${id.toLowerCase()}`;
