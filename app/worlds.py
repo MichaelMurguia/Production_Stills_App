@@ -111,6 +111,22 @@ def of_place(headings: list[str]) -> str:
                  if envs and _cf(envs[0]) in map(_cf, w["environments"])), "")
 
 
+def look_of(wid: str, names: list[str]) -> tuple[list[str], list[str]]:
+    """(its design language, its environment) for a place of these names:
+    the environment that lists the place, else the world's first."""
+    from . import bible, locations
+    w = get(wid) if wid else None
+    if w is None:
+        return [], []
+    listed = {_cf(e["name"]) for e in
+              _named((store.load_wizard_analysis() or {}).get("environments"))
+              if any(locations._same(str(x), n) for x in e.get("locations") or []
+                     for n in names)}
+    envs = w["environments"]
+    return ([n for n in bible.design_language_names() if _cf(n) == _cf(w["language"])],
+            ([e for e in envs if _cf(e) in listed] or envs)[:1])
+
+
 @store.writes
 def merged(kind: str, src: str, kept: str) -> None:
     """Two cards the user says are the same thing. Their links follow."""
@@ -165,6 +181,12 @@ def rename(wid: str, name: str) -> None:
     """What the user calls it. The language keeps its own name, because
     the Bible, the palette and the cast are filed under that."""
     _change(wid, name=name)
+
+
+@store.writes
+def describe(wid: str, words: str) -> None:
+    """The user's words for a world of several environments and no language."""
+    _change(wid, description=words)
 
 
 @store.writes

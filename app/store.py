@@ -686,7 +686,21 @@ def add_subject(name: str, kind: str, subtitle: str = "",
     }
     subjects.append(rec)
     _save_subjects(subjects)
+    if name.casefold() in removed_subjects():
+        _remember_removed(name, False)
     return rec
+
+
+def removed_subjects() -> list[str]:
+    """Who the user took out of the cast. A re-run does not bring them back."""
+    return load_app_state().get("removed_subjects") or []
+
+
+def _remember_removed(name: str, gone: bool) -> None:
+    def put(state):
+        rest = [n for n in state.get("removed_subjects") or [] if n != name.casefold()]
+        state["removed_subjects"] = rest + ([name.casefold()] if gone else [])
+    update_app_state(put)
 
 
 @writes
@@ -734,6 +748,7 @@ def delete_subject(sid: str) -> dict:
     if rec is None:
         raise KeyError(sid)
     _save_subjects([s for s in subjects if s["id"] != sid])
+    _remember_removed(rec["name"], True)
     return {"deleted": sid, "kept_references": rec["ref_ids"]}
 
 

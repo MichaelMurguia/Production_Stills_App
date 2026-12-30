@@ -132,10 +132,11 @@ class Making(Base):
                 {"id": "d", "kind": "VEHICLE", "name": "GT40", "ref_ids": ["R5"]}]
         said = [{"speakers": ["JOHN", "McGUIRE"]}, {"speakers": ["JOHN", "KYRA", "GT40"]}]
         with mock.patch.object(store, "list_subjects", lambda: cast), \
-                mock.patch.object(store, "get_reference",
-                                  lambda r: {"id": r, "status": "APPROVED"}), \
+                mock.patch.object(store, "list_references", lambda: [
+                    {"id": f"R{n}", "status": "APPROVED"} for n in range(1, 6)]), \
                 mock.patch.object(scenes, "of_spec", lambda sid: said):
-            self.assertEqual([r["id"] for r in scene_images._speakers("S1")], ["R2", "R3"])
+            self.assertEqual([r["id"] for r in scene_images._speakers("S1")], ["R1", "R3"],
+                             "the key image of each")
 
 
 class ItIsNeverATake(Base):

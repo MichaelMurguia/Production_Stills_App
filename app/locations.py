@@ -426,38 +426,59 @@ def add_name(lid: str, heading: str, confirm: bool = False) -> dict:
     if gone:
         was = copy.deepcopy(other)
         d["locations"] = [x for x in d["locations"] if x["id"] != other["id"]]
-        d["joined"].append({"into": rec["id"], "was": was})
         more = [p for p in other["pictures"] if p not in rec["pictures"]]
         if more:
             _change(d, script, rec, {"pictures": rec["pictures"] + more})
-        _links_follow(other["id"], rec["id"])
+        # What the join brought, so that remove_name can take it back.
+        d["joined"].append({"into": rec["id"], "was": was, "pictures": more,
+                            "links": _links_follow(other["id"], rec["id"])})
     else:
         other["headings"].remove(heading)
     _write(d)
     return one(rec["id"])
 
 
-def _links_follow(old: str, new: str) -> None:
-    """What a breakdown said about a place that is now part of another."""
-    links = _links()
-    for mine in links.values():
+def _links_follow(old: str, new: str) -> list[list]:
+    """What a breakdown said about a place that is now part of another.
+    Returns it, as [breakdown, which box, what it said]."""
+    links, moved = _links(), []
+    for sid, mine in links.items():
         for k in ("swap", "only", "uses"):
             box = mine.get(k) or {}
             if old not in box:
                 continue
             v = box.pop(old)
+            moved.append([sid, k, v])
             if k == "only" and box.get(new):
                 box[new] = f"{box[new]}\n{v}"
             elif k != "uses" and new not in box and v != new:
                 box[new] = v
     if links:
         store._atomic_write_json(paths.LOCATION_LINKS, links)
+    return moved
+
+
+def _links_back(old: str, new: str, moved: list[list]) -> None:
+    """The other way. Words changed since the join stay where they are too."""
+    links = _links()
+    for sid, k, v in moved:
+        if sid not in links:
+            continue                # the breakdown is gone
+        box = links[sid].setdefault(k, {})
+        box[old] = v
+        now = box.get(new)
+        if k != "uses" and now == v:
+            del box[new]
+        elif k == "only" and str(now or "").endswith(f"\n{v}"):
+            box[new] = now[:-len(v) - 1]
+    if moved:
+        store._atomic_write_json(paths.LOCATION_LINKS, links)
 
 
 @store.writes
 def remove_name(lid: str, heading: str) -> dict:
     """That name is a different place after all. If it was one before it was
-    joined here, it comes back as it was."""
+    joined here, it comes back as it was, and takes back what it brought."""
     d, script = _load()
     rec = _saved(d, script, lid)
     if heading not in rec["headings"]:
@@ -469,6 +490,12 @@ def remove_name(lid: str, heading: str) -> dict:
     if old:
         d["joined"].remove(old)
         d["locations"].append(old["was"])
+        into = next((x for x in d["locations"] if x["id"] == old["into"]), rec)
+        brought = old.get("pictures") or []     # a join from before this was kept has none
+        if set(brought) & set(into["pictures"]):
+            _change(d, script, into, {"pictures": [p for p in into["pictures"]
+                                                   if p not in brought]})
+        _links_back(old["was"]["id"], into["id"], old.get("links") or [])
     _write(d)
     return one(rec["id"])
 
@@ -582,8 +609,10 @@ def _make(lid: str, engine: str, key) -> None:
 def _render(lid: str, engine: str) -> None:
     from . import generate
     place, inside = place_of(lid)
+    langs, envs = worlds.look_of(place["world"], place["headings"])
     prompt, refs = generate.lookdev_inputs(
         look_id=f"LOCATION-{lid}", subject=place["name"], board_type="LOCATION",
+        design_languages=langs, environments=envs,
         purpose=f"One wide view of {place['name']}, showing the whole place and how it "
                 "is laid out. No people.",
         location=place["name"], int_ext=max(set(inside), key=inside.count) if inside else "",
@@ -647,7 +676,7 @@ def as_place(rec: dict, mine: dict | None = None, named: bool = False) -> dict:
     mine = mine or {}
     used, version, changed = _as_used(rec, mine)
     return {"id": rec["id"], "name": rec["name"], "version": version,
-            "world": rec.get("world") or "",
+            "world": rec.get("world") or "", "headings": list(rec["headings"]),
             "set_up": is_set_up(used), "changed": changed, "named": named,
             "only": str((mine.get("only") or {}).get(rec["id"]) or ""),
             "description": used["description"], "include": list(used["include"]),

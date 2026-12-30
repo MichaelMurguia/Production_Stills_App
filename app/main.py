@@ -3090,6 +3090,8 @@ def _narrative_provider(body: dict | None) -> str:
 @app.post("/api/wizard/analyze")
 async def api_wizard_analyze(body: dict) -> dict:
     provider = _narrative_provider(body)
+    # The draft it reads. Another may be uploaded before the read is back.
+    sp = store.load_app_state().get("screenplay") or {}
     try:
         analysis = await run_in_threadpool(wizard.analyze_screenplay, provider)
     except autofill.AutofillError as e:
@@ -3117,7 +3119,6 @@ async def api_wizard_analyze(body: dict) -> dict:
     analysis.setdefault("design_worlds", []).extend(
         m for m in proposed if m["name"].casefold() not in have)
     analysis["analyzed_at"] = store.utcnow()
-    sp = store.load_app_state().get("screenplay") or {}
     analysis["screenplay"] = sp.get("file", "")
     # WHICH draft this read. The filename cannot answer that — a revised
     # draft keeps its name — and without an answer a read can be attached
@@ -3129,7 +3130,8 @@ async def api_wizard_analyze(body: dict) -> dict:
     # Design now fills itself in the background, Bible first, then the
     # thumbnails. Once per draft; asking twice never builds twice.
     from . import world_build
-    world_build.start()
+    if world_build._sha() == analysis["screenplay_sha256"]:
+        world_build.start()
     return analysis
 
 
@@ -3286,7 +3288,7 @@ async def api_wizard_draft_bible(body: dict) -> dict:
             answers[k] = saved[k]
     try:
         return await run_in_threadpool(
-            wizard.draft_bible, answers, body.get("provider", "gemini"))
+            wizard.draft_bible, answers, _narrative_provider(body))
     except autofill.AutofillError as e:
         raise HTTPException(422, str(e))
     except generate.GenerationError as e:
@@ -3304,7 +3306,7 @@ async def api_autofill_spec(body: dict) -> dict:
             str(body.get("specification_id", "")).strip(),
             str(body.get("prompt", "")),
             body.get("mode", "CANON_EXTRACTION"),
-            body.get("provider", "gemini"),
+            _narrative_provider(body),
             str(body.get("board_type", "")),
             str(body.get("source_text", "")),
             str(body.get("panels", "")),

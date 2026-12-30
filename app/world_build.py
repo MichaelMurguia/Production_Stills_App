@@ -259,6 +259,8 @@ def _build(slug: str, sha: str) -> None:
 
 @store.writes
 def _step_confirm(run: _Run) -> str:
+    if _outdated(run):
+        return "suggested worlds wait for the user"
     a = store.load_wizard_analysis() or {}
     n = 0
     for field in ("design_worlds", "environments"):
@@ -459,6 +461,7 @@ def _step_cast(run: _Run) -> str:
         return "waits for the Bible"
     a = store.load_wizard_analysis() or {}
     have = {s["name"].casefold(): s for s in store.list_subjects()}
+    removed = store.removed_subjects()
     todo = []
     for subj in a.get("subjects") or []:
         kind = str(subj.get("kind", "")).upper()
@@ -469,6 +472,8 @@ def _step_cast(run: _Run) -> str:
             continue
         rec = have.get(name.casefold())
         if rec is None:
+            if name.casefold() in removed:
+                continue            # the user took them out of the cast
             run.guard()
             rec = store.add_subject(name, kind, str(subj.get("subtitle", "")),
                                     subj.get("traits") or [], "read")
