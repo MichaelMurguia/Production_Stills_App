@@ -321,13 +321,17 @@ nav#nav.sb button:focus-visible {
   gap:12px;
 }
 .sb .lock-strip .gate-text {
-  flex:none;
+  flex:0 1 auto;
 }
 .sb .lock-strip .block-act {
   color:var(--ink);
 }
 .sb .lock-strip .block-act:hover {
   text-decoration:underline;
+}
+.sb .lock-strip .block-act:disabled {
+  color:var(--ink-faint);
+  text-decoration:none;
 }
 main.sb {
   max-width:1560px;

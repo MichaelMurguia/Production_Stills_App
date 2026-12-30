@@ -28,7 +28,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from . import insights, paths, scenes, store, worlds
+from . import insights, paths, revisions, scenes, store, worlds
 from .validation import norm_name, word_in
 
 DESIGN = ("description", "include", "exclude", "pictures")   # what a version is
@@ -202,7 +202,7 @@ def _links() -> dict:
 def _links_of(links: dict, spec_id: str, spec: dict | None = None) -> dict:
     """A revision starts with what the one before it said."""
     if spec_id not in links:
-        parent = str((spec or store.get_spec(spec_id) or {}).get("revised_from") or "")
+        parent = revisions.parent_of(spec or store.get_spec(spec_id) or {})
         if parent in links:
             return copy.deepcopy(links[parent])
     return copy.deepcopy(links.get(spec_id) or {})
@@ -836,6 +836,17 @@ def forget(spec_id: str) -> None:
     links = _links()
     if links.pop(spec_id, None) is not None:
         store._atomic_write_json(paths.LOCATION_LINKS, links)
+
+
+@store.writes
+def follow(old: list[str], base: str, mine: dict) -> None:
+    """Revisions became one breakdown, which says what the newest did."""
+    links = _links()
+    for sid in old:
+        links.pop(sid, None)
+    if mine or base in links:
+        links[base] = mine
+    store._atomic_write_json(paths.LOCATION_LINKS, links)
 
 
 def known(lid: str) -> str:

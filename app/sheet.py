@@ -735,6 +735,16 @@ def delete_sheet(sheet_id: str) -> None:
     p.unlink()
 
 
+def forget_board(base: str) -> None:
+    """The breakdown is gone, and its board layout with it."""
+    from . import revisions
+    for p in list(paths.SHEETS_DIR.glob("SH-*.json")):
+        s = json.loads(p.read_text(encoding="utf-8"))
+        if (s.get("archetype") == "BOARD"
+                and revisions.base_of(s.get("spec_id") or "") == base):
+            delete_sheet(s["sheet_id"])
+
+
 # ----------------------------------------------------------------- block ops
 
 def _require(sheet_id: str) -> dict:

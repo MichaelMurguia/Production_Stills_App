@@ -10,6 +10,7 @@ import json
 import re
 
 from . import activity, generate, paths, store
+from .validation import missing_rows
 
 def _citation_report_path():
     # Computed per call — paths.DATA moves with the active project.
@@ -29,13 +30,7 @@ def evidence_gaps(spec: dict) -> list[dict]:
     enforces (scripts/validate_spec.py): every required object needs a PASS
     row with the same (panel_id, object) pair. HOLD, REMOVE, or no row at all
     are equally blocking."""
-    passed = {(r.get("panel_id"), r.get("object"))
-              for r in spec.get("evidence_ledger", [])
-              if r.get("status") == "PASS"}
-    return [{"panel_id": p.get("id"), "object": obj}
-            for p in spec.get("panels", [])
-            for obj in p.get("required_objects", [])
-            if (p.get("id"), obj) not in passed]
+    return [{"panel_id": pid, "object": obj} for pid, obj in missing_rows(spec)]
 
 
 # ------------------------------------------------------------------ blockers

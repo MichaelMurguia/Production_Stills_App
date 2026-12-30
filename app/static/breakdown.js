@@ -193,9 +193,8 @@ async function readSheet(id) {
     api(`/api/specs/${id}/locations`),
     loadCinemaStyles(), loadCameraRecipes()]);
   const takes = Array.isArray(cands) ? cands : [];
-  const approved = takes.filter(c => c.status === "APPROVED");
-  const frozen = new Set(approved.map(c => c.panel_id));
-  const { spec, locked } = got;
+  const frozen = new Set(takes.filter(c => c.status === "APPROVED").map(c => c.panel_id));
+  const { spec, locked, approved = [], blocked = [] } = got;   // approved boards too
   return {
     id, spec, locked, version: got.version, subjects, refs, takes, frozen, image, places,
     slots: Object.fromEntries((map?.slots || []).map(s => [s.panel_id, s])),
@@ -203,6 +202,7 @@ async function readSheet(id) {
     bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
     cameras: got.cameras || {},
     usedIds: got.used_panel_ids || [],
+    approved, blocked,
     // One approval settles the board-level fields for the whole sheet.
     settled: approved.length > 0,
     settledBy: approved.length
@@ -217,7 +217,8 @@ const isFrozen = (b, pid) => b.frozen.has(String(pid).toUpperCase());
 const takeOf = (b, pid) => {
   const list = b.takes.filter(c => c.panel_id === pid);
   // Nothing approved: the newest take still in the running, not the first made.
-  return list.find(c => c.status === "APPROVED")
+  // Of two approved, the newest: the board shows that one.
+  return list.findLast(c => c.status === "APPROVED")
     || list.findLast(c => c.status === "CANDIDATE") || list.at(-1) || null;
 };
 const shareOf = (b, pid) =>
@@ -352,7 +353,8 @@ function withoutPanel(b, pid) {
   return doc;
 }
 
-/* What still stops an approval — the rules validate_spec.py enforces. */
+/* What still stops an approval — the rules validate_spec.py enforces. Those
+   that do not change as the user types come with the sheet, as `blocked`. */
 function lockReasons(b) {
   const doc = b.settled ? b.spec : withSceneFields(b);
   const rows = doc.evidence_ledger || [], out = [];
@@ -375,7 +377,29 @@ function lockReasons(b) {
   const most = +doc.canon_budget?.weak_inference_max || 0;
   if (weak.length > most) out.push({ text: `WEAK INFERENCE ${weak.length} OF ${most} ALLOWED`,
                                      panels: on(weak.map(r => r.panel_id)) });
-  return out;
+  return [...out, ...(b.blocked || [])];
+}
+
+/* What to withdraw before a breakdown can be unlocked or deleted, "" when
+   nothing holds it. */
+function withdrawFirst(held, to) {
+  if (!held?.length) return "";
+  const word = { BOARD: "the board", PALETTE: "Palette", MATERIALS: "Materials" };
+  const names = [...new Set(held.map(x => word[x.panel_id] || x.panel_id))];
+  const what = held.length > 2 ? `${held.length} approvals`
+    : names.length < held.length ? `${held.length} approvals of ${names[0]}`
+    : `the approval${names.length > 1 ? "s" : ""} of ${names.join(" and ")}`;
+  return `Withdraw ${what} to ${to}`;
+}
+
+// The next breakdown of this place gets the same name. It must not find
+// what was ticked, typed and picked for this one.
+function forgetSheet(id) {
+  uiSet(`spconf.${id}`, {});
+  delete sceneEdits[`${tabProduction}/${id}`];
+  delete boardRoomSel[id];
+  const { [id]: gone, ...rest } = uiGet("roomSel", {});
+  uiSet("roomSel", rest);
 }
 
 /* Step confirmations are the reader's own ticks and never block anything.
@@ -546,7 +570,7 @@ const IN_THE_PICTURE = ["subject", "int_ext", "location", "time_of_day", "atmosp
 function leadPicture(b) {
   const lead = panelsOf(b).find(p => p.composition_role === "hero") || panelsOf(b)[0];
   const ok = b.takes.filter(c => c.status === "APPROVED");
-  const c = ok.find(x => x.panel_id === lead?.id) || ok[0]
+  const c = ok.findLast(x => x.panel_id === lead?.id) || ok[0]
     || takeOf(b, lead?.id) || b.takes[0];
   return c ? `/api/specs/${b.id}/candidates/${encodeURIComponent(c.candidate_id)}/image${pictureQuery(c)}` : "";
 }
@@ -636,7 +660,7 @@ function drawSheet(b) {
   const { spec, locked } = b, list = panelsOf(b);
   const okCount = list.filter(p => isFrozen(b, p.id)).length;
   const done = SHEET_STEPS.filter(s => stepDone(b, s)).length;
-  const cites = spec.citations || {};
+  const cites = spec.citations || {}, held = withdrawFirst(b.approved, "unlock");
   const panel = document.createElement("div");
   panel.className = "panel spec-editor seq";
   panel.innerHTML = `
@@ -651,10 +675,10 @@ function drawSheet(b) {
       esc(spec.revised_from?.specification_id || "")}</p>` : ""}
     ${locked ? `<div class="gate-strip lock-strip">
       <span class="gate-label k">LOCKED</span>
-      <span class="gate-text mono k">${!okCount ? "NOTHING APPROVED · EDITABLE"
+      <span class="gate-text mono k">${!okCount ? held ? "SCENE DETAILS FROZEN" : "NOTHING APPROVED · EDITABLE"
         : okCount === list.length ? "EVERY PANEL APPROVED · SETTLED"
-        : `${okCount} OF ${list.length} PANELS FROZEN`}</span>
-      <button type="button" class="block-act" data-f="lock-unlock">Unlock &amp; edit</button></div>` : ""}
+        : `${okCount} OF ${list.length} PANELS FROZEN`}${held ? ` · ${esc(held.toUpperCase())}` : ""}</span>
+      <button type="button" class="block-act" data-f="lock-unlock"${held ? " disabled" : ""}>Unlock &amp; edit</button></div>` : ""}
     <div class="scwrap">${sceneCardHtml(b)}</div>
     ${placesHtml(b)}
     <section class="made2" aria-label="Panels"><div class="step-head">
@@ -787,7 +811,8 @@ function openSceneDetails(b, { approve = false } = {}) {
       const left = SHEET_STEPS.filter(s => !stepDone(b, s)).length;
       const why = b.locked ? [] : lockReasons(b);
       const open = all.length - answered;
-      const gate = b.locked ? "LOCKED — APPROVED AND READ-ONLY"
+      const gate = b.locked
+        ? `LOCKED · ${esc((withdrawFirst(b.approved, "unlock") || "Editable").toUpperCase())}`
         : [open ? `${open} QUESTION${open === 1 ? "" : "S"} OPEN` : "",
            left ? `${left} STEP${left === 1 ? "" : "S"} UNCONFIRMED` : ""]
           .filter(Boolean).join(" AND ") || "EVERY STEP CONFIRMED, EVERY QUESTION ANSWERED";
@@ -877,7 +902,7 @@ function openSceneDetails(b, { approve = false } = {}) {
         ${seqStep({ n: "05", label: "APPROVE &amp; LOCK", verbs: `
           ${allFixed ? "" : `<button type="button" class="${approve && !locked ? "ghost" : "primary"}" data-f="save">Save</button>
           <button type="button" class="ghost" data-f="validate">Validate</button>`}
-          ${locked ? `<button type="button" class="danger" data-f="unlock">Unlock &amp; edit</button>`
+          ${locked ? `<button type="button" class="danger" data-f="unlock"${b.approved?.length ? " disabled" : ""}>Unlock &amp; edit</button>`
                    : `<button type="button" class="${approve ? "primary" : "ghost"}" data-f="approve">Approve &amp; lock</button>`}`,
           body: `<div data-f="foot"></div><div data-f="report"></div>` })}
         </div></div>`;

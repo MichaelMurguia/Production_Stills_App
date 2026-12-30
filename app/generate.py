@@ -885,6 +885,16 @@ def archive_feedback(spec_id: str, panel_id: str, reason: str, source: str,
     store._atomic_write_json(p, items)
 
 
+@store.writes
+def forget_feedback(base: str) -> None:
+    """The breakdown is gone, and what was asked of its takes with it."""
+    p = _feedback_archive_path()
+    items = store._read_json(p, [])
+    left = [i for i in items if i.get("base") != base]
+    if len(left) != len(items):
+        store._atomic_write_json(p, left)
+
+
 def _archived(items: list[dict], spec_id: str, source: str) -> dict | None:
     base = revisions.base_of(spec_id)
     return next((i for i in items if i.get("source") == source

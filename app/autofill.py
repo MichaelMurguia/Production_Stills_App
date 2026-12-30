@@ -585,6 +585,19 @@ def _draft_openai(doc: bytes, mime: str, instructions: str) -> tuple[dict, str]:
     return _parse_json(getattr(response, "output_text", "")), model
 
 
+def _save_new(spec: dict) -> dict:
+    """Another tab may have taken the name while the model was reading. The
+    draft is paid for, so it takes the next free number."""
+    while True:
+        try:
+            return store.create_spec_from_dict(spec)
+        except FileExistsError:
+            sid = spec["specification_id"]
+            m = re.fullmatch(r"(.+_V)(\d+)", sid)
+            spec["specification_id"] = (
+                f"{m[1]}{int(m[2]) + 1:0{len(m[2])}d}" if m else f"{sid}_V002")
+
+
 def autofill_spec(spec_id: str, subject_prompt: str, mode: str,
                   provider: str = "gemini", board_type: str = "",
                   source_text: str = "", panels_hint: str = "",
@@ -692,8 +705,8 @@ def autofill_spec(spec_id: str, subject_prompt: str, mode: str,
                         "panels_given": bool(panels_hint.strip()),
                         "scene_line": (int(scene_line)
                                        if str(scene_line).strip() != "" else None)}
-    store.create_spec_from_dict(spec)
+    _save_new(spec)
     if anchor.get("exact"):
         from . import scenes
-        scenes.link(spec_id, int(scene_line))
+        scenes.link(spec["specification_id"], int(scene_line))
     return spec

@@ -320,6 +320,31 @@ def choose(spec_id: str, cand_id: str) -> dict:
     return status(spec_id)
 
 
+def follow(old: str, new: str) -> None:
+    """A revision became part of `new`. Its picture is the newer one, so it
+    takes the place of the one there, which is kept."""
+    base = paths.SCENE_IMAGES_DIR
+    with _lock:
+        _running.pop(_key(old), None)
+        for p in kept._history(old, base):
+            stamp, n = p.stem.rsplit("-", 2)[-2:]
+            to = p
+            while to.exists():
+                to = p.with_name(f"{paths.safe_id(new)}--{stamp}-{int(n):03d}.png")
+                n = int(n) + 1
+            kept._move(p, to)
+            if p.with_suffix(".json").exists():
+                kept._move(p.with_suffix(".json"), to.with_suffix(".json"))
+        if _image(old).exists():
+            kept._keep_previous(new, base)
+            kept._move(_image(old), _image(new))
+            rec = kept._record_path(old, base)
+            if rec.exists():
+                kept._move(rec, kept._record_path(new, base))
+            _drop(*_small(new), _last_run(new))
+        _drop(_last_run(old), *_small(old))
+
+
 def delete(spec_id: str) -> None:
     """The breakdown is gone, and its pictures with it. One still being
     made is dropped when it arrives."""
