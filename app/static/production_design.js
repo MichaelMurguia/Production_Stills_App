@@ -49,7 +49,7 @@ const PZ_BACK = `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" str
 /* Why nothing can be made right now, said beside the button it stops. */
 function pzStop(kind = "image", { bible = true, words = true } = {}) {
   const cap = pz.d.capability;
-  if (!cap[kind].usable) return cap.keys_suppressed ? { t: "AI keys are off on this server" }
+  if (!cap[kind].usable) return cap.keys_suppressed ? { t: "Keys are off on this server" }
     : { t: kind === "image" ? "No image model is connected" : "No text model is connected", a: "settings", b: "Open Settings" };
   if (bible && !pz.d.bible.saved) return { t: "The Art Bible comes first", a: "go", v: "art-bible", b: "Open it" };
   if (!words) return { t: "It needs a description first" };
@@ -127,7 +127,6 @@ async function renderWizard() {
   clearTimeout(pz.timer);
   if (_pdRoute) { const r = _pdRoute; _pdRoute = null; Object.assign(pz, { from: null, ed: "" }, r); }
   else if (activeView !== "wizard" || !$("#pz")) Object.assign(pz, { tab: "overview", id: "", from: null, ed: "" });
-  if (castArriving) { Object.assign(pz, { tab: "cast", id: castArriving }); castArriving = null; }
   await pzLoad();
   if (late()) return;
   if (await pzRestoreRead()) await pzLoad();
@@ -232,8 +231,8 @@ function pzLeft() {
   return pz.d.items.map(t => ({
     approve_look: () => ["Approve the look", "Every picture is drawn from it", "Review the look", "go", "look"],
     approve_worlds: () => ["Approve the worlds", `${pzPlural(pz.d.worlds.length, "world")}, made from your script`, "Review the worlds", "go", "worlds"],
-    model: () => t.off ? ["AI keys are off on this server", "Start it with .\\dev.bat --keys to use them", "Open Settings", "settings"]
-      : [t.needs === "image" ? "No image model is connected" : t.needs === "text" ? "No text model is connected" : "No AI model is connected",
+    model: () => t.off ? ["Keys are off on this server", "Start it with .\\dev.bat --keys to use them", "Open Settings", "settings"]
+      : [t.needs === "image" ? "No image model is connected" : t.needs === "text" ? "No text model is connected" : "No model is connected",
          "Nothing new can be made until one is", "Open Settings", "settings"],
     build: () => ["The world isn’t finished", t.why || "It stopped part way. What it made is kept", "Finish it", "finish"],
     choose: () => { const p = people(t.ids); return [`${pzList(p.map(pzShort))} ${p.length === 1 ? "has a picture" : "have pictures"} to choose from`,
@@ -347,7 +346,7 @@ function tlNow() {
 function tlSays(c) {
   const busy = tlBusy(), cap = pz.d.capability, open = [c.cast ? "person" : "place", c.id], notes = [];
   const off = (cost, fix) => ({ off: true, cost, fix, busy, notes });
-  if (!pz.tl.models.length) return cap.keys_suppressed ? off("AI keys are off on this server.")
+  if (!pz.tl.models.length) return cap.keys_suppressed ? off("Keys are off on this server.")
     : off("No image model is connected.", ["settings", "", "Open Settings"]);
   if (!pz.d.bible.saved) return off("The Art Bible comes first. Every picture is drawn from it.", ["go", "art-bible", "Open the Art Bible"]);
   if (busy || pz.tl.sending) return off("You can leave this page. Finished pictures are kept.");
@@ -355,10 +354,10 @@ function tlSays(c) {
     if (!c.none) notes.push([`Nothing describes ${c.short} yet.`, "", open, `Describe ${c.short}`]);
     return off("There is nothing to draw from yet.");
   }
-  if (c.cast && !c.pic) notes.push([`${c.short} has no picture yet.`, c.person ? "Each model will make up a face." : "Each model will make up how it looks.", open, "Add a picture"]);
-  if (c.thin) notes.push([`${c.name} has no picture or description yet.`, "The models have only its scenes in the script.", open, "Set it up"]);
+  if (c.cast && !c.pic) notes.push([`${c.short} has no picture yet.`, c.person ? "Each picture will have a different face." : "Each picture will look different.", open, "Add a picture"]);
+  if (c.thin) notes.push([`${c.name} has no picture or description yet.`, "Only its scenes in the script will be used.", open, "Set it up"]);
   if (c.pic) c.on.filter(m => !m.pictures).forEach(m => notes.push([`${m.label} can’t be shown pictures.`, `Its picture may not match ${c.short}.`]));
-  return c.on.length ? { off: false, cost: "Every picture is charged to your AI account.", notes } : off("Choose at least one image model.");
+  return c.on.length ? { off: false, cost: "Every picture is charged to the account you connected.", notes } : off("Choose at least one image model.");
 }
 const tlAsk = t => `<div class="tl-ask" role="alert"><span>Delete the test of ${esc(t.name)} and its ${t.pictures.length === 1 ? "picture" : `${t.pictures.length} pictures`}?</span>${
   pzB("tl-del", "Delete", { v: t.id })}${pzB("tl-keep", "Keep it", { v: t.id })}</div>`;
@@ -780,8 +779,8 @@ async function pzMake(items) {
 
 /* ---- windows ---- */
 
-function pzWindow(url, label, html, mount, { size = "", mayClose = null } = {}) {
-  return popUp({ url, label, bare: "pzw", mayClose, home: "#pz .pz-tab.on", mount: (box, close) => {
+function pzWindow(url, label, html, mount, { size = "", mayClose = null, home = "#pz .pz-tab.on" } = {}) {
+  return popUp({ url, label, bare: "pzw", mayClose, home, mount: (box, close) => {
     box.innerHTML = `<div class="pz pz-win${size ? " " + size : ""}">${html}</div>`;
     $$("[data-shut]", box).forEach(b => b.onclick = () => { if (!mayClose || mayClose()) close(); });
     mount(box, close);

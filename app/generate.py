@@ -1974,6 +1974,31 @@ def _reference_role_lines(refs: list[dict]) -> list[str]:
             "this exact object's design, construction, and materials",
             "its placement, scale in frame, lighting, or the scene"),
     }
+    # The user chose what shots match on the Reference page (rule 45): who or
+    # what it is stays in the sentence, and their words say which parts of it.
+    leads = {
+        "BOARD_RENDERING_STYLE": "how the artwork itself is drawn, never the film's world. Match its",
+        "WORLD_TEXTURE": "the condition of the film's world only. Match its",
+        "CINEMATOGRAPHY_STYLE": (
+            "the film's photographic character only. The image is one moment from "
+            "the film: this panel's time of day and weather come from THE SCENE. Match its"),
+        "LOCATION_GEOMETRY": "this SAME place. Match its",
+        "ENVIRONMENT_LAYOUT": "this SAME place. Match its",
+        "SCENE_REFERENCE": "this SAME place. Match its",
+        "VEHICLE_GEOMETRY": (
+            "this EXACT vehicle. It is this specific vehicle, not a generic vehicle "
+            "of its type, seen from the angle the CAMERA block chooses even when no "
+            "attached image shows that angle. Match its"),
+        "CHARACTER_LIKENESS": "this character, the same recognizable person in every render. Match their",
+        "PROP_REFERENCE": "this exact object. Match its",
+    }
+    in_a_prompt = {"inside": "interior", "light": "lighting", "angle": "viewing angle",
+                   "wear": "wear and condition", "clothes": "costume",
+                   "what’s in it": "contents and subjects"}
+
+    def _said(words: list) -> str:
+        return ", ".join(in_a_prompt.get(str(w).lower(), str(w).lower()) for w in words)
+
     # Plates that share a role title are ONE subject photographed several
     # ways — declared once, together (user-hit 2026-08-14: five GT40
     # plates each got their own "this EXACT vehicle" line, so nothing
@@ -1998,6 +2023,9 @@ def _reference_role_lines(refs: list[dict]) -> list[str]:
         head = store.role_head(role)
         d_controls, d_not = style_defaults.get(head, ("its assigned role", ""))
         controls = ", ".join(r.get("controls", [])) or d_controls
+        if r.get("matched"):
+            controls = f"{leads.get(head, 'its subject. Match its')} {_said(r['controls'])}"
+            d_not = "the scene"
         ids = ", ".join(m["id"] for _, m in members)
         if len(members) == 1:
             lines.append(f"- Attached {_numbers(nums)} ({ids}, role {role}): "
@@ -2012,6 +2040,8 @@ def _reference_role_lines(refs: list[dict]) -> list[str]:
                 "even when no single image shows that angle. Together they "
                 f"control {controls}.")
         not_ctrl = ", ".join(r.get("does_not_control", [])) or d_not
+        if r.get("matched"):
+            not_ctrl = ", ".join(x for x in (_said(r["does_not_control"]), d_not) if x)
         if not_ctrl:
             lines.append(f"  It does NOT control: {not_ctrl}."
                          if len(members) == 1 else
@@ -2959,7 +2989,7 @@ def _own_pictures(subj: dict, provider: str, room: int) -> list[dict]:
     controls, never = _SAME_SUBJECT[kind]
     ok = pictures_of(subj, {r["id"]: r for r in store.list_references()})[0]
     return [{**r, "role": f"{store.SUBJECT_ROLE_PREFIX[kind]} — {subj['name'].upper()}",
-             "controls": [controls], "does_not_control": [never]}
+             "controls": [controls], "does_not_control": [never], "matched": False}
             for r in ok if store.reference_image_path(r["id"])][:max(0, min(OWN_PICTURES_SENT, room))]
 
 
@@ -4250,7 +4280,7 @@ def derive_palette(spec_id: str) -> dict:
         "kind": "derived_palette",
         "status": "CANDIDATE",
         "provider": "deterministic",
-        "model": "palette-sampler (no AI — colors measured from approved panels)",
+        "model": "Colors measured from approved panels",
         "image_size": "-", "aspect_ratio": "-",
         "width": w, "height": h,
         "references": [{"id": c["candidate_id"], "role": "PALETTE_SOURCE",

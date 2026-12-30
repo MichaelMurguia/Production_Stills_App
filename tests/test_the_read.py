@@ -198,7 +198,7 @@ class StatusIsGone(_Base):
     """Removed 2026-12-30. Each fact it held is on the page it is about."""
 
     def test_its_address_opens_screenplay_and_nothing_else_remains(self):
-        self.assertIn('segs[0] === "status" ? "screenplay"', APP)
+        self.assertIn('status: "screenplay"', APP)
         self.assertNotIn("tpl-status", HTML)
         self.assertNotIn('data-view="status"', HTML)
         state = self.client.get("/api/state").json()

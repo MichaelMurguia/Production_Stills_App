@@ -371,6 +371,15 @@ def names() -> list[dict]:
     return [{"id": r["id"], "name": r["name"]} for r in _everything(d, script)]
 
 
+def cards() -> list[dict]:
+    """Every location with its pictures and how many scenes are set there."""
+    d, script = _load()
+    return [{"id": r["id"], "name": r["name"], "headings": r["headings"],
+             "pictures": list(r["pictures"]),
+             "scenes": sum(len(script.get(h, [])) for h in r["headings"])}
+            for r in _everything(d, script)]
+
+
 def place_of(lid: str) -> tuple[dict, list[str]]:
     """(what a prompt needs to know about it, INT or EXT for each scene there)."""
     d, script = _load()
@@ -520,6 +529,17 @@ def add_picture(lid: str, ref_id: str) -> dict:
 
 
 @store.writes
+def leave(ref_id: str) -> None:
+    """A picture that shows something else now is off every location."""
+    d, script = _load()
+    mine = [r for r in d["locations"] if ref_id in r["pictures"]]
+    for rec in mine:
+        _change(d, script, rec, {"pictures": [p for p in rec["pictures"] if p != ref_id]})
+    if mine:
+        _write(d)
+
+
+@store.writes
 def picture(lid: str, ref_id: str, do: str) -> dict:
     """main, accept or reject. Accepting one is the user's yes to renders
     using it, the same as anywhere else."""
@@ -582,7 +602,7 @@ def render_picture(lid: str) -> dict:
     row = one(lid)
     engine = generate.image_engine()
     if not engine:
-        raise generate.GenerationError("No AI model connected")
+        raise generate.GenerationError("No model connected")
     key, mine = (str(paths.DATA), row["id"]), object()
     with _lock:
         if key in _running:
@@ -607,7 +627,7 @@ def _make(lid: str, engine: str, key) -> None:
         _run_file(lid).unlink(missing_ok=True)
     except Exception as e:
         store._atomic_write_json(_run_file(lid), {
-            "reason": str(e).strip() or "The AI service stopped responding"})
+            "reason": str(e).strip() or "It stopped before it was finished"})
     finally:
         with _lock:
             _running.pop(key, None)
@@ -634,7 +654,7 @@ def _render(lid: str, engine: str) -> None:
     finally:
         tmp.unlink(missing_ok=True)
     if not content:
-        raise generate.GenerationError("The AI service returned no image")
+        raise generate.GenerationError("No picture came back")
     # Asking for a picture is not accepting the one that came back.
     ref = store.add_reference(f"{lid}-{uuid.uuid4().hex[:6]}.png", content,
                               f"LOCATION_GEOMETRY — {place['name'].upper()}", [], [],
@@ -671,7 +691,7 @@ def draft(lid: str, provider: str) -> dict:
              "include": _words(got.get("include") if isinstance(got.get("include"), list) else []),
              "exclude": _words(got.get("exclude") if isinstance(got.get("exclude"), list) else [])}
     if not found["description"]:
-        raise ValueError("The AI found nothing to say about this place. Describe it yourself.")
+        raise ValueError("The script says too little about this place. Describe it yourself.")
     now = one(row["id"])            # the user may have typed while it read
     return save(row["id"], {k: v for k, v in found.items() if v and not now[k]})
 

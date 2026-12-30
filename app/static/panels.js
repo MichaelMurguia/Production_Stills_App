@@ -493,7 +493,7 @@ const failHtml = bad => `<div class="pp-fail" role="alert"><div class="pp-hr"><p
   <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again", waitsFor(roomPick().panel, bad) ? "disabled" : "")
     + (waitsFor(roomPick().panel, bad) ? `<span class="pp-dim">${ONE_COMING}</span>` : "") : ""}${bad.panel ? textBtn("panel", "Prepare this panel") : ""}${
     bad.model ? textBtn("settings", "Change the model") : ""}${
-    bad.raw ? textBtn("said", bad.open ? "Hide what it said" : "What it said") : ""}</div></div>`;
+    bad.raw ? textBtn("said", bad.open ? "Hide the error" : "Show the error") : ""}</div></div>`;
 
 function stripHtml(pid) {
   const all = takesOf(pid), jobs = jobsOf(pid), shown = shownTake(pid), on = waitingFor(pid);
@@ -509,11 +509,11 @@ function stripHtml(pid) {
 // While a take is made: what was asked, and whether it is in what was sent.
 function sentHtml(p, job) {
   if (job.said == null) return "";
-  const { sent, said } = job, who = job.engine ? shortModel(job.engine) : "the model";
-  const [tone, word] = !sent ? ["gen", `Sending to ${who}`]
-    : !said ? ["ok", `Sent to ${who}`]
-    : sent.said ? ["ok", `Your words are in the prompt sent to ${who}`]
-    : ["warn", `Your words are not in the prompt sent to ${who}`];
+  const { sent, said } = job;
+  const [tone, word] = !sent ? ["gen", "Sending"]
+    : !said ? ["ok", "Sent"]
+    : sent.said ? ["ok", "Your words are in the prompt"]
+    : ["warn", "Your words are not in the prompt"];
   const also = sent?.follows || [];
   return `<div class="pp-sent"><h2 class="pp-h2">${said ? "You asked for" : "Made from the panel’s description"}</h2>
     <p class="pp-said">${esc(said || p.purpose || "")}</p>
@@ -617,20 +617,19 @@ function nextPanel(p) {
   return [...all.slice(i + 1), ...all.slice(0, i)].find(x => !approvedOf(x.id) && !heldPanel(x.id));
 }
 
-const companyOf = v => v === "gemini" ? "Google" : /^openai\b/.test(v) ? "OpenAI" : "";
 // Why nothing can be rendered, or null.
 function noModel() {
   const { usable, failed } = modelsNow(), want = uiGet("gen", {}).model;
   const down = failed.includes(want) ? want : usable.length ? "" : failed[0];
   if (usable.length && !down) return null;
   if (!usable.length && (panelRoom.settings.keys_suppressed || _bandState?.capability?.keys_suppressed))
-    return { title: "No AI model connected", text: "Your key is saved, but this session is hiding it.", act: "Open Settings" };
-  if (!down) return { title: "No AI model connected", text: "Connect one to render takes.", act: "Connect a model" };
-  const test = panelRoom.settings.engines[down].last_test || {}, name = shortModel(down);
+    return { title: "No model connected", text: "Your key is saved, but this session is hiding it.", act: "Open Settings" };
+  if (!down) return { title: "No model connected", text: "Connect one to render takes.", act: "Connect a model" };
+  const test = panelRoom.settings.engines[down].last_test || {};
   const key = /valid key|refused|did not accept|401/i.test(`${test.detail || test.error || ""}`);
-  return { title: `${name} needs attention`, act: "Open Settings", other: usable[0] || "",
-    line: key ? `${name}’s key was refused` : `${name} did not pass its test`,
-    text: `${key ? `${companyOf(down) || name} refused its key. Update the key` : `${name} did not pass its last test. Check it`} in Settings${
+  return { title: key ? "Your model needs a new key" : "Your model needs attention", act: "Open Settings", other: usable[0] || "",
+    line: key ? "Your model’s key was refused" : "Your model did not pass its test",
+    text: `${key ? "Its key was refused. Update it" : "Your model did not pass its last test. Check it"} in Settings${
       usable.length ? ", or use another model" : ""}.` };
 }
 
@@ -741,30 +740,29 @@ async function pollForNewTake(specId, panelId, beforeIds, { tries = Infinity, de
   return null;
 }
 
-// What went wrong in plain words. The model's own words are kept beside it.
-function troubleFrom(err, { engine = "", n = 0, edit = false }) {
+// What went wrong in plain words. The service's own words are kept beside it.
+function troubleFrom(err, { n = 0, edit = false }) {
   const [head, detail = ""] = String(err.message).split("Provider said:");
-  const who = engine ? shortModel(engine) : "The model";
   const said = head.replace(/^.*?(?:generation|re-render|region repair|derivation) failed: /i, "").trim();
-  const quote = t => t.trim() ? `${who} said: “${t.trim().slice(0, 600)}”` : "";
+  const quote = t => t.trim() ? `Reason given: “${t.trim().slice(0, 600)}”` : "";
   const out = { title: edit ? "Your edit didn’t go through" : `Take ${n} didn’t render`, text: said, raw: "", kind: "failed" };
   const is = (kind, title, text, more = {}) => Object.assign(out, { kind, text, ...(edit ? {} : { title, ...more }) });
   if (head.startsWith("ENGINE REFUSED")) {
-    is("refused", `${who} won’t make this picture`, "It says the content breaks its rules. Change the description, or try another model.",
+    is("refused", "This picture was refused", "The content breaks this model’s rules. Change the description, or try another model.",
       { panel: true, model: true });
     out.raw = quote(detail);
   } else if (/ is out of credits\./.test(head))
-    is("credits", `${who} is out of credits`, `${edit ? `${who} is out of credits. ` : ""}Add credits to that account, or use another model.`, { model: true });
+    is("credits", "Your account is out of credits", `${edit ? "Your account is out of credits. " : ""}Add credits to that account, or use another model.`, { model: true });
   else if (/^Not enough disk space/.test(head))
     is("space", "Not enough space", `${edit ? "Not enough space: " : ""}${head.match(/: (.+?\.)(?:\s|$)/)?.[1] || head}`);
-  else if (/ refused its key\./.test(head)) is("key", `${who} needs attention`, head.trim(), { model: true });
+  else if (/ refused its key\./.test(head)) is("key", "Your model needs a new key", "Its key was refused. Update it in Settings, or use another model.", { model: true });
   else {
-    const plain = [[/timed? ?out|deadline/i, `${who} took too long to answer.`],
-      [/\b(503|529)\b|overloaded|unavailable/i, `${who} is busy right now.`],
-      [/\b429\b|rate.?limit|too many requests/i, `${who} is getting too many requests. Wait a minute.`],
-      [/connection error|getaddrinfo|network/i, `The app couldn’t reach ${who}.`],
-      [/returned no image/i, `${who} answered without a picture.`],
-      [/[{}<>]|Error code|\b500\b|Traceback/, `${who} stopped before the picture was finished.`]].find(([re]) => re.test(said));
+    const plain = [[/timed? ?out|deadline/i, "It took too long."],
+      [/\b(503|529)\b|overloaded|unavailable/i, "It’s busy right now."],
+      [/\b429\b|rate.?limit|too many requests/i, "Too many requests. Wait a minute."],
+      [/connection error|getaddrinfo|network/i, "The app couldn’t connect."],
+      [/returned no image/i, "No picture came back."],
+      [/[{}<>]|Error code|\b500\b|Traceback/, "It stopped before the picture was finished."]].find(([re]) => re.test(said));
     if (plain) { out.text = plain[1]; out.raw = quote(said); }
   }
   return out;
@@ -799,7 +797,7 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
       if (err instanceof TypeError || (err.gateway && err.status >= 500)) {
         slow();
         take = await pollForNewTake(specId, pid, before, { signal: ctrl.signal, match });
-      } else bad = { ...troubleFrom(err, { engine, n, edit }), verb, edit };
+      } else bad = { ...troubleFrom(err, { n, edit }), verb, edit };
     }
   }
   clearTimeout(clock);
@@ -908,7 +906,7 @@ async function newTake(retry = null) {
 async function offerArrived(specId, pid) {
   await refreshPanels(specId);
   if (activeView === "boards" && panelRoom?.id === specId && roomPick().panel === pid && narrowPage.matches && offerFor(panelNow()))
-    toast("The AI suggests changes to this panel, below");
+    toast("Suggested changes are below");
 }
 
 /* A note is read for changes to the panel itself. Only advice: without a
@@ -1190,7 +1188,7 @@ function openFullSize() {
   ppWindow({ url: "full-size", label: "Make a full-size version", home: "#panels-page [data-act=more]", mount: (box, close) => {
     box.classList.add("small");
     box.innerHTML = `${windowTop("Make a full-size version")}<div class="pp-db">
-      <p>The AI redraws take ${n} at a larger size and adds it as a new take. Small details can change. Take ${n} is kept.</p>
+      <p>Take ${n} is redrawn at a larger size and added as a new take. Small details can change. Take ${n} is kept.</p>
       <div class="pp-3"><label class="pp-f"><span>Size</span><select class="pp-sel" data-x="size"><option value="4K">4K, final</option><option value="2K">2K, for review</option></select></label>
       <label class="pp-f"><span>Model</span><select class="pp-sel" data-x="model" ${can.length ? "" : "disabled"}>${
         can.map(v => `<option value="${v}"${v === on ? " selected" : ""}>${esc(shortModel(v))}</option>`).join("") || "<option>None connected</option>"}</select></label></div></div>
@@ -1324,7 +1322,7 @@ function openTakeDetails() {
       ${refs.length ? `<div class="pp-sec"><h2 class="pp-h2">References used</h2><div class="pp-refs">${refs.map(x => `<div class="pp-ref"><span class="pp-th"><img src="${refUrl(x.id)}" alt="" onerror="this.remove()"></span><span><b>${
         esc(sentence(String(x.role).split("—")[1].trim()))}</b></span></div>`).join("")}</div></div>` : ""}
       ${text ? `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">Prompt used</h2></div><p class="pp-pre">${esc(text)}</p></div>` : ""}
-      ${c.model_notes ? `<div class="pp-sec"><h2 class="pp-h2">What the model wrote back</h2><p class="pp-pre">${esc(c.model_notes)}</p></div>` : ""}</div>
+      ${c.model_notes ? `<div class="pp-sec"><h2 class="pp-h2">Notes from this take</h2><p class="pp-pre">${esc(c.model_notes)}</p></div>` : ""}</div>
       ${text ? `<div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy prompt</button><button type="button" class="pp-b" data-x="save">Download prompt</button></div>` : ""}`;
     $("[data-x=close]", box).onclick = close;
     if (!text) return;
@@ -1447,7 +1445,7 @@ function openTakeSettings() {
       <p class="pp-dim" data-says>${saysNow()}</p>
       <p class="pp-amber" data-cap ${tooLong(text) ? "" : "hidden"}>This prompt is too long for this model.</p>
       ${pr.bad ? `<p class="pp-amber" role="alert">${esc(pr.bad)}</p>` : ""}
-      ${pr.open ? `<div class="pp-na">${btn("rewrite", pr.busy === "rewrite" ? "Rewriting…" : "Rewrite with AI", pr.busy ? "disabled" : "")}${
+      ${pr.open ? `<div class="pp-na">${btn("rewrite", pr.busy === "rewrite" ? "Rewriting…" : "Rewrite it for me", pr.busy ? "disabled" : "")}${
           btn("check", pr.busy === "check" ? "Checking…" : "Check it against the scene", pr.busy ? "disabled" : "")}${
           btn("keep", "Save to this panel", `${once ? "" : "hidden"} ${pr.frozen ? "disabled" : ""}`)}${
           btn("auto", "Go back to automatic", `${once || saved ? "" : "hidden"} ${!once && pr.frozen ? "disabled" : ""}`)}</div>

@@ -102,7 +102,7 @@ there. It runs **once per install**, not once per production.
 
 ## Step 3 — credentials
 
-Settings → **AI & engines** has two lives, and which one a user sees is
+Settings → **Models** has two lives, and which one a user sees is
 decided by whether any credential exists:
 
 - **No credential** — the page is a *setup form*: one recommended path
@@ -148,7 +148,7 @@ Honest gaps in this flow, none of them regressions:
 1. ~~A missing credential is not a blocker.~~ **Closed 2026-08-18** by
    user ruling. `blocking()` now emits a `KEY` row: *"No AI engine
    connected — the script read, the bible, breakdowns and every render
-   need one"*, with **Connect** jumping to Settings → AI & engines. The
+   need one"*, with **Connect** jumping to Settings → Models. The
    two AI roles fail separately, so an install that can research but not
    render says exactly that, and a key that FAILED its own test reads
    differently from one that was never added — telling someone to connect

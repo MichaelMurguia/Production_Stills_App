@@ -87,102 +87,6 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function openCropper(imgUrl, onDone) {
-  const ov = document.createElement("div");
-  ov.className = "cropper";
-  ov.innerHTML = `
-    <div class="crop-head">
-      <span>Drag a rectangle over the region to harvest as a reference</span>
-      <span class="row" style="margin:0">
-        <button class="primary" data-f="save" disabled>Save crop → Reference</button>
-        <button class="ghost" data-f="cancel">Cancel</button>
-      </span>
-    </div>
-    <div class="crop-stage">
-      <div class="crop-wrap">
-        <img src="${imgUrl}" alt="crop source" draggable="false">
-        <div class="crop-box hidden"></div>
-      </div>
-    </div>`;
-  document.body.append(ov);
-  const img = $("img", ov), box = $(".crop-box", ov), wrap = $(".crop-wrap", ov);
-  const saveBtn = $("[data-f=save]", ov);
-  let rect = null, start = null;
-
-  const rel = (e) => {
-    const r = img.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
-    };
-  };
-  const paint = () => {
-    if (!rect) return;
-    const r = img.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-    box.classList.remove("hidden");
-    box.style.left = `${r.left - w.left + rect.x * r.width}px`;
-    box.style.top = `${r.top - w.top + rect.y * r.height}px`;
-    box.style.width = `${rect.w * r.width}px`;
-    box.style.height = `${rect.h * r.height}px`;
-  };
-  wrap.addEventListener("mousedown", e => { e.preventDefault(); start = rel(e); });
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
-  function onMove(e) {
-    if (!start) return;
-    const p = rel(e);
-    rect = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y),
-             w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
-    paint();
-  }
-  function onUp() {
-    if (start && rect && rect.w > 0.02 && rect.h > 0.02) saveBtn.disabled = false;
-    start = null;
-  }
-  const close = () => {
-    window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
-    document.removeEventListener("keydown", onKey);
-    ov.remove();
-  };
-  function onKey(e) { if (e.key === "Escape") close(); }
-  document.addEventListener("keydown", onKey);
-  $("[data-f=cancel]", ov).onclick = close;
-  saveBtn.onclick = () => { const r = rect; close(); onDone(r); };
-}
-
-async function cropToReference(source, imgUrl) {
-  openCropper(imgUrl, async (rect) => {
-    const r = await roleDialog({
-      title: "Crop part of it as a reference",
-      body: "The crop enters the library approved, with this single jurisdiction.",
-      prefillHead: "PROP_REFERENCE",
-      confirmLabel: "Create reference",
-    });
-    if (r === null || !r.role) return;
-    try {
-      const ref = await api("/api/references/crop", {
-        method: "POST", json: { source, rect, role: r.role } });
-      toast(`${ref.id} created from crop — approved as ${ref.role}.`);
-      // The crop lands in the library, but the view that asked for it is
-      // holding the reference list IT fetched, so the new plate could not
-      // be ticked until you navigated away and back (user-caught
-      // 2026-08-16: "I saved a crop reference of Sal's cryochamber. It did
-      // not appear in the references section for me to select"). A thing
-      // made to be used has to be usable where it was made.
-      refreshAfterReferenceChange();
-    } catch (err) { toast(err.message, true); }
-  });
-}
-
-// One redraw for "the reference library changed underneath this view".
-// Crop is not the only door — anything that mints a reference while a
-// working view is open leaves that view's own copy of the list stale.
-function refreshAfterReferenceChange() {
-  refreshPanels();
-  if ($("#ref-counts")) renderReferences();
-}
-
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g,
     c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -196,8 +100,7 @@ function esc(s) {
 // "Every group in the library is … character likeness john").
 function roleHead(role) {
   const raw = String(role || "").split("—")[0].replace(/[\s_-]+$/, "").trim().toUpperCase();
-  const fams = (typeof ROLE_FAMILIES !== "undefined" ? ROLE_FAMILIES : [])
-    .map(f => f.head)
+  const fams = ROLE_HEADS
     .filter(h => raw === h || raw.startsWith(h + "_"))
     .sort((a, b) => b.length - a.length);
   return fams[0] || raw;
@@ -792,195 +695,10 @@ function promptOverlay(title, text, identity = "") {
   $("[data-mf=ok]", ov).focus();
 }
 
-/* Role picker (planning session 2026-07-30): the role vocabulary is finite
-   and load-bearing, and every title the user could want already exists in a
-   list the app maintains — so the picker offers both instead of a blank box. */
-const ROLE_FAMILIES = [
-  { head: "SCENE_REFERENCE", desc: "anchors a whole scene or composition — what promotion usually creates", kind: "scene", titled: true },
-  { head: "LOCATION_GEOMETRY", desc: "a place's geometry and camera, light excluded — light studies anchor to these", kind: "scene", titled: true },
-  { head: "CHARACTER_LIKENESS", desc: "a named character's face and build — never costume or lighting", kind: "CHARACTER", titled: true },
-  { head: "VEHICLE_GEOMETRY", desc: "exact vehicle geometry", kind: "VEHICLE", titled: true },
-  { head: "PROP_REFERENCE", desc: "a prop or device", kind: "PROP", titled: true },
-  { head: "WORLD_TEXTURE", desc: "the world's condition — wear, patina, entropy; auto-attached to every render", kind: "style", titled: false },
-  { head: "COLOR_PALETTE", desc: "the film's color language — hue, value key, saturation; auto-attached to every render", kind: "style", titled: false },
-  { head: "CINEMATOGRAPHY_STYLE", desc: "light behaviour, lens and framing — never palette; auto-attached to every render", kind: "style", titled: false },
-  { head: "BOARD_RENDERING_STYLE", desc: "how boards are PRESENTED — medium and finish only, nothing about the film; auto-attached to every render", kind: "style", titled: false },
-  { head: "BOARD_LAYOUT_STYLE", desc: "board assembly grammar — gates Assembly, never enters a panel render", kind: "style", titled: false },
-];
-
-// Controls facets are semi-finite per family: seeded as toggle chips,
-// free-typing stays possible for odd cases. Notes stay free text — they
-// are provenance prose, not vocabulary.
-const CONTROL_SUGGESTIONS = {
-  CHARACTER_LIKENESS: ["face", "hair", "build", "age"],
-  VEHICLE_GEOMETRY: ["proportions", "panels", "stance", "details"],
-  PROP_REFERENCE: ["form", "scale", "materials"],
-  SCENE_REFERENCE: ["composition", "content", "light", "palette"],
-  LOCATION_GEOMETRY: ["geometry", "layout", "camera"],
-};
-
-let _roleCtx = null;  // {refs, subjects, locations} — fetched once per session view
-async function roleContext() {
-  if (_roleCtx) return _roleCtx;
-  const [refs, subjects, locs] = await Promise.all([
-    api("/api/references").catch(() => []),
-    api("/api/subjects").catch(() => []),
-    api("/api/screenplay/locations").catch(() => ({ locations: [] })),
-  ]);
-  return _roleCtx = { refs, subjects, locations: (locs.locations || []).map(l => l.location) };
-}
-
-// Suggestions per family: existing groups first (same title = same bench
-// checkbox), then canonical names from cast cards / screenplay locations.
-function titleSuggestions(head, ctx, extras = []) {
-  const fam = ROLE_FAMILIES.find(f => f.head === head);
-  const out = [];
-  const seen = new Set();
-  const add = (value, note) => {
-    const v = String(value || "").trim().toUpperCase();
-    if (v && !seen.has(v)) { seen.add(v); out.push({ value: v, note }); }
-  };
-  const groups = {};
-  for (const r of ctx.refs) {
-    if (roleHead(r.role) !== head) continue;
-    const suffix = String(r.role).split("—")[1]?.trim();
-    if (suffix) groups[suffix.toUpperCase()] = (groups[suffix.toUpperCase()] || 0) + 1;
-  }
-  Object.entries(groups).forEach(([t, n]) =>
-    add(t, `joins existing group (${n} image${n > 1 ? "s" : ""})`));
-  extras.forEach(x => add(x, "from this panel"));
-  if (fam && ["CHARACTER", "VEHICLE", "PROP"].includes(fam.kind)) {
-    ctx.subjects.filter(s => s.kind === fam.kind)
-      .forEach(s => add(s.name, "from cast & subjects"));
-  }
-  if (fam && fam.kind === "scene") {
-    ctx.locations.slice(0, 10).forEach(l => add(l, "from the screenplay"));
-  }
-  return out.slice(0, 10);
-}
-
-/* The role dialog: family dropdown with plain-language jobs, title with
-   click-to-fill sourced suggestions, live uppercase, assembled preview.
-   Resolves {role, title, ...extra field values} or null. */
-function roleDialog({ title, body = "", prefillHead = "SCENE_REFERENCE",
-                      prefillTitle = "", extras = [], fields = [],
-                      confirmLabel = "Confirm" }) {
-  return new Promise(async resolve => {
-    const ctx = await roleContext();
-    const ov = document.createElement("div");
-    ov.className = "modal-scrim";
-    ov.innerHTML = `
-      <div class="modal" role="dialog" aria-modal="true">
-        <div class="modal-title">${esc(title)}</div>
-        ${body ? `<p class="modal-body">${esc(body)}</p>` : ""}
-        <label class="modal-field">Role — the single job this image does
-          <select data-rf="head">
-            ${ROLE_FAMILIES.map(f => `<option value="${f.head}" ${f.head === prefillHead ? "selected" : ""} title="${esc(f.desc)}">${f.head} — ${esc(f.desc.split("—")[0].trim())}</option>`).join("")}
-          </select>
-        </label>
-        <label class="modal-field" data-rf="title-wrap">Title
-          <input type="text" data-rf="title" value="${esc(prefillTitle.toUpperCase())}" placeholder="name it after the subject or object so panels pre-check it">
-          <span class="role-suggest" data-rf="suggest"></span>
-        </label>
-        ${fields.map((f, i) => `
-          <label class="modal-field">${esc(f.label)}
-            ${f.type === "file"
-              ? `<input type="file" data-mf="${i}" accept="image/*">`
-              : `<input type="text" data-mf="${i}" value="${esc(f.value || "")}" placeholder="${esc(f.placeholder || "")}">`}
-            ${f.name === "controls" ? `<span class="role-suggest" data-rf="ctl-chips"></span>` : ""}
-            ${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ""}
-          </label>`).join("")}
-        <div class="role-preview" data-rf="preview"></div>
-        <div class="modal-actions">
-          <button class="ghost" data-mf="cancel">Cancel</button>
-          <button class="primary" data-mf="ok">${esc(confirmLabel)}</button>
-        </div>
-      </div>`;
-    document.body.append(ov);
-    const headSel = $("[data-rf=head]", ov);
-    const titleIn = $("[data-rf=title]", ov);
-    const famOf = () => ROLE_FAMILIES.find(f => f.head === headSel.value);
-    const assembled = () => {
-      const fam = famOf();
-      const t = titleIn.value.trim();
-      return fam.titled && t ? `${headSel.value} — ${t}` : headSel.value;
-    };
-    const ctlIdx = fields.findIndex(f => f.name === "controls");
-    const syncCtlChips = () => {
-      const host = $("[data-rf=ctl-chips]", ov);
-      if (!host || ctlIdx < 0) return;
-      const input = $(`[data-mf="${ctlIdx}"]`, ov);
-      const current = input.value.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
-      // Multi-select facets are .set, never .on — amber fill is reserved
-      // for single-choice chips (design review 2026-07-30b).
-      host.innerHTML = (CONTROL_SUGGESTIONS[headSel.value] || []).map(cName =>
-        `<button type="button" class="vchip${current.includes(cName) ? " set" : ""}" data-ctl="${cName}">${cName}</button>`).join("");
-      $$("[data-ctl]", host).forEach(b => {
-        b.onclick = () => {
-          const tokens = input.value.split(",").map(s => s.trim()).filter(Boolean);
-          const i = tokens.findIndex(t => t.toLowerCase() === b.dataset.ctl);
-          if (i >= 0) tokens.splice(i, 1); else tokens.push(b.dataset.ctl);
-          input.value = tokens.join(", ");
-          syncCtlChips();
-        };
-      });
-    };
-    const sync = () => {
-      const fam = famOf();
-      $("[data-rf=title-wrap]", ov).classList.toggle("hidden", !fam.titled);
-      $("[data-rf=suggest]", ov).innerHTML = fam.titled
-        ? titleSuggestions(headSel.value, ctx, extras).map(s =>
-            `<button type="button" class="vchip" data-fill="${esc(s.value)}" title="${esc(s.note)}">${esc(s.value)}</button>`).join("")
-        : "";
-      $$("[data-fill]", ov).forEach(b => {
-        b.onclick = () => { titleIn.value = b.dataset.fill; sync(); };
-      });
-      syncCtlChips();
-      syncPreview();
-    };
-    // The preview earns its place only when it differs from what was typed —
-    // a preview that repeats the input is noise (design review 2026-07-30b).
-    const syncPreview = () => {
-      const show = famOf().titled && titleIn.value.trim();
-      const pv = $("[data-rf=preview]", ov);
-      pv.classList.toggle("hidden", !show);
-      pv.textContent = show ? assembled() : "";
-    };
-    if (ctlIdx >= 0) $(`[data-mf="${ctlIdx}"]`, ov)?.addEventListener("input", syncCtlChips);
-    titleIn.addEventListener("input", () => {
-      const pos = titleIn.selectionStart;
-      titleIn.value = titleIn.value.toUpperCase();
-      titleIn.setSelectionRange(pos, pos);
-      syncPreview();
-    });
-    headSel.addEventListener("change", sync);
-    sync();
-    const done = val => { window.removeEventListener("keydown", onKey, true); ov.remove(); resolve(val); };
-    const collect = () => {
-      const fam = famOf();
-      if (fam.titled && !titleIn.value.trim()) { titleIn.focus(); return undefined; }
-      const out = { role: assembled(), title: titleIn.value.trim() };
-      fields.forEach((f, i) => {
-        const el = $(`[data-mf="${i}"]`, ov);
-        out[f.name] = f.type === "file" ? (el.files[0] || null) : el.value.trim();
-      });
-      return out;
-    };
-    const onKey = e => {
-      if (e.key === "Escape") { e.stopPropagation(); done(null); }
-      else if (e.key === "Enter" && e.target.closest?.("button")) return;
-      else if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") {
-        e.preventDefault();
-        const v = collect(); if (v !== undefined) done(v);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    ov.addEventListener("mousedown", e => { if (e.target === ov) done(null); });
-    $("[data-mf=cancel]", ov).onclick = () => done(null);
-    $("[data-mf=ok]", ov).onclick = () => { const v = collect(); if (v !== undefined) done(v); };
-    (famOf().titled ? titleIn : $("[data-mf=ok]", ov)).focus();
-  });
-}
+/* The kinds of role a picture can have, for reading one back. */
+const ROLE_HEADS = ["SCENE_REFERENCE", "LOCATION_GEOMETRY", "ENVIRONMENT_LAYOUT", "LIGHTING_REFERENCE",
+  "MATERIAL_REFERENCE", "CHARACTER_LIKENESS", "VEHICLE_GEOMETRY", "PROP_REFERENCE", "WORLD_TEXTURE",
+  "COLOR_PALETTE", "CINEMATOGRAPHY_STYLE", "BOARD_RENDERING_STYLE", "BOARD_LAYOUT_STYLE"];
 
 const askText = async (title, label, opts = {}) => {
   const r = await modal({
@@ -1309,8 +1027,7 @@ for (const navSel of ["#nav", "#tools-nav"]) {
 
 bindBar();
 
-const NO_MODEL_SENTENCE = "Everything past the screenplay runs on an AI "
-  + "model, and none is connected yet.";
+const NO_MODEL_SENTENCE = "Connect a model to go past the screenplay.";
 /* The dev loop blanks stored credentials so a mis-click cannot spend, and
    the app then looked exactly like an install with no key — so it sent
    the user to Settings to add the key already sitting there saved (user,
@@ -1425,7 +1142,7 @@ async function fillNarrativeSelect(sel) {
    path, so a pasted link boots straight into the addressed room. */
 const VIEW_PATH = { screenplay: "screenplay",
   wizard: "production-design", specs: "breakdowns", boards: "panels",
-  assembly: "boards", references: "reference", projects: "productions",
+  assembly: "boards", references: "references", projects: "productions",
   settings: "settings" };
 const PATH_VIEW = Object.fromEntries(
   Object.entries(VIEW_PATH).map(([v, p]) => [p, v]));
@@ -1435,7 +1152,7 @@ let _routePanel = "";  // /panels/<spec>/<panel> — scroll target, one shot
 function applyRoute(pathname) {
   const segs = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   // Status was removed on 2026-12-30; a bookmark to it opens Screenplay.
-  const view = PATH_VIEW[segs[0] === "status" ? "screenplay" : segs[0] || ""];
+  const view = PATH_VIEW[{ status: "screenplay", reference: "references" }[segs[0]] || segs[0] || ""];
   if (!view) return null;
   const sel = segs[1] || "";
   const sub = segs[2] || "";
@@ -1454,6 +1171,7 @@ function applyRoute(pathname) {
   if (view === "wizard") _pdRoute = pdRouteFrom(segs.slice(1));
   if (view === "settings" && sel) uiSet("settingsTab", sel);
   if (view === "screenplay") syRouteFrom(location.search);
+  if (view === "references") rfRouteFrom(location.search);
   return view;
 }
 
@@ -1483,8 +1201,9 @@ function currentPath() {
    that was there already. */
 function pageSearch({ modal = "" } = {}) {
   const s = new URLSearchParams(location.search);
-  SY_KEYS.forEach(k => s.delete(k));
-  if (activeView === "screenplay") syQuery().forEach(([k, v]) => s.set(k, v));
+  [...SY_KEYS, ...RF_KEYS].forEach(k => s.delete(k));
+  const mine = activeView === "screenplay" ? syQuery() : activeView === "references" ? rfQuery() : [];
+  mine.forEach(([k, v]) => { if (v) s.set(k, v); });
   if (modal !== "") { s.delete("m"); if (modal) s.set("m", modal); }
   const t = s.toString();
   return t ? "?" + t : "";
@@ -1504,7 +1223,11 @@ function syncUrl(push = false) {
 window.addEventListener("popstate", () => {
   // Back with a modal open closes the modal and nothing else.
   if (modalsFollowUrl()) return;
-  if (location.pathname === _routedPath) return;
+  if (location.pathname === _routedPath) {
+    // Within Reference a step back is the list, or another thing.
+    if (activeView === "references") { rfRouteFrom(location.search); renderReferences(); }
+    return;
+  }
   const v = applyRoute(location.pathname);
   if (!v) return;
   // Within Production Design a step back is a tab or an item, not a
@@ -1594,18 +1317,17 @@ async function showView(name, { push = true } = {}) {
   // tool view is open. Keyed here in the one router chokepoint, so boot
   // restores (persistent UI state) and both nav bars stay in sync free.
   document.body.classList.toggle("tool-mode",
-    ["references", "projects", "settings"].includes(name));
+    ["projects", "settings"].includes(name));
   // The active view is addressable from CSS so a surface can own its
   // measure (§1.11: the workbench is authored at 1920 with fixed rails;
   // every other view keeps the standing 1560px measure).
   document.body.dataset.view = name;
   // The redrawn screens wear sb.css; the others keep styles.css alone.
-  $("#main").classList.toggle("sb", ["screenplay", "specs", "boards", "wizard", "assembly"].includes(name));
+  $("#main").classList.toggle("sb", ["screenplay", "specs", "boards", "wizard", "assembly", "references"].includes(name));
   activeView = name;
   uiSet("view", name);
   $("#scene-bar").hidden = !["specs", "boards"].includes(name);
   syncUrl(push);
-  _roleCtx = null;  // suggestion sources refresh per navigation
   $$("#tools-nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   // Fire and forget — the band must never block the view. On a narrow
   // screen it then slides to the stage you are on.
@@ -1702,7 +1424,7 @@ async function updateBand() {
     ["image", "IMAGE", "Image generation"],
   ].map(([k, lab, full]) => {
     const st = roles[k] || "none";
-    return `<span class="edot ${st}" title="${esc(full)} — ${ROLE_TITLES[st]}. Configure in Settings → AI & engines."><i></i>${lab}</span>`;
+    return `<span class="edot ${st}" title="${esc(full)} — ${ROLE_TITLES[st]}. Set up in Settings."><i></i>${lab}</span>`;
   }).join("");
 
   const ss = state.stage_summary || {};
@@ -1787,7 +1509,7 @@ async function updateBand() {
            contradiction; it is two halves of one fact, and the remedy is
            `.\dev.bat --keys`. Four sessions were spent on that
            confusion; CLAUDE.md → "The dev key-guard" holds the map. */
-        why.textContent = "NO AI MODEL";
+        why.textContent = "No model connected";
         $(".stage-top", btn)?.append(why);
       }
       why.title = noModelSentence();
@@ -3084,431 +2806,6 @@ async function renderSettings(openTab = "") {
 const WORLD_CONSENT = "Can take up to an hour";
 
 
-/* ------------------------------------------------------------- references */
-
-// Role → shelf mapping: STYLE rides on every render; SCENES ride when a
-// board covers their scene; SUBJECTS ride when their subject is on a panel.
-const STYLE_HEADS = ["WORLD_TEXTURE", "COLOR_PALETTE", "CINEMATOGRAPHY_STYLE",
-                     "BOARD_RENDERING_STYLE", "BOARD_LAYOUT_STYLE"];
-const SCENE_HEADS = ["SCENE_REFERENCE", "LOCATION_GEOMETRY"];
-const bucketOfRef = r => STYLE_HEADS.includes(roleHead(r.role)) ? "STYLE"
-  : SCENE_HEADS.includes(roleHead(r.role)) ? "SCENE" : "SUBJECT";
-
-// One ref-card, used by every shelf (anatomy per mock 4c).
-/* E0 (RULE_PASS_2 E, ruled 2026-08-18): both rows drew with an em-dash
-   and nothing else on every style anchor — two of six text rows saying
-   nothing, drawn as structure. Never pad to three: a row with no
-   jurisdiction is not drawn, and a plate with neither states it once. */
-/* E2: `APPROVED ON SUPPLY` is a different fact from `APPROVED` — a
-   captured entry and an authored one must not look identical (B6). */
-const statusWord = r => r.status === "APPROVED" && r.status_reason === "ON SUPPLY"
-  ? "APPROVED ON SUPPLY" : r.status;
-
-function jurisRows(controls, notControls) {
-  const on = (controls || []).filter(Boolean);
-  const off = (notControls || []).filter(Boolean);
-  if (!on.length && !off.length) {
-    return `<div class="juris-none">NO JURISDICTION SET</div>`;
-  }
-  return (on.length ? `<div class="juris ok">CONTROLS ${esc(on.join(" · "))}</div>` : "")
-    + (off.length ? `<div class="juris bad">NOT ${esc(off.join(" · "))}</div>` : "");
-}
-
-function buildRefCard(r, lbItems, i) {
-  const isAutoAttach = AUTO_ATTACH_HEADS.includes(roleHead(r.role));
-  const card = document.createElement("div");
-  card.className = `ref-card ${r.status}`;
-  const usage = r.status === "REJECTED"
-    ? `<div class="juris bad">REJECTED ${esc((r.rejected_at || r.added_at || "").slice(5, 10).replace("-", " "))}${r.status_reason ? ` — ${esc(r.status_reason.toUpperCase())}` : ""}</div>
-       <div class="meta">QUARANTINED</div>`
-    : isAutoAttach
-      ? `<div class="meta">AUTO-ATTACHED · ALL RENDERS</div>`
-      : (r.used_in ? `<div class="meta">USED IN ${r.used_in} RENDER${r.used_in > 1 ? "S" : ""}</div>` : "");
-  card.innerHTML = `
-    <img src="/api/references/${r.id}/image?size=thumb" alt="${esc(r.id)}" loading="lazy">
-    <div class="body">
-      <div><span class="badge ${r.status}">${statusWord(r)}</span> <b>${esc(r.id)}</b></div>
-      <div class="role">${esc(r.role)}</div>
-      ${jurisRows(r.controls, r.does_not_control)}
-      ${r.notes ? `<div class="meta">${esc(r.notes)}</div>` : ""}
-      ${usage}
-    </div>
-    <div class="actions"></div>`;
-  $("img", card).onclick = () => openLightbox(lbItems, i);
-  const actions = $(".actions", card);
-  if (r.status !== "APPROVED") {
-    const b = document.createElement("button");
-    b.className = "primary"; b.textContent = "Approve";
-    b.onclick = () => setRefStatus(r.id, "APPROVED");
-    actions.append(b);
-  } else {
-    const cr = document.createElement("button");
-    cr.className = "ghost"; cr.textContent = "Crop";
-    cr.title = "Harvest a region of this image (e.g. one cell of a master board) as a new reference with its own narrow role";
-    cr.onclick = () => cropToReference(
-      { type: "reference", id: r.id }, `/api/references/${r.id}/image`);
-    actions.append(cr);
-  }
-  // User-caught 2026-08-24: "I cant edit and change Dark Ship refference
-  // type." A tester filed a spaceship as CHARACTER_LIKENESS — the role the
-  // walkthrough named — and nothing in the app could take it back. The
-  // PATCH endpoint existed and no screen had ever called it, so the role
-  // chosen at intake was permanent for the life of the reference.
-  //
-  // Re-scoping is not rejecting. REJECTED is a judgement on the IMAGE, and
-  // a misfiled image was never the problem.
-  {
-    const rs = document.createElement("button");
-    rs.className = "text-act"; rs.textContent = "Edit";
-    rs.title = "Edit what this image GOVERNS — its role and jurisdiction. "
-             + "The picture, its approval and its place in the library are "
-             + "untouched.";
-    rs.onclick = async () => {
-      const res = await roleDialog({
-        title: `Edit ${r.id}`,
-        body: "The image does not change and its approval stands. What "
-            + "changes is the job it does in future renders — a reference "
-            + "controls only its own scope, so this is the whole of its "
-            + "authority.",
-        prefillHead: roleHead(r.role) || "SCENE_REFERENCE",
-        prefillTitle: (String(r.role).split("—")[1] || "").trim(),
-        confirmLabel: "Change role",
-        // Jurisdiction facets belonged to the OLD family — "face, hair,
-        // build" makes no sense once this is a vehicle. Shown prefilled
-        // rather than silently carried or silently cleared, because both
-        // of those are surprises the user finds out about in a render.
-        fields: [
-          { name: "controls", label: "Controls",
-            value: (r.controls || []).join(", "),
-            placeholder: "comma-separated — what this image DOES govern" },
-          { name: "does_not_control", label: "Does not control",
-            value: (r.does_not_control || []).join(", "),
-            placeholder: "comma-separated — what it explicitly does not" },
-        ],
-      });
-      if (!res) return;
-      const split = v => String(v || "").split(",").map(x => x.trim()).filter(Boolean);
-      try {
-        await api(`/api/references/${r.id}/rescope`, {
-          method: "POST",
-          json: { role: res.role, controls: split(res.controls),
-                  does_not_control: split(res.does_not_control) },
-        });
-        toast(`${r.id} now governs ${res.role}.`);
-        renderReferences();
-      } catch (err) { toast(err.message, true); }
-    };
-    actions.append(rs);
-  }
-  if (r.status !== "REJECTED") {
-    const b = document.createElement("button");
-    b.className = "danger"; b.textContent = "Reject";
-    b.onclick = async () => {
-      const reason = await askText(`Reject ${r.id}`, "Reason",
-        { hint: "recorded on the card and in the rejection history; the file is quarantined from the pipeline — Reinstate undoes it",
-          confirmLabel: "Reject", danger: true });
-      if (reason !== null) setRefStatus(r.id, "REJECTED", reason);
-    };
-    actions.append(b);
-  } else {
-    const b = document.createElement("button");
-    b.className = "ghost"; b.textContent = "Reinstate as provisional";
-    b.onclick = () => setRefStatus(r.id, "PROVISIONAL");
-    actions.append(b);
-  }
-  const del = document.createElement("button");
-  del.className = "danger"; del.textContent = "Delete";
-  del.title = "Permanently delete this image and its record — journaled in the approval log";
-  del.onclick = async () => {
-    if (!(await askConfirm(`Delete ${r.id} forever`,
-      `${r.role}\nRemoved from the library and from future generations — past candidates keep their own records. This cannot be undone.`,
-      "Delete forever", true))) return;
-    try {
-      await api(`/api/references/${r.id}`, { method: "DELETE" });
-      toast(`${r.id} permanently deleted.`);
-      renderReferences();
-    } catch (err) { toast(err.message, true); }
-  };
-  actions.append(del);
-  return card;
-}
-
-/* ---------------------------------------------- subject cards (the shelf) */
-
-const SUBJECT_ROLE_OF = {
-  CHARACTER: "CHARACTER_LIKENESS", VEHICLE: "VEHICLE_GEOMETRY", PROP: "PROP_REFERENCE" };
-
-// Screenplay-read recommendations not yet cast — shared by the SUBJECTS
-// shelf and wizard step 4 (casting is a door into the same shelf).
-function uncastRecommendations(subjects) {
-  const analysis = wizACache();
-  const have = new Set(subjects.map(s => s.name.toLowerCase()));
-  return (analysis?.subjects || [])
-    .filter(r => r.name && !have.has(String(r.name).toLowerCase()));
-}
-
-// One subject card, two hosts (SUBJECTS shelf + wizard step 4). Anatomy per
-// mock 5a: Courier name · bordered kind badge · CAST badge · editable
-// identity text · photo mosaic with a + drop slot · Courier facts line.
-function buildSubjectCard(s, refs, onChange, opts = {}) {
-  const refById = Object.fromEntries(refs.map(r => [r.id, r]));
-  const imgs = (s.ref_ids || []).map(id => refById[id]).filter(Boolean)
-    .filter(r => r.status !== "REJECTED");
-  const lbItems = imgs.map(r => ({
-    src: `/api/references/${r.id}/image`, caption: `${s.name} — ${r.id}` }));
-  const role = SUBJECT_ROLE_OF[s.kind] || "REFERENCE";
-  const used = imgs.reduce((n, r) => Math.max(n, r.used_in || 0), 0);
-  const card = document.createElement("div");
-  card.className = "subj-card";
-  card.dataset.sid = s.id;
-  card.innerHTML = `
-    <div class="subj-head">
-      <span class="subj-name">${esc(s.name.toUpperCase())}</span>
-      <span class="kind-badge">${esc(s.kind)}</span>
-      <span class="cast-badge cast">CAST</span>
-      <button class="danger" data-f="del" title="Remove this title card (its reference images stay in the library)">×</button>
-    </div>
-    <div class="subj-identity" data-f="identity" title="Identity text — rides in every prompt this subject appears in. Click to edit.">${
-      s.subtitle ? esc(s.subtitle) : `<span class="mini mono">NO IDENTITY TEXT</span>`}</div>
-    ${(s.traits || []).length ? `<div class="subj-traits mini">${esc(s.traits.join(" "))}</div>` : ""}
-    <div class="subj-imgs" data-f="imgs"><button type="button" class="subj-slot" data-f="add-photos" title="Add reference photos to ${esc(s.name.toUpperCase())} — choose them, look at them, then attach. Each becomes an approved ${esc(role)} — ${esc(s.name.toUpperCase())} reference.">+</button></div>
-    <div class="subj-facts">${imgs.length} PHOTO${imgs.length === 1 ? "" : "S"} · ${esc(role)} — ${esc(s.name.toUpperCase())}${
-      used ? ` · USED IN ${used} RENDER${used === 1 ? "" : "S"}` : ""}${
-      opts.viewLink ? ` · <button type="button" class="text-act" data-f="view">VIEW IN REFERENCE</button>` : ""}</div>`;
-  const imgHost = $("[data-f=imgs]", card);
-  const slot = $(".subj-slot", card);
-  imgs.forEach((r, i) => {
-    const wrap = document.createElement("span");
-    wrap.className = "subj-img";
-    wrap.innerHTML = `<img src="/api/references/${esc(r.id)}/image?size=thumb" loading="lazy" alt="${esc(r.id)}">
-      <button title="Permanently delete ${esc(r.id)}">×</button>`;
-    $("img", wrap).onclick = () => openLightbox(lbItems, i);
-    $("button", wrap).onclick = async () => {
-      if (!(await askConfirm(`Delete ${r.id} forever`,
-        "This cannot be undone.", "Delete forever", true))) return;
-      try {
-        await api(`/api/references/${r.id}`, { method: "DELETE" });
-        toast(`${r.id} deleted.`);
-        onChange?.();
-      } catch (err) { toast(err.message, true); }
-    };
-    imgHost.insertBefore(wrap, slot);
-  });
-  // The + used to BE a file input, so the OS picker arrived over the app
-  // the instant it was touched — the jarring the user photographed
-  // (2026-08-16). It opens the same tray casting uses: choose, look at
-  // what you chose, then attach.
-  $("[data-f=add-photos]", card).onclick = () => photoTrayModal(s, onChange);
-  $("[data-f=identity]", card).onclick = async () => {
-    const v = await askText(`Identity — ${s.name.toUpperCase()}`, "Identity text",
-      { value: s.subtitle || "",
-        hint: "one line of who or what this is — it rides in every prompt this subject appears in",
-        confirmLabel: "Save" });
-    if (v === null || v === (s.subtitle || "")) return;
-    try {
-      await api(`/api/subjects/${s.id}`, { method: "PUT", json: { subtitle: v } });
-      toast(`${s.name} identity updated.`);
-      onChange?.();
-    } catch (err) { toast(err.message, true); }
-  };
-  $("[data-f=del]", card).onclick = async () => {
-    if (!(await askConfirm(`Remove ${s.name}'s title card`,
-      "Its reference images stay in the library.", "Remove card", true))) return;
-    try {
-      await api(`/api/subjects/${s.id}`, { method: "DELETE" });
-      toast(`${s.name} removed.`);
-      onChange?.();
-    } catch (err) { toast(err.message, true); }
-  };
-  if (opts.viewLink) $("[data-f=view]", card).onclick = () => showView("references");
-  return card;
-}
-
-// The unanchored register (canon pass R4, mock au-ref-register): a place
-// with no reference has nothing to judge, so it is a ROW in a labelled
-// table, not a card with an empty well — a card is for a thing with a
-// picture. The register is the SCENES shelf's unfinished business and
-// sits beneath its card grid. Locations stay DELIBERATELY not castable:
-// subjects ride per panel appearance, places ride per scene coverage.
-function buildUnanchoredRegister(locs) {
-  const envOf = l => {
-    const a = wizACache();
-    const hit = (a?.environments || []).find(e =>
-      (e.locations || []).some(x =>
-        String(x).toUpperCase() === String(l.location).toUpperCase()));
-    return hit?.name || "";
-  };
-  const reg = document.createElement("div");
-  reg.className = "loc-register";
-  reg.innerHTML = `
-    <div class="loc-reg-head">
-      <span class="mono loc-reg-label">UNANCHORED · FROM THE SCREENPLAY'S SCENE HEADINGS</span>
-    </div>
-    <div class="loc-reg-row loc-reg-cols mono">
-      <span>PLACE</span><span>SCENES</span><span>ENVIRONMENT</span><span></span>
-    </div>
-    ${locs.map(l => `
-    <div class="loc-reg-row">
-      <span class="loc-reg-place">${esc(l.location)}</span>
-      <span class="mono">${l.scenes || 0}</span>
-      <span class="mono loc-reg-env">${esc(envOf(l).toUpperCase())}</span>
-      <span class="loc-reg-act"><button type="button" class="text-act" data-loc="${esc(l.location)}">Add reference</button></span>
-    </div>`).join("")}`;
-  reg.onclick = e => {
-    const b = e.target.closest("[data-loc]");
-    if (b) addReferenceDialog({ head: "LOCATION_GEOMETRY", title: b.dataset.loc });
-  };
-  return reg;
-}
-
-/* Casting from OUTSIDE stage 02 (the Reference / Subjects shelf).
-
-   The cast screen lives inside `renderWizard`'s closure, so the id to
-   open is left here and picked up when that stage renders. It is
-   consumed on read: a reload after casting opens the roster, not a card
-   the user has since moved on from. */
-let castArriving = null;
-
-async function castSubject(rec) {
-  try {
-    const made = await api("/api/subjects", { method: "POST", json: {
-      name: rec.name, kind: rec.kind || "CHARACTER",
-      subtitle: rec.subtitle || "", traits: rec.traits || [],
-      description: rec.description || "",
-      source: "screenplay analysis" } });
-    castArriving = made.id;
-    await showView("wizard");
-    window.scrollTo({ top: 0 });
-    return made;
-  } catch (err) { toast(err.message, true); }
-}
-
-function buildUncastCard(rec) {
-  const card = document.createElement("div");
-  card.className = "subj-card uncast";
-  card.innerHTML = `
-    <div class="subj-head">
-      <span class="subj-name">${esc(String(rec.name || "").toUpperCase())}</span>
-      <span class="kind-badge">${esc(rec.kind || "CHARACTER")}</span>
-      <span class="cast-badge uncast">UNCAST</span>
-    </div>
-    <div class="subj-identity">${esc(rec.subtitle || "NO CARD YET")}</div>
-    <div><button type="button" class="ghost" data-f="cast">Cast this subject</button></div>`;
-  // One gesture here too — it casts and opens that subject's own screen
-  // on stage 02, which is where its picture is made.
-  $("[data-f=cast]", card).onclick = () => castSubject(rec);
-  return card;
-}
-
-// The photo tray, shared by casting and by an existing card (user
-// 2026-08-16: "finish casting modal"). Files are CHOSEN and shown before
-// anything uploads, which is the whole difference from a bare file input:
-// the picker becomes something you reached for rather than something that
-// happened to you, and what it picked is visible before it is written.
-//
-// `onAttach(files, say)` is the only thing the two callers disagree
-// about — casting creates the card first and then attaches; an existing
-// card just attaches.
-function photoTray(host, { onPicked = null } = {}) {
-  host.innerHTML = `<label class="subj-slot" title="Choose photos — nothing uploads yet">+
-      <input type="file" accept="image/*" multiple data-f="files" class="hidden">
-    </label>`;
-  const fileIn = $("[data-f=files]", host);
-  let picked = [];
-  fileIn.onchange = () => {
-    picked = [...fileIn.files];
-    $$(".cast-thumb", host).forEach(t => t.remove());
-    picked.forEach(f => {
-      const img = document.createElement("img");
-      img.className = "cast-thumb";
-      img.src = URL.createObjectURL(f);
-      img.alt = f.name;
-      img.title = f.name;
-      host.prepend(img);
-    });
-    onPicked?.(picked);
-  };
-  return { files: () => picked };
-}
-
-async function photoTrayModal(s, onDone) {
-  const role = SUBJECT_ROLE_OF[s.kind] || "REFERENCE";
-  const ov = document.createElement("div");
-  ov.className = "modal-scrim";
-  ov.innerHTML = `
-    <div class="modal photos-modal" role="dialog" aria-modal="true">
-      <div class="modal-title">Add photos — ${esc(s.name.toUpperCase())}</div>
-      <p class="hint">Each becomes an approved
-        <span class="mono">${esc(role)} — ${esc(s.name.toUpperCase())}</span>
-        reference, grouped under this exact name. Choose them here; nothing
-        uploads until you attach.</p>
-      <div class="cast-thumbs" data-f="thumbs"></div>
-      <div class="busy busy-inline" data-f="state" aria-live="polite"></div>
-      <div class="modal-actions">
-        <button class="ghost" data-f="cancel">Cancel</button>
-        <button class="primary" data-f="ok" disabled>Attach</button>
-      </div>
-    </div>`;
-  document.body.append(ov);
-  const ok = $("[data-f=ok]", ov), stateEl = $("[data-f=state]", ov);
-  const say = (msg, kind = "") => {
-    stateEl.className = `busy busy-inline${kind ? " " + kind : ""}`;
-    stateEl.innerHTML = kind === "work"
-      ? `<span class="spinner"></span><span class="busy-label">${esc(msg)}</span>`
-      : `<span class="busy-label">${esc(msg)}</span>`;
-  };
-  let busy = false;
-  const close = () => ov.remove();
-  $("[data-f=cancel]", ov).onclick = close;
-  ov.addEventListener("mousedown", e => { if (e.target === ov && !busy) close(); });
-
-  const tray = photoTray($("[data-f=thumbs]", ov), {
-    onPicked: fs => {
-      ok.disabled = !fs.length;
-      ok.textContent = fs.length
-        ? `Attach ${fs.length} photo${fs.length === 1 ? "" : "s"}` : "Attach";
-    },
-  });
-
-  ok.onclick = async () => {
-    const files = tray.files();
-    if (!files.length || busy) return;
-    busy = true; ok.disabled = true;
-    try {
-      for (let i = 0; i < files.length; i++) {
-        say(`Attaching photo ${i + 1} of ${files.length}…`, "work");
-        const fd = new FormData();
-        fd.append("file", files[i]);
-        await api(`/api/subjects/${s.id}/reference`, { method: "POST", body: fd });
-      }
-      toast(`${files.length} reference${files.length === 1 ? "" : "s"} added to ${s.name}.`);
-      close();
-      onDone?.();
-    } catch (err) {
-      // Some may already be in. Say so rather than implying none are.
-      busy = false; ok.disabled = false;
-      say(err.message, "bad");
-    }
-  };
-}
-
-/* THE CASTING MODAL IS RETIRED (2026-09-12).
-
-   It existed because casting used to write the card on click with no
-   chance to look at what the read proposed (user, 2026-08-16: "it should
-   open in a modal"). CAST_CHARACTER_SCREEN answers that need better: the
-   subject's own SCREEN holds the same words with the picture beside
-   them, so the modal became a form standing in front of a screen built
-   for the same job — asking again for a name, a kind, a role line, a
-   profile and traits the read had already proposed.
-
-   User, 2026-09-12: "character cards still open this prior to
-   generation. What you just implemented is a replacement."
-
-   Every door now goes through `castInto` (on stage 02) or `castSubject`
-   (from the Reference shelf), both of which cast and open that subject's
-   screen. `photoTray` survives — `photoTrayModal` is the Attach door. */
-
 // Ask the screenplay something about ONE panel (user 2026-08-16: "a Scan
 // Screenplay button that will rescan for information. A modal will pop up
 // asking for information to scan for which the AI will use to get better
@@ -3528,9 +2825,9 @@ function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null
   ov.className = "modal-scrim sb";
   const back = document.activeElement;
   ov.innerHTML = `
-    <div class="modal scan-modal" role="dialog" aria-modal="true" aria-label="Refine with AI">
-      <div class="modal-title">Refine ${esc(panelId)} with AI</div>
-      <p class="modal-body">Add your notes. The AI rereads the scene and suggests changes for you to accept or skip.</p>
+    <div class="modal scan-modal" role="dialog" aria-modal="true" aria-label="Refine from your notes">
+      <div class="modal-title">Refine ${esc(panelId)} from your notes</div>
+      <p class="modal-body">Add your notes. You’ll get suggested changes that fit the scene, to accept or skip.</p>
       <textarea data-f="ask" rows="4" aria-label="Your notes" placeholder="Your notes"></textarea>
       <div class="modal-actions">
         <button class="ghost" data-f="open-sp"
@@ -3647,292 +2944,6 @@ function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null
 
 
 
-// Adding to the library is a dialog now (the intake row moved behind the
-// button per ONE_LIBRARY_PLAN D2) — the vocabulary picker plus a file field.
-// Callable from anywhere (user 2026-08-14: supply a reference right on the
-// panels screen): `approve` skips the provisional step — deliberately
-// supplying a reference for a named object IS the review — and `onDone`
-// lets the calling view refresh itself instead of the library.
-async function addReferenceDialog(prefill = {}, { approve = false, onDone = null } = {}) {
-  const r = await roleDialog({
-    title: "Add reference",
-    body: approve
-      ? "One image, one job. It enters the library APPROVED — you are supplying it deliberately; reject it later in Reference if it disappoints."
-      : "One image, one job. It enters the library provisional; approve it to make it a canon anchor.",
-    prefillHead: prefill.head || "CHARACTER_LIKENESS",
-    prefillTitle: prefill.title || "",
-    fields: [
-      { name: "file", label: "Image", type: "file" },
-      { name: "controls", label: "Controls", placeholder: "comma-separated — or click the chips" },
-      { name: "does_not_control", label: "Does not control", placeholder: "e.g. costume, lighting, camera angle" },
-      { name: "notes", label: "Notes", placeholder: "provenance — where it came from, what it anchors" },
-    ],
-    confirmLabel: approve ? "Add & approve" : "Add to library",
-  });
-  if (r === null) return;
-  if (!r.file) { toast("Pick an image file.", true); return; }
-  const fd = new FormData();
-  fd.append("file", r.file);
-  fd.append("role", r.role);
-  fd.append("controls", r.controls || "");
-  fd.append("does_not_control", r.does_not_control || "");
-  fd.append("notes", r.notes || "");
-  try {
-    let ref = await api("/api/references", { method: "POST", body: fd });
-    if (approve) {
-      ref = await api(`/api/references/${ref.id}/status`,
-        { method: "POST", json: { status: "APPROVED" } });
-    }
-    toast(`${ref.id} added as ${ref.role} (${approve ? "approved" : "provisional"}).`);
-    if (onDone) onDone(ref); else renderReferences();
-  } catch (err) { toast(err.message, true); }
-}
-
-
-const SHELVES = [
-  { key: "STYLE", name: "STYLE", ride: "RIDES ALONG — EVERY RENDER, AUTOMATICALLY",
-    note: "", count: n => `${n.total} ANCHOR${n.total === 1 ? "" : "S"} · ${n.roles} ROLE${n.roles === 1 ? "" : "S"}` },
-  { key: "SUBJECT", name: "SUBJECTS", ride: "RIDES ALONG — WHEN ITS SUBJECT APPEARS ON A PANEL",
-    note: "",
-    count: n => `${n.cast} CAST · ${n.uncast} UNCAST` },
-  { key: "SCENE", name: "SCENES", ride: "RIDES ALONG — WHEN A BOARD COVERS ITS SCENE",
-    note: "",
-    count: n => `${n.total} ANCHOR${n.total === 1 ? "" : "S"}` },
-];
-
-async function renderReferences() {
-  useTemplate("tpl-references");
-  _roleCtx = null;  // fresh groups after every library change
-  const [refs, subjects, locData] = await Promise.all([
-    api("/api/references"), api("/api/subjects"),
-    // The screenplay's own location register — deterministic slugline
-    // parse, no model. A place the script names belongs in this library's
-    // search even before anyone photographs it (user 2026-08-08).
-    api("/api/screenplay/locations").catch(() => ({ locations: [] }))]);
-  const screenplayLocs = locData.available ? (locData.locations || []) : [];
-
-  const st = { APPROVED: 0, PROVISIONAL: 0, REJECTED: 0 };
-  refs.forEach(r => { st[r.status] = (st[r.status] || 0) + 1; });
-  $("#ref-counts").innerHTML = `
-    <span class="stat ok"><i></i>${st.APPROVED} APPROVED</span>
-    <span class="stat hold"><i></i>${st.PROVISIONAL} PROVISIONAL</span>
-    <span class="stat bad"><i></i>${st.REJECTED} QUARANTINED</span>`;
-
-  $("#ref-add-btn").onclick = addReferenceDialog;
-
-  const q = renderReferences.q ??= { v: "" };
-  const search = $("#ref-search");
-  search.value = q.v;
-  search.addEventListener("input", () => { q.v = search.value; drawShelves(); });
-
-  const matches = r => {
-    const needle = q.v.trim().toUpperCase();
-    if (!needle) return true;
-    return [r.id, r.role, r.notes || "", (r.controls || []).join(" ")]
-      .some(x => String(x).toUpperCase().includes(needle));
-  };
-  const matchesSubj = s => {
-    const needle = q.v.trim().toUpperCase();
-    if (!needle) return true;
-    return [s.name, s.kind || "", s.subtitle || "", (s.traits || []).join(" ")]
-      .some(x => String(x).toUpperCase().includes(needle));
-  };
-  const envOfLoc = (() => {
-    const a = wizACache();
-    const map = {};
-    (a?.environments || []).forEach(e =>
-      (e.locations || []).forEach(l => { map[String(l).toUpperCase()] = e.name; }));
-    return loc => map[String(loc).toUpperCase()] || "";
-  })();
-  const matchesLoc = l => {
-    const needle = q.v.trim().toUpperCase();
-    if (!needle) return true;
-    return [l.location, envOfLoc(l.location)]
-      .some(x => String(x).toUpperCase().includes(needle));
-  };
-
-  const drawShelves = () => {
-    const host = $("#ref-shelves");
-    host.innerHTML = "";
-    for (const shelf of SHELVES) {
-      const section = document.createElement("div");
-      section.className = "shelf";
-      let countText, fill;
-      if (shelf.key === "SUBJECT") {
-        // Subject cards ARE this shelf. Subject-role refs not linked to a
-        // card — and quarantined ones the mosaic hides — keep the ref-card
-        // presentation so their governance stays visible.
-        const cast = subjects.filter(matchesSubj);
-        const uncast = uncastRecommendations(subjects).filter(matchesSubj);
-        const linked = new Set(subjects.flatMap(s => s.ref_ids || []));
-        const loose = refs.slice().reverse().filter(r =>
-          bucketOfRef(r) === "SUBJECT" && matches(r) &&
-          (!linked.has(r.id) || r.status === "REJECTED"));
-        countText = shelf.count({ cast: cast.length, uncast: uncast.length });
-        fill = grid => {
-          grid.classList.add("subj-grid");
-          cast.forEach(s => grid.append(buildSubjectCard(s, refs, renderReferences)));
-          uncast.forEach(rec => grid.append(buildUncastCard(rec)));
-          const lb = loose.map(r => ({
-            src: `/api/references/${r.id}/image`,
-            caption: `${r.id} — ${r.role} (${r.status})` }));
-          loose.forEach((r, i) => grid.append(buildRefCard(r, lb, i)));
-        };
-      } else {
-        const shelfRefs = refs.slice().reverse()
-          .filter(r => bucketOfRef(r) === shelf.key && matches(r));
-        const roleCount = new Set(shelfRefs.map(r => roleHead(r.role))).size;
-        // The SCENES twin of the uncast pattern (user 2026-08-08): the
-        // screenplay names places the library holds nothing for, and the
-        // search said NOTHING instead of "not yet anchored". A location is
-        // anchored when a SCENE-shelf ref's titled-role suffix matches it
-        // — the panel matcher's own two-way containment, so this shelf and
-        // the panel pre-check can never disagree.
-        let unanchored = [];
-        if (shelf.key === "SCENE" && screenplayLocs.length) {
-          const norm = v => String(v).toUpperCase().trim();
-          const twoWay = (a, b) => {
-            const x = norm(a), y = norm(b);
-            return !!x && !!y && (x.includes(y) || y.includes(x));
-          };
-          const sceneAnchors = refs.filter(r =>
-            bucketOfRef(r) === "SCENE" && r.status !== "REJECTED");
-          const anchorNames = sceneAnchors.map(r =>
-            String(r.role).split("—")[1]?.trim() || "");
-          unanchored = screenplayLocs.filter(l =>
-            !anchorNames.some(nm => twoWay(nm, l.location)));
-        }
-        const shownUnanchored = unanchored.filter(matchesLoc);
-        countText = shelf.count({ total: shelfRefs.length, roles: roleCount })
-          + (unanchored.length
-             ? ` · ${unanchored.length} LOCATION${unanchored.length === 1 ? "" : "S"} UNANCHORED`
-             : "");
-        // A design language is one swatch (PALETTE_GROUPS, extended to this
-        // shelf 2026-08-08): 19 swatch cards said in a wall what three
-        // ramps say in a strip. Quarantined swatches keep the card, like
-        // the SUBJECTS shelf's rule — governance stays visible.
-        const isSwatch = r => roleHead(r.role) === "COLOR_PALETTE"
-          && !!swatchNotes(r.notes).hex && r.status !== "REJECTED";
-        const swatchRefs = shelf.key === "STYLE" ? shelfRefs.filter(isSwatch) : [];
-        const cardRefs = shelfRefs.filter(r => !swatchRefs.includes(r));
-        if (swatchRefs.length) {
-          // R5: the shelf states groups and swatches (mock au-ref-style-shelf).
-          const langs = new Set(swatchRefs.map(r => swatchNotes(r.notes).language)
-            .filter(Boolean));
-          countText = `${langs.size || 1} GROUP${langs.size === 1 ? "" : "S"} · `
-            + `${swatchRefs.length} SWATCHES`
-            + (cardRefs.length ? ` · ${cardRefs.length} PLATES` : "");
-        }
-        fill = grid => {
-          if (swatchRefs.length) {
-            const byLang = new Map();
-            const rows = [];
-            for (const r of swatchRefs) {
-              const sw = { ...swatchNotes(r.notes), ref_id: r.id,
-                           approved: r.status === "APPROVED" };
-              if (!sw.language) {
-                rows.push({ label: sw.name || r.id, swatches: [sw] });
-                continue;
-              }
-              if (!byLang.has(sw.language)) {
-                const row = { label: sw.language, swatches: [] };
-                byLang.set(sw.language, row);
-                rows.push(row);
-              }
-              byLang.get(sw.language).swatches.push(sw);
-            }
-            // R5 (canon pass, mock au-ref-style-shelf): the ramps ARE the
-            // shelf — name and count above, Open group beneath; plates
-            // live behind the viewer each group already opens.
-            const strip = document.createElement("div");
-            strip.className = "pal-shelf pal-shelf-is-shelf";
-            rows.forEach(row => {
-              const ordered = rampOrder(row.swatches);
-              const pend = row.swatches.filter(sw => !sw.approved).length;
-              const el = document.createElement("div");
-              el.className = "pal-row";
-              el.innerHTML = `
-                <p class="sw-ramp-label">
-                  <span class="lang">${esc(row.label.toUpperCase())}</span>
-                  <span class="hero mono${pend ? " prov" : ""}">${pend
-                    ? `${pend} PROVISIONAL` : row.swatches.length}</span>
-                </p>
-                <div class="sw-ramp">${ordered.map(sw =>
-                  `<i data-ref="${esc(sw.ref_id)}" style="flex:${sw.hero ? 2 : 1};${bandStyle(sw)}"></i>`).join("")}</div>
-                <button type="button" class="text-act pal-open">Open group</button>`;
-              const open = e => {
-                const hit = e.target.closest?.("i");
-                openSwatchViewer([{ language: row.label, swatches: row.swatches }],
-                  { focusRef: hit?.dataset.ref,
-                    approved: row.swatches.every(sw => sw.approved),
-                    refresh: renderReferences, onChange: () => {} })
-                  .then(renderReferences);
-              };
-              $(".sw-ramp", el).style.cursor = "pointer";
-              $(".sw-ramp", el).onclick = open;
-              $(".pal-open", el).onclick = open;
-              strip.append(el);
-            });
-            grid.before(strip);
-          }
-          // Quarantined swatches keep their cards, below, under a stated
-          // label — a verdict happens where the proposal is.
-          const isQuarantinedSwatch = r => roleHead(r.role) === "COLOR_PALETTE"
-            && !!swatchNotes(r.notes).hex && r.status === "REJECTED";
-          const qRefs = shelf.key === "STYLE"
-            ? cardRefs.filter(isQuarantinedSwatch) : [];
-          const plainRefs = cardRefs.filter(r => !qRefs.includes(r));
-          const lb = plainRefs.map(r => ({
-            src: `/api/references/${r.id}/image`,
-            caption: `${r.id} — ${r.role} (${r.status})` }));
-          plainRefs.forEach((r, i) => grid.append(buildRefCard(r, lb, i)));
-          if (qRefs.length) {
-            const q_ = document.createElement("div");
-            q_.className = "shelf-quarantine";
-            q_.innerHTML = `<div class="mono loc-reg-label">QUARANTINED · AWAITING A VERDICT</div>
-              <div class="ref-grid" data-f="qgrid"></div>`;
-            const qlb = qRefs.map(r => ({
-              src: `/api/references/${r.id}/image`,
-              caption: `${r.id} — ${r.role} (${r.status})` }));
-            qRefs.forEach((r, i) => $("[data-f=qgrid]", q_).append(buildRefCard(r, qlb, i)));
-            grid.after(q_);
-          }
-          if (shownUnanchored.length)
-            grid.after(buildUnanchoredRegister(shownUnanchored));
-        };
-      }
-      section.innerHTML = `
-        <div class="shelf-head">
-          <span class="shelf-name">${shelf.name}</span>
-          <span class="shelf-ride">${esc(shelf.ride)}</span>
-          ${shelf.note ? `<span class="hint">${esc(shelf.note)}</span>` : ""}
-          <span class="shelf-count">${countText}</span>
-        </div>
-        <div class="ref-grid" data-f="shelf-grid"></div>`;
-      const grid = $("[data-f=shelf-grid]", section);
-      fill(grid);
-      if (!grid.children.length && !$(".pal-shelf", section))
-        grid.innerHTML = `<p class="mini mono" style="grid-column:1/-1">${q.v ? "NO MATCH" : "NOTHING YET"}</p>`;
-      host.append(section);
-    }
-  };
-  drawShelves();
-}
-
-// Opens the library on one thing, by name. Back returns to where you were.
-function openReference(name) {
-  (renderReferences.q ??= { v: "" }).v = name;
-  return showView("references");
-}
-
-async function setRefStatus(id, status, reason = "") {
-  try {
-    await api(`/api/references/${id}/status`, { method: "POST", json: { status, reason } });
-    toast(`${id} → ${status}${status === "REJECTED" ? " (quarantined)" : ""}.`);
-    renderReferences();
-  } catch (err) { toast(err.message, true); }
-}
-
 /* ------------------------------------------------------------------ specs */
 
 
@@ -3989,7 +3000,7 @@ async function renderSpecs(openId = null) {
   $$(".vwhead label", page).forEach(l => { l.hidden = script.available && !script.gate.can_break_down; });
   why.hidden = !noModel || !script.gate?.can_break_down;
   if (!why.hidden) {
-    why.innerHTML = `<span class="mono">NO AI MODEL</span>
+    why.innerHTML = `<span class="mono">No model connected</span>
       <button type="button" class="verb">Connect a model</button>`;
     $("button", why).onclick = () => showView("settings");
   }
@@ -4705,45 +3716,6 @@ const sendsPlates = (settings, provider) => {
   return true;
 };
 
-
-// Promote an approved render into the reference library. The dialog knows
-// where the take came from: role prefilled, title suggested from the panel
-// context and its required objects — most promotions are confirm-and-done.
-async function promoteDialog(specId, c) {
-  let panel = null;
-  try { panel = (await api(`/api/specs/${specId}`)).spec.panels
-    .find(p => p.id === c.panel_id) || null; } catch { /* prefill only */ }
-  const prefillTitle = [c.panel_id, panel?.title || panel?.purpose || ""]
-    .filter(Boolean).join(" ").replace(/[^\w\s-]/g, "").trim().slice(0, 48);
-  const r = await roleDialog({
-    title: "Save as a reference",
-    body: "New takes can match this picture. Give it the name of a reference you have, and it joins that one.",
-    prefillHead: "SCENE_REFERENCE",
-    prefillTitle,
-    extras: panel ? (panel.required_objects || []).slice(0, 4) : [],
-    fields: [
-      { name: "notes", label: "Notes", placeholder: "e.g. which screenplay scene this anchors" },
-      { name: "controls", label: "Controls", placeholder: "comma-separated, optional" },
-    ],
-    confirmLabel: "Save",
-  });
-  if (r === null || !r.role) return;
-  try {
-    const ref = await api(`/api/specs/${specId}/candidates/${c.candidate_id}/promote`,
-      { method: "POST", json: { role: r.role, notes: r.notes, controls: r.controls } });
-    toast(`Saved to Reference as ${ref.id}`);
-    // If the title names a cast/subject card, link the reference to it so
-    // the card mosaic and the library stay one view of the same canon.
-    try {
-      const subjects = await api("/api/subjects");
-      const match = subjects.find(s => s.name.toUpperCase() === r.title.toUpperCase());
-      if (match) {
-        await api(`/api/subjects/${match.id}/link`, { method: "POST", json: { ref_id: ref.id } });
-        toast(`${ref.id} also linked to ${match.name}'s card.`);
-      }
-    } catch { /* the promotion itself already succeeded */ }
-  } catch (err) { toast(err.message, true); }
-}
 
 /* ------------------------------------------------------------------ start */
 

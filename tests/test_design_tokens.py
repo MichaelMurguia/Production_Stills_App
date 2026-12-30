@@ -564,12 +564,6 @@ class TokenContractTests(unittest.TestCase):
                           ["color: var(--ink-faint)",
                            "border-left: 2px solid var(--hold)"])
 
-    def test_unanchored_register_is_a_labelled_table(self):
-        """Canon pass R4: grid tracks per the ruling; header on --field."""
-        self.assert_decls(".loc-reg-row", [
-            "grid-template-columns: minmax(0, 1fr) 130px 210px 170px"])
-        self.assert_decls(".loc-reg-cols", ["background: var(--field)"])
-
     # -- tutorials (UNCANONIZED 2026-08-17) --------------------------------
 
     def test_tutorial_layer_sits_between_the_dialog_and_the_lightbox(self):

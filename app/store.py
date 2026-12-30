@@ -78,7 +78,6 @@ SUGGESTED_ROLES = [
     "COLOR_PALETTE",
     "CINEMATOGRAPHY_STYLE",
     "BOARD_RENDERING_STYLE",
-    "BOARD_LAYOUT_STYLE",
     "CHARACTER_LIKENESS",
     "VEHICLE_GEOMETRY",
     "ENVIRONMENT_LAYOUT",
@@ -94,11 +93,11 @@ SUGGESTED_ROLES = [
 # PARAMETER, BOARD_RENDERING_STYLE (the medium boards are drawn in; how
 # the work is PRESENTED, nothing to do with the film). All four
 # auto-attach to every panel generation, capped per role so style never
-# starves the subject-anchoring budget. BOARD_LAYOUT_STYLE is assembly
-# grammar: it gates board assembly and never enters a panel render.
+# starves the subject-anchoring budget. BOARD_LAYOUT_STYLE is a role old
+# productions still hold; nothing asks for it and it is never sent.
 MOVIE_STYLE_ROLES = ("WORLD_TEXTURE", "COLOR_PALETTE", "CINEMATOGRAPHY_STYLE")
 AUTO_STYLE_ROLES = {*MOVIE_STYLE_ROLES, "BOARD_RENDERING_STYLE"}
-STYLE_ATTACH_CAP = 2  # newest approved N per role ride each render
+STYLE_ATTACH_CAP = 2  # N per role ride each render: the ones chosen, then the newest
 
 
 # The role vocabulary the picker offers, as families. Kept here so both
@@ -871,6 +870,7 @@ def auto_style_references(languages: list[str] | None = None) -> list[dict]:
     `languages` None means no filtering — callers that genuinely want every
     anchor (the library's own preview) still get it."""
     want = {str(x).strip().upper() for x in (languages or []) if str(x).strip()}
+    chosen = load_app_state().get("look_sent") or {}
     by_role: dict[str, list[dict]] = {}
     for r in _load_refs():
         if r["status"] != "APPROVED" or role_head(r["role"]) not in AUTO_STYLE_ROLES:
@@ -886,6 +886,9 @@ def auto_style_references(languages: list[str] | None = None) -> list[dict]:
     out = []
     for role, refs in by_role.items():
         ordered = sorted(refs, key=lambda r: r.get("added_at", ""), reverse=True)
+        # What the user chose on the Reference page comes before the newest.
+        said = chosen.get(role) or []
+        ordered.sort(key=lambda r: said.index(r["id"]) if r["id"] in said else len(said))
         # The cap exists so global anchors cannot starve the subject
         # budget that holds faces and vehicles on model. Palette swatches
         # are not subject to that arithmetic: palette_plate.collapse()
@@ -980,6 +983,14 @@ def add_reference(original_name: str, content: bytes, role: str,
     # landed while this one was being resized.
     with paths.SWITCH_LOCK:
         refs = _load_refs()
+        from .reference_page import key_of
+        # What shots match is one setting for a thing, so a new picture of
+        # it takes the one the user made.
+        key = key_of(record["role"])
+        like = next((r for r in refs if r.get("matched") and key and key_of(r["role"]) == key), None)
+        if like:
+            record.update(controls=list(like["controls"]), matched=True,
+                          does_not_control=list(like["does_not_control"]))
         refs.append(record)
         _save_refs(refs)
     return record
@@ -1035,7 +1046,8 @@ def replace_reference_image(ref_id: str, content: bytes,
 
 @writes
 def rescope_reference(ref_id: str, role: str, controls: list | None = None,
-                      does_not_control: list | None = None) -> dict:
+                      does_not_control: list | None = None,
+                      matched: bool | None = None) -> dict:
     """Change what an existing reference GOVERNS, approval intact.
 
     `update_reference` locks the role of an APPROVED reference and tells
@@ -1066,6 +1078,10 @@ def rescope_reference(ref_id: str, role: str, controls: list | None = None,
             r["controls"] = list(controls)
         if does_not_control is not None:
             r["does_not_control"] = list(does_not_control)
+        if matched is not None:
+            r.pop("match_was", None)
+            r.pop("main", None)
+            r["matched"] = matched
         r["updated_at"] = utcnow()
         _save_refs(refs)
         # A canon anchor changing jurisdiction is a production fact, not a
@@ -1083,6 +1099,49 @@ def rescope_reference(ref_id: str, role: str, controls: list | None = None,
 
 
 @writes
+def set_shared_match(ids: list[str], change: dict | None, said: str) -> None:
+    """One setting on every picture of a thing, in one save and one line in
+    the log. `None` gives each picture its own words back."""
+    refs = _load_refs()
+    for r in refs:
+        if r["id"] not in ids:
+            continue
+        if change:
+            if not r.get("matched"):
+                r["match_was"] = {k: r.get(k) or [] for k in ("controls", "does_not_control")}
+            r.update(change)
+        elif r.get("matched"):
+            r.update(r.pop("match_was", None) or {"controls": [], "does_not_control": []})
+            r["matched"] = False
+        r["updated_at"] = utcnow()
+    _save_refs(refs)
+    append_approval_log(f"REFERENCE {said}")
+
+
+@writes
+def set_main_reference(ref_id: str, among: list[str]) -> None:
+    refs = _load_refs()
+    for r in refs:
+        if r["id"] in among:
+            r["main"] = r["id"] == ref_id
+    _save_refs(refs)
+
+
+@writes
+def patch_reference(ref_id: str, fields: dict) -> dict:
+    """Exact fields, for the app's own bookkeeping. None takes one off."""
+    refs = _load_refs()
+    r = next((x for x in refs if x["id"] == ref_id), None)
+    if r is None:
+        raise KeyError(ref_id)
+    r.update(fields)
+    for k in [k for k, v in fields.items() if v is None]:
+        r.pop(k, None)
+    _save_refs(refs)
+    return r
+
+
+@writes
 def update_reference(ref_id: str, fields: dict) -> dict:
     refs = _load_refs()
     for r in refs:
@@ -1092,6 +1151,8 @@ def update_reference(ref_id: str, fields: dict) -> dict:
                 raise PermissionError(
                     f"{ref_id} is APPROVED; its role assignment is locked. "
                     "Reject it first if the role must change.")
+            if "notes" in fields and not r.get("source"):
+                r["source"] = r.get("notes") or ""      # where it came from
             for k in ("role", "controls", "does_not_control", "notes"):
                 if k in fields:
                     r[k] = fields[k]
@@ -1113,6 +1174,8 @@ def set_reference_status(ref_id: str, status: str, reason: str = "") -> dict:
             previous = r["status"]
             if previous == status:
                 return r
+            if status == "APPROVED" and role_head(r["role"]) == "UNSORTED":
+                raise ValueError("Say what this picture shows first.")
             r["status"] = status
             r["updated_at"] = utcnow()
             if reason:

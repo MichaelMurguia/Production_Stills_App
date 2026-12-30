@@ -47,6 +47,8 @@ _ACTS = (re.findall(r'(?:takePath|noteCall)\(.*?"([a-z-]+(?:/[a-z]+)?)"', JS, re
 CLIENT += "\n" + "\n".join(f"`{_TAKE}{a}`" for a in _ACTS)
 CLIENT += "\n" + "\n".join(f"`/api/specs/${{s}}/panels/${{p}}/{a}`"
                            for a in re.findall(r"\$\{base\}/([a-z-]+)", JS))
+# reference.js: rfPost("move") and rfPost(`${id}/move`).
+CLIENT += "\n" + "\n".join(f"`/api/references/{p}`" for p in re.findall(r'rfPost\([`"]([^`"]+)[`"]', JS))
 if "/derive/${id.toLowerCase()}" in JS:
     CLIENT += "\n" + "\n".join(f"/api/specs/${{s}}/derive/{d.lower()}" for d in
                                re.findall(r"([A-Z]+):", re.search(r"const DERIVED = \{(.*?)\}", JS)[1]))

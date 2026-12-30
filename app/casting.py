@@ -174,7 +174,7 @@ def cast(provider: str = "", only_missing: bool = True) -> dict:
         return {"cast": 0}
     provider = provider or generate.narrative_default()
     if not provider:
-        raise generate.GenerationError("Connect an AI model to cast the characters.")
+        raise generate.GenerationError("Connect a model first.")
     result, model = autofill._draft(provider, None, None, _instructions(subjects))
     by_name = {s["name"].casefold(): s for s in subjects}
     n = 0

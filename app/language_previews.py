@@ -334,7 +334,7 @@ def render(name: str, kind: str = "language") -> dict:
     provider = engine()
     if not provider:
         raise PreviewError("Connect an image model to render thumbnails — "
-                           "Settings → AI & engines.")
+                           "Settings → Models.")
     s = slug(item["name"], kind)
     with _busy_lock:
         if (key := _key(s)) in _busy:

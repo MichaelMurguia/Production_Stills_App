@@ -11,6 +11,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from app.reference_page import key_of
+
 ROOT = Path(__file__).resolve().parent.parent
 PANELS = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
 APP = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
@@ -56,7 +58,7 @@ const ref = (id, role, more = {}) => ({ id, role, status: "APPROVED", ...more })
 
 
 def run(body):
-    pulled = "".join(_const(n) for n in ("esc", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
+    pulled = "".join(_const(n) for n in ("esc", "ROLE_HEADS", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
                                          "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW", "pictureQuery", "placePicture", "manyScenes"))
     code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=30)
@@ -128,7 +130,7 @@ class WhatEachStateOffers(unittest.TestCase):
           return [a, b, c, box()];""")
         self.assertIn("Connect one to render takes.", got[0])
         self.assertIn("this session is hiding it", got[1])
-        self.assertIn("GPT Image 2 needs attention", got[2])
+        self.assertIn("Your model needs attention", got[2])
         self.assertIn("did not pass its last test", got[2])
         # Approving needs no model; a new take does.
         self.assertIn('data-act="approve"', got[3])
@@ -154,9 +156,9 @@ class WhatEachStateOffers(unittest.TestCase):
           return [say({ said: "more dust<b>", sent: null }), say({ said: "more dust", sent: { said: true, prompt: "x", follows: ["lower <i>"] } }),
             say({ said: "more dust", sent: { said: false, prompt: "x", follows: [] } }), say({ said: "", sent: null }), say({ said: null })];""")
         self.assertIn("more dust&lt;b&gt;", got[0])
-        self.assertIn("Sending to GPT Image 2", got[0])
+        self.assertIn(">Sending<", got[0])
         self.assertNotIn("Your words are", got[0])
-        self.assertIn("Your words are in the prompt sent to GPT Image 2", got[1])
+        self.assertIn("Your words are in the prompt", got[1])
         self.assertIn("lower &lt;i&gt;", got[1])
         self.assertIn("See the full prompt", got[1])
         self.assertIn("Your words are not in the prompt", got[2])
@@ -356,18 +358,18 @@ class WhatWentWrong(unittest.TestCase):
 
     def test_each_kind_has_its_own_words(self):
         refused = self.card("ENGINE REFUSED — CONTENT POLICY: Gemini declined. Provider said: blocked by its safety filter")
-        self.assertEqual(refused["title"], "Gemini won’t make this picture")
+        self.assertEqual(refused["title"], "This picture was refused")
         self.assertTrue(refused["panel"] and refused["model"])
-        self.assertEqual(refused["raw"], "Gemini said: “blocked by its safety filter”")
+        self.assertEqual(refused["raw"], "Reason given: “blocked by its safety filter”")
         self.assertEqual(self.card("Gemini is out of credits. Add credits to that account, then run it again.")["title"],
-                         "Gemini is out of credits")
+                         "Your account is out of credits")
         full = self.card("Not enough disk space for this take: 3.2 MB free, and a take needs room for about 40 MB. Nothing was generated.")
         self.assertEqual((full["title"], full["text"]),
                          ("Not enough space", "3.2 MB free, and a take needs room for about 40 MB."))
 
     def test_the_rest_is_plain_with_the_original_beside_it(self):
         got = self.card("generation failed: 503 UNAVAILABLE. {'error': {'code': 503}}")
-        self.assertEqual((got["title"], got["text"]), ("Take 5 didn’t render", "Gemini is busy right now."))
+        self.assertEqual((got["title"], got["text"]), ("Take 5 didn’t render", "It’s busy right now."))
         self.assertIn("503 UNAVAILABLE", got["raw"])
 
     def test_a_failed_edit_always_says_it_was_the_edit(self):
@@ -378,7 +380,7 @@ class WhatWentWrong(unittest.TestCase):
         got = run("""room({ takes: takes("CANDIDATE") }); memory.gen = { model: "gem" };
           panelRoom.settings.engines = { gpt: engines.gpt, gem: { configured: true, last_test: { ok: false, detail: "Gemini refused its key." } } };
           const a = box(), b = actionHtml(panelRoom.spec.panels[1], null); roomActs.other(); return [a, b, memory.gen.model, noModel()];""")
-        self.assertIn("Gemini’s key was refused", got[0])
+        self.assertIn("Your model’s key was refused", got[0])
         self.assertIn("Use GPT Image 2 instead", got[1])
         self.assertEqual(got[2:], ["gpt", None])
 
@@ -427,14 +429,12 @@ class HowManyPictures(unittest.TestCase):
 
 
 class SavingAReference(unittest.TestCase):
-    def test_the_choices_are_the_ones_the_library_knows(self):
+    def test_the_choices_are_kinds_the_reference_page_files(self):
         block = PANELS[PANELS.index("const REF_KINDS"):PANELS.index("const MIN_BOX")]
-        known = APP[APP.index("const CONTROL_SUGGESTIONS"):]
-        for head in re.findall(r'\["([A-Z_]+)"', block):
-            words = re.search(rf"{head}: \[(.*?)\]", known)[1]
-            mine = re.search(rf'"{head}", \{{(.*?)\}}', block)[1]
-            self.assertEqual(sorted(re.findall(r'"(\w+)"', words)),
-                             sorted(re.findall(r': "(\w+)"', mine)), head)
+        heads = re.findall(r'\["([A-Z_]+)"', block)
+        self.assertEqual(len(heads), 5)
+        for head in heads:
+            self.assertIn(key_of(f"{head} — X").split(":")[0], ("cast", "thing", "place"), head)
 
 
 class NothingGoesWithoutAQuestion(unittest.TestCase):

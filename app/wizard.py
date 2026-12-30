@@ -1036,7 +1036,7 @@ def draft_sections(languages: list[dict], environments: list[dict],
                                  for e in environments},
                 "same_as": {}, "model": "mock"}
     if not provider:
-        raise autofill.AutofillError("Connect an AI model to write the Bible's missing sections.")
+        raise autofill.AutofillError("Connect a model to fill in the Bible's missing sections.")
     doc, mime = autofill._screenplay_bytes()
     result, model = autofill._draft(provider, doc, mime,
                                     _sections_instructions(languages, environments, force))

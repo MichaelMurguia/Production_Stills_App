@@ -203,28 +203,22 @@ def _aspect(provider: str, want: str) -> str:
     return min(can, key=lambda r: abs(ratio(r) - ratio(want)))
 
 
-def _maker(provider: str) -> str:
-    return ("OpenAI" if provider.startswith("openai") else "Google" if provider == "gemini"
-            else "OpenRouter" if provider.startswith("or:") else "fal" if provider.startswith("fal:")
-            else (generate.all_providers().get(provider) or {}).get("label", "The model"))
-
-
-def why(provider: str, e: Exception) -> str:
+def why(e: Exception) -> str:
     """Why a picture failed, as a person would say it."""
-    who, said = _maker(provider), " ".join(str(e).split())
+    said = " ".join(str(e).split())
     low = said.lower()
     if isinstance(e, generate.OutOfCredits):
-        return f"{who} is out of credits. Add some to that account."
+        return "Your account is out of credits."
     if isinstance(e, generate.KeyRefused):
-        return f"{who} refused its key. Update it in Settings."
+        return "Its key was refused. Update it in Settings."
     if any(m in low for m in generate._SAFETY_MARKS):
-        return f"{who} declined to draw this under its content rules."
+        return "This was refused. It breaks this model’s content rules."
     if re.search(r"\b(429|502|503|529)\b|overloaded|too many requests|rate.?limit|unavailable", low):
-        return f"{who} was too busy."
+        return "It was too busy just now."
     if re.search(r"timed? ?out|timeout", low):
-        return f"{who} took too long to answer."
+        return "It took too long."
     if re.search(r"connection|getaddrinfo|network", low):
-        return f"{who} could not be reached."
+        return "The app couldn’t connect."
     said = re.sub(r"^.{0,80}? generation failed: ", "", said) or "No picture came back."
     return said if len(said) <= 240 else said[:240].rsplit(" ", 1)[0] + "…"
 
@@ -255,7 +249,7 @@ def _work(tid: str, ns: list[int], keys: list[tuple]) -> None:
                 casting.ensure(store.get_subject(t["subject"]) or {})
         except Exception as e:
             for n in ns:
-                _change(tid, n, status="failed", reason=why("", e), error=str(e)[:600])
+                _change(tid, n, status="failed", reason=why(e), error=str(e)[:600])
             return
         with cf.ThreadPoolExecutor(max_workers=world_build.WORKERS) as pool:
             for n in ns:
@@ -279,7 +273,7 @@ def _draw(t: dict, n: int, provider: str) -> None:
         now = {"status": "ready", "reason": "", "created_at": store.utcnow()}
     except Exception as e:
         tmp.unlink(missing_ok=True)
-        now = {"status": "failed", "reason": why(provider, e), "error": str(e)[:600]}
+        now = {"status": "failed", "reason": why(e), "error": str(e)[:600]}
     _change(t["id"], n, **now)
     with _lock:
         _running.discard(_key(t["id"], n))

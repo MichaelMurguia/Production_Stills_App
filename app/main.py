@@ -14,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
-               connectors, generate, insights, language_previews, locations, look_tests, paths, sheet,
+               connectors, generate, insights, language_previews, locations, look_tests, paths,
+               reference_page, sheet,
                secrets_at_rest, store, the_read, tutorials, wizard,
                worlds)
 from . import validation
@@ -855,8 +856,8 @@ async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
     # so before anyone gets here. Uploading itself spends nothing: the read
     # starts when the user presses Read the screenplay.
     if not generate.capability()["any_credential"]:
-        raise HTTPException(423, "Connect an AI model first. It reads the "
-                                 "screenplay for you.")
+        raise HTTPException(423, "Connect a model first. The screenplay "
+                                 "can’t be read without one.")
     content = await file.read()
     if not content:
         raise HTTPException(422, "empty file")
@@ -878,12 +879,6 @@ async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
         except Exception:
             pass  # the upload must never fail because the audit hiccuped
     return record
-
-
-@app.get("/api/screenplay/locations")
-def api_screenplay_locations() -> dict:
-    """Deterministic slugline coverage map — see insights.locations()."""
-    return insights.locations()
 
 
 @app.get("/api/worlds")
@@ -1031,7 +1026,7 @@ async def api_draft_location(lid: str, body: dict = Body(default={})) -> dict:
     except (autofill.AutofillError, generate.GenerationError) as e:
         raise HTTPException(422, str(e))
     except Exception as e:
-        raise HTTPException(502, f"The AI service did not answer: {e}")
+        raise HTTPException(502, "There was no answer. Try again.") from e
 
 
 @app.post("/api/locations/{lid}/picture", status_code=202)
@@ -1112,7 +1107,7 @@ def api_list_references() -> list[dict]:
     usage = insights.reference_usage()
     keys = design.key_images(refs)
     for r in refs:
-        r["key"] = r["id"] in keys
+        r["key"] = r["id"] in keys or bool(r.get("main"))
         r["used_in"] = usage.get(r["id"], 0)
         # Which design language this anchor belongs to, decided HERE and
         # not again in the client. Two places carry it — a titled role
@@ -1126,20 +1121,85 @@ def api_list_references() -> list[dict]:
 @app.post("/api/references")
 async def api_add_reference(
     file: UploadFile = File(...),
-    role: str = Form(...),
+    role: str = Form(""),
     controls: str = Form(""),
     does_not_control: str = Form(""),
     notes: str = Form(""),
+    thing: str = Form(""),
+    name: str = Form(""),
+    kind: str = Form(""),
 ) -> dict:
+    """One picture. With a role it waits to be approved. From the Reference
+    page it comes with what it shows: a thing, a new name and kind, or
+    nothing yet."""
     content = await file.read()
     if not content:
         raise HTTPException(422, "empty file")
     split = lambda s: [x.strip() for x in s.split(",") if x.strip()]
     try:
-        return store.add_reference(file.filename or "reference.png", content,
-                                   role, split(controls), split(does_not_control), notes)
+        if not role and name and not thing:
+            thing = reference_page.new_key(name, kind)
+        ref = await run_in_threadpool(
+            store.add_reference, file.filename or "reference.png", content,
+            role or reference_page.UNSORTED, split(controls),
+            split(does_not_control), notes)
+        return ref if role else reference_page.file_new(ref["id"], thing)
     except ValueError as e:
         raise _err(e)
+
+
+@app.get("/api/references/page")
+def api_reference_page() -> dict:
+    return reference_page.page()
+
+
+def _on_reference(do):
+    try:
+        return do()
+    except (KeyError, ValueError, FileExistsError) as e:
+        raise _err(e)
+
+
+@app.post("/api/references/match")
+def api_reference_match(body: dict) -> dict:
+    return _on_reference(lambda: {"on": reference_page.set_match(
+        str(body.get("thing", "")), body.get("on") or [])})
+
+
+@app.post("/api/references/cast")
+def api_reference_cast(body: dict) -> dict:
+    return _on_reference(lambda: reference_page.add_to_cast(str(body.get("thing", ""))))
+
+
+@app.post("/api/references/keep-both")
+def api_reference_keep_both(body: dict) -> dict:
+    _on_reference(lambda: reference_page.keep_both(str(body.get("a", "")), str(body.get("b", ""))))
+    return {"ok": True}
+
+
+@app.post("/api/references/sent")
+def api_reference_sent(body: dict) -> dict:
+    """Undo for choosing which pictures of the look are sent."""
+    _on_reference(lambda: reference_page.send_these([str(i) for i in body.get("ids") or []]))
+    return {"ok": True}
+
+
+@app.post("/api/references/{ref_id}/use")
+def api_reference_use(ref_id: str) -> dict:
+    return _on_reference(lambda: reference_page.use(ref_id))
+
+
+@app.post("/api/references/{ref_id}/main")
+def api_reference_main(ref_id: str) -> dict:
+    return _on_reference(lambda: reference_page.make_main(ref_id))
+
+
+@app.post("/api/references/{ref_id}/move")
+def api_reference_move(ref_id: str, body: dict) -> dict:
+    return _on_reference(lambda: reference_page.move_back(ref_id) if body.get("back")
+                         else reference_page.move(ref_id, str(body.get("thing", ""))
+                                                  or reference_page.new_key(body.get("name", ""),
+                                                                            body.get("kind", ""))))
 
 
 @app.post("/api/references/swatch")
@@ -1221,23 +1281,6 @@ async def api_update_reference(ref_id: str, fields: dict) -> dict:
     try:
         return store.update_reference(ref_id, fields)
     except (KeyError, PermissionError) as e:
-        raise _err(e)
-
-
-@app.post("/api/references/{ref_id}/rescope")
-async def api_rescope_reference(ref_id: str, body: dict) -> dict:
-    """Change what a reference GOVERNS without touching its approval.
-
-    The generic PATCH deliberately refuses this on an approved reference —
-    a jurisdiction change is not a field edit. This is the stated act, and
-    it is journaled."""
-    try:
-        return store.rescope_reference(
-            ref_id, str(body.get("role", "")),
-            body.get("controls"), body.get("does_not_control"))
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    except KeyError as e:
         raise _err(e)
 
 
@@ -1772,7 +1815,7 @@ def api_openrouter_callback(code: str = ""):
         return HTMLResponse(
             "<pre>OpenRouter connect did not complete: "
             f"{str(e)[:300]}\n\nReturn to the app and start again from "
-            "Settings → AI &amp; engines.</pre>", status_code=400)
+            "Settings → Models.</pre>", status_code=400)
     # F3 — the notice's promise: connecting sets the recommended defaults.
     # gpt-image-2 via OpenRouter becomes the enabled starting engine (the
     # narrative default is already gpt-5.6). A courtesy, never a failure.
@@ -2434,7 +2477,8 @@ async def api_crop_reference(body: dict) -> dict:
     src = body.get("source") or {}
     rect = body.get("rect") or {}
     role = str(body.get("role", "")).strip()
-    if not role:
+    thing = str(body.get("thing", "")).strip()
+    if not role and not thing:
         raise HTTPException(422, "role is required")
     try:
         x, y, w, h = (max(0.0, min(1.0, float(rect.get(k, 0)))) for k in ("x", "y", "w", "h"))
@@ -2469,8 +2513,10 @@ async def api_crop_reference(body: dict) -> dict:
 
     controls = [x.strip() for x in str(body.get("controls") or "").split(",") if x.strip()]
     ref = store.add_reference(
-        f"crop of {origin}.png", buf.getvalue(), role, controls, [],
+        f"crop of {origin}.png", buf.getvalue(), role or reference_page.UNSORTED, controls, [],
         notes=str(body.get("notes", "")) or f"cropped from {origin}")
+    if thing:
+        return _on_reference(lambda: reference_page.file_new(ref["id"], thing))
     return store.set_reference_status(ref["id"], "APPROVED")
 
 

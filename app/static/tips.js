@@ -11,7 +11,7 @@ const TIPS = [
   /* Production Design */
   [".pz [data-a=make]", "Renders each missing picture, one at a time. Uses your image model."],
   [".pz [data-a=stop]", "Finishes the picture being made, then stops"],
-  [".pz [data-a=rerun]", "Makes what is missing and what your changes left out of date. Uses your AI models."],
+  [".pz [data-a=rerun]", "Makes what is missing and what your changes left out of date. Charged to the account you connected."],
   [".pz [data-a=reread]", "Reads the script again for new worlds, cast and questions. Uses your text model."],
   [".pz [data-a=suggest]", "Picks looks that fit the script. Uses your text model."],
   [".pz [data-a=pick]", "See every choice and pick another"],
@@ -61,7 +61,7 @@ const TIPS = [
   [".lo [data-f=place-accept]", "Brings this breakdown up to date with the location"],
 
   /* Panel details */
-  [".pn [data-f=tell]", "Say what you want in your own words, and the AI updates the panel"],
+  [".pn [data-f=tell]", "Say what you want in your own words, and get suggested changes"],
   [".pn [data-f=road]", "Saves, then opens the panel to make takes"],
   [".pn [data-f=approve]", "Locks the breakdown so its panels can be rendered"],
   [".pn [data-f=own]", "Choose design languages for this panel only"],
@@ -87,7 +87,7 @@ const TIPS = [
   [".pp [data-act=replace]", "Upload your own picture into this take. The old one is kept."],
   [".pp [data-act=place]", "Where this panel is set"],
   [".pp [data-act=stop]", "Stops waiting here. The take may still arrive."],
-  [".pp [data-act=sent]", "Every word sent to the model for this take"],
+  [".pp [data-act=sent]", "Every word sent for this take"],
   [".pp [data-act=note-flip]", "Whether new takes follow this note"],
   [".pp [data-x=erase]", "Rub out part of what you painted"],
   [".lb-get", "Save this picture at full size"],

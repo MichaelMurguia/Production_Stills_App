@@ -186,9 +186,9 @@ class TheUiOffersIt(unittest.TestCase):
         """Worded by the Panel details design, 2026-12-28."""
         i = JS.index("function scanScreenplayDialog")
         seg = " ".join(JS[i:JS.index("\n}\n", i)].split())
-        self.assertIn("Refine ${esc(panelId)} with AI", seg)
-        self.assertIn("Add your notes. The AI rereads the scene and suggests changes "
-                      "for you to accept or skip.", seg)
+        self.assertIn("Refine ${esc(panelId)} from your notes", seg)
+        self.assertIn("Add your notes. You’ll get suggested changes that fit the scene, "
+                      "to accept or skip.", seg)
         for gone in ("Tell me about", "Any info provided", "In your own words",
                      "Consider this", "already required", "Use this brief"):
             self.assertNotIn(gone, seg)
@@ -217,7 +217,7 @@ class TheUiOffersIt(unittest.TestCase):
         i = JS.index("function scanScreenplayDialog")
         seg = JS[i:i + 6500]
         self.assertIn("const added = await accept(b.dataset.add, b.dataset.quote", seg)
-        self.assertIn("for you to accept or skip", seg)
+        self.assertIn("to accept or skip", seg)
 
     def test_an_unproven_script_claim_is_reported_not_hidden(self):
         self.assertIn("CLAIMED THE SCRIPT AND COULD NOT SHOW IT", JS)

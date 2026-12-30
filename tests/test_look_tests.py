@@ -181,10 +181,10 @@ class OneFailure(Base):
         self.assertEqual(len(self.sent), 3)
 
     def test_the_reason_is_in_plain_words(self):
-        why = lambda e: look_tests.why("openai", e)      # noqa: E731
-        self.assertEqual(why(generate.OutOfCredits("x")), "OpenAI is out of credits. Add some to that account.")
-        self.assertEqual(why(TimeoutError("Request timed out")), "OpenAI took too long to answer.")
-        self.assertIn("declined", why(RuntimeError("rejected by the safety system")))
+        why = lambda e: look_tests.why(e)      # noqa: E731
+        self.assertEqual(why(generate.OutOfCredits("x")), "Your account is out of credits.")
+        self.assertEqual(why(TimeoutError("Request timed out")), "It took too long.")
+        self.assertIn("refused", why(RuntimeError("rejected by the safety system")))
         self.assertEqual(why(generate.GenerationError("X generation failed: odd thing")), "odd thing")
 
     def test_work_lost_in_a_restart_reads_as_failed(self):

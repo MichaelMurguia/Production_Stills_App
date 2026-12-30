@@ -589,7 +589,7 @@ function sceneCardHtml(b) {
   const over = making
     ? words(pic ? "Generating a new scene image" : "Generating the scene image",
             "From the description, the place and the time of day")
-    : pic ? "" : !im.engine ? words("No AI model connected", "Connect one to generate this image", " sc-fail")
+    : pic ? "" : !im.engine ? words("No model connected", "Connect one to generate this image", " sc-fail")
     : failed ? words("The scene image didn’t generate", im.reason, " sc-fail")
     : words("No scene image yet", "", " sc-fail");
   const note = !pic ? "" : failed ? im.reason : stale ? "Details changed since this image" : "";
@@ -1717,7 +1717,7 @@ function openPanelDetails(b, panelId) {
         <section class="pn-cam" aria-label="Camera" data-f="camera"></section>
       </div><div class="pn-r">
         <section class="pn-sec pn-s1" aria-label="Description"><div class="pn-head"><h2 class="pn-h">Description</h2><span class="pn-sp"></span>${
-          ro || isNew ? "" : `<button type="button" class="pn-txt" data-f="tell">Refine with AI</button>`}</div>${ro
+          ro || isNew ? "" : `<button type="button" class="pn-txt" data-f="tell">Refine from notes</button>`}</div>${ro
           ? `<p>${esc(p.purpose || "")}</p>`
           : `<textarea class="pn-area" data-f="purpose" rows="3" aria-label="Description" placeholder="Describe what the panel shows">${esc(p.purpose || "")}</textarea>`}</section>
         <section class="pn-sec pn-loc" aria-label="Location" data-f="place" hidden></section>
@@ -1868,7 +1868,7 @@ function openPanelDetails(b, panelId) {
         else if (x.refOf !== undefined) {
           const o = p.required_objects[+x.refOf], ref = referenceFor(b, o);
           if (ref) leave(() => openReference(ref.name));
-          else addReferenceDialog({ head: "PROP_REFERENCE", title: o }, { approve: true, onDone: async () => {
+          else rfAdd({ name: o, onDone: async () => {
             b.refs = await api("/api/references");
             drawObjects();
           } });

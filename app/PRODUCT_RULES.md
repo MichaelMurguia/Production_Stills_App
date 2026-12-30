@@ -304,7 +304,7 @@ every one after it, until it is stopped or deleted. That holds for a take that
 was never rejected, for a panel with its own saved prompt, and after a
 rejection is undone. A failed render keeps the note.
 
-Answering the AI's suggestions settles the note they came from: what is
+Answering the suggestions settles the note they came from: what is
 checked becomes part of the panel, what is not is left out, and anything the
 suggestions did not cover goes on as a shorter note. The original is stopped,
 never deleted. Suggestions nobody answers change nothing.
@@ -319,7 +319,7 @@ Tested by: `tests/test_panels_page.py`, `tests/test_panels_screen.py`, `tests/te
 
 ## 29. An edit changes only what was painted
 
-The AI model paints a patch, and the app puts only that patch into the
+The model paints a patch, and the app puts only that patch into the
 picture. The edited take is kept, and the edit is a new one. "Whole picture"
 is the user's own choice to paint all of it, and is kept at the size and
 shape the model made. A take cannot be deleted while it is being edited.
@@ -494,6 +494,17 @@ changes, and the earlier file stays as it was made until they delete it.
 Enforced by: `app/assemble.py::def assemble_board`, `app/store.py::assembled_board`
 Tested by: `tests/test_boards.py`, `tests/test_board_layout.py`
 
+## 45. What shots match is one setting for a thing
+
+All the pictures of a person, vehicle, prop, location or part of the look
+share one setting for what shots match, and the next picture added takes it.
+Until the user changes it, prompts read as they always have. The user also
+chooses which pictures of the look go with every take. A picture nobody has
+sorted is never used.
+
+Enforced by: `app/reference_page.py::def set_match`, `app/reference_page.py::def send`, `app/store.py::def auto_style_references`, `app/generate.py::def _reference_role_lines`
+Tested by: `tests/test_reference_page.py`
+
 ## The dev key-guard
 
 A development server started with `SCREENBOARD_NO_KEYS=1` hides every
@@ -510,13 +521,13 @@ Every surface the guard changes:
 | Surface | Reads | Shows when suppressed |
 |---|---|---|
 | Band chip tooltip | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
-| Production Design | `keys_suppressed` | "AI keys are off on this server", in What's left and beside each button that would spend |
-| Band stage chip | `any_credential` | `NO AI MODEL` |
+| Production Design | `keys_suppressed` | "Keys are off on this server", in What's left and beside each button that would spend |
+| Band stage chip | `any_credential` | "No model connected" |
 | Settings page branch | `any_credential` or any `engines[*].suppressed` | the control panel, not the setup form |
 | A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
 | Engine test badge | `last_test.stale` | `NO KEY HERE — LAST TEST <date>` |
-| Scene card on a breakdown | `image_engine()` | "No AI model connected" |
-| Screenplay page | `any_credential` | the file button is off, with "AI keys are off on this server" |
+| Scene card on a breakdown | `image_engine()` | "No model connected" |
+| Screenplay page | `any_credential` | the file button is off, with "Keys are off on this server" |
 | `POST /api/screenplay` | `any_credential` | 423 |
 
 **Open, decided in part (2026-09-01):** no tab locks now (rule 22), and stage 01 opened first, because

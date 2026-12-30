@@ -89,7 +89,7 @@ def anthropic_complete(doc: bytes, mime: str, instructions: str,
                        ref_paths: tuple = (), http=None) -> tuple[str, str]:
     key = anthropic_key()
     if not key:
-        raise NarrativeError("no Anthropic key — add one in Settings → AI & engines")
+        raise NarrativeError("no Anthropic key — add one in Settings → Models")
     http = http or _http_json
     model = anthropic_model()
     content: list = []
@@ -171,7 +171,7 @@ def openrouter_complete(doc: bytes, mime: str, instructions: str,
     key = openrouter_key()
     if not key:
         raise NarrativeError("OpenRouter is not connected — connect it in "
-                             "Settings → AI & engines")
+                             "Settings → Models")
     http = http or connectors._http_json
     model = OPENROUTER_NARRATIVE_MODEL
     if mime == "application/pdf":

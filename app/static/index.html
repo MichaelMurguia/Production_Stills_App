@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/pd.css">
 <link rel="stylesheet" href="/boards.css">
 <link rel="stylesheet" href="/screenplay.css">
+<link rel="stylesheet" href="/reference.css">
 </head>
 <body>
 <header class="sb">
@@ -26,10 +27,10 @@
     <span class="brand-sub" id="brand-project"></span><button class="brand-rename" id="brand-rename" title="Rename this production"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M17 3l4 4L8 20l-5 1 1-5L17 3z"/></svg></button>
   </div>
   <div class="head-right">
-    <span class="engine-dots" id="engine-dots" title="AI models. Green: connected with a saved key. Blue: with an environment key. Hollow: not connected."></span>
+    <span class="engine-dots" id="engine-dots" title="Models. Green: connected with a saved key. Blue: with an environment key. Hollow: not connected."></span>
     <nav class="tools" id="tools-nav">
       <button data-view="references" title="Every picture a render can use">Reference</button>
-      <button data-view="settings" title="Productions, AI models and keys">Settings</button>
+      <button data-view="settings" title="Productions, models and keys">Settings</button>
     </nav>
   </div>
 </header>
@@ -79,21 +80,6 @@
     <span id="lb-zoom" class="lb-zoomstate" title="Click image to toggle 100% pixel view"></span>
   </div>
 </div>
-
-<template id="tpl-references">
-  <section class="view">
-    <div class="panel">
-      <div class="stage-kicker">THE LIBRARY</div>
-      <h3 class="stage-headline">Everything a render can anchor to</h3>
-      <div class="ref-bar">
-        <input type="text" id="ref-search" class="loc-search" style="margin:0" placeholder="find in library…" title="Filters every shelf — matches IDs, roles, titles, notes, and subject names">
-        <button class="ghost" id="ref-add-btn" title="Add an image to the library — one image, one job">+ Add reference</button>
-        <span class="ref-counts" id="ref-counts"></span>
-      </div>
-    </div>
-    <div id="ref-shelves"></div>
-  </section>
-</template>
 
 <template id="tpl-specs">
   <section class="view">
@@ -157,7 +143,7 @@
     <nav class="subnav" id="settings-subnav">
       <button data-sub="productions">Productions</button>
       <span class="subnav-gap" aria-hidden="true"></span>
-      <button data-sub="api" class="active">AI &amp; engines</button>
+      <button data-sub="api" class="active">Models</button>
       <button data-sub="workflow">Workflow &amp; Instructions</button>
       <button data-sub="faq">FAQ</button>
       <button data-sub="tutorials">Tutorials</button>
@@ -269,7 +255,7 @@
         <h3>1 — Load your sources (01 Screenplay / Reference)</h3>
         <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film on Production Design → Cast to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to make it a canon anchor; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
         <h3>2 — Write or auto-fill a breakdown (03 Breakdowns)</h3>
-        <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or approved canon). Run the breakdown to have the AI read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown with a content hash.</p>
+        <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or approved canon). Run the breakdown to read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown with a content hash.</p>
         <h3>3 — Render and judge takes (04 Panels)</h3>
         <p>Each panel renders individually at native 1K/2K/4K — never upscaled. Every render re-anchors to the approved references you attach; the prompt is compiled mechanically from the locked breakdown and spells out each reference's role boundary. Takes land in the filmstrip as <b>CANDIDATE — UNAPPROVED</b> until you judge them; reject with a specific reason and it feeds the panel's future prompts. Repair region fixes a painted area with your choice of engine.</p>
         <h3>4 — Arrange and export the board (05 Boards)</h3>
@@ -361,6 +347,7 @@
 <script src="/production_design.js"></script>
 <script src="/boards.js"></script>
 <script src="/screenplay.js"></script>
+<script src="/reference.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

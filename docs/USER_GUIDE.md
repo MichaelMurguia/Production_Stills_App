@@ -49,8 +49,8 @@ Core vocabulary:
 
 | Term | Meaning |
 |---|---|
-| **Reference** | An image in the library with exactly one **role** — its jurisdiction. `CHARACTER_LIKENESS — JOHN STANNER` controls John's face and build, *not* his costume or lighting. References are PROVISIONAL until approved; approved ones are **canon anchors**. |
-| **Style anchors** | The four-anchor shelf — **three movie parameters**: `WORLD_TEXTURE` (the world's condition — wear, patina, entropy), `COLOR_PALETTE` (the film's color language — hue, value key, saturation), `CINEMATOGRAPHY_STYLE` (light behaviour, lens, framing — never palette); and **one board parameter**: `BOARD_RENDERING_STYLE` (how boards are presented — medium only, nothing about the film). All four auto-attach to **every** generation, capped per role. `BOARD_LAYOUT_STYLE` is assembly grammar: it gates board assembly and never enters a panel render. |
+| **Reference** | A picture your shots match. It shows one person, vehicle, prop, location or part of the look, and that decides which shots it goes with. |
+| **Look pictures** | Pictures of the cinematography, board style and world texture. They go with every render, two of each at most. |
 | **Breakdown** (specification) | The brief you'd give a concept artist, written down and enforceable: subject, board type, slugline setting, scene paragraph, render intent, panels, forbidden elements, and the evidence ledger. Breakdowns are DRAFT until **approved & locked**. (Renamed from "breakdown sheet" 2026-08-10.) |
 | **Evidence ledger** | One row per visible object, saying why it may exist: the evidence class (screenplay-explicit → user-directed → weak inference), the cited quote or source, and a state — PASS renders, HOLD blocks the lock, REMOVE marks for removal. |
 | **Spec hash** | Locking a breakdown mints a content hash. Every candidate records the hash it was generated against — the audit trail of *exactly what brief* produced *exactly what image*. |
@@ -71,7 +71,7 @@ what you're looking at, and pasting one lands anyone (after sign-in)
 exactly there: `/screenplay`, `/production-design`,
 `/breakdowns/SPEC-0001`, `/panels/SPEC-0001` (add `/P03` to land on one
 panel), `/boards/SPEC-0001`, `/boards/SPEC-0001/BOARD-0002` (an export), plus
-`/reference`, `/productions`, `/settings`. Back/forward walk your steps.
+`/references`, `/productions`, `/settings`. Back/forward walk your steps.
 
 **The band** — five stages, each cell showing a live status subline
 ("2 locked · 1 draft", "11 approved of 26"). The top border tells you where
@@ -83,8 +83,8 @@ at any time; one with nothing in it yet is simply empty.
 ## 4. Stage 01 — Screenplay
 
 **The first time**, choose your script or drop it on the page, then say when
-and where the film is set. **Read the screenplay** starts the AI's read. It is
-charged to your AI account, and the page says so first. A file with no scenes in
+and where the film is set. **Read the screenplay** starts the read. It is
+charged to the account you connected, and the page says so first. A file with no scenes in
 it is refused, and your current script stays.
 
 **While it reads**, you see your own script go by. You can leave the page,
@@ -307,8 +307,8 @@ languages, atmosphere, forbidden elements, lessons and open questions.
 
 **Panel details** holds one panel: its picture and camera on the left, and its
 description, its location, what must be included, what must be excluded and its design
-languages on the right. **Refine with AI** rereads the scene with your notes and
-suggests changes; nothing changes until you accept one.
+languages on the right. **Refine from notes** gives you
+suggested changes that fit the scene; nothing changes until you accept one.
 
 **The bar under the stages** joins Scene Breakdowns and Panels. **Prepare
 panels** is where you say what each shot needs, and **Render panels** is where
@@ -386,9 +386,9 @@ picture** swaps them. At full size, **Download** saves the picture as a file.
 
 **Your notes** are what you wrote for this panel. Every new take follows them.
 **Edit** changes one or deletes it, and **Stop using** keeps it without sending
-it. After a new note, the AI may offer to make it part of the panel. Uncheck what
+it. After a new note, you may be offered to make it part of the panel. Uncheck what
 you do not want and choose **Add to panel**. What is checked stays with the panel,
-and what is not is left out of new takes. Anything the AI's list did not cover
+and what is not is left out of new takes. Anything the list did not cover
 stays as a shorter note. Your original is kept, stopped, and **Use again** brings
 it back. Until you choose, nothing changes and your note is still followed.
 
@@ -430,7 +430,7 @@ not sent and a take being made are still here when you come back.
 ### Edit part of a take
 
 Choose **Edit this take**, paint over what should change, and say what you want
-there. **Only the painted part changes.** The AI model paints a patch, and the
+there. **Only the painted part changes.** A patch is painted, and the
 app puts just that patch into your picture, so everything else stays exactly as
 it was. **Whole picture** paints all of it, for a change to the light or mood.
 The result is a new take, and the one you edited is kept.
@@ -484,30 +484,24 @@ To give it more room, render that panel again at 4K, or choose **More** →
 downloads it. Earlier exports are listed beside the board, where you can open,
 download or delete them. An export doesn't stop you changing the breakdown.
 
-## 10. Reference — one library, three shelves
+## 10. Reference
 
-There is **one reference library**, organized by *when an image rides
-along*, not how it arrived:
+Every picture your shots match is here, grouped by what it shows: your
+**Look**, **People**, **Vehicles and props** and **Locations**. Pictures of the
+look are sent with every picture. The rest are sent when that person, thing or
+location is in the shot.
 
-- **STYLE** — rides along on every render, automatically.
-- **SUBJECTS** — rides along when its subject appears on a panel. The cast
-  cards ARE this shelf; **Cast** on Production Design is the
-  door that fills it. Uncast screenplay proposals appear here as dashed
-  cards until you cast them.
-- **SCENES** — rides along when a board covers its scene: promoted takes,
-  light studies, environment crops.
+- **Add pictures** takes as many as you like. Say what each one shows, or
+  choose **I'll sort it later**. One you haven't sorted is never used.
+- **Open a thing** to see all its pictures and what shots match them for, such
+  as its shape and color. **Change** sets that for every picture of it.
+- **Open a picture** to make it the main one, move it to something else, cut out
+  a part, or remove it.
+- **Needs a decision** holds pictures you haven't agreed to, copies, and ones
+  that aren't sorted.
+- **Removed** pictures are never used. Put one back, or delete it for good.
 
-A search field filters every shelf; status counts sit top-right; **+ Add
-reference** opens the intake dialog. Each reference card states its
-jurisdiction as one block — `CONTROLS face · hair · build` in green, `NOT
-costume · light · lens` in red — plus usage: `AUTO-ATTACHED · ALL RENDERS`
-for style anchors, `USED IN n RENDERS` otherwise.
-
-Approve → canon anchor. **Reject quarantines the file from the pipeline**
-(it physically moves to quarantine and can never be attached) — and
-**Reinstate** returns it to provisional review; the card shows the rejection
-date and reason meanwhile. Delete is forever and journaled. **Crop** any
-approved image to harvest a region as a new narrow-role reference.
+Two pictures of each part of the look are sent. **Send this one** chooses which.
 
 ## 11. Settings
 

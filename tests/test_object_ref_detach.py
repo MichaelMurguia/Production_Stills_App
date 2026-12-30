@@ -181,16 +181,6 @@ class AMisfiledReferenceCanBeRescoped(unittest.TestCase):
         with self.assertRaises(PermissionError):
             store.update_reference("REF-0046", {"role": "VEHICLE_GEOMETRY"})
 
-    def test_the_library_offers_it(self):
-        js = (Path(__file__).resolve().parents[1] / "app/static/app.js").read_text(encoding="utf-8")
-        self.assertIn('rs.textContent = "Edit"', js)
-        self.assertIn("/rescope`", js)
-
-    def test_the_route_exists(self):
-        main = (Path(__file__).resolve().parents[1] / "app/main.py").read_text(encoding="utf-8")
-        self.assertIn('@app.post("/api/references/{ref_id}/rescope")', main)
-
-
 class TheFlightRecorderCannotBeTheThingThatFails(unittest.TestCase):
     """A body that is not valid UTF-8 raised UnicodeDecodeError inside the
     activity middleware — which caught JSONDecodeError only — so the client

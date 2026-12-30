@@ -67,7 +67,7 @@ def status() -> dict:
             out["elapsed"] = max(0.0, (dt.datetime.now(dt.timezone.utc) - began).total_seconds())
         else:
             out.update(state="failed", error={
-                "kind": "other", "said": "The app was restarted while it was reading."})
+                "kind": "other", "said": "The app was restarted during the read."})
     # A failure of a draft that has been replaced is not this draft's.
     if out["state"] == "failed" and out["sha"] != _sha():
         out.update(state="idle", error=None)
@@ -79,7 +79,7 @@ def start(provider: str) -> dict:
     if not _sha():
         raise NotReady("There is no screenplay to read yet.")
     if not generate.capability()["narrative"]["usable"]:
-        raise NotReady("Connect an AI model first. It reads the screenplay for you.")
+        raise NotReady("Connect a model first. The screenplay can’t be read without one.")
     slug = paths.ACTIVE_PROJECT
     with _lock:
         t = _running.get(slug)

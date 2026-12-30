@@ -323,12 +323,6 @@ nav#nav button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .lock-strip .block-act { color: var(--ink); }
 .lock-strip .block-act:hover { text-decoration: underline; }
 
-/* Stage headline block (screenplay stage and siblings) */
-.stage-kicker {
-  font-family: var(--mono); font-size: var(--t-kicker); letter-spacing: .14em;
-  color: var(--ink-faint); margin-bottom: 8px;
-}
-.stage-headline { font-size: var(--t-screen); font-weight: 700; margin: 0 0 10px; color: var(--ink); }
 
 main { max-width: 1560px; margin: 0 auto; padding: 26px 24px 64px; }
 .view { display: flex; flex-direction: column; gap: 20px; }
@@ -475,27 +469,6 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
 /* LOCKED is a fact, not an action — it stays grey. */
 .badge.LOCKED { color: var(--ink-dim); border-color: var(--line); background: var(--field); }
 
-/* ======================================================== reference cards */
-.ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
-.ref-card {
-  background: var(--panel); border: 1px solid var(--line-soft);
-  border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
-}
-/* Dim the IMAGE, never the text — a rejection reason is the only payload
-   on a rejected card, and dimming the card makes it unreadable. */
-.ref-card.REJECTED img { opacity: .45; }
-.ref-card img {
-  width: 100%; height: 168px; object-fit: cover;
-  background: var(--field); display: block; cursor: zoom-in;
-}
-.ref-card .body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-body); }
-.ref-card .role {
-  font-family: var(--mono); font-weight: 700; font-size: var(--t-body);
-  letter-spacing: .04em; color: var(--ink); line-height: 1.4;
-}
-.ref-card .meta { color: var(--ink-dim); font-size: var(--t-body); font-family: var(--mono); line-height: 1.5; }
-.ref-card .actions { display: flex; gap: 8px; padding: 0 14px 14px; margin-top: auto; }
-.ref-card .actions button { flex: 1; font-size: var(--t-body); padding: 7px 4px; }
 
 /* ================================================================== tables */
 .table { width: 100%; border-collapse: collapse; font-size: var(--t-body); }
@@ -853,15 +826,6 @@ label.check {
 
 /* ==================================================== crop-to-reference */
 .cropper { position: fixed; inset: 0; z-index: 480; background: rgba(8, 9, 10, .96); display: flex; flex-direction: column; }
-.crop-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  padding: 12px 18px; background: var(--bg2); border-bottom: 1px solid var(--line);
-  font-size: var(--t-body);
-}
-.crop-stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 20px; }
-.crop-wrap { position: relative; cursor: crosshair; }
-.crop-wrap img { max-width: 92vw; max-height: calc(100vh - 120px); display: block; user-select: none; }
-.crop-box { position: absolute; pointer-events: none; border: 2px dashed var(--accent); background: var(--accent-soft); }
 
 /* ================================================ wizard style anchors */
 .wiz-cols { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 15px; }
@@ -1122,35 +1086,7 @@ label.check {
 .wiz-thumb button.danger { width: 30px; padding: 5px 0; flex: none; }
 .wiz-sample { width: 100%; cursor: zoom-in; display: block; }
 
-/* ============================================ cast & subject title cards */
-.subj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 15px; margin-top: 14px; }
-.subj-card {
-  background: var(--bg2); border: 1px solid var(--line-soft); border-radius: var(--radius);
-  padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
-}
-.subj-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.subj-name { font-family: var(--mono); font-weight: 700; letter-spacing: .04em; font-size: var(--t-mark); }
 .subj-sub { color: var(--ink-dim); font-size: var(--t-mark); letter-spacing: .1em; text-transform: uppercase; }
-.subj-head button.danger { width: 30px; padding: 5px 0; flex: none; }
-.subj-traits { line-height: 1.55; color: var(--ink-dim); font-family: var(--sans); font-size: var(--t-body); }
-.subj-imgs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); grid-auto-rows: 58px; grid-auto-flow: dense; gap: 5px; }
-.subj-imgs:empty { display: none; }
-.subj-img { position: relative; overflow: hidden; background: var(--field); }
-.subj-img img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
-.subj-img:nth-child(7n+1) { grid-column: span 2; grid-row: span 3; }
-.subj-img:nth-child(7n+2) { grid-row: span 2; }
-.subj-img:nth-child(7n+3) { grid-row: span 1; }
-.subj-img:nth-child(7n+4) { grid-row: span 2; }
-.subj-img:nth-child(7n+5) { grid-column: span 2; grid-row: span 2; }
-.subj-img:nth-child(7n+6) { grid-row: span 2; }
-.subj-img:nth-child(7n) { grid-row: span 1; }
-.subj-img button {
-  position: absolute; top: 4px; right: 4px; width: 22px; height: 22px;
-  padding: 0; line-height: 1; font-size: var(--t-body);
-  background: rgba(15, 17, 20, .85); border: 1px solid var(--bad); color: var(--bad);
-  opacity: 0; transition: opacity .15s; cursor: pointer;
-}
-.subj-img:hover button { opacity: 1; }
 .subj-add {
   display: inline-flex; align-self: flex-start; align-items: center; gap: 6px;
   border: 1px dashed var(--line); border-radius: var(--radius);
@@ -1158,29 +1094,6 @@ label.check {
 }
 .subj-add:hover { border-color: var(--accent); color: var(--accent); }
 
-/* Subject card v2 — one component, two hosts (SUBJECTS shelf + wizard
-   step 3), plan D3. Kind badge bordered grey; CAST/UNCAST bordered in
-   --ok/--hold, never filled; identity text is editable prose; the + slot
-   rides inside the mosaic; Courier facts line closes the card. */
-.kind-badge, .cast-badge {
-  flex: none; font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .08em;
-  padding: 2px 7px; border: 1px solid var(--line); color: var(--ink-dim);
-}
-.cast-badge { margin-left: auto; }
-.cast-badge.cast { border-color: var(--ok); color: var(--ok); }
-.cast-badge.uncast { border-color: var(--hold); color: var(--ink-faint); }
-.subj-card.uncast { border-style: dashed; }
-.subj-identity { font-family: var(--sans); font-size: var(--t-body); color: var(--ink-dim); line-height: 1.5; cursor: pointer; }
-.subj-identity:hover { color: var(--ink); }
-.subj-card.uncast .subj-identity { cursor: default; }
-.subj-card.uncast .subj-identity:hover { color: var(--ink-dim); }
-.subj-slot {
-  display: flex; align-items: center; justify-content: center;
-  border: 1px dashed var(--line); color: var(--ink-dim);
-  cursor: pointer; font-size: var(--t-body);
-}
-.subj-slot:hover { border-color: var(--line-strong); color: var(--ink); }
-.subj-facts { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .05em; color: var(--ink-faint); }
 /* Text action — the canonical text link-button (Courier bold, ink, never
    amber). Was scoped to .subj-facts; global since plan P2 uses it broadly. */
 .text-act {
@@ -1290,8 +1203,6 @@ label.check {
 .obj-suggest:empty { display: none; }
 .suggest-group .chips { margin-top: 4px; }
 .suggest-label { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .09em; color: var(--ink-faint); }
-.vchip.loose { border-style: dashed; }
-.vchip .suffix { color: var(--ink-faint); font-size: var(--t-body); margin-left: 4px; }
 
 /* ============================================== boards: subject ref groups */
 .ref-groups { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1325,10 +1236,6 @@ details.meta pre {
 }
 .block-act:hover { text-decoration: underline; }
 
-/* Finder list — canonical (2026-07-30c): Courier search over a scrollable
-   list, parent rows expand to children, every row ends in its one verb.
-   For any >30-item findable list. */
-.loc-search { max-width: 380px; margin: 8px 0 4px; padding: 7px 11px; font-size: var(--t-body); }
 
 /* On a phone the scene's name has its own line; the four columns left it none. */
 @media (max-width: 760px) {
@@ -1600,13 +1507,6 @@ details.meta pre {
   overflow: hidden; min-width: 0;
 }
 .variant-chips { display: inline-flex; gap: 6px; margin: 0 10px; }
-.vchip {
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
-  background: none; border: 1px solid var(--line); color: var(--ink-dim);
-  padding: 3px 10px; cursor: pointer;
-}
-.vchip:hover { border-color: var(--line-strong); color: var(--ink); }
-.vchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 
 .shot-under { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
 
@@ -1690,37 +1590,17 @@ details.meta pre {
   color: var(--ink-faint); margin-right: -2px;
 }
 @media (max-width: 1100px) { .intake-prefix { display: none; } }
-.ref-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .ref-chips { display: inline-flex; gap: 6px; }
-.ref-counts { margin-left: auto; display: inline-flex; gap: 16px; }
 .stat { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); display: inline-flex; align-items: center; gap: 6px; }
 .stat i { width: 8px; height: 8px; display: inline-block; }
 .stat.ok i { background: var(--ok); }
 .stat.hold i { background: var(--hold); }
 .stat.bad i { background: var(--bad); }
-.juris { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .04em; line-height: 1.6; }
-/* E0 (RULE_PASS_2 E, ruled 2026-08-18): these borrowed the STATUS
-   colours — `--ok` means APPROVED and `--bad` means REJECTED on every
-   other surface, and here they meant "controls" and "does not control",
-   which are not judgements at all. The shared-encoding fault the
-   status-owns-colour rule exists to stop. The words do the distinguishing
-   they were already doing. */
-.juris.ok, .juris.bad { color: var(--ink-dim); }
-/* A jurisdiction row with no jurisdiction is not drawn; a plate with
-   neither states it once. */
-.juris-none { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .04em;
-  color: var(--ink-faint); }
 
 /* Reference shelves — ONE library, three shelves ordered by when an image
    rides along (mock 5a). Header: Courier name · faint ride-along line ·
    right-aligned Courier counts. Anatomy documented in DESIGN_SYSTEM.md. */
 .shelf { margin-top: 28px; }
-.shelf-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-.shelf-name { font-family: var(--mono); font-weight: 700; font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink); }
-.shelf-ride { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .09em; color: var(--ink-faint); }
-.shelf-head .hint { margin: 0; }
-.shelf-count { margin-left: auto; font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .06em; color: var(--ink-faint); white-space: nowrap; }
-.shelf .ref-grid { margin-top: 12px; }
 
 /* settings: engine cards (mock 4d) */
 .eng-powers { margin: 4px 0; font-size: var(--t-body); color: var(--ink-dim); }
@@ -1818,24 +1698,6 @@ details.meta pre {
 .mf-color.is-unset input[type=color]::-webkit-color-swatch {
   background-image: repeating-linear-gradient(135deg, var(--panel2) 0 5px, #1c1f23 5px 10px); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
-/* Vocabulary picker — canonical (design review 2026-07-30b): suggestion
-   chips fill the field and never stay lit; multi-select facets are .set,
-   never .on — amber selection fill is reserved for single-choice chips
-   (variant, filter). */
-.role-suggest { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.role-suggest .vchip { font-size: var(--t-body); }
-.vchip.set { background: var(--panel2); border-color: var(--line-strong); color: var(--ink); }
-/* Stored-as preview — canonical (2026-07-30b): passive fact line, label
-   faint, value dim, no field chrome; rendered only when it differs from
-   what the user typed. */
-.role-preview {
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em;
-  color: var(--ink-dim); padding: 2px 0;
-}
-.role-preview::before {
-  content: "WILL BE STORED AS  "; font-size: var(--t-body); letter-spacing: .12em;
-  color: var(--ink-faint);
-}
 /* Reading view — canonical (design review 2026-07-30): one scrollable
    Courier document with an identity line; prompts, logs, raw JSON. */
 .modal.prompt-full { width: min(900px, 94vw); }
@@ -2915,13 +2777,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint);
   font-weight: 400; }
 
-/* PALETTE_GROUPS_PLAN §3 — approved palette references as ramp rows in
-   the step-1 column. Same object as the review strip's ramp; the label
-   carries the REF id where a thumb grid carried it per tile. */
-.pal-row { margin-bottom: 12px; }
-.pal-row .sw-ramp { cursor: default; margin-top: 0; }
-.pal-row .sw-ramp-label .hero { color: var(--ink-faint); }
-.pal-row .sw-ramp-label .danger { margin-left: 8px; }
 .pal-plate { padding: 0; }
 .pal-plate img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
@@ -3027,47 +2882,10 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   border-bottom: 1px solid var(--line-soft); font-size: var(--t-body); color: var(--ink-dim); }
 .stor-row .mono { color: var(--ink); font-size: var(--t-body); }
 
-/* Reference STYLE shelf — swatches consolidate into the same ramps the
-   Production Design column draws (2026-08-08). Rows sit in their own
-   strip above the card grid; the cards that remain are plates and
-   quarantined swatches, whose governance stays visible. */
-.pal-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 14px 18px; margin-bottom: 14px; }
-.pal-shelf .pal-row { margin-bottom: 0; }
 
-/* The unanchored register (canon pass R4, 2026-08-10, mock
-   au-ref-register): a card is for a thing with a picture — a place with
-   no imagery is a row in a labelled table (D4 vocabulary) beneath the
-   SCENES card grid. The page scrolls; the table does not. */
-.loc-register { margin-top: 16px; }
-.loc-reg-head { display: flex; align-items: baseline; gap: 14px;
-  margin-bottom: 8px; }
-.loc-reg-head .hint { margin-left: auto; }
-.loc-reg-label { font-size: var(--t-kicker); letter-spacing: .14em;
-  color: var(--ink-dim); }
-.loc-reg-row { display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px 210px 170px;
-  align-items: baseline; gap: 12px; padding: 9px 10px;
-  border-top: 1px solid var(--line-soft); }
-.loc-reg-cols { background: var(--field); border: 1px solid var(--line-soft);
-  border-top: 0; font-size: var(--t-body); letter-spacing: .12em;
-  color: var(--ink-faint); }
-.loc-reg-place { font-weight: 600; font-size: var(--t-body); }
-.loc-reg-row .mono { font-size: var(--t-body); color: var(--ink-dim); }
-.loc-reg-act { text-align: right; }
 .loc-reg-foot { font-size: var(--t-mark); letter-spacing: .1em;
   color: var(--ink-faint); padding: 10px 0 0; }
 
-/* R5 (canon pass, mock au-ref-style-shelf): the ramps ARE the STYLE
-   shelf — name and count lead, the ramp carries the group, Open group is
-   the one act. Quarantined swatch cards sit below under a stated label. */
-.pal-shelf-is-shelf .pal-row { display: flex; flex-direction: column; }
-.pal-shelf-is-shelf .sw-ramp { height: 34px; }
-.pal-shelf-is-shelf .sw-ramp-label { order: -1; margin-bottom: 6px; }
-.pal-shelf-is-shelf .sw-ramp-label .hero.prov { color: var(--ink-faint); }
-.pal-open { align-self: flex-start; margin-top: 6px; font-size: var(--t-body); }
-.shelf-quarantine { margin-top: 18px; }
-.shelf-quarantine .ref-grid { margin-top: 10px; }
 
 /* Carried notes (HARNESS_AUDIT U1/R17, mock au2): a record is not a
    state. Ids and status lines stay Courier; the person's sentence is
@@ -3536,12 +3354,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
    should not be the first thing in a modal, so it states itself with a
    way in. The READ marker is Part D's, one vocabulary across the app for
    "we read this, check it"; it clears on first edit. */
-/* The casting modal's type block retired with the modal (2026-09-12).
-   Its lesson did not: `.f-label` is still 10.5px and `.hint` 12.5px
-   app-wide, and that drift still wants one deliberate pass rather than
-   another per-surface patch. The character screen states its own floor
-   under `#cast-screen`. */
-.photos-modal .cast-thumbs { margin-top: 4px; }
 /* The plates a row will attach, named on demand. They sit behind a verb
    rather than always-on because a 19-row list of ids is a wall — but they
    must be reachable WITHOUT a hover, which a title attribute is not. */
@@ -3579,11 +3391,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 
 /* §1.11 — design width. Every other view keeps the 1560px measure. */
 body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px; }
-
-.pal-row { display: block; cursor: pointer; margin-bottom: 12px; }
-.pal-row:last-of-type { margin-bottom: 6px; }
-/* the checkboxes stay in the DOM — they are what the render reads */
-.pal-row input { position: absolute; opacity: 0; pointer-events: none; }
 
 .pal-foot { margin-top: 9px; color: var(--ink-faint); }
 

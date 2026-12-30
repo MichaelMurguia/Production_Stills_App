@@ -72,7 +72,7 @@ class LegacyTitledRoles(unittest.TestCase):
         m = re.search(r"function roleHead\(role\) \{.*?\n\}", JS, re.S)
         self.assertIsNotNone(m)
         body = m.group(0)
-        self.assertIn("ROLE_FAMILIES", body)
+        self.assertIn("ROLE_HEADS", body)
         self.assertIn('raw.startsWith(h + "_")', body)
 
 

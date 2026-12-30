@@ -44,7 +44,7 @@ class TheSentenceIsTrue(unittest.TestCase):
     def test_the_sentence_no_longer_claims_every_stage_needs_a_model(self):
         i = JS.index("const NO_MODEL_SENTENCE =")
         seg = JS[i:i + 200]
-        self.assertIn("Everything past the screenplay", seg)
+        self.assertIn("Connect a model to go past the screenplay.", seg)
         self.assertNotIn("Every stage runs on an AI model", seg)
 
 
@@ -292,7 +292,7 @@ class ASuppressedInstallIsNotAFirstRunInstall(unittest.TestCase):
 
 class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
     """User, 2026-09-01: "tabs still say 'no engine' — that should be
-    'No AI Model'."
+    'No AI Model'." Without the "AI" since 2026-12-30.
 
     "Engine" is this codebase's word for a provider. What the reader has
     to go and get is an AI model, which is what Settings calls it and what
@@ -302,7 +302,7 @@ class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
         i = JS.index('why.className = "no-engine-chip mono"')
         # Bounded on the assignment, not a character count — the comment
         # above it grew when the guard was documented (2026-09-10).
-        self.assertIn('why.textContent = "NO AI MODEL"',
+        self.assertIn('why.textContent = "No model connected"',
                       JS[i:JS.index('$(".stage-top", btn)', i)])
 
     def test_nothing_user_facing_still_says_engine_configured(self):
@@ -313,13 +313,13 @@ class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
         NO AI MODEL CONNECTED already. A band and a dropdown disagreeing
         about the name of the missing thing is how one missing thing
         reads as two."""
-        self.assertEqual(JS.count("NO AI MODEL"), 2)
+        self.assertEqual(JS.count("No model connected"), 2)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. Every site is the
         # same label now; where a link fits, it follows ("Connect one").
         for phrasing in ("NO AI MODEL — ADD A KEY IN SETTINGS",
                          "NO AI MODEL — ADD A GEMINI OR OPENAI KEY IN SETTINGS"):
             self.assertNotIn(phrasing, JS, phrasing)
-        self.assertEqual(JS.count(">Connect one ↗</button>"), JS.count("NO AI MODEL ·"))
+        self.assertEqual(JS.count(">Connect one ↗</button>"), JS.count("No model connected ·"))
 
 
 class TheGuardsMapStaysTrue(unittest.TestCase):
@@ -338,13 +338,13 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
 
     READERS = {
         "Band chip tooltip": "why.title = noModelSentence()",
-        "Production Design": '"AI keys are off on this server"',
-        "Band stage chip": 'why.textContent = "NO AI MODEL"',
+        "Production Design": '"Keys are off on this server"',
+        "Band stage chip": 'why.textContent = "No model connected"',
         "Settings page branch": "|| engSupp",
         "A credential row": "KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION",
         "Engine test badge": "NO KEY HERE — LAST TEST",
-        "Scene card on a breakdown": 'words("No AI model connected"',
-        "Screenplay page": 's.keys_off ? "AI keys are off on this server"',
+        "Scene card on a breakdown": 'words("No model connected"',
+        "Screenplay page": 's.keys_off ? "Keys are off on this server"',
     }
 
     def table(self):

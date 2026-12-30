@@ -113,21 +113,5 @@ class SourceImplementsTheRule(unittest.TestCase):
         return JS[i:JS.index("\nasync function renderWizard", i)]
 
 
-    def test_the_reference_shelf_uses_the_same_viewer(self):
-        """The consolidation the user asked for (2026-08-08): the STYLE
-        shelf's swatches group into ramps, quarantined ones keep the card
-        so their governance stays visible, and clicking opens the ONE
-        viewer with the Reference page's own refresh."""
-        i = JS.index('shelf.key === "STYLE" ? shelfRefs.filter(isSwatch)')
-        block = JS[i - 800:i + 3000]
-        self.assertIn('r.status !== "REJECTED"', block,
-                      "quarantined swatches keep the card")
-        self.assertIn("pal-shelf", block)
-        self.assertIn("openSwatchViewer(", block)
-        self.assertIn("refresh: renderReferences", block)
-        self.assertIn("row.swatches.every(sw => sw.approved)", block,
-                      "a group with provisional members keeps its Approve verbs")
-
-
 if __name__ == "__main__":
     unittest.main()

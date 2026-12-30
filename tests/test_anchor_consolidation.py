@@ -853,64 +853,6 @@ class CastingIsOneGestureIntoTheSubjectsScreen(unittest.TestCase):
     def test_no_door_opens_a_modal_any_more(self):
         self.assertNotIn("castModal", JS)
 
-    def test_the_shelfs_cast_button_casts_and_opens_the_screen(self):
-        self.assertIn('$("[data-f=cast]", card).onclick = () => castSubject(rec)', JS)
-        i = JS.index("async function castSubject(rec) {")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn('api("/api/subjects", { method: "POST"', seg)
-        self.assertIn("castArriving = made.id", seg)
-        self.assertIn('showView("wizard")', seg)
-
-
-class OneTrayForBothWaysIn(unittest.TestCase):
-    """"Finish casting modal" (user 2026-08-16). The card they
-    photographed was already CAST — its `+` tile was still a bare file
-    input, so the OS picker arrived over the app the instant it was
-    touched. Casting and an existing card now share one tray."""
-
-    def test_the_plus_on_a_cast_card_is_a_button_not_a_file_input(self):
-        i = JS.index('data-f="add-photos"')
-        seg = JS[i - 200:i + 200]
-        self.assertIn('<button type="button" class="subj-slot"', seg)
-        self.assertNotIn('<input type="file"', seg)
-        self.assertIn('photoTrayModal(s, onChange)', JS)
-
-    def test_the_tray_is_one_function_not_two_copies(self):
-        """One caller since the casting modal retired (2026-09-12) — the
-        rule it guards is that nobody writes a second picker, and one
-        definition is still the whole of that."""
-        self.assertEqual(JS.count("function photoTray(host,"), 1)
-        self.assertIn('const tray = photoTray($("[data-f=thumbs]", ov),', JS)
-
-    def test_nothing_uploads_until_the_act(self):
-        i = JS.index("function photoTray(host,")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertNotIn("api(", seg, "the tray only picks and shows")
-        self.assertIn("URL.createObjectURL", seg, "and shows what was picked")
-
-    def test_attach_is_dead_until_something_is_chosen(self):
-        i = JS.index("async function photoTrayModal")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn('data-f="ok" disabled', seg)
-        self.assertIn("ok.disabled = !fs.length", seg)
-        self.assertIn("Attach ${fs.length} photo", seg, "and counts them")
-
-    def test_it_names_the_role_the_photos_will_take(self):
-        i = JS.index("async function photoTrayModal")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("SUBJECT_ROLE_OF[s.kind]", seg)
-        self.assertIn("grouped under this exact name", seg)
-
-    def test_a_partial_failure_is_stated(self):
-        """The casting modal wrote a card and then N photos and then
-        maybe a render, so it had to say which half got through. The
-        tray is the only multi-step write left."""
-        i = JS.index("async function photoTrayModal")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        j = seg.index("} catch (err) {")
-        self.assertIn('say(err.message, "bad")', seg[j:j + 300])
-
-
 class EveryDoorIntoCastingIsOneGesture(unittest.TestCase):
     """Finishing the casting modal. Three doors existed — the proposal
     card's `Cast`, a cast card's `+`, and the manual `+ Cast` row — and

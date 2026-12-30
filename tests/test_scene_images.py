@@ -122,7 +122,7 @@ class Making(Base):
     def test_no_model_spends_nothing_and_says_so(self):
         with mock.patch.object(generate, "image_engine", lambda: ""):
             r = TestClient(main.app).post("/api/specs/S1/scene-image")
-            self.assertEqual((r.status_code, r.json()["detail"]), (422, "No AI model connected"))
+            self.assertEqual((r.status_code, r.json()["detail"]), (422, "No model connected"))
         self.assertEqual(self.sent, [])
 
     def test_one_picture_for_each_person_who_speaks(self):

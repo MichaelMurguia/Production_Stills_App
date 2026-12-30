@@ -1,7 +1,7 @@
 /* Stage 01, Screenplay (2026-12-30): the page is the script. A strip with a
    bar for every scene, the pages themselves, and a list to find a way
    around them. The read runs on the server (app/the_read.py); the show here
-   is measured from the script, and says nothing about how far the AI is.
+   is measured from the script, and says nothing about how far the read is.
    Loaded before app.js; $, $$, esc, api and the rest are its globals. */
 
 const SY_WALK = 10;                 // seconds, for a script of any length
@@ -120,8 +120,8 @@ function syDraw() {
 
 function syFirst() {
   const s = sy.s, ask = !sy.bad && s.file, say = sy.bad ? sy.bad : ask ? s.file : "";
-  const models = `<div class="sy-nt"><div><b>${s.keys_off ? "AI keys are off on this server" : "Connect an AI model first"}</b><p>${
-    s.keys_off ? "Start it with .\\dev.bat --keys to use them." : "It reads the screenplay for you."}</p></div>${syB("settings", "Open Settings", { c: "main" })}</div>`;
+  const models = `<div class="sy-nt"><div><b>${s.keys_off ? "Keys are off on this server" : "Connect a model first"}</b><p>${
+    s.keys_off ? "Start it with .\\dev.bat --keys to use them." : "The screenplay can’t be read without one."}</p></div>${syB("settings", "Open Settings", { c: "main" })}</div>`;
   const pages = sy.d.paged && sy.d.pages.length ? syS(sy.d.pages.length, "page") : "";
   return `<div class="sy-first"><div class="sy-pile${say ? " set" : ""}" data-f="pile"><span></span><span></span><span class="top"><b>${
       esc(say ? syStem(say).replace(/_+/g, " ") : "Drop it here")}</b><span>${sy.bad ? "no scenes" : ask ? pages : ""}</span></span></div>
@@ -147,7 +147,7 @@ function syReady() {
   const full = !!(v("when") && v("where"));
   go.disabled = !full || !sy.s.can_read || sy.busy;
   $("#sy [data-f=cost]").textContent = !sy.s.can_read ? "" : !full ? "Fill in both to start."
-    : `${sy.s.read.engine.name} reads it first. Then your look, worlds, cast and locations are made, which can take up to an hour. It’s charged to your AI account.`;
+    : "The screenplay is read first. Then your look, worlds, cast and locations are made, which can take up to an hour. It’s charged to the account you connected.";
 }
 
 function syPickFile(then) {
@@ -228,7 +228,7 @@ function syReading() {
     <div data-f="turn"></div></div></div></div>`;
 }
 const SY_AI = [["Worlds", "Which people and places share a look"], ["Cast", "Who and what needs its own picture"],
-  ["Locations", "What each place is like"], ["Questions for you", "What the script leaves open"]];
+  ["Locations", "What each place is like"], ["Open questions", "What the script leaves open"]];
 const syTally = (list, n) => { const c = {}; for (let i = 0; i < n; i++) list(sy.d.scenes[i]).forEach(k => { c[k] = (c[k] || 0) + 1; }); return c; };
 
 /* One step of the show. How far the walk is comes from the time that has
@@ -246,10 +246,10 @@ function syTick(first = false) {
   if (first || walked !== w.walked) {
     w.walked = walked; w.last = 0;
     const turn = $("[data-f=turn]", host);
-    $("[data-f=title]", host).textContent = walked ? `${sy.s.read.engine.name} is reading the whole script` : "Reading your screenplay";
+    $("[data-f=title]", host).textContent = walked ? "Finding the story and cast" : "Reading your screenplay";
     $(".sy-st", host).classList.toggle("busy", walked);
     turn.innerHTML = walked ? `<ul class="sy-th" role="status">${SY_AI.map(([b, x]) => `<li><i></i><div><b>${b}</b><span>${x}</span></div></li>`).join("")}</ul>
-      <p class="sy-ft">It reads all ${sy.d.paged ? `${syS(sy.d.pages.length, "page")}` : "of it"} at once, so it can’t show how far along it is. You can leave this page.</p>`
+      <p class="sy-ft">${sy.d.paged ? `All ${syS(sy.d.pages.length, "page")} are` : "All of it is"} read at once, so there’s no progress to show. You can leave this page.</p>`
       : `<div class="sy-rc">${doc.people.slice(0, 12).map(k => `<div class="sy-rw" data-k="${esc(k)}"><b>${esc(syName(k))}</b><i></i><span></span></div>`).join("")}</div><p class="sy-ft" data-f="fact"></p>`;
   }
   const turned = now - (w.last || 0) > (walked ? 4200 : syStill() ? 2600 : 820);
@@ -388,15 +388,15 @@ const syTag = i => {
 /* One bar at most: a read that failed, lines that are gone, Production
    Design, then a draft nobody has read. */
 function syNote() {
-  const s = sy.s, r = s.read, g = sy.d.gate, name = r.engine.name, safe = "The read stopped. Your screenplay is here and safe.";
+  const s = sy.s, r = s.read, g = sy.d.gate, safe = "The read stopped. Your screenplay is here and safe.";
   const bar = (c, t, d, buttons, raw = "") => `<section class="sy-nt${c}" role="status"><div><b>${esc(t)}</b><p>${esc(d)}</p></div>${buttons}${
-    raw ? `<details><summary>What the service said</summary>${esc(raw)}</details>` : ""}</section>`;
+    raw ? `<details><summary>Show the error</summary>${esc(raw)}</details>` : ""}</section>`;
   const again = c => c ? syB("again", "Try again", { c }) : syT("again", "Try again");
   if (r.state === "failed") {
     const k = r.error?.kind, raw = r.error?.said || "";
-    if (k === "key") return bar(" bad", `${name} refused the key`, safe, syB("settings", "Open Settings", { c: "main" }) + again(""), raw);
-    if (k === "credit") return bar(" bad", `Your ${name} account has no credit left`, `${safe} Add credit with ${r.engine.account || name}, then try again.`, again("main"), raw);
-    if (k === "busy") return bar(" bad", `${name} is busy`, `${safe} Wait a few minutes, then try again.`, again("main"), raw);
+    if (k === "key") return bar(" bad", "The key was refused", safe, syB("settings", "Open Settings", { c: "main" }) + again(""), raw);
+    if (k === "credit") return bar(" bad", "Your account has no credit left", `${safe} Add credit, then try again.`, again("main"), raw);
+    if (k === "busy") return bar(" bad", "The read stopped because the service is busy", `Your screenplay is here and safe. Wait a few minutes, then try again.`, again("main"), raw);
     return bar(" bad", "The read stopped", "Your screenplay is here and safe.", again("main"), raw);
   }
   // Reviewed once is settled: a locked breakdown can't change its quote, and
@@ -409,7 +409,7 @@ function syNote() {
       : bar("", `Approve your ${w === "look" || w === "worlds" ? w : "look and worlds"} next`, "Every scene is drawn from them. Then you can break down scenes.", go);
   }
   if ((s.older || !s.has_read) && uiGet("keepRead", "") !== s.sha) return s.has_read
-    ? bar("", "Your cast and worlds came from the earlier draft", "Reading this one adds what’s new and keeps what you approved. It uses your AI account.",
+    ? bar("", "Your cast and worlds came from the earlier draft", "Reading this one adds what’s new and keeps what you approved. It’s charged to the account you connected.",
       syB("reread", "Read this draft", { c: "main" }) + syT("keep", "Keep as it is")) : "";
   return "";
 }

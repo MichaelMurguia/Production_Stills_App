@@ -94,7 +94,7 @@ def blocking() -> list[dict]:
                   + (["boards"] if not img["usable"] else []))
         if both:
             text = "Every engine key failed its last test" if (narr["failed"] and img["failed"]) \
-                else "No AI model connected"
+                else "No model connected"
             sub = "BLOCKS STAGE 02 AND STAGE 04"
         elif not narr["usable"]:
             text = "The narrative key failed its last test" if narr["failed"] \
@@ -108,18 +108,13 @@ def blocking() -> list[dict]:
             "kind": "KEY", "action": "settings", "scope": "install",
             "stages": stages, "stage": stages[0] if stages else "wizard",
             "text": text, "sub": sub,
-            "detail": "Settings → AI & engines. One OpenRouter connection "
+            "detail": "Settings → Models. One OpenRouter connection "
                       "serves both roles.",
         })
 
     if not app_state.get("screenplay"):
         out.append({"kind": "GAP", "text": "Screenplay not uploaded",
                     "action": "dashboard"})
-    if not any(r["role"] == "BOARD_LAYOUT_STYLE" and r["status"] == "APPROVED"
-               for r in refs):
-        out.append({"kind": "GAP", "role": "BOARD_LAYOUT_STYLE",
-                    "text": "No approved board layout master",
-                    "action": "references"})
 
     approved_ref_ids = {r["id"] for r in refs if r["status"] == "APPROVED"}
     subjects = store.list_subjects()

@@ -143,7 +143,7 @@ class BlockerTests(Install):
         self.assertEqual(len(rows), 1)
         self.assertEqual(
             rows[0]["text"],
-            "No AI model connected")   # a label, no explanation (2026-10-07)
+            "No model connected")   # a label, no explanation (2026-10-07)
         self.assertEqual(rows[0]["action"], "settings")
         self.assertEqual(rows[0]["scope"], "install",
                          "the only blocker that survives a production switch")
@@ -176,7 +176,7 @@ class BlockerTests(Install):
                                     "openai-chat": {"ok": False}})
         row = self.keyrows()[0]
         self.assertIn("failed its last test", row["text"])
-        self.assertNotIn("No AI model connected", row["text"])
+        self.assertNotIn("No model connected", row["text"])
 
     def test_the_credential_leads_because_it_locks_the_upload(self):
         """User ruling 2026-08-18: the screenplay is locked until an AI
@@ -324,13 +324,6 @@ class TheLeadNeverJumpsAheadOfTheWork(Install):
         self.settings(openai_api_key="sk-test")
         store.set_screenplay("d.txt", self.DRAFT)
 
-    def test_the_later_blocker_is_still_reported(self):
-        """Demoting it from the lead must not hide it."""
-        self.a_read_install()
-        texts = [r["text"].lower() for r in insights.blocking()]
-        self.assertTrue(any("board layout master" in t for t in texts),
-                        "the gap is still true and must still be listed")
-
     def test_blockers_read_in_pipeline_order(self):
         self.a_read_install()
         ranks = [insights.stage_rank(r) for r in insights.blocking()
@@ -371,14 +364,6 @@ class BlockersSpeakEnglish(Install):
                 for role in self.ROLES:
                     self.assertNotIn(role, v, f"{field}: {v}")
 
-    def test_the_role_is_still_carried_as_data(self):
-        """Removing it from the prose must not lose it — a consumer that
-        needs to know WHICH role is missing still can."""
-        row = next(r for r in self.rows()
-                   if "board layout master" in r["text"].lower())
-        self.assertEqual(row.get("role"), "BOARD_LAYOUT_STYLE")
-
-
 class TheUploadIsLocked(Install):
     """User ruling 2026-08-18: the screenplay is locked until an AI model
     is connected. The read starts the moment the draft lands and the read
@@ -398,7 +383,7 @@ class TheUploadIsLocked(Install):
         r = c.post("/api/screenplay",
                    files={"file": ("s.txt", b"INT. ROOM - DAY", "text/plain")})
         self.assertEqual(r.status_code, 423, "the app's gate status")
-        self.assertIn("Connect an AI model first", r.json()["detail"])
+        self.assertIn("Connect a model first", r.json()["detail"])
 
     def test_it_opens_once_a_model_is_connected(self):
         from fastapi.testclient import TestClient

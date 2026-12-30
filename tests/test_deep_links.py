@@ -65,7 +65,7 @@ class DeepLinkServerTests(unittest.TestCase):
         appmain.ACCESS_TOKEN = ""
         for path in ("/panels/SPEC-0001", "/boards/SPEC-0001/BOARD-0002",
                      "/boards/SPEC-0001/arrange", "/breakdowns/SPEC-0001",
-                     "/production-design", "/reference"):
+                     "/production-design", "/references"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
             self.assertIn("text/html", r.headers.get("content-type", ""), path)
@@ -103,7 +103,7 @@ class DeepLinkClientWiring(unittest.TestCase):
     def test_the_path_vocabulary(self):
         for pair in ('specs: "breakdowns"', 'boards: "panels"',
                      'assembly: "boards"', 'wizard: "production-design"',
-                     'references: "reference"', 'projects: "productions"'):
+                     'references: "references"', 'projects: "productions"'):
             self.assertIn(pair, JS)
 
     def test_routes_seed_selection_state(self):

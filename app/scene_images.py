@@ -168,7 +168,7 @@ def start(spec_id: str) -> dict:
     _spec(spec_id)
     engine = generate.image_engine()
     if not engine:
-        raise generate.GenerationError("No AI model connected")
+        raise generate.GenerationError("No model connected")
     key, mine = _key(spec_id), object()
     with _lock:
         if key in _running:
@@ -199,7 +199,7 @@ def _make(spec_id: str, engine: str, key, mine) -> None:
         try:
             _render(spec_id, engine, key, mine)
         except Exception as e:
-            reason = str(e).strip() or "The AI service stopped responding"
+            reason = str(e).strip() or "It stopped before it was finished"
         with _lock:
             if _running.get(key) is not mine:
                 return              # the breakdown was deleted meanwhile
@@ -235,7 +235,7 @@ def _render(spec_id: str, engine: str, key, mine) -> None:
     try:
         generate.lookdev_render(engine, prompt, refs, tmp, SIZE, ratio)
         if not tmp.stat().st_size:
-            raise generate.GenerationError("The AI service returned no image")
+            raise generate.GenerationError("No picture came back")
         with _lock:
             if _running.get(key) is not mine or store.get_spec(spec_id) is None:
                 return

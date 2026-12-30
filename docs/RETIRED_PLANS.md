@@ -518,3 +518,5 @@ delta as new instructions.
   it never goes in the repo or a release.
 - `design_handoff/remove-status.md` — implemented 2026-12-30: the Status page is gone on
   purpose. `/status` opens Screenplay, and each fact it held is on the page it is about.
+- `design_handoff/reference.zip` — implemented 2026-12-30: the new Reference page (`/references`), and the
+  wording pass that took “AI” and service names off the screens. It holds private art, so it never goes in the repo or a release.

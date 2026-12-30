@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2629 tests** across 183 files.
+**2626 tests** across 184 files.
 
 
-## Product app — 2355 tests in 161 files
+## Product app — 2352 tests in 162 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -36,7 +36,7 @@ temp home and external services are faked.
 | `test_a_subject_has_a_profile_and_two_doors.py` | 23 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 5 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 83 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 76 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 27 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
@@ -67,14 +67,14 @@ temp home and external services are faked.
 | `test_connectors.py` | 19 | Connector registry, state derivation, filters, enable rules (N1) — all against a temp install home; no network anywhere in this file. |
 | `test_consolidate_revisions.py` | 32 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
 | `test_correction_intake.py` | 21 | Correction intake (2026-08-13): a rejection becomes structure. |
-| `test_credential_blocker.py` | 40 | A missing credential is a blocker (user ruling 2026-08-18). |
+| `test_credential_blocker.py` | 38 | A missing credential is a blocker (user ruling 2026-08-18). |
 | `test_credentials_stay_put.py` | 19 | A pasted API key must not leave the machine it was pasted on. |
 | `test_debug_tools.py` | 8 | Debug tools (user request 2026-08-03): the mock engine — the whole pipeline scan → bible → breakdown → panels → board on static content, zero model ca |
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
 | `test_design_page.py` | 27 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
-| `test_design_tokens.py` | 65 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 64 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
@@ -102,14 +102,14 @@ temp home and external services are faked.
 | `test_no_on_page_explanations.py` | 9 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
 | `test_no_scroll_jump.py` | 1 | Redrawing the panels host must not throw the reader to the top (user 2026-08-16: "when I click on the frames in the strip the page jumps to the top. |
 | `test_not_a_valid_key.py` | 11 | A key the provider does not recognise reads "That is not a valid key." User-hit 2026-10-04, in the connect-a-key modal: the previous error |
-| `test_object_ref_detach.py` | 16 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
+| `test_object_ref_detach.py` | 14 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
 | `test_object_ref_matching.py` | 9 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
 | `test_one_resolved_manifest.py` | 5 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
 | `test_openai_models.py` | 18 | One OpenAI key offers every image model OpenAI lists for it (rule 32). |
 | `test_opening_a_breakdown_is_quick.py` | 6 | Opening one breakdown read the same three style documents about 900 times, and the Screenplay page opened every breakdown to add up one number (found  |
 | `test_p1_lifecycle.py` | 9 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
 | `test_palette_distinctness.py` | 18 | Four design languages must not share one palette. |
-| `test_palette_order.py` | 12 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
+| `test_palette_order.py` | 11 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
 | `test_panel_camera.py` | 14 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
 | `test_panel_details.py` | 8 | Panel details, as redesigned 2026-12-28: one list of what the panel must include, each object with what it rests on. |
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
@@ -129,7 +129,7 @@ temp home and external services are faked.
 | `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
 | `test_prompt_edit.py` | 2 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
 | `test_prompt_limit.py` | 11 | C9: a prompt an engine cannot take is refused before the spend. |
-| `test_reference_locations.py` | 11 | The screenplay's places reach the Reference library (user 2026-08-08). |
+| `test_reference_page.py` | 17 | The Reference page (2026-12-30): one thing is all its pictures, what shots match is one setting for them, and what the page says is what a take gets. |
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |
 | `test_rejection_notes.py` | 9 | Rejection notes survive their takes (user ruling 2026-08-13). |
 | `test_render_resilience.py` | 2 | A cut connection must not read as a failed render (user 2026-08-09). |
@@ -188,6 +188,7 @@ temp home and external services are faked.
 | `test_what_the_take_rendered_from.py` | 1 | C4 — a take can say what it was actually rendered from. |
 | `test_withdraw_approval_ui.py` | 5 | An approved panel can go back to draft WITHOUT being rejected (user 2026-08-16: "I need to be able to put an approved panel back into draft without ha |
 | `test_wizard_merge.py` | 5 | Re-run merge semantics (Gap 5 rulings): confirmed work survives by name, fresh finds arrive PROPOSED, answered questions are never touched. |
+| `test_words.py` | 4 | This is a tool (user, 2026-12-30). |
 | `test_work_stays_in_its_production.py` | 7 | A request or a build stays in the production it started in. |
 | `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |

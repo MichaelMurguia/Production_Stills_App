@@ -463,6 +463,7 @@ def _step_cast(run: _Run) -> str:
     have = {s["name"].casefold(): s for s in store.list_subjects()}
     removed = store.removed_subjects()
     todo = []
+    names = [str(x.get("name", "")) for x in a.get("subjects") or []]
     for subj in a.get("subjects") or []:
         kind = str(subj.get("kind", "")).upper()
         if kind not in store.SUBJECT_KINDS:
@@ -480,6 +481,8 @@ def _step_cast(run: _Run) -> str:
             if str(subj.get("description", "")).strip():
                 rec = store.update_subject(rec["id"],
                                            {"description": str(subj["description"])})
+            from . import reference_page
+            rec = reference_page.meet(rec, names)
         # The read's design-language assignment, kept apart from the user's
         # own choice (`design_language`), which always wins.
         said = str(subj.get("design_language", "")).strip()
