@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2719 tests** across 182 files.
+**2764 tests** across 184 files.
 
 
-## Product app — 2445 tests in 160 files
+## Product app — 2490 tests in 162 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -50,7 +50,8 @@ temp home and external services are faked.
 | `test_bible_reader.py` | 5 | The Bible is written as markdown and read as a document. |
 | `test_bible_selection.py` | 19 | R1 — selection, not truncation. |
 | `test_bible_self_check.py` | 16 | R2 — does the Art Direction Bible agree with itself? |
-| `test_breakdown_page.py` | 17 | One open breakdown: what each save sends, and what is refused. |
+| `test_breakdown_lifecycle.py` | 15 | A breakdown from its first save to its deletion: nothing is lost, nothing is left for the next one, and no order of steps ends where the user cannot g |
+| `test_breakdown_page.py` | 27 | One open breakdown: what each save sends, and what is refused. |
 | `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 26 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
@@ -120,6 +121,7 @@ temp home and external services are faked.
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
 | `test_prepare_and_render.py` | 13 | Scene Breakdowns and Panels as two sides of one panel (rule 31): the bar they share, the way from one to the other, and what a draft is offered. |
 | `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
+| `test_production_design_keeps.py` | 20 | What the user did in Production Design survives a save, a re-read, a re-run and a merge, and the right picture is the one that is sent. |
 | `test_production_design_r4.py` | 7 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 11 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
 | `test_prompt_composition.py` | 7 | R1.5 — what a compiled prompt is actually made of. |
