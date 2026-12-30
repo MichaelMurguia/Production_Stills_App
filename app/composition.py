@@ -138,12 +138,13 @@ def _coerce_verdict(draft: dict) -> dict:
 
 
 def check_panel(spec_id: str, panel_id: str, ref_ids: list[str],
-                provider: str = "") -> dict:
+                provider: str = "", render_prompt: str = "") -> dict:
     """The check, end to end: resolve exactly what a generation would,
     compile the real prompt, anchor the screenplay scene, judge."""
     spec, panel, refs = generate._resolve_generation_inputs(
         spec_id, panel_id, ref_ids)
-    prompt = generate.compile_panel_prompt(spec, panel, refs)
+    prompt = (generate.prompt_to_send(spec, panel, refs, render_prompt)[0]
+              or generate.compile_panel_prompt(spec, panel, refs))
 
     anchor = insights.scene_anchor(str(spec.get("subject", "")))
     if not anchor.get("matched"):
@@ -151,9 +152,7 @@ def check_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         if loc:
             anchor = insights.scene_anchor(loc)
 
-    settings = generate.load_settings()
-    provider = str(provider or settings.get("narrative_provider")
-                   or "openai").strip()
+    provider = str(provider or generate.narrative_default()).strip()
     if provider not in narrative_choices() and not (
             provider == "mock" and generate.mock_enabled()):
         raise AutofillError(

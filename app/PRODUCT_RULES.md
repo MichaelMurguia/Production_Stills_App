@@ -30,9 +30,11 @@ Enforced by: `app/main.py::HTTPException(423`, `app/static/production_design.js:
 ## 3. Nothing is ever upscaled
 
 A render smaller than its slot is flagged and must be regenerated at
-size. Boards are native resolution.
+size. Boards are native resolution. An edit is refused before it is paid for
+when the model cannot make the painted part as sharp as the take. One that
+comes back smaller anyway is kept, and the take says so.
 
-Enforced by: `app/assemble.py::never-upscale gate`
+Enforced by: `app/assemble.py::never-upscale gate`, `app/generate.py::def _edit_size`
 
 ## 4. The user can change everything
 
@@ -311,7 +313,8 @@ Tested by: `tests/test_panels_page.py`, `tests/test_panels_screen.py`
 
 The AI model paints a patch, and the app puts only that patch into the
 picture. The edited take is kept, and the edit is a new one. "Whole picture"
-is the user's own choice to paint all of it.
+is the user's own choice to paint all of it, and is kept at the size and
+shape the model made. A take cannot be deleted while it is being edited.
 
 Enforced by: `app/static/panels.js::async function openEdit`, `app/generate.py::def repair_region`
 
@@ -323,9 +326,10 @@ While one is made, every other take can be approved, rejected or edited, and
 the page does not move the user when it is done: it says so. A try that fails
 says why in plain words, keeps the model's own words one click away, and loses
 nothing the user wrote or painted. The same request is not offered again when
-the model refused its content.
+the model refused its content. After a reload the page still shows what is
+being made.
 
-Enforced by: `app/static/panels.js::async function makeTake`, `app/static/panels.js::function troubleFrom`, `app/generate.py::def _named_failure`
+Enforced by: `app/static/panels.js::async function makeTake`, `app/static/panels.js::function pickUp`, `app/generate.py::def being_made`, `app/static/panels.js::function troubleFrom`, `app/generate.py::def _named_failure`
 
 Tested by: `tests/test_panels_screen.py`, `tests/test_panels_page_server.py`
 
@@ -419,7 +423,7 @@ A take of a panel in a location that is set up carries its main picture and
 up to two more, and Take settings shows them. Turning one off is remembered
 for that panel. They are not the user's own choice, so they do not follow a
 panel that moves somewhere else, and they never push out a picture the user
-chose.
+chose. When there is no room for all of them, Take settings says how many go.
 
 Enforced by: `app/generate.py::_resolve_generation_inputs`, `app/static/panels.js::function placeGroup`
 

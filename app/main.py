@@ -2099,7 +2099,7 @@ def api_panel_prompt(spec_id: str, panel_id: str, refs: str = "") -> dict:
     compiled = generate.compile_panel_prompt(spec, panel, ref_records)
     saved = str(panel.get("prompt_override", "")).strip()
     if saved:
-        saved = generate.saved_prompt_now(spec, panel)[0]
+        saved = generate.prompt_to_send(spec, panel, ref_records)[0]
     # `prompt` is what a render would actually send — the workbench must not
     # have to work that out for itself. `compiled` rides alongside so the
     # editor can offer Revert without a second round trip, and so the state
@@ -2229,7 +2229,8 @@ async def api_generate_panel(spec_id: str, panel_id: str, body: dict) -> dict:
 async def api_draft_prose(spec_id: str, panel_id: str, body: dict) -> dict:
     try:
         return await run_in_threadpool(
-            generate.draft_render_prose, spec_id, panel_id, body.get("ref_ids", []))
+            generate.draft_render_prose, spec_id, panel_id, body.get("ref_ids", []),
+            str(body.get("render_prompt") or ""))
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
@@ -2275,7 +2276,8 @@ async def api_composition_check(spec_id: str, panel_id: str, body: dict) -> dict
     try:
         return await run_in_threadpool(
             composition.check_panel, spec_id, panel_id,
-            body.get("ref_ids", []), str(body.get("provider") or ""))
+            body.get("ref_ids", []), str(body.get("provider") or ""),
+            str(body.get("render_prompt") or ""))
     except KeyError as e:
         raise _err(e)
     except (autofill.AutofillError, generate.GenerationError) as e:
@@ -2310,8 +2312,10 @@ def api_list_candidates(spec_id: str, scope: str = "") -> list[dict]:
 def api_carried_feedback(spec_id: str) -> dict:
     """Every rejection note that carries into this spec's future prompts —
     live rejected takes and the archive rows deleted takes left behind.
-    The rail renders this list, so visibility equals reality."""
-    return {"items": generate.carried_feedback(spec_id)}
+    The rail renders this list, so visibility equals reality. With them, the
+    takes still being made, for a page that was reloaded meanwhile."""
+    return {"items": generate.carried_feedback(spec_id),
+            "making": generate.being_made(spec_id)}
 
 
 @app.post("/api/specs/{spec_id}/candidates/{cand_id}/feedback-edit")
@@ -2433,7 +2437,7 @@ async def api_derive_materials(spec_id: str, body: dict) -> dict:
         return await run_in_threadpool(
             generate.derive_materials, spec_id,
             body.get("provider") or generate.preferred_provider(),
-            body.get("image_size", "2K"))
+            body.get("image_size", "2K"), str(body.get("job") or ""))
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
@@ -2509,10 +2513,9 @@ async def api_repair_region(request: Request, spec_id: str, cand_id: str,
     request.state.activity = {"instruction": instruction, "ref_ids": ids}
     try:
         mask_bytes = await mask.read()
-        with generate.reading_take(cand_id):
-            return await run_in_threadpool(
-                generate.repair_region, spec_id, cand_id, mask_bytes,
-                instruction, ids, provider, job)
+        return await run_in_threadpool(
+            generate.repair_region, spec_id, cand_id, mask_bytes,
+            instruction, ids, provider, job)
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:
@@ -2561,7 +2564,8 @@ async def api_rerender(spec_id: str, cand_id: str, body: dict) -> dict:
     try:
         return await run_in_threadpool(
             generate.rerender_full, spec_id, cand_id,
-            body.get("image_size", "4K"), body.get("provider", "openai"))
+            body.get("image_size", "4K"), body.get("provider", "openai"),
+            str(body.get("job") or ""))
     except KeyError as e:
         raise _err(e)
     except generate.GenerationError as e:

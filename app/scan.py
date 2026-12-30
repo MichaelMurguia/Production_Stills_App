@@ -188,9 +188,7 @@ def scan_panel(spec_id: str, panel_id: str, ask: str = "",
             "on the sheet, so there is nothing to scan. Add a screenplay, or "
             "write the scene on the breakdown first.")
 
-    settings = generate.load_settings()
-    provider = str(provider or settings.get("narrative_provider")
-                   or "openai").strip()
+    provider = str(provider or generate.narrative_default()).strip()
     if provider not in narrative_choices() and not (
             provider == "mock" and generate.mock_enabled()):
         raise AutofillError(
