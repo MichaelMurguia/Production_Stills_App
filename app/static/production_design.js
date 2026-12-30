@@ -14,9 +14,9 @@ const PZ_STEPS = { read: "Reading what the script says", confirm: "Reading what 
   cast: "Casting the film", examples: "Drawing the look examples" };
 const PZ_STEP_ORDER = [...new Set(Object.values(PZ_STEPS))];
 
-const pz = { d: null, bible: null, a: null, refs: [], samples: [], settings: {}, tab: "overview", id: "", turn: 0,
+const pz = { d: null, bible: null, a: null, refs: [], tl: { tests: [], models: [], open: "", ask: "" }, tab: "overview", id: "", turn: 0,
   filt: "all", act: 1, sort: "story", find: "", from: null, ed: "", busy: {}, fail: {}, timer: null, suggest: {}, conflicts: null, pic: "",
-  q: [], run: 0, writing: "", kept: {}, stop: false, tryBusy: false };
+  q: [], run: 0, writing: "", kept: {}, stop: false };
 
 const pzPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const pzList = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
@@ -139,15 +139,16 @@ async function renderWizard() {
   host.addEventListener("change", pzChange);
   host.addEventListener("input", pzInput);
   host.addEventListener("keydown", pzKey);
-  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, colour: pzColourWindow, "choose-from-renders": pzRenders },
+  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, colour: pzColourWindow, "choose-from-renders": pzRenders, "try-cast": tlCastWindow, "try-location": tlPlaceWindow },
     Object.fromEntries(PZ_LOOKS.map(l => [`look-${l.k}`, () => pzPick(l.k)])));
   syncUrl(false);
   pzDraw();
   // The look needs the style documents; the rest of the page does not wait.
   await Promise.all([loadTextureStyles(), loadCinemaStyles(), loadRenderStyles().then(adoptHouseStyle), loadPlateShots(), loadProdPlates(),
-    api("/api/wizard/samples").then(s => { pz.samples = s; }).catch(() => {}),
-    api("/api/settings").then(s => { pz.settings = s; }).catch(() => {})]);
-  if (!late()) pzDraw({ soft: true });
+    tlLoad().catch(pzOops)]);
+  if (late()) return;
+  pzDraw({ soft: true });
+  tlPoll();
 }
 
 /* ---- drawing ---- */
@@ -287,26 +288,176 @@ function pzLook() {
     ${PZ_LOOKS.some(l => !pzLookNow(l).words && !pz.suggest[l.k]) && pz.d.has_read ? `<div class="pz-ac">${pzB("suggest", "Suggest a look from the script", { off: !!pzStop("narrative", { bible: false }) || pz.busy.suggest })}${pzWhy(pzStop("narrative", { bible: false }))}</div>` : ""}
     <section class="pz-s">${pzHead("Rules for every picture", `<span class="pz-sp"></span>${pzT("go", "Edit in the Art Bible", { v: "art-bible" })}`)}<div class="pz-g3">${
       rule("pz-yes", "Required", pzSub(t, "Rendering Language", "required"))}${rule("pz-no", "Avoid", pzSub(t, "Rendering Language", "avoid"))}${rule("", "Lighting", pzSub(t, "Lighting Language"))}${own("never", "Never")}${own("notes", "Standing notes")}</div></section>
-    <section class="pz-s">${pzHead("Try the look")}${pzTry()}</section></div>`;
+    ${pzTry()}</div>`;
 }
-const pzSampleUrl = (s, b) => `/api/wizard/samples/${encodeURIComponent(s.provider)}/image?${b ? "run=b&" : ""}t=${encodeURIComponent(s.created_at || "")}`;
-const pzEngines = () => pz.samples.filter(s => pz.d.capability.image.engines.includes(s.provider));
+/* ---- Try the look: one cast member or one location, never both. The box
+   decides what is paid for; each test below names its own subject. ---- */
+
+const TL_DOWN = `<svg width="16" height="10" viewBox="0 0 16 10" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1l7 7 7-7"/></svg>`;
+const TL_TICK = `<svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1.5 6.5l4.5 4.5 8.5-9.5"/></svg>`;
+const TL_KIND = { CHARACTER: "Character", VEHICLE: "Vehicle", PROP: "Prop" };
+const tlSrc = (p, size = "md") => `${p.url}${size ? `&size=${size}` : ""}`;
+const tlOwn = n => n + (/s$/.test(n) ? "’" : "’s");
+const tlWhen = iso => {
+  const d = new Date(iso), now = new Date();
+  if (isNaN(d)) return "";
+  const at = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? `Today, ${at}`
+    : `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${at}`;
+};
+const tlTest = id => pz.tl.tests.find(t => t.id === id);
+const tlBusy = () => pz.tl.tests.find(t => t.pictures.some(p => p.status === "rendering"));
+const tlPlaces = () => pz.d.places.locations.slice().sort((a, b) => !!b.picture - !!a.picture || b.scenes - a.scenes);
+
+/* What is chosen. The user's last choice, or the one with most to go on. */
+function tlNow() {
+  const kind = uiGet("tlKind", "cast"), cast = kind === "cast";
+  const who = pzCast(uiGet("tlCast", "")) || pz.d.cast.find(c => c.kind === "CHARACTER" && c.pictures.length) || pz.d.cast[0];
+  const l = pzPlace(uiGet("tlPlace", "")) || tlPlaces()[0], all = pz.tl.models, saved = uiGet("tlModels", null);
+  let on = all.filter(m => saved ? saved.includes(m.id) : m.default);
+  if (saved?.length && !on.length) on = all.filter(m => m.default);
+  const x = cast ? who : l;
+  return { cast, on, id: x?.id || "", none: !x,
+    name: !x ? (cast ? "Nobody in the cast yet" : "No locations yet") : cast ? who.show : l.name,
+    short: x && cast ? pzShort(who) : l?.name || "", person: cast && who?.kind === "CHARACTER",
+    pic: !x ? "" : cast ? who.pictures[0]?.url || "" : pzPlacePic(l),
+    sub: !x ? "" : `${cast ? `${TL_KIND[who.kind] || "Character"}, ` : ""}${pzPlural(x.scenes, "scene")}`,
+    bare: !x || (cast ? !(who.pictures.length || who.description || who.subtitle || who.traits.length) : !(l.scenes || l.set_up || l.picture)),
+    thin: !!x && !cast && !l.picture && !l.set_up };
+}
+/* The button, the line under it and the notes. Only the first reason it is
+   off is said. */
+function tlSays(c) {
+  const busy = tlBusy(), cap = pz.d.capability, open = [c.cast ? "person" : "place", c.id], notes = [];
+  const off = (cost, fix) => ({ off: true, cost, fix, busy, notes });
+  if (!pz.tl.models.length) return cap.keys_suppressed ? off("AI keys are off on this server.")
+    : off("No image model is connected.", ["settings", "", "Open Settings"]);
+  if (!pz.d.bible.saved) return off("The Art Bible comes first. Every picture is drawn from it.", ["go", "art-bible", "Open the Art Bible"]);
+  if (busy || pz.tl.sending) return off("You can leave this page. Finished pictures are kept.");
+  if (c.bare) {
+    if (!c.none) notes.push([`Nothing describes ${c.short} yet.`, "", open, `Describe ${c.short}`]);
+    return off("There is nothing to draw from yet.");
+  }
+  if (c.cast && !c.pic) notes.push([`${c.short} has no picture yet.`, c.person ? "Each model will make up a face." : "Each model will make up how it looks.", open, "Add a picture"]);
+  if (c.thin) notes.push([`${c.name} has no picture or description yet.`, "The models have only its scenes in the script.", open, "Set it up"]);
+  if (c.pic) c.on.filter(m => !m.pictures).forEach(m => notes.push([`${m.label} can’t be shown pictures.`, `Its picture may not match ${c.short}.`]));
+  return c.on.length ? { off: false, cost: "Every picture is charged to your AI account.", notes } : off("Choose at least one image model.");
+}
+const tlAsk = t => `<div class="tl-ask" role="alert"><span>Delete the test of ${esc(t.name)} and its ${t.pictures.length === 1 ? "picture" : `${t.pictures.length} pictures`}?</span>${
+  pzB("tl-del", "Delete", { v: t.id })}${pzB("tl-keep", "Keep it", { v: t.id })}</div>`;
+
+function tlPicture(t, p, i) {
+  const same = t.pictures.slice(0, i + 1).filter(x => x.provider === p.provider).length, v = `${t.id}|${p.n}`;
+  const m = pz.tl.models.find(x => x.id === p.provider), busy = tlBusy();
+  const who = t.kind === "cast" && pzCast(t.subject) ? pzShort(pzCast(t.subject)) : t.name;
+  const note = pz.tl.models.length && !p.live ? "Not connected now" : !p.saw_references ? `Made without ${tlOwn(who)} pictures` : same > 1 ? `Picture ${same}` : "";
+  const f = { ready: `<button type="button" data-a="tl-zoom" data-v="${v}" aria-label="Full size: ${esc(t.name)}, ${esc(p.label)}">${pzImg(tlSrc(p), `${t.name}, ${p.label}`)}</button>`,
+    rendering: `<span class="pz-em" role="status"><i class="pz-ring"></i>Rendering</span>`,
+    failed: `<span class="pz-em" role="alert"><b>That didn’t render</b><span>${esc(p.reason)}</span>${p.live && t.there && !t.earlier_look ? pzB("tl-retry", "Try again", { v, label: `Try again with ${p.label}` }) : ""}</span>` }[p.status];
+  return `<article class="tl-c"><span class="tl-f${p.status === "ready" ? "" : p.status === "failed" ? " none bad" : " none"}">${f}</span>
+    <div class="tl-n"><b>${esc(p.label)}</b>${m?.default ? `<span>Default</span>` : ""}</div>${note ? `<small>${esc(note)}</small>` : ""}${
+    p.status === "ready" && p.live ? `<div class="tl-ac">${m?.default ? "" : pzT("tl-default", "Make default", { v: p.provider, label: `Make ${p.label} the default` })}${
+      t.earlier_look || !t.there || busy || pz.tl.sending ? "" : pzT("tl-more", "Render another", { v: `${t.id}|${p.provider}`, label: `Render another with ${p.label}` })}</div>` : ""}</article>`;
+}
+function tlResults() {
+  const all = pz.tl.tests, last = all[0], t = tlTest(pz.tl.open) || last, rest = all.slice(1), shown = pz.tl.all ? rest : rest.slice(0, 3);
+  if (!last) return `<div class="tl-res"><div class="tl-empty"><b>No tests yet</b><span>Your pictures appear here, side by side.</span></div></div>`;
+  const asking = pz.tl.ask === t.id && pz.tl.askAt !== "row", busy = t.pictures.some(p => p.status === "rendering");
+  return `<div class="tl-res"><div class="tl-rh"><div><h3>${esc(t.name)}</h3><span class="pz-dim">${tlWhen(t.created_at)}</span></div>${
+      t.earlier_look ? `<span class="tl-tag">Made with an earlier look</span>` : ""}<span class="pz-sp"></span>${asking ? tlAsk(t) : `${
+      t !== last ? pzT("tl-back", "Back to the latest test") : ""}${t.earlier_look && t.there ? pzB("tl-again", "Set up this test again", { v: t.id }) : ""}${
+      busy ? "" : pzT("tl-ask", "Delete test", { v: t.id, label: `Delete the test of ${t.name}` })}`}</div>
+    <div class="tl-g ${t.portrait ? "port p" : "l"}${Math.min(t.pictures.length, 6)}">${t.pictures.map((p, i) => tlPicture(t, p, i)).join("")}</div></div>
+    ${rest.length ? `<section class="pz-s tl-old"><h3>Earlier tests<span>${rest.length}</span></h3><div>${shown.map(o => {
+      const on = o.id === pz.tl.open;
+      return `<div class="tl-r${on ? " on" : ""}">${pz.tl.ask === o.id && pz.tl.askAt === "row" ? tlAsk(o) : `<button type="button" data-a="tl-open" data-v="${o.id}" aria-pressed="${on}" aria-label="Look at ${esc(o.name)}, ${tlWhen(o.created_at)}"><span><b>${esc(o.name)}</b><small>${
+        tlWhen(o.created_at)}, ${pzPlural(o.pictures.length, "picture")}</small></span><span class="tl-ths">${o.pictures.filter(p => p.status === "ready").slice(0, 4).map(p => `<span class="tl-tn">${pzImg(tlSrc(p, "thumb"))}</span>`).join("")}</span>${
+        o.earlier_look ? `<span class="tl-tag">Earlier look</span>` : ""}</button>${pzT("tl-ask-row", "Delete", { v: o.id, label: `Delete the test of ${o.name}, ${tlWhen(o.created_at)}` })}`}</div>`; }).join("")}</div>${
+      rest.length > shown.length ? pzT("tl-all", `Show all ${rest.length}`) : ""}</section>` : ""}`;
+}
 function pzTry() {
-  const mine = pzEngines(), def = mine.find(s => s.provider === pz.settings.preferred_provider) || mine[0];
-  const shown = def?.has_image ? def : pz.samples.find(s => s.has_image);
-  const places = pz.d.places.locations.filter(l => l.scenes > 3), who = pz.d.cast.filter(c => c.kind === "CHARACTER" && c.pictures.length);
-  const opt = (v, n, sel) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(n)}</option>`;
-  const stop = pzStop() || (def ? null : { t: "No image model is connected", a: "settings", b: "Open Settings" }) || (who.length ? null : { t: "Nobody in the cast has a picture yet", a: "go", v: "cast", b: "Open the cast" });
-  const cards = pz.samples.filter(s => s.has_image || mine.includes(s));
-  return `<div class="pz-try"><span class="pz-pic${shown ? "" : " none"}">${shown ? `<button type="button" class="pz-zoom" data-a="zoom-sample" data-v="${esc(shown.provider)}" aria-label="View the sample larger">${pzImg(pzSampleUrl(shown), "Sample picture")}</button>` : `<span class="pz-em">No sample yet</span>`}${
-      pz.tryBusy ? `<span class="pz-em over"><i class="pz-ring"></i>Rendering</span>` : ""}</span>
-    <div><label>Place<select class="pz-sel" data-i="try-place">${places.map(l => opt(l.name, l.name, uiGet("pzTryPlace", ""))).join("")}</select></label>
-    <label>Who<select class="pz-sel" data-i="try-who">${who.map(c => opt(c.id, c.show, uiGet("pzTryWho", ""))).join("")}</select></label>
-    ${pzB("try", pz.tryBusy ? "Rendering" : "Render a sample", { v: def?.provider || "", off: pz.tryBusy || !!stop })}${pzWhy(stop)}
-    ${def ? `<p class="pz-dim">${esc(def.label)}, two pictures</p>` : ""}</div></div>
-    ${cards.length ? `<h3>Every model</h3><div class="pz-g4">${cards.map(s => `<div class="pz-c">${s.has_image ? `<button type="button" class="pz-pic pz-zoom" data-a="zoom-sample" data-v="${esc(s.provider)}" aria-label="View larger">${pzImg(pzSampleUrl(s))}</button>` : pzPic("", "", { empty: "No sample yet" })}
-      <b>${esc(s.label)}</b>${s.subject ? `<small>${esc(s.subject)}</small>` : ""}${def?.provider === s.provider ? `<small>In use for new pictures</small>` : mine.includes(s) ? pzT("default", "Use for new pictures", { v: s.provider, c: "l" }) : `<small>Not connected</small>`}${
-      mine.includes(s) && !stop ? pzT("try", s.has_image ? "Render again" : "Render a sample", { v: s.provider, c: "l" }) : ""}</div>`).join("")}</div>` : ""}`;
+  const T = pz.tl, head = `<div class="pz-sh st"><h2>Try the look</h2><p class="pz-dim tl-sub">See one cast member or one location in this look before you pay for panels.</p></div>`;
+  if (!T.loaded) return `<section class="pz-s tl">${head}</section>`;
+  const c = tlNow(), s = tlSays(c), has = T.models.length > 0, n = c.on.length;
+  const text = s.busy ? `Rendering, ${s.busy.pictures.filter(p => p.status === "ready").length} of ${s.busy.pictures.length} ready` : T.sending ? "Rendering" : n ? `Render ${pzPlural(n, "picture")}` : "Render";
+  return `<section class="pz-s tl">${head}
+    <div class="tl-box"><section><h3 class="tl-h">What to test</h3><div class="tl-seg" role="group" aria-label="What to test">${[["cast", "Cast member"], ["location", "Location"]].map(([k, h]) =>
+      `<button type="button" class="${(k === "cast") === c.cast ? "on" : ""}" aria-pressed="${(k === "cast") === c.cast}" data-a="tl-kind" data-v="${k}">${h}</button>`).join("")}</div>
+      <button type="button" class="tl-pk" data-a="tl-pick" data-v="" aria-haspopup="dialog" aria-label="${esc(c.name)}. Choose another ${c.cast ? "cast member" : "location"}"${c.none ? " disabled" : ""}><span class="tl-tn${c.pic ? "" : " none"}">${c.pic ? pzImg(c.pic) : ""}</span><span><b>${esc(c.name)}</b><small>${esc(c.sub)}</small></span>${TL_DOWN}</button></section>
+    <section><h3 class="tl-h">Image models${has ? `<span>Each one makes one picture</span>` : ""}</h3>${has ? `<button type="button" class="tl-mb" data-a="tl-fold" data-v="" aria-expanded="${!!T.mo}"><span><b>${n ? pzPlural(n, "model") : "None chosen"}</b><small>${esc(n ? pzList(c.on.map(m => m.label)) : "Choose at least one")}</small></span>${TL_DOWN}</button>
+      <div class="tl-ms${T.mo ? " mo" : ""}" role="group" aria-label="Image models">${T.models.map(m => { const on = c.on.includes(m), sub = m.default ? "Default" : m.pictures ? "" : "Can’t be shown pictures";
+        return `<button type="button" class="tl-m${on ? " on" : ""}" role="checkbox" aria-checked="${on}" data-a="tl-model" data-v="${esc(m.id)}"><i>${TL_TICK}</i><b>${esc(m.label)}</b>${sub ? `<small>${sub}</small>` : ""}</button>`; }).join("")}</div>`
+      : `<p class="tl-no">${pz.d.capability.keys_suppressed ? "Hidden on this server" : "None connected"}</p>`}</section>
+    <section class="tl-go">${s.fix ? pzB(s.fix[0], s.fix[2], { v: s.fix[1], c: "main" }) : ""}${pzB("try", text, { c: s.fix ? "" : "main", off: s.off })}<p>${s.cost}</p></section>${
+    s.notes.length ? `<div class="tl-ft" role="status">${s.notes.map(([b, t, go, l]) => `<p><b>${esc(b)}</b> ${esc(t)}${go ? pzT(go[0], l, { v: go[1] }) : ""}</p>`).join("")}</div>` : ""}</div>
+    ${tlResults()}</section>`;
+}
+/* Only this section, so a picture that lands never disturbs the rest. */
+function tlDraw(focus = "") {
+  const was = $("#pz .tl");
+  if (!was) return;
+  const on = document.activeElement, key = was.contains(on) ? [on.dataset.a, on.dataset.v] : null;
+  was.outerHTML = pzTry();
+  const now = $("#pz .tl");
+  (focus ? $(focus, now) : key && $$(`[data-a="${key[0]}"]`, now).find(x => x.dataset.v === key[1] && !x.disabled))?.focus({ preventScroll: true });
+}
+async function tlLoad() {
+  const d = await api("/api/look-tests"), same = JSON.stringify(d) === pz.tl.seen;
+  Object.assign(pz.tl, d, { loaded: true, seen: JSON.stringify(d) });
+  return !same;
+}
+async function tlRefresh(focus = "") {
+  try { await tlLoad(); } catch (err) { pzOops(err); }
+  tlDraw(focus);
+  tlPoll();
+}
+function tlPoll() {
+  clearTimeout(pz.tl.timer);
+  if (!tlBusy()) return;
+  const turn = pz.turn;
+  pz.tl.timer = setTimeout(async () => {
+    if (turn !== pz.turn || activeView !== "wizard") return;
+    try { if (await tlLoad()) tlDraw(); } catch { /* asked again in a moment */ }
+    tlPoll();
+  }, 2000);
+}
+const tlShow = block => $("#pz .tl-res")?.scrollIntoView({ block, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+/* A press that spends: the button is off before the request leaves. */
+async function tlSpend(send) {
+  if (pz.tl.sending) return false;
+  pz.tl.sending = true; tlDraw();
+  let ok = true;
+  try { await send(); } catch (err) { ok = false; pzOops(err); }
+  pz.tl.sending = false;
+  await tlRefresh();
+  return ok;
+}
+const tlChose = (kind, id) => { uiSet("tlKind", kind); uiSet(kind === "cast" ? "tlCast" : "tlPlace", id); };
+const tlBack = () => tlDraw("[data-a=tl-pick]");
+
+function tlCastWindow() {
+  const c = tlNow(), sel = c.cast ? c.id : "";
+  return pzWindow("try-cast", "Choose a cast member", `${pzTop("Choose a cast member")}<div class="pz-wb">${[["CHARACTER", "People"], ["VEHICLE", "Vehicles"], ["PROP", "Props"]].map(([k, h]) => {
+    const it = pz.d.cast.filter(x => x.kind === k);
+    return it.length ? `<h3 class="tl-lh">${h}</h3><div class="tl-cg">${it.map(x => `<button type="button" class="tl-cc${x.id === sel ? " on" : ""}" aria-pressed="${x.id === sel}" data-id="${x.id}"><span class="tl-tn${x.pictures.length ? "" : " none"}">${
+      x.pictures.length ? pzImg(x.pictures[0].url) : "No picture yet"}</span><b>${esc(x.show)}</b></button>`).join("")}</div>` : ""; }).join("")}</div>`, (box, close) => {
+    box.onclick = e => { const b = e.target.closest("[data-id]"); if (b) { tlChose("cast", b.dataset.id); close(); } };
+  }, { size: "tl-win" }).then(tlBack);
+}
+function tlPlaceWindow() {
+  const c = tlNow(), sel = c.cast ? "" : c.id;
+  return pzWindow("try-location", "Choose a location", `${pzTop("Choose a location")}<div class="pz-wb"><input class="pz-in" data-first type="search" placeholder="Find a location" aria-label="Find a location"><p class="pz-dim" role="status"></p><div class="tl-ls"></div></div>`, (box, close) => {
+    const draw = () => {
+      const f = $("input", box).value.trim().toLowerCase();
+      const it = tlPlaces().filter(l => !f || [l.name, ...l.headings.flatMap(h => [h.name, h.heading])].some(n => n.toLowerCase().includes(f)));
+      $("[role=status]", box).textContent = it.length ? pzPlural(it.length, "location") : "No location by that name.";
+      $(".tl-ls", box).innerHTML = it.map(l => { const also = l.headings.map(h => h.name).filter(n => n !== l.name);
+        return `<button type="button" class="tl-lo${l.id === sel ? " on" : ""}" aria-pressed="${l.id === sel}" data-id="${l.id}"><span class="tl-tn${l.picture ? "" : " none"}">${l.picture ? pzImg(pzPlacePic(l)) : ""}</span><span><b>${esc(l.name)}</b>${
+          also.length ? `<small>Also ${esc(also.join(", "))}</small>` : ""}</span><span>${pzPlural(l.scenes, "scene")}</span></button>`; }).join("");
+    };
+    $("input", box).oninput = draw; draw();
+    box.onclick = e => { const b = e.target.closest("[data-id]"); if (b) { tlChose("location", b.dataset.id); close(); } };
+  }, { size: "tl-win" }).then(tlBack);
 }
 
 /* ---- Worlds ---- */
@@ -612,7 +763,6 @@ function pzWindow(url, label, html, mount, { size = "", mayClose = null } = {}) 
     box.innerHTML = `<div class="pz pz-win${size ? " " + size : ""}">${html}</div>`;
     $$("[data-shut]", box).forEach(b => b.onclick = () => { if (!mayClose || mayClose()) close(); });
     mount(box, close);
-    (($("[data-first]", box)) || $("[data-shut]", box))?.focus({ preventScroll: true });
   } });
 }
 const pzTop = (h, sub = "") => `<div class="pz-wt"><h2>${esc(h)}</h2>${sub ? `<span class="pz-dim" data-f="sub">${esc(sub)}</span>` : ""}<span class="pz-sp"></span><button type="button" class="pz-b" data-shut>Close</button></div>`;
@@ -970,16 +1120,49 @@ const pzActions = {
     if (v === "cinematography") await saveCineSetting({ key: styleFor(l.lib(), s.value)?.key || "" }); }, `${l.h}: ${s.name}`); },
   words: async v => { const x = await askText(v === "never" ? "Never" : "Standing notes", v === "never" ? "What it must never look like" : "Anything every picture should know", { value: pz.d.answers[v], textarea: true, confirmLabel: "Save" });
     if (x !== null) pzDo(() => api("/api/wizard/interview", { method: "PUT", json: { [v]: x.trim() } }), "Saved"); },
-  try: async v => {
-    const subject = pzVal("try-place"), character = pzVal("try-who");
-    pz.tryBusy = true; pzDraw();
-    try { await api(`/api/wizard/samples/${encodeURIComponent(v)}`, { method: "POST", json: { subject, character } }); toast("Sample ready"); } catch (err) { pzOops(err); }
-    pz.tryBusy = false;
-    pz.samples = await api("/api/wizard/samples").catch(() => pz.samples);
-    pzDraw({ soft: true });
+  "tl-kind": v => { uiSet("tlKind", v); tlDraw(); },
+  "tl-pick": () => tlNow().cast ? tlCastWindow() : tlPlaceWindow(),
+  "tl-fold": () => { pz.tl.mo = !pz.tl.mo; tlDraw(); },
+  "tl-model": v => { const on = tlNow().on.map(m => m.id); uiSet("tlModels", on.includes(v) ? on.filter(x => x !== v) : [...on, v]); tlDraw(); },
+  try: async () => {
+    const c = tlNow();
+    if (tlSays(c).off) return;
+    if (await tlSpend(() => api("/api/look-tests", { method: "POST", json: { kind: c.cast ? "cast" : "location", subject: c.id, providers: c.on.map(m => m.id) } }))) {
+      Object.assign(pz.tl, { open: "", ask: "" }); tlDraw(); tlShow("nearest");
+    }
   },
-  default: async v => { try { await api("/api/settings", { method: "POST", json: { preferred_provider: v } }); pz.settings.preferred_provider = v; toast("Saved"); pzDraw(); } catch (err) { pzOops(err); } },
-  "zoom-sample": v => { const s = pz.samples.find(x => x.provider === v); openLightbox([false, true].filter(b => !b || s.has_image_b).map(b => ({ src: pzSampleUrl(s, b), caption: `${s.label}${s.subject ? `, ${s.subject}` : ""}` }))); },
+  "tl-more": v => { const [id, provider] = v.split("|"); return tlSpend(() => api(`/api/look-tests/${id}/pictures`, { method: "POST", json: { provider } })); },
+  "tl-retry": v => { const [id, n] = v.split("|"); return tlSpend(() => api(`/api/look-tests/${id}/pictures`, { method: "POST", json: { retry: +n } })); },
+  "tl-default": async v => {
+    const m = pz.tl.models.find(x => x.id === v);
+    // The models chosen here stay as they are when the default changes.
+    if (!uiGet("tlModels", null)) uiSet("tlModels", tlNow().on.map(x => x.id));
+    try { await api("/api/settings", { method: "POST", json: { preferred_provider: v } }); toast(`New pictures now use ${m.label}`); await pzLoad(); } catch (err) { return pzOops(err); }
+    tlRefresh();
+  },
+  "tl-zoom": v => {
+    const [id, n] = v.split("|"), t = tlTest(id), it = t.pictures.filter(p => p.status === "ready");
+    openLightbox(it.map(p => ({ src: tlSrc(p, ""), caption: `${t.name}, ${p.label}  ·  ${tlWhen(t.created_at)}${t.earlier_look ? ", made with an earlier look" : ""}` })), Math.max(0, it.findIndex(p => p.n === +n)));
+  },
+  "tl-open": v => { Object.assign(pz.tl, { open: v, ask: "" }); tlDraw(); tlShow("start"); },
+  "tl-back": () => { pz.tl.open = ""; tlDraw(); tlShow("start"); },
+  "tl-all": () => { pz.tl.all = true; tlDraw("[data-a=tl-open]"); },
+  "tl-ask": v => { Object.assign(pz.tl, { ask: v, askAt: "top" }); tlDraw("[data-a=tl-del]"); },
+  "tl-ask-row": v => { Object.assign(pz.tl, { ask: v, askAt: "row" }); tlDraw("[data-a=tl-del]"); },
+  "tl-keep": v => { const row = pz.tl.askAt === "row"; pz.tl.ask = ""; tlDraw(`[data-a=${row ? "tl-ask-row" : "tl-ask"}][data-v="${v}"]`); },
+  "tl-del": async v => {
+    try { await api(`/api/look-tests/${v}`, { method: "DELETE" }); toast("Test deleted"); } catch (err) { pzOops(err); }
+    Object.assign(pz.tl, { ask: "", open: pz.tl.open === v ? "" : pz.tl.open });
+    tlRefresh("[data-a=tl-pick]");
+  },
+  "tl-again": v => {
+    const t = tlTest(v), live = new Set(t.pictures.filter(p => p.live).map(p => p.provider));
+    tlChose(t.kind, t.subject);
+    if (live.size) uiSet("tlModels", [...live]);
+    tlDraw(); toast("Ready to render in the look you have now");
+    $("#pz .tl").scrollIntoView({ block: "start" });
+    $("#pz .tl [data-a=try]:not(:disabled)")?.focus({ preventScroll: true });
+  },
 
   "add-world": async () => {
     const v = await modal({ title: "Add a world", confirmLabel: "Add it", fields: [{ name: "name", label: "Name" }, { name: "description", label: "What defines its look", textarea: true }] });
@@ -1128,8 +1311,6 @@ function pzClick(e) {
 }
 async function pzChange(e) {
   const t = e.target, i = t.dataset.i || "", v = t.value;
-  if (i === "try-place") return uiSet("pzTryPlace", v);
-  if (i === "try-who") return uiSet("pzTryWho", v);
   if (i === "sort") { pz.sort = v; $("#pz-rows").innerHTML = pzPlaceRows(); return; }
   if (i === "section") return pzActions.section(v);
   if (i === "p-world") return pzDo(() => api(`/api/subjects/${pz.id}`, { method: "PUT", json: { design_language: v } }), "World changed");
@@ -1159,5 +1340,6 @@ function pzInput(e) {
 function pzKey(e) {
   const i = e.target.dataset?.i;
   if (e.key === "Enter" && (i === "l-include" || i === "l-exclude")) { e.preventDefault(); const f = i; pzAddLine(e.target); setTimeout(() => $(`#pz [data-i="${f}"]`)?.focus({ preventScroll: true }), 400); }
+  if (e.key === "Escape" && pz.tl.ask && !_modals.length) { e.preventDefault(); return pzActions["tl-keep"](pz.tl.ask); }
   if (e.key === "Escape" && pz.ed && !_modals.length) { e.preventDefault(); pzActions.cancel(); }
 }

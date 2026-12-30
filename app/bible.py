@@ -508,7 +508,7 @@ def anchor_drift(text: str = "") -> list[dict]:
     """Every anchor whose section no longer matches the anchor.
 
     One implementation, four callers: the repairs below, the bible panel
-    (to state what could not be repaired) and `sample_probe` (to refuse
+    (to state what could not be repaired) and `look_tests` (to refuse
     before spending).
 
     Two kinds of drift, and both matter:

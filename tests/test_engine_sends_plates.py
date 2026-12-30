@@ -56,7 +56,7 @@ class TheEnginesDeclareIt(unittest.TestCase):
         oai = GEN[GEN.index("def _render_openai("):GEN.index("def _render_custom")]
         self.assertIn("client.images.edit(", oai)
         self.assertIn("image=files", oai)
-        chat = GEN[GEN.index("def _render_openai_chat"):GEN.index("# ------------------------------------------------------------- sample probes")]
+        chat = GEN[GEN.index("def _render_openai_chat"):GEN.index("# --------------------------------------------- where each scene takes place")]
         self.assertIn('"type": "input_image"', chat,
                       "the CHAT model does see them — it is the image tool that does not")
         self.assertIn('tool = {"type": "image_generation"', chat)

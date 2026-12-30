@@ -180,7 +180,12 @@ and you choose. They are made one at a time. **Stop** keeps the ones that are
 finished. Opening the page never spends anything.
 
 **Look** has the world texture, the cinematography and the board style, with
-the color. **Render a sample** shows a choice before you use it.
+the color. **Try the look** at the bottom shows it on one cast member or one
+location before you pay for panels. Choose which, tick the image models to
+compare, and press the button: it says how many pictures you will pay for.
+**Render another** makes one more with the same model, and **Make default** uses
+that model for new pictures. Tests stay until you delete them. If you change the
+look, older ones say so, and **Set up this test again** fills in the box for you.
 
 **Worlds** are the cultures and places of the story, each with its pictures,
 colors, people and locations. **Edit** changes its words, and its section of the

@@ -70,6 +70,8 @@ SERVER_TO_SERVER = {
         "the URLs come back from GET /api/anchor-plates (anchor_plates.manifest)",
     "/api/design-languages/previews/{slug}.png":
         "URL returned by GET /api/design-languages/previews, painted on the card",
+    "/api/look-tests/{tid}/pictures/{n}":
+        "URL returned by GET /api/look-tests for each picture, painted in Try the look",
     "/api/specs/{spec_id}/scene-image/file":
         "URL returned by GET /api/specs/{id}/scene-image, painted on the scene card",
 }

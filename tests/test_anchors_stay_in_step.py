@@ -11,7 +11,7 @@ The evidence, off disk:
   18:04  PUT /api/wizard/interview sets medium to "Photo Real rendering
          style — no mark of the hand… Everything must be explicable as
          optics."
-  18:06  POST /api/wizard/samples/openai. `sample_probe` builds its ENTIRE
+  18:06  POST /api/wizard/samples/openai. the model test built its ENTIRE
          brief from `bible.render_context("")`, so the only thing it said
          about medium was the 16:17 transcription. The engine painted what
          it was told to paint.
@@ -387,16 +387,10 @@ class TheProbeRefusesAContradiction(unittest.TestCase):
 
     def test_the_guard_is_on_the_path_that_spends_money(self):
         src = (ROOT / "app" / "generate.py").read_text(encoding="utf-8")
-        i = src.index("def sample_probe(")
-        # Bounded by the next real landmark, not by a character count: the
-        # function grew when the probe started rendering twice (C6,
-        # 2026-08-25) and a fixed window silently stopped covering the
-        # thing it was asserting about.
-        seg = src[i:src.index("def list_samples(", i)]
-        # Since 2026-10-16 the probe renders through lookdev_render, the
-        # look-dev door into the pipeline; the guard sits there, before
-        # the dispatch.
-        self.assertIn("lookdev_render(provider,", seg)
+        # Every look test renders through lookdev_render, the look-dev door
+        # into the pipeline; the guard sits there, before the dispatch.
+        self.assertIn("generate.lookdev_render(provider,",
+                      (ROOT / "app/look_tests.py").read_text(encoding="utf-8"))
         j = src.index("def lookdev_render(")
         lr = src[j:src.index(chr(10) + "def ", j + 10)]
         self.assertLess(lr.index("bible.anchor_conflicts()"), lr.index("render_to("))

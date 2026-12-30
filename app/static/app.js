@@ -383,9 +383,10 @@ function modal({ title, body = "", fields = [], confirmLabel = "Confirm",
       if (mount) mount(ov, done);
       // Focus the dialog itself, not its first button: focusing × paints
       // the amber focus ring on the one control that is not the point.
+      // A window that names where to start gets that.
       const dlg = $(".modal", ov);
       dlg.tabIndex = -1;
-      dlg.focus();
+      ($("[data-first]", dlg) || dlg).focus({ preventScroll: true });
       return;
     }
     $("[data-mf=cancel]", ov).onclick = () => done(null);

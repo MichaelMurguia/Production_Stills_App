@@ -174,8 +174,8 @@ class TheAppCastsBeforeItDraws(_Home):
         src = (ROOT / "app/generate.py").read_text(encoding="utf-8")
         i = src.index("def subject_portrait(")
         self.assertIn("subj = casting.ensure(subj)", src[i:i + 2500])
-        i = src.index("def sample_probe(")
-        self.assertIn("subj = casting.ensure(subj)", src[i:i + 2500])
+        self.assertIn("casting.ensure(store.get_subject(",
+                      (ROOT / "app/look_tests.py").read_text(encoding="utf-8"))
 
     def test_the_rule_is_not_a_claude_instruction(self):
         self.assertNotIn("Casting reflects", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))

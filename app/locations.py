@@ -358,6 +358,23 @@ def listing() -> dict:
             "locations": rows}
 
 
+def names() -> list[dict]:
+    """Every location, {id, name}, without the work a page needs."""
+    d, script = _load()
+    return [{"id": r["id"], "name": r["name"]} for r in _everything(d, script)]
+
+
+def place_of(lid: str) -> tuple[dict, list[str]]:
+    """(what a prompt needs to know about it, INT or EXT for each scene there)."""
+    d, script = _load()
+    rec = _find(_everything(d, script), d["joined"], lid)
+    if rec is None:
+        raise KeyError(lid)
+    heads = [insights.heading_parts(s["heading"]) for h in rec["headings"]
+             for s in script.get(h, [])]
+    return as_place(rec), [h[0] for h in heads if h]
+
+
 def one(lid: str) -> dict:
     d, script = _load()
     rec = _find(_everything(d, script), d["joined"], lid)
@@ -564,20 +581,14 @@ def _make(lid: str, engine: str, key) -> None:
 
 def _render(lid: str, engine: str) -> None:
     from . import generate
-    d, script = _load()
-    rec = _find(_everything(d, script), d["joined"], lid)
-    if rec is None:
-        raise KeyError(lid)
-    heads = [insights.heading_parts(s["heading"]) for h in rec["headings"]
-             for s in script.get(h, [])]
-    inside = [h[0] for h in heads if h]
+    place, inside = place_of(lid)
     prompt, refs = generate.lookdev_inputs(
-        look_id=f"LOCATION-{lid}", subject=rec["name"], board_type="LOCATION",
-        purpose=f"One wide view of {rec['name']}, showing the whole place and how it "
+        look_id=f"LOCATION-{lid}", subject=place["name"], board_type="LOCATION",
+        purpose=f"One wide view of {place['name']}, showing the whole place and how it "
                 "is laid out. No people.",
-        location=rec["name"], int_ext=max(set(inside), key=inside.count) if inside else "",
-        place=as_place(rec), subject_refs=[
-            r for r in map(store.get_reference, _approved(rec["pictures"])[:1]) if r])
+        location=place["name"], int_ext=max(set(inside), key=inside.count) if inside else "",
+        place=place, subject_refs=[
+            r for r in map(store.get_reference, _approved(place["pictures"])[:1]) if r])
     fd, name = tempfile.mkstemp(prefix=".location-", suffix=".png", dir=paths.DATA)
     os.close(fd)
     tmp = Path(name)
@@ -590,7 +601,7 @@ def _render(lid: str, engine: str) -> None:
         raise generate.GenerationError("The AI service returned no image")
     # Asking for a picture is not accepting the one that came back.
     ref = store.add_reference(f"{lid}-{uuid.uuid4().hex[:6]}.png", content,
-                              f"LOCATION_GEOMETRY — {rec['name'].upper()}", [], [],
+                              f"LOCATION_GEOMETRY — {place['name'].upper()}", [], [],
                               notes="Rendered")
     add_picture(lid, ref["id"])
 

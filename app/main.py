@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
-               connectors, generate, insights, language_previews, locations, looks, paths, sheet,
+               connectors, generate, insights, language_previews, locations, look_tests, looks, paths, sheet,
                secrets_at_rest, sheet_render, store, tutorials, wizard,
                worlds)
 from . import validation
@@ -2969,30 +2969,46 @@ async def api_subject_reference(sid: str, file: UploadFile = File(...)) -> dict:
 
 # ------------------------------------------------------------ setup wizard
 
-@app.get("/api/wizard/samples")
-def api_list_samples() -> list[dict]:
-    return generate.list_samples()
-
-
-@app.get("/api/wizard/samples/{provider}/image")
-def api_sample_image(provider: str, run: str = "a"):
-    """C6 — a probe renders twice, so it is served twice. `run=b` is the
-    second of the pair; absent on samples made before the rule."""
-    p = generate.sample_image_path(provider, run)
-    if p is None:
-        raise HTTPException(404, f"no sample for {provider}")
-    return FileResponse(p)
-
-
-@app.post("/api/wizard/samples/{provider}")
-async def api_generate_sample(provider: str, body: dict = Body(default={})) -> dict:
+def _look_test(do):
     try:
-        return await run_in_threadpool(
-            generate.sample_probe, provider, body.get("subject"), body.get("character"))
+        return do()
+    except (KeyError, ValueError) as e:
+        raise _err(e)
     except generate.GenerationError as e:
         raise HTTPException(422, str(e))
-    except Exception as e:
-        raise HTTPException(502, f"sample generation failed: {e}")
+
+
+@app.get("/api/look-tests")
+def api_look_tests() -> dict:
+    """Try the look: every test, newest first, and the models that can draw one."""
+    return look_tests.listing()
+
+
+@app.post("/api/look-tests", status_code=202)
+def api_start_look_test(body: dict = Body(default={})) -> dict:
+    """Spends one image for each model. Answers at once; the page asks how it is going."""
+    return _look_test(lambda: look_tests.start(
+        str(body.get("kind", "")), str(body.get("subject", "")),
+        [str(p) for p in body.get("providers") or []]))
+
+
+@app.post("/api/look-tests/{tid}/pictures", status_code=202)
+def api_add_look_picture(tid: str, body: dict = Body(default={})) -> dict:
+    """Spends one image: another from one model, or the one that failed again."""
+    if body.get("retry") is not None:
+        return _look_test(lambda: look_tests.retry(tid, int(body["retry"])))
+    return _look_test(lambda: look_tests.another(tid, str(body.get("provider", ""))))
+
+
+@app.get("/api/look-tests/{tid}/pictures/{n}")
+def api_look_picture(tid: str, n: int, size: str = "full") -> FileResponse:
+    return _look_test(lambda: FileResponse(look_tests.file(tid, n, size)))
+
+
+@app.delete("/api/look-tests/{tid}")
+def api_delete_look_test(tid: str) -> dict:
+    _look_test(lambda: look_tests.delete(tid))
+    return {"deleted": tid}
 
 
 @app.get("/api/wizard/analysis")

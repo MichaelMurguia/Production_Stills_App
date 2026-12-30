@@ -64,9 +64,19 @@ Enforced by: `app/world_build.py::def time_place_stated`, `app/bible.py::def tim
 Thumbnails and the model test compile through the same panel prompt and
 the same guards as a board panel, under the real Bible. Nothing renders
 from a guess: a card the Bible does not cover gets its section written
-first (rule 16). The model test is a scene with one of the generated cast.
+first (rule 16).
 
-Enforced by: `app/generate.py::def lookdev_inputs`, `app/generate.py::def lookdev_render`, `app/generate.py::def sample_probe`
+**Try the look** tests one cast member or one location, never both: a cast
+member alone on a plain backdrop, a location with nobody in it. Each model
+chosen makes one picture, so the number on the button is the number paid
+for. One picture proves little, because a model draws the same thing
+differently each time; **Render another** adds a second beside it when the
+user wants to pay for one. A test stays until the user deletes it, and says
+when it was made with an earlier look.
+
+Enforced by: `app/generate.py::def lookdev_inputs`, `app/generate.py::def lookdev_render`, `app/look_tests.py::def start`, `app/look_tests.py::def fingerprint`
+
+Tested by: `tests/test_look_tests.py`
 
 ## 8. Casting reflects the screenplay and the place
 

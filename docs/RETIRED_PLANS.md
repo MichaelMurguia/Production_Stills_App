@@ -505,3 +505,6 @@ delta as new instructions.
   2026-12-29: the Production Design page, worlds and locations. It holds the whole
   script, so it never goes in the repo or a release: if a folder sync brings it
   back, delete it.
+- `design_handoff/try-the-look.zip` (BUILD_NOTE, WORDING, design, mocks) — implemented
+  2026-12-29: Try the look on the Look tab. It holds artwork from The Beltminers, so it
+  never goes in the repo or a release.

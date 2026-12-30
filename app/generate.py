@@ -1532,10 +1532,11 @@ def _camera_block(panel: dict) -> list[str]:
     angle, tilt (azimuth before elevation — one camera position, read left to
     right). Empty axes are omitted; an all-empty camera contributes nothing."""
     from . import camera_recipes as _rec
-    framing = _rec.lines(panel)
+    said = str(panel.get("_camera") or "")
+    framing = [f"- {said}"] if said else _rec.lines(panel)
     # One camera, never two: either the framing sets all five controls, or
     # the panel's own camera does and no framing is sent (rule 27).
-    cam = _rec.camera_for(panel)
+    cam = {} if said else _rec.camera_for(panel)
 
     def resolve(field):
         return cam.get(field, "")
@@ -2778,13 +2779,7 @@ def _render_openai_chat(prompt: str, ref_paths: list[Path],
     return "\n\n".join(notes)[:4000]
 
 
-# ------------------------------------------------------------- sample probes
-
-def _samples_dir() -> Path:
-    d = paths.DATA / "samples"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
+# --------------------------------------------- where each scene takes place
 
 def _scene_places() -> dict:
     """{scene number: its location, INT/EXT and time of day}, numbered the
@@ -2805,109 +2800,6 @@ def _scene_places() -> dict:
         last = tod or last
         out[n] = {"location": loc, "int_ext": ie, "time_of_day": tod}
     return out
-
-
-def _test_cast(character: str | None) -> dict:
-    """The cast member the model test puts in its scene: the one asked
-    for, else the first character with a picture, else the first
-    character. The test is a scene WITH a character from the generated
-    cast (user 2026-10-16), so no cast is a stated refusal."""
-    subs = store.list_subjects()
-    if character:
-        s = next((x for x in subs if x["id"] == character), None)
-        if s is None:
-            raise GenerationError(f"unknown cast member: {character}")
-        return s
-    chars = [x for x in subs if x.get("kind") == "CHARACTER"]
-    s = next((x for x in chars if x.get("ref_ids")), None) or (chars[0] if chars else None)
-    if s is None:
-        raise GenerationError("Cast the film first — the test is a scene with one of "
-                              "the cast, rendered the way a panel is.")
-    return s
-
-
-def sample_probe(provider: str, subject: str | None = None,
-                 character: str | None = None) -> dict:
-    """The model test: one SCENE, a member of the generated cast in a
-    location from the screenplay, rendered through the panel pipeline
-    itself (2026-10-16) — the same compile, Bible, anchors, palette plate,
-    grammar and references a breakdown panel gets, with the character's
-    own picture attached as their likeness. It used to be a location alone
-    from a prompt of its own, which proved nothing about the product."""
-    from . import casting
-    if provider not in all_providers():
-        raise GenerationError(f"provider must be one of {sorted(all_providers())}")
-    from . import insights
-    subj = _test_cast(character)
-    if provider != "mock":
-        subj = casting.ensure(subj)
-    a = store.load_wizard_analysis() or {}
-    # The scene is the screenplay's own: a line that puts this character
-    # somewhere, staged where that line happens. A chosen location picks
-    # the character's line in that location when there is one.
-    places = _scene_places()
-    quotes = [q for q in (insights.subject_evidence(subj["name"]).get("quotes") or [])
-              if q.get("scene") in places]
-    want = (subject or "").strip()
-    q = next((x for x in quotes if places[x["scene"]]["location"] == want), None)         if want else None
-    q = q or (quotes[0] if quotes and not want else None)
-    where = places[q["scene"]] if q else {}
-    location = want or where.get("location") or next(
-        (str(x) for x in (a.get("key_locations") or []) if str(x).strip()), "")
-    env = next((str(e.get("name", "")) for e in a.get("environments") or []
-                if location and location in (e.get("locations") or [])), "")
-    refs = [store.get_reference(r) for r in subj.get("ref_ids") or []]
-    refs = [r for r in refs if r and r.get("status") != "REJECTED"][-1:]
-    prompt, style_refs = lookdev_inputs(
-        look_id="MODEL-TEST", subject=f"{subj['name']} in {location or 'their world'}",
-        purpose=(f"{subj['name']} in {location or 'a place from the screenplay'}: a "
-                 "moment that shows this character in this place, exactly as the "
-                 "screenplay and the canon describe them."),
-        required=[subj["name"] + (f" — {casting.heritage_line(subj)}" if casting.heritage_line(subj) else "")
-                  + (f" — altered body: {casting.altered(subj)}" if casting.altered(subj) else "")],
-        design_languages=subject_languages(subj),
-        environments=[env] if env else [], location=location,
-        int_ext=where.get("int_ext", ""), time_of_day=where.get("time_of_day", ""),
-        scene=q["line"] if q else "", subject_refs=refs)
-
-    # C6 — TWO renders, not one.
-    #
-    # Run-to-run variance is large enough that one take proves nothing.
-    # This probe exists to be compared — against another engine, or
-    # against the same engine after an anchor changed — and a single image
-    # invites a conclusion the sample cannot support. Two from the same
-    # prompt, side by side, show the spread before anyone reads a
-    # difference into it.
-    #
-    # Learned expensively: twenty renders were read as evidence about a
-    # cinematography grammar over two days, and the actual variance
-    # between identical runs was never established, because nothing ever
-    # rendered the same thing twice.
-    def _one(out: Path) -> str:
-        return lookdev_render(provider, prompt, style_refs, out, "1K", "16:9")
-
-    out = _samples_dir() / f"{provider}.png"
-    out_b = _samples_dir() / f"{provider}-b.png"
-    notes = _one(out)
-    # The second is best-effort. Half a comparison is still worth more
-    # than none, and a probe that fails entirely because its second run
-    # timed out would have thrown away a render already paid for.
-    try:
-        notes_b = _one(out_b)
-        pair = True
-    except Exception as e:  # noqa: BLE001 — reported, never raised
-        out_b.unlink(missing_ok=True)
-        notes_b, pair = f"second run failed: {e}"[:300], False
-    meta = {"provider": provider, "model": all_providers()[provider]["model"],
-            "label": all_providers()[provider]["label"],
-            "subject": location or None,
-            "character": {"id": subj["id"], "name": subj["name"]},
-            "style_anchors": [r.get("id", "palette-plate") for r in style_refs],
-            "prompt": prompt,
-            "notes": notes[:500], "notes_b": notes_b[:300], "pair": pair,
-            "created_at": store.utcnow()}
-    store._atomic_write_json(_samples_dir() / f"{provider}.json", meta)
-    return meta
 
 
 # ------------------------------------------------- a subject's own portrait
@@ -3166,28 +3058,6 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     # the REMOVAL of the approve call that used to follow it.
     return {"subject": sid, "reference": ref["id"], "provider": provider,
             "aspect_ratio": aspect, "status": ref["status"], "design_languages": langs}
-
-
-def list_samples() -> list[dict]:
-    out = []
-    for provider, cfg in PROVIDERS.items():
-        meta_p = _samples_dir() / f"{provider}.json"
-        img_p = _samples_dir() / f"{provider}.png"
-        meta = (json.loads(meta_p.read_text(encoding="utf-8"))
-                if meta_p.exists() else {"provider": provider, "label": cfg["label"],
-                                         "model": cfg["model"]})
-        meta["has_image"] = img_p.exists()
-        # C6 — whether the second run of the pair is there. A sample from
-        # before this existed has one image and says so, rather than
-        # showing a gap where a picture should be.
-        meta["has_image_b"] = (_samples_dir() / f"{provider}-b.png").exists()
-        out.append(meta)
-    return out
-
-
-def sample_image_path(provider: str, run: str = "a") -> Path | None:
-    p = _samples_dir() / f"{provider}{'-b' if run == 'b' else ''}.png"
-    return p if p.exists() else None
 
 
 # ------------------------------------------------------------- region repair
@@ -3713,8 +3583,10 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
                    render_intent: str = "", forbidden: list | None = None,
                    answers: dict | None = None,
                    subject_refs: list | None = None,
-                   place: dict | None = None) -> tuple[str, list[dict]]:
-    """The prompt and references a real panel with this content would get."""
+                   place: dict | None = None,
+                   camera: str = "") -> tuple[str, list[dict]]:
+    """The prompt and references a real panel with this content would get.
+    `camera`: the framing in words, in place of the production's own."""
     if not bible.load_text().strip():
         raise GenerationError("Write the Art Direction Bible first — every picture "
                               "renders from it.")
@@ -3741,6 +3613,8 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
              "required_objects": [str(x) for x in (required or [])],
              "forbidden_objects": [], "design_languages": langs,
              "environment": envs[0] if envs else ""}
+    if camera:
+        panel["_camera"] = camera       # _camera_block sends it, and no other
     refs = list(subject_refs or [])
     have = {r["id"] for r in refs}
     refs += [r for r in store.auto_style_references(langs) if r["id"] not in have]

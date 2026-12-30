@@ -7,7 +7,8 @@ images in this first pass do not represent the product's rendering pipeline,
 they are useless. Redo this flow so that the images generated use our final
 pipeline and real art bible. The test image render should be a scene with a
 character, and the character should be derived from the Cast that is
-generated."
+generated." The test image became one cast member or one location, never
+both, on 2026-12-29: tests/test_look_tests.py.
 """
 from __future__ import annotations
 
@@ -89,57 +90,6 @@ class LookDevIsThePanelCompile(_Home):
                                                          {"answer": "Matte grey"}}})
         prompt, _ = generate.lookdev_inputs(look_id="X", subject="x", purpose="p")
         self.assertIn("What colour is the hull? → Matte grey", prompt)
-
-
-class TheModelTestIsASceneWithTheCast(_Home):
-    def setUp(self):
-        super().setUp()
-        bible.save_text(BIBLE)
-        store.save_wizard_analysis({
-            "key_locations": ["SALT PANS SOUTH OF FENN HARROW"],
-            "environments": [{"name": "SALT PANS",
-                              "locations": ["SALT PANS SOUTH OF FENN HARROW"]}]})
-        self.seen = []
-
-        def fake(prompt, refs, size, aspect, out):
-            self.seen.append({"prompt": prompt, "refs": [Path(p).name for p in refs]})
-            Path(out).write_bytes(PNG)
-            return ""
-        p = mock.patch.object(generate.mockflow, "render", side_effect=fake)
-        p.start()
-        self.addCleanup(p.stop)
-
-    def test_no_cast_is_a_stated_refusal(self):
-        with self.assertRaises(generate.GenerationError) as e:
-            generate.sample_probe("mock", "SALT PANS SOUTH OF FENN HARROW")
-        self.assertIn("Cast the film first", str(e.exception))
-
-    def test_the_character_is_in_the_scene_with_its_language_and_place(self):
-        s = store.add_subject("Avrel", "CHARACTER", "Warden", ["Matte lattice under her jacket"])
-        meta = generate.sample_probe("mock", "SALT PANS SOUTH OF FENN HARROW", s["id"])
-        self.assertEqual(meta["character"]["name"], "Avrel")
-        p = self.seen[0]["prompt"]
-        self.assertIn("MODE: LOOK DEVELOPMENT", p)
-        self.assertIn("SALT PANS SOUTH OF FENN HARROW", p)
-        self.assertIn("- Avrel", p, "the character is required content")
-        self.assertIn("THE DESCENT TEAM — DESIGN LANGUAGE", p, "its own design language")
-        self.assertIn("SALT PANS — ENVIRONMENT", p, "the location's environment")
-        self.assertEqual(len(self.seen), 2, "two runs, so variance shows (C6)")
-
-    def test_the_characters_picture_rides_as_its_likeness(self):
-        s = store.add_subject("Avrel", "CHARACTER", "Warden", ["Matte lattice"])
-        ref = store.add_reference("avrel.png", PNG, "CHARACTER_LIKENESS — AVREL", [], [])
-        store.link_subject_ref(s["id"], ref["id"])
-        generate.sample_probe("mock", "", s["id"])
-        self.assertIn("CHARACTER_LIKENESS — AVREL", self.seen[0]["prompt"])
-        self.assertTrue(self.seen[0]["refs"], "the likeness image is attached")
-
-    def test_without_a_choice_the_first_cast_with_a_picture_is_used(self):
-        store.add_subject("Kettle", "CHARACTER", "Cook", ["Apron"])
-        s = store.add_subject("Avrel", "CHARACTER", "Warden", ["Matte lattice"])
-        ref = store.add_reference("avrel.png", PNG, "CHARACTER_LIKENESS — AVREL", [], [])
-        store.link_subject_ref(s["id"], ref["id"])
-        self.assertEqual(generate.sample_probe("mock")["character"]["name"], "Avrel")
 
 
 class TheReadSaysWhichFactionACharacterIs(_Home):

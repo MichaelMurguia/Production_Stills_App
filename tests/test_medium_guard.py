@@ -1,7 +1,7 @@
 """Regression (user-hit 2026-08-06): a bake-off sample rendered
 photo-real past an attached BOARD_RENDERING_STYLE anchor. The sample
 prompt had invited it ("as it would appear in the film"); both the
-sample probe and the panel compiler now restate the board medium as
+sample and the panel compiler now restate the board medium as
 non-negotiable whenever the board anchor rides — and stay silent when
 it doesn't (a photoreal Bible is a legitimate choice)."""
 from __future__ import annotations
@@ -10,6 +10,7 @@ import _isolated  # noqa: F401 — throwaway home, no real keys
 
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -65,7 +66,7 @@ class MediumGuardTests(unittest.TestCase):
         self.assertIn("SINGLE panel's artwork only", text)
         self.assertIn("take only its paint from it", text)
 
-    def test_sample_probe_prompt_demands_board_artwork(self):
+    def test_a_look_test_prompt_demands_board_artwork(self):
         import os
         os.environ["SCREENBOARD_DEBUG_TOOLS"] = "1"
         self.addCleanup(os.environ.pop, "SCREENBOARD_DEBUG_TOOLS", None)
@@ -87,9 +88,9 @@ class MediumGuardTests(unittest.TestCase):
         client.post(f"/api/references/{r.json()['id']}/status",
                     json={"status": "APPROVED"})
 
-        # The test is a scene with one of the cast (2026-10-16).
-        client.post("/api/subjects", json={"name": "Maren", "kind": "CHARACTER",
-                                          "subtitle": "Pilot", "traits": ["Flight jacket"]})
+        # One of the cast, alone (2026-12-29).
+        s = client.post("/api/subjects", json={"name": "Maren", "kind": "CHARACTER",
+                                          "subtitle": "Pilot", "traits": ["Flight jacket"]}).json()
         captured = {}
         real = generate.mockflow.render
 
@@ -99,8 +100,14 @@ class MediumGuardTests(unittest.TestCase):
 
         generate.mockflow.render = spy
         self.addCleanup(setattr, generate.mockflow, "render", real)
-        r = client.post("/api/wizard/samples/mock", json={"subject": "CRASH SITE"})
-        self.assertEqual(r.status_code, 200, r.text)
+        r = client.post("/api/look-tests", json={"kind": "cast", "subject": s["id"], "providers": ["mock"]})
+        self.assertEqual(r.status_code, 202, r.text)
+        for _ in range(100):
+            t = client.get("/api/look-tests").json()["tests"][0]
+            if t["pictures"][0]["status"] != "rendering":
+                break
+            time.sleep(.05)
+        self.assertEqual(t["pictures"][0]["status"], "ready", t)
         p = captured["prompt"]
         # the panel pipeline's own compile now: its board line and its guard
         self.assertIn("This is one panel of a production board", p)

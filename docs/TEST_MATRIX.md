@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2702 tests** across 180 files.
+**2714 tests** across 181 files.
 
 
-## Product app — 2428 tests in 158 files
+## Product app — 2440 tests in 159 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -77,7 +77,7 @@ temp home and external services are faked.
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
 | `test_file_pickers.py` | 4 | Programmatic file pickers must be attached to the document. |
-| `test_first_pass_is_the_pipeline.py` | 14 | The first pass is the product's pipeline, under the real Bible. |
+| `test_first_pass_is_the_pipeline.py` | 10 | The first pass is the product's pipeline, under the real Bible. |
 | `test_first_user_test_stop1.py` | 14 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
 | `test_first_user_test_stop2.py` | 36 | Stop 2: the panel renders what the panel says. |
 | `test_first_user_test_stop4.py` | 5 | Stop 4: the app fills it in, and says so. |
@@ -91,6 +91,7 @@ temp home and external services are faked.
 | `test_locations.py` | 38 | The places a production is set in: Production Design owns the place, a breakdown owns what happens there. |
 | `test_locations_screen.py` | 8 | Locations in a breakdown, on a panel and in Take settings. |
 | `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
+| `test_look_tests.py` | 23 | Try the look: one cast member or one location, never both, one picture for each model chosen, and nothing paid for twice. |
 | `test_looks.py` | 19 | Board looks (2026-08-13): a look is a persisted sheet-level property that survives arrangement commits; dress is PURE DERIVATION resolved from canon a |
 | `test_medium_guard.py` | 4 | Regression (user-hit 2026-08-06): a bake-off sample rendered photo-real past an attached BOARD_RENDERING_STYLE anchor. |
 | `test_name_acts.py` | 10 | Naming the acts is its own small call (user 2026-08-16: "No Act Titles", reported on an analysis that predates the field). |
@@ -117,13 +118,13 @@ temp home and external services are faked.
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
 | `test_prepare_and_render.py` | 13 | Scene Breakdowns and Panels as two sides of one panel (rule 31): the bar they share, the way from one to the other, and what a draft is offered. |
-| `test_probe_pair_and_limit.py` | 18 | C6 and C9 — two small rules, both about not being fooled. |
 | `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
 | `test_production_design_r4.py` | 7 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 11 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
 | `test_prompt_composition.py` | 7 | R1.5 — what a compiled prompt is actually made of. |
 | `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
 | `test_prompt_edit.py` | 3 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
+| `test_prompt_limit.py` | 11 | C9: a prompt an engine cannot take is refused before the spend. |
 | `test_read_progress.py` | 49 | The read, as it happens. |
 | `test_reference_locations.py` | 11 | The screenplay's places reach the Reference library (user 2026-08-08). |
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |

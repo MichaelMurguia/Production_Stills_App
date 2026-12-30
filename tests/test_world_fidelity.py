@@ -357,7 +357,8 @@ class AlteredHumansAreCastAndDrawnAltered(_Home):
     def test_panels_and_the_model_test_carry_it(self):
         src = (ROOT / "app/generate.py").read_text(encoding="utf-8")
         self.assertIn('[f"Altered body: {alt}."] if alt else []', src)
-        self.assertIn('f" — altered body: {casting.altered(subj)}"', src)
+        self.assertIn('f" — altered body: {casting.altered(s)}"',
+                      (ROOT / "app/look_tests.py").read_text(encoding="utf-8"))
 
     def test_the_build_asks_a_cast_drawn_before_this_existed(self):
         src = (ROOT / "app/world_build.py").read_text(encoding="utf-8")
