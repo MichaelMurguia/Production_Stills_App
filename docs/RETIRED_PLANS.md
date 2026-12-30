@@ -522,3 +522,5 @@ delta as new instructions.
   wording pass that took “AI” and service names off the screens. It holds private art, so it never goes in the repo or a release.
 - `design_handoff/models.zip` — implemented 2026-12-30: the new Settings, Models page (`/settings/models`) and
   the four fixes under it. It holds private art, so it never goes in the repo or a release.
+- `design_handoff/productions.zip` — implemented 2026-12-30: the new Settings, Productions page, the menu
+  under the production's name, the first screen and the five fixes under them. It holds private art, so it never goes in the repo or a release.

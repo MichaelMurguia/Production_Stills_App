@@ -101,9 +101,7 @@ matches it. An export is a file, not a candidate: it is never approved.
 
 **Tools (header):** Status (DO THIS NEXT + blocking + advisory + recent),
 Reference (the one library, three shelves: STYLE / SUBJECTS / SCENES),
-Productions (the Screenboard Library — cards with reach bands, per-
-production next verbs, backup care states), Settings (engines & keys,
-install-level).
+Settings (productions, their backups and storage; models and keys).
 
 ## Cost posture
 

@@ -44,3 +44,6 @@ connectors.json
 # A tester's backup is their own creative work and tens of megabytes of it;
 # once committed it is in history forever. Kept on disk, never in the repo.
 feedback/
+
+# Backups and uploads on their way through
+.transfer/

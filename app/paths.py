@@ -182,7 +182,18 @@ def _project_name(base: Path, fallback: str) -> str:
 
 def save_active_project(slug: str) -> None:
     from . import store   # at call time: store imports this module
-    store._atomic_write_json(ACTIVE_PROJECT_FILE, {"slug": slug})
+    store._atomic_write_json(ACTIVE_PROJECT_FILE, {
+        "slug": slug, "opened": {**opened(), slug: store.utcnow()}})
+
+
+def opened() -> dict[str, str]:
+    """When each production was last opened."""
+    import json as _json
+    try:
+        got = _json.loads(ACTIVE_PROJECT_FILE.read_text(encoding="utf-8")).get("opened")
+    except Exception:
+        return {}
+    return got if isinstance(got, dict) else {}
 
 
 def _load_active_project() -> str:

@@ -172,16 +172,19 @@ def boards() -> list[dict]:
 
 def counts() -> dict:
     """For the header: how many boards there are, how many could be exported
-    now, and how many exports have been made."""
-    total = ready = made = 0
+    now, how many of those never have been, and how many exports there are."""
+    total = ready = made = waiting = 0
     for base in _shown_ids():
         _b, spec, locked = _spec_of(base)
         panels = _panels(base, spec)
         rows = _layout(base, panels)["rows"]
         total += 1
-        ready += locked and bool(rows) and not _missing({"rows": rows, "panels": panels})
-        made += len(boards_of(base))
-    return {"total": total, "ready": ready, "exported": made}
+        can = locked and bool(rows) and not _missing({"rows": rows, "panels": panels})
+        sent = len(boards_of(base))
+        ready += can
+        made += sent
+        waiting += can and not sent
+    return {"total": total, "ready": ready, "exported": made, "waiting": waiting}
 
 
 def save(any_id: str, change: dict) -> dict:

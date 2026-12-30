@@ -104,7 +104,6 @@ async function mdRefresh() {
 function mdDraw() {
   const host = mdHost(), at = document.activeElement?.closest?.("#md [data-a]"), key = at && [at.dataset.a, at.dataset.v];
   host.innerHTML = md.more ? mdMoreHtml() : mdHomeHtml();
-  $("#set-storage").hidden = md.more;
   if (md.more) mdRows();
   if (key) $$("[data-a]", host).find(b => b.dataset.a === key[0] && b.dataset.v === key[1])?.focus({ preventScroll: true });
 }

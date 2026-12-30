@@ -36,14 +36,6 @@ class R1_TwoFactsTwoVoices(unittest.TestCase):
         self.assertIn('<span class="busy-prog mono"></span>', JS)
         self.assertIn("progress(msg)", JS)
 
-    def test_the_phase_is_a_sentence_and_the_measure_is_courier(self):
-        i = JS.index('startBusy($("[data-busy]", card)')
-        body = JS[i:i + 1400]
-        self.assertIn('"Packing the production…"', body)
-        self.assertIn('busy.label("Downloading the backup…")', body)
-        self.assertIn("busy.progress(", body)
-        self.assertNotIn("Downloading — ${mbs", body,
-                         "one sentence must not carry both facts")
 
     def test_the_progress_line_is_faint_courier(self):
         b = between(CSS, ".busy .busy-prog", "}")
@@ -108,16 +100,6 @@ class R6_TheColourSwatchIsSquare(unittest.TestCase):
 
     def test_the_hex_is_still_the_value_of_record(self):
         self.assertIn('fields.map((f, i) => [f.name, $(`[data-mf="${i}"]`, ov).value.trim()])', JS)
-
-
-class R7_AMenuReadsIntoConsequence(unittest.TestCase):
-    def test_import_sits_above_delete(self):
-        menu = between(JS, 'data-act="dup"', 'data-act="del"')
-        self.assertIn('data-act="imp"', menu)
-
-    def test_delete_is_separated_by_the_menus_rule(self):
-        self.assertIn("border-top: 1px solid var(--line-soft)",
-                      between(CSS, ".card-menu .danger-act {", "}"))
 
 
 if __name__ == "__main__":

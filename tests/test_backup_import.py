@@ -114,7 +114,7 @@ class ImportInto(unittest.TestCase):
 
     def test_safety_zips_never_ride_into_a_backup(self):
         backup.import_into("my-show", self.payload())
-        payload, _ = backup.make_backup("my-show")
+        payload = backup.make_backup("my-show")[0].read_bytes()
         with zipfile.ZipFile(io.BytesIO(payload)) as z:
             self.assertFalse([n for n in z.namelist() if "pre-import" in n])
 
@@ -160,7 +160,7 @@ class ImportInto(unittest.TestCase):
         t.start()
         drawing.wait(10)
         try:
-            with self.assertRaisesRegex(backup.BackupError, "picture is being made"):
+            with self.assertRaisesRegex(backup.BackupError, "is making takes"):
                 backup.import_into("my-show", self.payload())
             self.assertTrue((self.base / "data" / "gone.txt").exists())
             self.assertFalse(list(self.base.glob("pre-import-*.zip")))
@@ -173,7 +173,7 @@ class ImportInto(unittest.TestCase):
         with paths.pinned("my-show"):
             key = look_tests._key("LT-1", 1)
         with mock.patch.object(look_tests, "_running", {key}):
-            with self.assertRaisesRegex(backup.BackupError, "picture is being made"):
+            with self.assertRaisesRegex(backup.BackupError, "is making takes"):
                 backup.import_into("my-show", self.payload())
         with mock.patch.object(look_tests, "_running", {("elsewhere", "LT-1", 1)}):
             backup.import_into("my-show", self.payload())
@@ -191,13 +191,13 @@ class ImportInto(unittest.TestCase):
 
     def test_a_full_disk_refuses_before_anything_moves(self):
         with mock.patch.object(storage, "free_bytes", return_value=1024):
-            with self.assertRaisesRegex(backup.BackupError, "Not enough disk space"):
+            with self.assertRaisesRegex(backup.BackupError, "enough room for this"):
                 backup.import_into("my-show", self.payload())
         self.assertTrue((self.base / "data" / "gone.txt").exists())
 
     def test_round_trip_through_a_real_backup(self):
         """The zip the app itself produces must import cleanly."""
-        payload, _ = backup.make_backup("my-show")
+        payload = backup.make_backup("my-show")[0].read_bytes()
         (self.base / "data" / "screenplay.txt").write_text("DRIFTED", encoding="utf-8")
         backup.import_into("my-show", payload)
         self.assertEqual((self.base / "data" / "screenplay.txt").read_text(encoding="utf-8"),
@@ -224,7 +224,7 @@ class HowBigABackupMayBe(unittest.TestCase):
         self.assertEqual(len(self.members([GB] * 9, 9 * GB, 100 * GB)), 9)
 
     def test_it_is_refused_when_it_does_not_fit(self):
-        with self.assertRaisesRegex(backup.BackupError, "Not enough disk space"):
+        with self.assertRaisesRegex(backup.BackupError, "enough room for this"):
             self.members([GB] * 9, 9 * GB, 9 * GB)
 
     def test_a_bomb_is_refused_however_much_room_there_is(self):
@@ -244,7 +244,8 @@ class InspectBackup(unittest.TestCase):
         info = backup.inspect_backup(zip_of("Other Production", {
             "data/a.txt": "a", "data/b.txt": "bb",
             "project_state/approval_log.md": "# approvals\n",
-        }, last_backup_at="2026-08-02T00:00:00+00:00"))
+        }, last_backup_at="2026-07-01T00:00:00+00:00",
+           backed_up_at="2026-08-02T00:00:00+00:00"))
         self.assertEqual(info["name"], "Other Production")
         self.assertEqual(info["files"], 4)  # 3 + project.json
         self.assertEqual(info["counts"]["data"], 2)
@@ -312,17 +313,20 @@ class ImportApi(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["name"], "Other Production")
 
-    def test_wrong_confirmation_name_refuses(self):
+    def test_no_name_to_type_because_it_can_be_put_back(self):
+        """Rule 47. Typing the name went with the redraw of 2026-12-30."""
         r = self.client.post("/api/projects/import", files=self.files(),
-                             data={"slug": "my-show", "confirm_name": "wrong"})
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("My Show", r.json()["detail"])
-        self.assertEqual(
-            (paths.PROJECTS_DIR / "my-show" / "data" / "screenplay.txt").exists(), False)
+                             data={"slug": "my-show"})
+        self.assertEqual(r.status_code, 200, r.text)
+        new = paths.PROJECTS_DIR / "my-show" / "data" / "screenplay.txt"
+        self.assertTrue(new.exists())
+        r = self.client.post("/api/projects/put-back", json={"slug": "my-show"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertFalse(new.exists())
 
-    def test_correct_confirmation_imports(self):
+    def test_an_import_says_what_it_came_from(self):
         r = self.client.post("/api/projects/import", files=self.files(),
-                             data={"slug": "my-show", "confirm_name": "My Show"})
+                             data={"slug": "my-show"})
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
         self.assertEqual(body["imported_from"], "Other Production")
@@ -332,13 +336,13 @@ class ImportApi(unittest.TestCase):
 
     def test_unknown_production_is_404(self):
         r = self.client.post("/api/projects/import", files=self.files(),
-                             data={"slug": "nope", "confirm_name": "nope"})
+                             data={"slug": "nope"})
         self.assertEqual(r.status_code, 404)
 
     def test_a_non_zip_is_422_not_500(self):
         r = self.client.post("/api/projects/import",
                              files={"file": ("x.zip", io.BytesIO(b"nope"), "application/zip")},
-                             data={"slug": "my-show", "confirm_name": "My Show"})
+                             data={"slug": "my-show"})
         self.assertEqual(r.status_code, 422)
 
 

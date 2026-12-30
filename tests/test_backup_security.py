@@ -58,7 +58,11 @@ class BackupTests(unittest.TestCase):
         _restore_home()
 
     def test_roundtrip_and_no_secrets(self):
-        payload, filename = backup.make_backup("")
+        at, filename = backup.make_backup("")
+        payload = at.read_bytes()
+        self.assertFalse(backup.last_backup_at(""), "not until it has been sent")
+        backup.sent("", at, True)
+        self.assertFalse(at.exists())
         self.assertTrue(filename.endswith(".zip"))
         names = zipfile.ZipFile(io.BytesIO(payload)).namelist()
         self.assertIn("data/specs/SPEC_A.json", names)
@@ -139,13 +143,13 @@ class SecurityTests(unittest.TestCase):
             "specification_id": "SPEC_A", "status": "DRAFT", "panels": [],
             "evidence_ledger": [], "layout": {"panels": []}}))
         # Said in Settings, Productions, beside Back up (Status is gone).
-        from app import main
+        from app import productions
         row = {"slug": "", "name": "x", "active": True}
-        self.assertIsNone(main._production_row(row)["days_since_backup"])
-        backup.make_backup("")
-        self.assertEqual(main._production_row(row)["days_since_backup"], 0)
-        js = (paths.ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        self.assertIn("NEVER BACKED UP", js)
+        self.assertIsNone(productions.row(row)["days_since_backup"])
+        backup.sent("", backup.make_backup("")[0], True)
+        self.assertEqual(productions.row(row)["days_since_backup"], 0)
+        js = (paths.ROOT / "app/static/productions.js").read_text(encoding="utf-8")
+        self.assertIn("Never backed up", js)
 
 
 if __name__ == "__main__":

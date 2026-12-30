@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/screenplay.css">
 <link rel="stylesheet" href="/reference.css">
 <link rel="stylesheet" href="/models.css">
+<link rel="stylesheet" href="/productions.css">
 </head>
 <body>
 <header class="sb">
@@ -25,7 +26,7 @@
     <a class="brand-title" id="brand-home" href="https://www.screenboardstudio.com"
       target="_blank" rel="noopener"
       title="Open screenboardstudio.com in a new tab">SCREENBOARD</a>
-    <span class="brand-sub" id="brand-project"></span><button class="brand-rename" id="brand-rename" title="Rename this production"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M17 3l4 4L8 20l-5 1 1-5L17 3z"/></svg></button>
+    <span class="pmn"><button type="button" class="pmn-b" id="brand-menu" aria-haspopup="menu" aria-expanded="false" title="Open another production"><span id="brand-project"></span> <i>▾</i></button></span>
   </div>
   <div class="head-right">
     <span class="engine-dots" id="engine-dots" title="Models. Green: connected with a saved key. Blue: with an environment key. Hollow: not connected."></span>
@@ -120,25 +121,6 @@
   <div class="sb pp" id="panels-page"></div>
 </template>
 
-<template id="tpl-firstrun">
-  <section class="firstrun">
-    <div class="panel firstrun-panel">
-      <div class="fact-head">FIRST RUN &mdash; NO PRODUCTIONS YET</div>
-      <h1 class="firstrun-title">Name the show<br>you're working on.</h1>
-      <form id="firstrun-form" class="row">
-        <input type="text" id="firstrun-name" placeholder="name your production…" style="flex:1">
-        <button class="primary">Create production</button>
-      </form>
-      <div class="firstrun-div"></div>
-      <div class="row" style="align-items:center;gap:12px">
-        <span class="fact-head" style="margin:0">ALREADY HAVE A BACKUP ZIP?</span>
-        <button class="ghost" id="firstrun-restore">Restore a production</button>
-        <input type="file" id="firstrun-zip" accept=".zip" class="hidden">
-      </div>
-    </div>
-  </section>
-</template>
-
 <template id="tpl-settings">
   <section class="view">
     <div class="pz set-top"><div class="pz-bar"><nav class="pz-tabs" id="settings-subnav" aria-label="Settings">
@@ -148,43 +130,14 @@
       <button type="button" class="pz-tab" data-sub="faq">FAQ</button>
       <button type="button" class="pz-tab" data-sub="tutorials">Tutorials</button>
       <button type="button" class="pz-tab" data-sub="debug">Debug tools</button>
-    </nav></div></div>
+    </nav><span class="pz-sp"></span><button type="button" class="pz-t pr-bku" id="pr-backup" hidden>Open a backup</button><button type="button" class="pz-b main" id="pr-new" hidden>New production</button></div></div>
 
-    <div data-subview="productions" class="set-old hidden">
-      <div class="lib-head">
-            <div>
-              <div class="fact-head">PRODUCTIONS &mdash; THIS INSTALL</div>
-              <h1 class="lib-title">Screenboard Library</h1>
-            </div>
-            <span class="lib-count mono" id="prod-count"></span>
-          </div>
-          <div class="prod-grid" id="prod-cards"></div>
-          <div class="panel prod-start" id="prod-start">
-            <div class="fact-head">START SOMETHING</div>
-            <form id="proj-new" class="row">
-              <input type="text" id="proj-name" placeholder="production name…" style="flex:1;max-width:420px">
-              <button class="primary">Create</button>
-            </form>
-            <div class="fact-head" style="margin-top:16px">OR RESTORE FROM A BACKUP ZIP</div>
-            <form id="proj-restore" class="row">
-              <input type="file" id="proj-zip" accept=".zip" style="max-width:320px" title="A production backup zip — restores as a NEW production; nothing existing is touched.">
-              <button class="ghost">Restore backup</button>
-            </form>
-          </div>
-    </div>
+    <!-- Drawn by productions.js. -->
+    <div data-subview="productions" class="hidden"><div class="pz prd" id="pr"></div></div>
 
     <!-- Drawn by models.js. -->
     <div data-subview="models" class="hidden">
       <div class="pz mdl" id="md"></div>
-      <div class="set-old" id="set-storage">
-      <!-- What the volume holds. A cloud studio is one service with one
-           volume; nothing measured it, so a full one first surfaced as a
-           502 from the middle of a paid render (user 2026-08-07). -->
-      <div class="panel" id="storage-panel">
-        <h2>Storage <span class="step-cond" id="storage-cond"></span></h2>
-        <div id="storage-body"><p class="mini">reading…</p></div>
-      </div>
-      </div>
     </div>
 
     <div data-subview="workflow" class="set-old hidden">
@@ -289,6 +242,7 @@
 <script src="/screenplay.js"></script>
 <script src="/reference.js"></script>
 <script src="/models.js"></script>
+<script src="/productions.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

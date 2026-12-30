@@ -1,4 +1,4 @@
-"""Project backup and restore — safeguarding the creative work.
+"""Backing up, opening a backup, copying and deleting productions.
 
 A backup is one zip of one project's whole home (data/, project_state/,
 context/, project.json). Install-level settings (API keys) are NEVER
@@ -9,11 +9,14 @@ validated against zip-slip before a byte is written.
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import io
 import json
 import re
 import shutil
+import uuid
 import zipfile
+import zlib
 from pathlib import Path
 
 from . import paths, storage, store
@@ -32,6 +35,14 @@ class BackupError(Exception):
     pass
 
 
+class NoRoom(BackupError):
+    """The disk cannot hold it. Nothing was written."""
+
+
+class Busy(BackupError):
+    """Takes are being made in that production."""
+
+
 def _project_base(slug: str) -> Path:
     base = paths._project_base(slug)
     if not base.exists() or (slug and not (paths.PROJECTS_DIR / slug).is_dir()):
@@ -39,35 +50,136 @@ def _project_base(slug: str) -> Path:
     return base
 
 
-def make_backup(slug: str, record: bool = True) -> tuple[bytes, str]:
-    """Zip the project → (bytes, filename). Records last_backup_at in the
-    project's project.json (best effort — the zip is the point).
+# Pictures barely compress, and trying is most of the wait.
+_STORED = {".png", ".jpg", ".jpeg", ".webp", ".zip", ".gif"}
 
-    record=False is for the safety zip an import takes on the user's behalf:
-    it is a real archive, but it is not the user's own backup and must not
-    make the shelf's care line read BACKED UP TODAY."""
+
+def _files(base: Path) -> list[Path]:
+    """What a backup of this production carries. Never its keys."""
+    return [p for top in BACKUP_DIRS if (base / top).exists()
+            for p in sorted((base / top).rglob("*"))
+            if p.is_file() and p.relative_to(base).as_posix() != "data/settings.json"]
+
+
+def _size(files: list[Path]) -> int:
+    n = 0
+    for p in files:
+        try:
+            n += p.stat().st_size
+        except OSError:
+            continue
+    return n
+
+
+def _write_zip(slug: str, dest: Path, tell=None, when: str = "") -> None:
+    """The production as one zip at `dest`, whole or not at all. Read and
+    written a piece at a time: a large one used to be built in memory.
+    `when` is set on a backup for the user, never on a copy kept to put back."""
+    base = _project_base(slug)
+    files = _files(base)
+    total = _size(files)
+    _require_space(total)
+    done = 0
+    half = dest.with_name(dest.name + ".part")
+    half.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with zipfile.ZipFile(half, "w", zipfile.ZIP_DEFLATED) as z:
+            meta = _read_project_meta(base)
+            meta["name"] = paths._project_name(base, slug or "main-project")
+            if when:
+                meta["backed_up_at"] = when
+            z.writestr("project.json", json.dumps(meta, indent=2) + "\n")
+            for p in files:
+                try:
+                    z.write(p, p.relative_to(base).as_posix(),
+                            zipfile.ZIP_STORED if p.suffix.lower() in _STORED else None)
+                    done += p.stat().st_size
+                except FileNotFoundError:
+                    continue   # deleted since the list was made
+                if tell:
+                    tell(done, total)
+        half.replace(dest)
+    except BaseException:
+        half.unlink(missing_ok=True)
+        raise
+
+
+# Backups and uploads on their way through. On the same disk as the work, and
+# emptied at every start.
+def _transfer(name: str) -> Path:
+    d = paths.HOME / ".transfer"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / name
+
+
+# What each backup being made has come to, for the page that asked for it.
+_RUNS: dict[str, dict] = {}
+
+
+def run_status(run: str) -> dict:
+    return dict(_RUNS.get(run) or {"state": "none", "pct": 0, "error": ""})
+
+
+def make_backup(slug: str, run: str = "") -> tuple[Path, str]:
+    """Zip the production to a file: (where, the name to send it under). It is
+    not the user's backup until all of it has been sent: see `sent`."""
     base = _project_base(slug)
     name = paths._project_name(base, slug or "main-project")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        meta = _read_project_meta(base)
-        meta["name"] = name
-        z.writestr("project.json", json.dumps(meta, indent=2) + "\n")
-        for top in BACKUP_DIRS:
-            d = base / top
-            if not d.exists():
-                continue
-            for p in sorted(d.rglob("*")):
-                if p.is_file():
-                    rel = p.relative_to(base).as_posix()
-                    if rel == "data/settings.json":
-                        continue  # legacy key location — never in a backup
-                    z.write(p, rel)
-    if record:
-        _record_backup(base)
+    now = {"state": "making", "pct": 0, "error": ""}
+    if run:
+        while len(_RUNS) > 20:
+            _RUNS.pop(next(iter(_RUNS)))
+        _RUNS[run] = now
+    at = _transfer(f"backup-{uuid.uuid4().hex}.zip")
+    try:
+        _write_zip(slug, at, lambda done, total: now.update(
+            pct=min(99, int(done * 100 / total)) if total else 99), store.utcnow())
+    except BaseException as e:
+        now.update(state="stopped", error=str(e) if isinstance(e, BackupError) else "")
+        raise
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "project"
-    return buf.getvalue(), f"screenboard-backup-{safe}-{stamp}.zip"
+    return at, f"screenboard-backup-{safe}-{stamp}.zip"
+
+
+def sent(slug: str, at: Path, whole: bool, run: str = "") -> None:
+    """The download is over. Only a whole one counts as a backup."""
+    at.unlink(missing_ok=True)
+    if whole:
+        _record_backup(_project_base(slug))
+    if run in _RUNS:
+        _RUNS[run].update(state="done" if whole else "stopped", pct=100)
+
+
+def hold(file) -> str:
+    """Keep an uploaded backup on disk while its window is open, and answer
+    with what to call it. Never read whole into memory."""
+    token = uuid.uuid4().hex
+    at = _transfer(f"upload-{token}.zip")
+    try:
+        with at.open("wb") as out:
+            shutil.copyfileobj(file, out, 1 << 20)
+    except BaseException as e:
+        at.unlink(missing_ok=True)
+        if isinstance(e, OSError):
+            raise NoRoom("There isn’t enough room for this. Nothing was changed.") from e
+        raise
+    return token
+
+
+def held(token: str) -> Path:
+    if re.fullmatch(r"[0-9a-f]{32}", str(token)):
+        at = _transfer(f"upload-{token}.zip")
+        if at.exists():
+            return at
+    raise BackupError("That file isn’t here any more. Choose it again.")
+
+
+def release(token: str) -> None:
+    try:
+        held(token).unlink(missing_ok=True)
+    except (BackupError, OSError):
+        pass
 
 
 def _read_project_meta(base: Path) -> dict:
@@ -111,15 +223,14 @@ def _safe_member(name: str) -> str:
     return name
 
 
-def _require_space(need: int, what: str) -> None:
+def _require_space(need: int) -> None:
     """Refused before a byte is written. A volume that cannot be measured
     never blocks, as in storage.require_room."""
     need += storage.RENDER_HEADROOM
     free = storage.free_bytes()
     if free and free < need:
-        raise BackupError(
-            f"Not enough disk space {what}: {storage.human(free)} free, and it "
-            f"needs {storage.human(need)}. Free space first. Nothing was changed.")
+        raise NoRoom("There isn’t enough room for this. It needs "
+                     f"{storage.human(need)} and {storage.human(free)} is free.")
 
 
 def rendering(slug: str) -> bool:
@@ -144,24 +255,24 @@ def _refuse_while_rendering(slug: str) -> None:
     """A picture that lands after the swap would be filed in the imported
     work, under a number that work may already use."""
     if rendering(slug):
-        raise BackupError("A picture is being made in this production. Import "
-                          "when it is done. Nothing was changed.")
+        name = paths._project_name(_project_base(slug), slug or "This production")
+        raise Busy(f"{name} is making takes. Wait for them to finish, then try again.")
 
 
-def _open_archive(payload: bytes) -> zipfile.ZipFile:
+def _open_archive(src: Path | bytes) -> zipfile.ZipFile:
     try:
-        return zipfile.ZipFile(io.BytesIO(payload))
+        return zipfile.ZipFile(io.BytesIO(src) if isinstance(src, bytes) else src)
     except zipfile.BadZipFile as e:
         raise BackupError("that file is not a production backup zip") from e
 
 
-def _validated_members(payload_z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+def _validated_members(z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
     """Every member checked for zip-slip, and the total against the disk,
     before a single byte is written. Shared by restore (new project) and import (overwrite)
     so the two paths can never drift apart on safety."""
     total = 0
     members = []
-    for info in payload_z.infolist():
+    for info in z.infolist():
         if info.is_dir():
             continue
         _safe_member(info.filename)
@@ -169,10 +280,10 @@ def _validated_members(payload_z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         members.append(info)
     if not members:
         raise BackupError("the archive is empty")
-    if total > BOMB_FLOOR and total > BOMB_RATIO * payload_z.fp.seek(0, io.SEEK_END):
+    if total > BOMB_FLOOR and total > BOMB_RATIO * z.fp.seek(0, io.SEEK_END):
         raise BackupError("that file unpacks to far more than a production "
                           "holds, so it was not opened")
-    _require_space(total, "to unpack this backup")
+    _require_space(total)
     return members
 
 
@@ -194,108 +305,205 @@ def _extract_members(z: zipfile.ZipFile, members: list[zipfile.ZipInfo],
             raise BackupError(f"unsafe archive member: {info.filename}")
         target.parent.mkdir(parents=True, exist_ok=True)
         written = 0
-        with z.open(info) as src, target.open("wb") as out:
-            while chunk := src.read(1 << 20):
-                written += len(chunk)
-                if written > info.file_size:
-                    raise BackupError(
-                        f"archive member exceeds its declared size: {info.filename}")
-                out.write(chunk)
+        try:
+            with z.open(info) as src, target.open("wb") as out:
+                while chunk := src.read(1 << 20):
+                    written += len(chunk)
+                    if written > info.file_size:
+                        raise BackupError(
+                            f"archive member exceeds its declared size: {info.filename}")
+                    out.write(chunk)
+        except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError) as e:
+            raise BackupError("That backup is damaged. Nothing was changed.") from e
 
 
-def inspect_backup(payload: bytes) -> dict:
+def _made_at(z: zipfile.ZipFile, meta: dict) -> str:
+    """When this backup was made. One from before 2026-12-30 doesn't say, and
+    its `last_backup_at` is the backup before it; the zip dates its own files."""
+    if meta.get("backed_up_at"):
+        return str(meta["backed_up_at"])
+    try:
+        return dt.datetime(*z.getinfo("project.json").date_time).astimezone(
+            dt.timezone.utc).isoformat(timespec="seconds")
+    except (KeyError, ValueError, OverflowError, OSError):
+        return ""
+
+
+def inspect_backup(src: Path | bytes) -> dict:
     """Read a backup zip and write NOTHING — what the archive holds, so an
     overwrite can be described accurately before it is confirmed rather
     than reported after it has happened."""
-    z = _open_archive(payload)
-    members = _validated_members(z)
-    meta = _archive_meta(z)
+    with _open_archive(src) as z:
+        members = _validated_members(z)
+        meta = _archive_meta(z)
+        size = z.fp.seek(0, io.SEEK_END)
+        made = _made_at(z, meta)
     return {
         "name": str(meta.get("name") or "Unnamed production"),
         "created_at": str(meta.get("created_at") or ""),
-        "backed_up_at": str(meta.get("last_backup_at") or ""),
+        "backed_up_at": made,
         "files": len(members),
         "bytes": sum(m.file_size for m in members),
+        "size": size,
         "counts": {top: sum(1 for m in members
                             if m.filename.startswith(f"{top}/"))
                    for top in BACKUP_DIRS},
     }
 
 
-def import_into(slug: str, payload: bytes) -> dict:
+def _swap(base: Path, staging: Path, ready) -> None:
+    """Put what `staging` holds in place of the production's own folders. By
+    renames only, and a failure puts back what it moved, so a half-written
+    production is never the result. If the app itself dies part way, `sweep`
+    puts it back at the next start."""
+    old = base / OLD
+    if old.exists():
+        shutil.rmtree(old)
+    ready()   # a take may have started meanwhile
+    old.mkdir(parents=True)
+    (base / RUNNING).touch()
+    moved: list[str] = []
+    try:
+        for top in BACKUP_DIRS:
+            if (base / top).exists():
+                (base / top).rename(old / top)
+                moved.append(top)
+            if (staging / top).exists():
+                (staging / top).rename(base / top)
+        # Never in a backup, so it is the one file that has to be carried.
+        if (old / "data" / "settings.json").exists():
+            (base / "data").mkdir(exist_ok=True)
+            shutil.copy2(old / "data" / "settings.json", base / "data" / "settings.json")
+    except BaseException as e:
+        _undo_swap(base)
+        if isinstance(e, OSError):
+            raise BackupError("One of its files is in use. Nothing was changed. "
+                              "Try again.") from e
+        raise
+    (base / RUNNING).unlink()   # from here on it is done, whatever is left
+    shutil.rmtree(old, ignore_errors=True)
+
+
+STAGING, OLD, RUNNING = ".import-staging", ".import-replaced", ".import-running"
+
+
+def _undo_swap(base: Path) -> None:
+    old = base / OLD
+    for top in BACKUP_DIRS:
+        if (old / top).exists():
+            shutil.rmtree(base / top, ignore_errors=True)
+            (old / top).rename(base / top)
+    (base / RUNNING).unlink(missing_ok=True)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _unpack(z: zipfile.ZipFile, members: list[zipfile.ZipInfo], base: Path) -> Path:
+    staging = base / STAGING
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    _extract_members(z, members, staging)
+    return staging
+
+
+def _forget_what_was_read() -> None:
+    from . import insights
+    insights._text_cache.clear()
+
+
+def import_into(slug: str, src: Path | bytes) -> dict:
     """Set an EXISTING production to the version a backup holds.
 
-    The production keeps its identity — name, slug, place on the shelf; only
-    what a backup carries (data/, project_state/, context/) is replaced. It
-    is destructive, so two things happen before anything is removed: the
-    current state is packed to a safety zip beside the production, and the
-    archive is extracted to a staging dir. The swap is renames only, and a
-    failure mid-swap puts back what it moved — a half-written import never
-    becomes the production.
+    It keeps its identity: name, slug, place on the shelf. What was there is
+    packed beside it first, so it can be put back (`put_back`).
     """
     base = _project_base(slug)
     _refuse_while_rendering(slug)
-    z = _open_archive(payload)
-    members = _validated_members(z)
-    source_name = str(_archive_meta(z).get("name") or "Unnamed production")
+    with _open_archive(src) as z:
+        members = _validated_members(z)
+        theirs = _archive_meta(z)
+        source_name = str(theirs.get("name") or "Unnamed production")
 
-    # Two imports inside one second must not collide — the second safety zip
-    # is the one you want when the first import was the mistake.
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    safety = base / f"pre-import-{stamp}.zip"
-    n = 2
-    while safety.exists():
-        safety = base / f"pre-import-{stamp}-{n}.zip"
-        n += 1
-    payload = make_backup(slug, record=False)[0]
-    # Filling the volume to protect against an import is self-defeating —
-    # and the import that follows needs room too.
-    _require_space(len(payload) + sum(m.file_size for m in members),
-                   "to take a safety copy and import")
-    safety.write_bytes(payload)
-
-    staging = base / ".import-staging"
-    trash = base / ".import-replaced"
-    for d in (staging, trash):
-        if d.exists():
-            shutil.rmtree(d)
-    staging.mkdir(parents=True)
-    try:
-        _extract_members(z, members, staging)
-        _refuse_while_rendering(slug)   # one may have started meanwhile
-        trash.mkdir(parents=True)
-        moved: list[str] = []
+        # Two imports inside one second must not collide: the second safety
+        # zip is the one you want when the first import was the mistake.
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+        safety = base / f"pre-import-{stamp}.zip"
+        n = 2
+        while safety.exists():
+            safety = base / f"pre-import-{stamp}-{n}.zip"
+            n += 1
+        # Filling the disk to protect against an import is self-defeating, and
+        # the import that follows needs room too.
+        _require_space(_size(_files(base)) + sum(m.file_size for m in members))
+        _write_zip(slug, safety)
         try:
-            for top in BACKUP_DIRS:
-                if (base / top).exists():
-                    (base / top).rename(trash / top)
-                    moved.append(top)
-                if (staging / top).exists():
-                    (staging / top).rename(base / top)
+            staging = _unpack(z, members, base)
+            _swap(base, staging, lambda: _refuse_while_rendering(slug))
         except BaseException:
-            for top in moved:
-                shutil.rmtree(base / top, ignore_errors=True)
-                (trash / top).rename(base / top)
+            safety.unlink(missing_ok=True)   # nothing was replaced
             raise
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-        shutil.rmtree(trash, ignore_errors=True)
+        finally:
+            shutil.rmtree(base / STAGING, ignore_errors=True)
 
     meta = _read_project_meta(base)
     meta["name"] = paths._project_name(base, slug or "Untitled Production")
     meta["imported_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     meta["imported_from"] = source_name
     # The incoming content has never been backed up BY THIS PRODUCTION, and
-    # the old stamp described work that is no longer here. Clearing it makes
-    # the shelf's care line tell the truth and asks for a fresh backup.
+    # the old stamp and cover described work that is no longer here.
     meta.pop("last_backup_at", None)
+    meta.pop("cover", None)
+    if theirs.get("cover"):
+        meta["cover"] = theirs["cover"]
     store._atomic_write_json(base / "project.json", meta)
 
     # Only now. Pruned before the swap, an import that then failed had
     # already deleted the last good copy.
     _prune_safety_zips(base)
+    _forget_what_was_read()
     return {"slug": slug, "name": meta["name"], "imported_from": source_name,
             "files": len(members), "safety_zip": safety.name}
+
+
+def _kept(base: Path) -> list[Path]:
+    """The copies taken before an import, oldest first. By mtime, NOT by
+    name: two in one second are "…-120000.zip" and "…-120000-2.zip", and "-"
+    sorts before "."."""
+    return sorted(base.glob("pre-import-*.zip"), key=lambda z: z.stat().st_mtime)
+
+
+def replaced_at(slug: str) -> str:
+    """When it was last replaced, while it can still be put back."""
+    base = paths._project_base(slug)
+    zips = _kept(base)
+    if not zips:
+        return ""
+    return str(_read_project_meta(base).get("imported_at")
+               or dt.datetime.fromtimestamp(zips[-1].stat().st_mtime,
+                                            dt.timezone.utc).isoformat(timespec="seconds"))
+
+
+def put_back(slug: str) -> dict:
+    """The production as it was before a backup replaced it: its files, its
+    name and its backup date. The kept copy goes only once it is in place."""
+    base = _project_base(slug)
+    zips = _kept(base)
+    if not zips:
+        raise BackupError("There is nothing to put back.")
+    _refuse_while_rendering(slug)
+    with _open_archive(zips[-1]) as z:
+        members = _validated_members(z)
+        try:
+            staging = _unpack(z, members, base)
+            meta = _read_project_meta(staging)
+            _swap(base, staging, lambda: _refuse_while_rendering(slug))
+        finally:
+            shutil.rmtree(base / STAGING, ignore_errors=True)
+    store._atomic_write_json(base / "project.json", meta)
+    for kept in zips:
+        kept.unlink(missing_ok=True)
+    _forget_what_was_read()
+    return {"slug": slug, "name": str(meta.get("name") or slug)}
 
 
 def _prune_safety_zips(base: Path, keep: int = 1) -> None:
@@ -305,47 +513,138 @@ def _prune_safety_zips(base: Path, keep: int = 1) -> None:
     lives on is a lot of disk for insurance (user 2026-08-07, after a
     studio filled its volume). One copy, downloadable, is the useful
     amount; older ones go as soon as a newer one exists."""
-    # By mtime, NOT by name: two imports in one second produce
-    # "…-120000.zip" and "…-120000-2.zip", and "-" sorts before "." — so a
-    # name sort kept the OLDER copy and deleted the one just written.
-    zips = sorted(base.glob("pre-import-*.zip"), key=lambda z: z.stat().st_mtime)
+    zips = _kept(base)
     for stale in zips[:-keep] if len(zips) > keep else []:
         stale.unlink(missing_ok=True)
 
 
-def restore_backup(payload: bytes) -> dict:
-    """Create a NEW project from a backup zip; returns {slug, name}.
-    Existing projects are never touched — a name collision gets a numeric
-    suffix. Every member is validated before extraction."""
-    z = _open_archive(payload)
-    members = _validated_members(z)
-    name = str(_archive_meta(z).get("name") or "Restored project")
+def free_name(name: str) -> str:
+    """`name`, or `name 2` when a production already has it."""
+    taken = {p["name"].casefold() for p in paths.list_projects()}
+    out, n = name, 2
+    while out.casefold() in taken:
+        out, n = f"{name} {n}", n + 1
+    return out
 
-    slug_base = re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-._") or "restored"
-    slug = slug_base
-    n = 2
+
+def free_slug(name: str) -> str:
+    """A folder for it. Letters outside a to z are fine in a name, never in
+    an address."""
+    base = re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-_.") or "production"
+    slug, n = base, 2
     while (paths.PROJECTS_DIR / slug).exists():
-        slug = f"{slug_base}-{n}"
-        n += 1
+        slug, n = f"{base}-{n}", n + 1
+    return slug
 
-    # Extract into a hidden staging dir renamed into place on success — a
-    # half-written tree must never appear on the shelf as a real production.
-    dest = paths.PROJECTS_DIR / slug
-    staging = paths.PROJECTS_DIR / f".restore-{slug}"
+
+def _settle(staging: Path, slug: str) -> None:
+    staging.rename(paths.PROJECTS_DIR / slug)
+
+
+def restore_backup(src: Path | bytes) -> dict:
+    """Create a NEW production from a backup; returns {slug, name}. Nothing
+    that exists is touched: a name already in use gets a number."""
+    with _open_archive(src) as z:
+        members = _validated_members(z)
+        theirs = _archive_meta(z)
+        name = free_name(str(theirs.get("name") or "Restored production"))
+        slug = free_slug(name)
+        # Built in a hidden folder and renamed into place, so a half-written
+        # one never appears on the shelf.
+        staging = paths.PROJECTS_DIR / f".restore-{slug}"
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True)
+        try:
+            _extract_members(z, members, staging)
+            meta = _read_project_meta(staging)
+            meta["name"] = name
+            meta["restored_at"] = store.utcnow()
+            meta.pop("backed_up_at", None)
+            # The file it came from is its last backup.
+            if made := _made_at(z, theirs):
+                meta["last_backup_at"] = made
+            store._atomic_write_json(staging / "project.json", meta)
+            _settle(staging, slug)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+    return {"slug": slug, "name": name}
+
+
+def duplicate(slug: str) -> dict:
+    """Copy a production: what a backup would carry, never keys. Checked for
+    room first, and hidden until it is whole."""
+    src = _project_base(slug)
+    files = _files(src)
+    _require_space(_size(files))
+    name = free_name(f"{paths._project_name(src, slug or 'Untitled Production')} copy")
+    new = free_slug(name)
+    staging = paths.PROJECTS_DIR / f".copy-{new}"
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
     try:
-        _extract_members(z, members, staging)
-        meta = _read_project_meta(staging)
-        meta["name"] = name
-        meta["restored_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        for p in files:
+            to = staging / p.relative_to(src)
+            to.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                shutil.copy2(p, to)
+            except FileNotFoundError:
+                continue   # deleted since the list was made
+        meta = {"name": name, "created_at": store.utcnow(),
+                "duplicated_from": slug or "(root)"}
+        if cover := _read_project_meta(src).get("cover"):
+            meta["cover"] = cover
         store._atomic_write_json(staging / "project.json", meta)
-        staging.rename(dest)
-    except BaseException:
+        _settle(staging, new)
+    except BaseException as e:
         shutil.rmtree(staging, ignore_errors=True)
+        if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+            raise NoRoom("There isn’t enough room for this. Nothing was changed.") from e
         raise
-    return {"slug": slug, "name": name}
+    return {"slug": new, "name": name}
+
+
+def delete(slug: str) -> None:
+    """Gone from the shelf in one step, then from the disk, so a file in use
+    cannot leave half a production behind."""
+    base = _project_base(slug)
+    _refuse_while_rendering(slug)
+    if slug:
+        gone = paths.PROJECTS_DIR / f".deleted-{slug}-{uuid.uuid4().hex[:6]}"
+        try:
+            base.rename(gone)
+        except OSError as e:
+            raise BackupError("One of its files is in use. Nothing was deleted. "
+                              "Try again.") from e
+        shutil.rmtree(gone, ignore_errors=True)
+        return
+    # The legacy root layout: its content, never HOME itself.
+    for top in BACKUP_DIRS:
+        if (base / top).exists():
+            shutil.rmtree(base / top)
+    (base / "project.json").unlink(missing_ok=True)
+    for kept in _kept(base):
+        kept.unlink(missing_ok=True)
+
+
+def sweep() -> None:
+    """At start, before anything is asked for: clear what a stopped app left
+    half made, and finish undoing a replace it died in the middle of."""
+    shutil.rmtree(paths.HOME / ".transfer", ignore_errors=True)
+    if paths.PROJECTS_DIR.exists():
+        for d in paths.PROJECTS_DIR.iterdir():
+            if d.is_dir() and d.name.startswith((".restore-", ".copy-", ".deleted-")):
+                shutil.rmtree(d, ignore_errors=True)
+    for base in [paths.HOME, *(d for d in (paths.PROJECTS_DIR.iterdir()
+                                           if paths.PROJECTS_DIR.exists() else ()) if d.is_dir())]:
+        if (base / RUNNING).exists():
+            _undo_swap(base)
+        for left in (STAGING, OLD):
+            shutil.rmtree(base / left, ignore_errors=True)
+        for half in base.glob("pre-import-*.zip.part"):
+            half.unlink(missing_ok=True)
 
 
 def days_since_backup(slug: str) -> int | None:

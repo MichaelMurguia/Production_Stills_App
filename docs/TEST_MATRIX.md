@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2613 tests** across 185 files.
+**2619 tests** across 186 files.
 
 
-## Product app — 2339 tests in 163 files
+## Product app — 2345 tests in 164 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -36,9 +36,9 @@ temp home and external services are faked.
 | `test_a_subject_has_a_profile_and_two_doors.py` | 23 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 5 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 64 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 63 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
-| `test_app_api.py` | 27 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
+| `test_app_api.py` | 24 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
 | `test_audit_fixes.py` | 14 | Regression tests for the 2026-08-02 product-app audit batch: path traversal guards, canvas bounds, corrupt-state resilience, model-JSON shape, quarant |
 | `test_autofill_board_type.py` | 20 | The board's shape is the user's decision (user-hit 2026-08-07). |
@@ -56,7 +56,7 @@ temp home and external services are faked.
 | `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 26 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
-| `test_canon_2026_08_07.py` | 13 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
+| `test_canon_2026_08_07.py` | 10 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
 | `test_cast_is_a_row_and_a_screen.py` | 4 | Step 03 is a row on the stage, and the cast is a screen. |
 | `test_cast_screen.py` | 4 | The cast screen — a roster, and a detail that is a screen. |
 | `test_casting_urls_and_plates.py` | 21 | Five reports from one session (user, 2026-10-17). |
@@ -74,11 +74,11 @@ temp home and external services are faked.
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
 | `test_design_page.py` | 27 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
-| `test_design_tokens.py` | 54 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 52 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
-| `test_file_pickers.py` | 4 | Programmatic file pickers must be attached to the document. |
+| `test_file_pickers.py` | 2 | Programmatic file pickers must be attached to the document. |
 | `test_first_pass_is_the_pipeline.py` | 10 | The first pass is the product's pipeline, under the real Bible. |
 | `test_first_user_test_stop1.py` | 13 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
 | `test_first_user_test_stop2.py` | 36 | Stop 2: the panel renders what the panel says. |
@@ -107,7 +107,7 @@ temp home and external services are faked.
 | `test_object_ref_matching.py` | 9 | One rule for "does this phrase name that thing", shared by every surface that asks (user-caught 2026-08-16: a panel with the required object "Sal's ey |
 | `test_one_resolved_manifest.py` | 5 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
 | `test_openai_models.py` | 18 | One OpenAI key offers every image model OpenAI lists for it (rule 32). |
-| `test_opening_a_breakdown_is_quick.py` | 6 | Opening one breakdown read the same three style documents about 900 times, and the Screenplay page opened every breakdown to add up one number (found  |
+| `test_opening_a_breakdown_is_quick.py` | 5 | Opening one breakdown read the same three style documents about 900 times, and the Screenplay page opened every breakdown to add up one number (found  |
 | `test_p1_lifecycle.py` | 9 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
 | `test_palette_distinctness.py` | 18 | Four design languages must not share one palette. |
 | `test_palette_order.py` | 11 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
@@ -126,6 +126,7 @@ temp home and external services are faked.
 | `test_production_design_keeps.py` | 20 | What the user did in Production Design survives a save, a re-read, a re-run and a merge, and the right picture is the one that is sent. |
 | `test_production_design_r4.py` | 7 | Production Design, round 4: an Overview with primary tabs and item pages. |
 | `test_production_design_ui.py` | 9 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
+| `test_productions_page.py` | 24 | Settings, Productions (2026-12-30): what a backup costs and when it counts, putting a replaced production back, clearing storage, covers and names, an |
 | `test_prompt_composition.py` | 7 | R1.5 — what a compiled prompt is actually made of. |
 | `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
 | `test_prompt_edit.py` | 2 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
@@ -159,7 +160,7 @@ temp home and external services are faked.
 | `test_step_numbers.py` | 3 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 25 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
 | `test_step_sequence_03.py` | 5 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
-| `test_storage_guard.py` | 14 | Disk space is a gate, not a 502 (user 2026-08-07). |
+| `test_storage_guard.py` | 9 | Disk space is a gate, not a 502 (user 2026-08-07). |
 | `test_story_anchor_examples.py` | 17 | Style anchor examples drawn from the story. |
 | `test_story_references.py` | 13 | References: supporting documents beside the screenplay. |
 | `test_style_anchors.py` | 12 | The four-anchor ruling (2026-08-03): three movie parameters + one board parameter auto-attach, capped per role; board layout is assembly grammar. |
@@ -172,7 +173,7 @@ temp home and external services are faked.
 | `test_suite_hygiene.py` | 3 | The suite checks itself for dead tests. |
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
 | `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
-| `test_tabs_never_lock.py` | 6 | Tabs never lock; an empty one is only empty (rule 22). |
+| `test_tabs_never_lock.py` | 5 | Tabs never lock; an empty one is only empty (rule 22). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
 | `test_the_anchor_row_shows_what_was_chosen.py` | 18 | The anchor cards wear the look they were set to. |
 | `test_the_character_screen_asks_for_a_verdict.py` | 17 | A character's own screen, and the verdict it asks for. |

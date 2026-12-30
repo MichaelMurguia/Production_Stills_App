@@ -8,7 +8,7 @@ screen-by-screen reference for everything after.*
 
 Two things arrive at once for a new user and they are easy to confuse:
 
-- **The app's own first-run screens** — the "name the show" screen and the
+- **The app's own first-run screens** — the "What are you making?" screen and the
   Settings setup form. These are structural: they are the only thing
   reachable, and you cannot proceed without them.
 - **The walkthrough** (`app/content/tutorials/first-board.json`) — authored
@@ -41,31 +41,29 @@ signing in lands on the addressed page rather than dumping the user at `/`.
 Governed by `docs/DEPLOYMENT.md` (provisioning) and `docs/SECURITY.md`
 (the gate's guarantees).
 
-## Step 1 — name the show
+## Step 1 — name it
 
-`GET /api/projects` returns `first_run: true` while no production exists.
-The app then does something it does nowhere else: **it hides the pipeline
-band** and renders one screen.
+`GET /api/projects` returns `first_run: true` while no production exists. The
+header and the five stages stay where they always are, and the page asks one
+thing (`prFirst` in `app/static/productions.js`):
 
-> FIRST RUN — NO PRODUCTIONS YET
-> **Name the show you're working on.**
-> *A production holds one screenplay and everything the art department
-> builds from it. You can add more later and switch between them from the
-> header.*
-> [ name your production… ] · **Create production**
-> ALREADY HAVE A BACKUP ZIP? · Restore a production
-
-Two doors, and nothing else is reachable:
+> **What are you making?**
+> A production holds one screenplay and everything you make from it. You can
+> add more later.
+> Name [ Working title is fine ] **Start**
+> Moving from another computer? **Open a backup**
 
 | Door | What happens |
 |---|---|
-| **Create production** | `POST /api/projects`, then the page reloads into the new production |
-| **Restore a production** | `POST /api/projects/restore` → activate → reload. A restore **always creates a new production** and never overwrites one; API keys are not in backups |
+| **Start** (or Enter) | `POST /api/projects`, then the page opens on Screenplay |
+| **Open a backup** | The same window as in Settings, without Replace. It adds the production and opens it. API keys are never in a backup |
+
+Pressing a stage, Reference or Settings puts the cursor in the box and says
+*Name your production first.*
 
 **No walkthrough runs here, deliberately.** It used to — caught on
 2026-08-17 by walking this flow — and the welcome modal covered the name
-field and the Create button, while its next step would have pointed at a
-band that is hidden on this screen. The trigger now waits for a production
+field and its button. The trigger now waits for a production
 to exist (`{"not": {"first_run": true}}`), and
 `tests/test_tutorials.py::test_the_ftue_waits_for_a_production_to_exist`
 keeps it that way. The rule generalises: **an empty install is already
@@ -73,7 +71,7 @@ onboarding, so the walkthrough waits its turn.**
 
 ## Step 2 — the studio opens, and the walkthrough starts
 
-After the reload the band appears, every stage opens (an unreached one is
+After the reload every stage opens (an unreached one is
 empty), and the user lands on **Screenplay**, which asks for one thing:
 the script.
 

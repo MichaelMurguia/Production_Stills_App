@@ -684,18 +684,12 @@ class ProductionsIsASettingsTab(unittest.TestCase):
         self.assertEqual(subs[0], "productions")
         self.assertEqual(subs[1], "models")
 
-    def test_but_a_first_visit_still_lands_on_models(self):
-        """Order and default are two different decisions. With no key,
-        nothing else in the app can run."""
+    def test_a_first_visit_lands_on_productions(self):
+        """Changed with the redraw of 2026-12-30. Every "Connect a model"
+        and both lights in the header go to Models by themselves."""
         i = JS.index("async function renderSettings(")
-        self.assertIn('=== at) ? at : "models"', JS[i:i + 2600])
+        self.assertIn('=== at) ? at : "productions"', JS[i:i + 2600])
 
-    def test_the_tab_carries_the_whole_library(self):
-        i = HTML.index('data-subview="productions"')
-        seg = HTML[i:HTML.index('data-subview="models"')]
-        for probe in ('id="prod-cards"', 'id="proj-new"', 'id="proj-restore"',
-                      'id="prod-count"'):
-            self.assertIn(probe, seg, probe)
 
     def test_its_own_template_is_gone_rather_than_orphaned(self):
         self.assertNotIn("tpl-projects", HTML)
@@ -703,13 +697,13 @@ class ProductionsIsASettingsTab(unittest.TestCase):
 
     def test_settings_fills_the_tab(self):
         i = JS.index("async function renderSettings(")
-        self.assertIn("renderProjectsView()", JS[i:i + 400])
+        self.assertIn("await renderProductions()", JS[i:i + 2600])
 
     def test_the_old_path_still_opens_the_tab(self):
         """/productions is a link people have. It opens Settings on
         Productions rather than 404ing or landing on engines."""
         self.assertIn('projects: "productions"', JS)
-        self.assertIn('projects: () => renderSettings("productions")', JS)
+        self.assertIn('projects: () => { uiSet("settingsTab", "productions")', JS)
         i = JS.index("async function renderSettings(")
         self.assertIn("openTab || uiGet(", JS[i:i + 2600])
 

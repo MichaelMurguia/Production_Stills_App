@@ -27,7 +27,6 @@ sys.path.insert(0, str(ROOT))
 
 from app import generate, paths, storage  # noqa: E402
 
-JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 
 
 class TheGuard(unittest.TestCase):
@@ -90,51 +89,22 @@ class TheReadout(unittest.TestCase):
     def test_it_reports_the_volume(self):
         u = storage.usage()
         self.assertGreater(u["total"], 0)
-        self.assertIn("breakdown", u)
+        self.assertEqual(u["used"], 0)
 
     def test_it_names_what_is_using_the_space(self):
         base = paths.PROJECTS_DIR / "show"
-        (base / "data" / "boards" / "SPEC").mkdir(parents=True)
-        (base / "data" / "boards" / "SPEC" / "CAND-0001.png").write_bytes(b"x" * 5000)
-        (base / "data" / "references" / "originals").mkdir(parents=True)
-        (base / "data" / "references" / "originals" / "r.png").write_bytes(b"x" * 1000)
-        (base / "pre-import-20260807-120000.zip").write_bytes(b"x" * 3000)
-        rows = {r["kind"]: r["bytes"] for r in storage.breakdown()}
-        self.assertEqual(rows["Takes and boards"], 5000)
-        self.assertEqual(rows["References"], 1000)
-        self.assertEqual(rows["Safety copies"], 3000)
-
-    def test_the_biggest_kind_is_first(self):
-        base = paths.PROJECTS_DIR / "show"
-        (base / "data" / "boards").mkdir(parents=True)
-        (base / "data" / "boards" / "big.png").write_bytes(b"x" * 9000)
-        (base / "data" / "references").mkdir(parents=True)
-        (base / "data" / "references" / "small.png").write_bytes(b"x" * 10)
-        self.assertEqual(storage.breakdown()[0]["kind"], "Takes and boards")
-
-    def test_empty_kinds_are_not_listed(self):
-        (paths.PROJECTS_DIR / "show" / "data").mkdir(parents=True)
-        self.assertEqual(storage.breakdown(), [])
+        for rel, n in (("data/boards/SPEC/CAND-0001.png", 5000),
+                       ("data/references/originals/r.png", 1000),
+                       ("pre-import-20260807-120000.zip", 3000)):
+            (base / rel).parent.mkdir(parents=True, exist_ok=True)
+            (base / rel).write_bytes(b"x" * n)
+        u = storage.breakdown()
+        self.assertEqual(u["kinds"], {"boards": 5000, "rejected": 0, "kept": 3000, "rest": 1000})
+        self.assertEqual((u["productions"], u["used"]), ({"show": 6000}, 9000))
 
     def test_human_reads_as_a_size(self):
         self.assertEqual(storage.human(2 << 30), "2.0 GB")
         self.assertEqual(storage.human(5 << 20), "5.0 MB")
-
-
-class TheReadoutUI(unittest.TestCase):
-    def test_it_states_the_refusal_threshold_not_just_a_bar(self):
-        self.assertIn("A RENDER WOULD BE REFUSED", JS)
-        self.assertIn("GETTING TIGHT", JS)
-
-    def test_a_healthy_disk_carries_no_colour(self):
-        i = JS.index("const state = tight")
-        self.assertIn('tight ? "bad" : s.low ? "hold" : ""', JS[i:i + 120])
-
-    def test_it_says_how_to_reclaim(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The readout states
-        # the space; the instruction under it went.
-        self.assertNotIn("Reject a take, then Delete", JS)
-        self.assertIn("ROOM FOR ~${takes} MORE 4K TAKE", JS)
 
 
 if __name__ == "__main__":

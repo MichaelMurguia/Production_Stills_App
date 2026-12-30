@@ -132,7 +132,7 @@
     "/panels": "Stage 04 — Panels",
     "/boards": "Stage 05 — Boards",
     "/references": "Reference",
-    "/productions": "Productions library",
+    "/productions": "Settings — Productions",
     "/settings": "Settings"
   },
 
@@ -203,12 +203,12 @@
       "label": "Settings — Sign in with OpenRouter" },
     { "name": "settings.credentials", "selector": "#md-accounts",
       "label": "Settings — accounts" },
-    { "name": "settings.storage", "selector": "#storage-panel",
+    { "name": "settings.storage", "selector": "#pr-storage",
       "label": "Settings — storage" },
 
-    { "name": "productions.new", "selector": "#proj-new",
-      "label": "Productions — start something" },
-    { "name": "productions.cards", "selector": "#prod-cards",
-      "label": "Productions — the library grid" }
+    { "name": "productions.new", "selector": "#pr-new",
+      "label": "Productions — New production" },
+    { "name": "productions.cards", "selector": "#pr",
+      "label": "Productions — the page" }
   ]
 }

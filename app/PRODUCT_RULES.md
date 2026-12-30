@@ -518,6 +518,27 @@ is never saved. No full key is ever sent back to the page or written to a log.
 Enforced by: `app/model_choice.py::def now`, `app/model_choice.py::def connect`, `app/model_choice.py::def fill`, `app/generate.py::def need_image_engine`, `app/connectors.py::def save_key`, `app/main.py::def api_models_connect`
 Tested by: `tests/test_models_page.py`
 
+## 47. A production can be put back
+
+- A backup counts as made only when all of it has been sent. It never holds
+  keys, and making one never needs memory the size of the production.
+- Opening a backup adds a production. Replacing one keeps what was there, so
+  it can be put back with every file as it was, until the user deletes the
+  kept copy or replaces it again. Putting it back says first that later
+  changes go. Neither starts while takes are being made.
+- A copy or a backup that does not fit is refused before a byte is written,
+  and one that stops part way leaves nothing behind.
+- Clearing storage deletes only rejected takes that nothing uses, and the
+  notes given with them still go into later prompts.
+- Two productions never have the same name. One that cannot be read never
+  hides the others.
+- Looking at the productions never changes which one is open.
+- A production with no picture shows its name. Never the screenplay's own
+  title page, which can hold a home address.
+
+Enforced by: `app/backup.py::def sent`, `app/backup.py::def put_back`, `app/backup.py::def _require_space`, `app/backup.py::def sweep`, `app/storage.py::def rejected`, `app/productions.py::def taken`, `app/productions.py::def shelf`, `app/static/productions.js::function prPicture`
+Tested by: `tests/test_productions_page.py`
+
 ## The dev key-guard
 
 A development server started with `SCREENBOARD_NO_KEYS=1` hides every

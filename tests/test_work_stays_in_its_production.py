@@ -18,7 +18,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from app import anchor_plates, generate, insights, main, paths, store, world_build
+from app import anchor_plates, generate, insights, main, paths, productions, store, world_build
 
 
 class TwoProductions(unittest.TestCase):
@@ -50,7 +50,7 @@ class TwoProductions(unittest.TestCase):
 
     def during_the_sweep(self, act):
         """Run `act` on another thread while the shelf is reading Beta."""
-        real, seen, out = main._production_row, [], []
+        real, seen, out = productions.row, [], []
 
         def row(p):
             if p["slug"] == "beta":
@@ -59,7 +59,7 @@ class TwoProductions(unittest.TestCase):
                 t.start()
                 t.join(10)
             return real(p)
-        with mock.patch.object(main, "_production_row", row):
+        with mock.patch.object(productions, "row", row):
             r = self.client.get("/api/projects/summary")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(seen, ["beta"], "the sweep itself must read Beta")
@@ -85,10 +85,10 @@ class TwoProductions(unittest.TestCase):
                 store.save_app_state({"screenplay": {
                     "file": "script.txt", "text_file": "_extracted.txt"}})
                 self.assertEqual(insights.screenplay_text(), text)
-        rows = {p["slug"]: p["counts"] for p in
+        rows = {p["slug"]: p["at"] for p in
                 self.client.get("/api/projects/summary").json()["projects"]}
-        self.assertTrue(rows["alpha"].startswith("1 SCENE "), rows)
-        self.assertTrue(rows["beta"].startswith("2 SCENES "), rows)
+        self.assertTrue(rows["alpha"].startswith("1 scene,"), rows)
+        self.assertTrue(rows["beta"].startswith("2 scenes,"), rows)
 
     # ------------------------------------------------------- a real switch
     def test_a_switch_mid_request_does_not_move_its_work(self):

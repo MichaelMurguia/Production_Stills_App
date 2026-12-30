@@ -413,7 +413,7 @@ class TheWalkthroughStartsOnSettings(unittest.TestCase):
 
     def test_the_first_step_is_the_credential_and_it_is_held(self):
         first = self.doc()["steps"][0]
-        self.assertEqual(first["goto"], "/settings")
+        self.assertEqual(first["goto"], "/settings/models")
         self.assertEqual(first["advance"], {"state": "capability.any_credential"})
         self.assertIn("CONNECT A MODEL", first["wait"])
 

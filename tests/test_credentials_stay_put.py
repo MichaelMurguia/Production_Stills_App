@@ -191,9 +191,12 @@ class TheGuaranteesThatHeld(unittest.TestCase):
                              "the raw key must never be a response field")
 
     def test_a_backup_excludes_the_legacy_key_file(self):
-        bk = (ROOT / "app/backup.py").read_text(encoding="utf-8")
-        self.assertIn('rel == "data/settings.json"', bk)
-        self.assertIn("continue", bk)
+        from app import backup
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "data").mkdir()
+            for n in ("settings.json", "subjects.json"):
+                (Path(d) / "data" / n).write_text("{}", encoding="utf-8")
+            self.assertEqual([p.name for p in backup._files(Path(d))], ["subjects.json"])
 
     def test_the_release_artifact_is_built_from_head_not_the_worktree(self):
         """`git archive HEAD -- <six paths>` cannot reach an untracked file,

@@ -225,10 +225,6 @@ class TokenContractTests(unittest.TestCase):
 
     # -- first-run Settings (mock 18a + MOCK_PARITY D1-D8) -----------------
 
-    def test_firstrun_containment(self):
-        self.assert_decls("#settings-firstrun", [
-            "background: var(--bg)", "border: 1px solid var(--line)",
-            "padding: 30px"])
 
     # -- panel card (PANEL_CARD_PLAN) --------------------------------------
 
@@ -381,13 +377,6 @@ class TokenContractTests(unittest.TestCase):
 
     # -- backup / import in-flight strip (user-directed, 2026-08-06) -------
 
-    def test_card_busy_strip_is_absent_when_idle(self):
-        """The productions card hosts the canon .busy vocabulary while a
-        backup packs or an import replaces. An empty host must not open a
-        hole in the card's 12px column gap, and the strip supplies its own
-        spacing — so the host collapses and .busy loses its top margin."""
-        self.assert_decls(".prod-card [data-busy]:empty", ["display: none"])
-        self.assert_decls(".prod-card .busy", ["margin-top: 0"])
 
     def test_the_busy_strip_it_reuses_is_unchanged(self):
         """Reuse, not reinvention: no second progress vocabulary may
@@ -462,14 +451,8 @@ class TokenContractTests(unittest.TestCase):
 
     def test_no_second_bar_exists(self):
         """Canon pass R6: the coverage meter is the only meter — the
-        storage bar is deleted and the Courier line carries the state."""
+        old storage bar is deleted. Storage was redrawn in productions.css."""
         self.assertNotIn(".stor-bar", CSS)
-        self.assert_decls(".stor-line.bad",
-                          ["color: var(--ink-faint)",
-                           "border-left: 2px solid var(--bad)"])
-        self.assert_decls(".stor-line.hold",
-                          ["color: var(--ink-faint)",
-                           "border-left: 2px solid var(--hold)"])
 
     # -- tutorials (UNCANONIZED 2026-08-17) --------------------------------
 

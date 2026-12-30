@@ -333,7 +333,7 @@ class TheScreenplayIsReadBeforeItIsReplaced(Home):
 class AFailedImportKeepsTheEarlierSafetyCopy(Home):
     def test_it(self):
         self.put(sheet())
-        payload = backup.make_backup("", record=False)[0]
+        payload = backup.make_backup("")[0].read_bytes()
         first = backup.import_into("", payload)["safety_zip"]
         with mock.patch.object(backup, "_extract_members", side_effect=OSError("x")):
             with self.assertRaises(OSError):

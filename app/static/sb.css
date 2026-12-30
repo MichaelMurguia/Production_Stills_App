@@ -131,21 +131,6 @@ header.sb {
 .sb .brand-title:hover {
   color:var(--ink);
 }
-.sb .brand-sub {
-  font-family:var(--mono);
-  color:var(--ink-dim);
-  font-size:15px;
-  letter-spacing:.05em;
-}
-.sb .brand-sub::before {
-  content:"";
-  display:inline-block;
-  width:1px;
-  height:13px;
-  background:var(--line);
-  margin-right:16px;
-  vertical-align:-2px;
-}
 .sb .head-right {
   display:flex;
   align-items:center;
@@ -156,6 +141,12 @@ header.sb {
   gap:16px;
 }
 .sb .edot {
+  margin:0;
+  padding:4px 0;
+  min-height:0;
+  background:none;
+  border:0;
+  cursor:pointer;
   display:inline-flex;
   align-items:center;
   gap:6px;
@@ -913,38 +904,8 @@ main.sb {
     transition:none !important;
   }
 }
-.sb .brand-rename {
-  background:none;
-  border:none;
-  padding:2px 4px;
-  cursor:pointer;
-  color:var(--ink-faint);
-  vertical-align:middle;
-  margin-left:6px;
-  opacity:0;
-  transition:opacity .15s;
-}
-.sb .brand:hover .brand-rename,
-.sb .brand-rename:focus-visible {
-  opacity:1;
-}
-.sb .brand-rename:hover {
-  color:var(--ink);
-}
 .sb .brand {
   position:relative;
-}
-.sb .brand-switch {
-  cursor:pointer;
-  border:1px solid transparent;
-  padding:1px 7px;
-}
-.sb .brand-switch::after {
-  content:" ▾";
-  color:var(--ink-faint);
-}
-.sb .brand-switch:hover {
-  border-color:var(--line);
 }
 
 .sb .act-bar {
@@ -2406,9 +2367,6 @@ nav#nav.sb {
     grid-template-columns:minmax(0,1fr);
   }
 
-  .sb .brand-rename {
-    display:none;
-  }
 
   .sb .act-bar,
   .sb .act-zone,

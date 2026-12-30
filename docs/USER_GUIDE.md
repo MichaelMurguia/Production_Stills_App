@@ -61,7 +61,7 @@ Core vocabulary:
 
 ## 3. Reading the screen
 
-**Header** — project name, two **lights**, one for the text model and
+**Header** — the production's name, which opens your other productions; two **lights**, one for the text model and
 one for the image model (green: it can run; amber: the connection dropped;
 red: its key was refused or the model is gone; hollow: none, or keys are off),
 and the tools: **Reference** and **Settings**.
@@ -505,6 +505,26 @@ Two pictures of each part of the look are sent. **Send this one** chooses which.
 
 ## 11. Settings
 
+**Productions**
+
+- The one you have open is at the top, with what it needs next and a button
+  that goes there. The others are below: press a picture to open one. You can
+  also switch from the name at the top of every screen.
+- **New production** asks for a name and opens it. The one you had open stays
+  as it is.
+- **Back up** downloads a .zip of everything in a production except your keys.
+  It counts as backed up once the whole file has arrived.
+- **Open a backup** adds it as a new production, or replaces one you have.
+  When you replace one, what was there is kept, and **Put it back** brings it
+  back as it was. Anything you changed in it since then goes, so it asks first.
+- **More** has Rename, Choose a cover, Make a copy and Delete. You can't
+  delete the one you have open. Deleting asks you to type the name.
+- **Storage** shows what takes up room, across all your productions. You can
+  delete every rejected take at once. A take that something else was made from
+  stays, and your notes are kept.
+
+**The other tabs**
+
 - **Models** shows the two in use: a **text model** reads the screenplay and
   writes breakdowns and descriptions, an **image model** makes every new take.
   **Change** picks another. The app never changes either one by itself. If a
@@ -522,7 +542,6 @@ Two pictures of each part of the look are sent. **Send this one** chooses which.
 - To use another model for some takes, choose it in **Take settings** on
   Panels. Changing the image model here applies to new takes again.
 - **Tutorials** *(owner installs only)* — the tutorial CMS. See §11a.
-- **Storage** says how much room is left.
 
 ## 11a. Walkthroughs (2026-08-17)
 

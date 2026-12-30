@@ -9,14 +9,14 @@ import urllib.parse
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
-                               RedirectResponse, Response)
+                               RedirectResponse, Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
                connectors, generate, insights, language_previews, locations, look_tests, model_choice, paths,
-               reference_page, sheet,
-               secrets_at_rest, store, the_read, tutorials, wizard,
+               productions, reference_page, sheet,
+               secrets_at_rest, storage, store, the_read, tutorials, wizard,
                worlds)
 from . import validation
 from .validation import check_spec, full_validate, lock_reasons
@@ -248,92 +248,132 @@ def api_list_projects() -> dict:
 
 @app.get("/api/storage")
 def api_storage() -> dict:
-    """What this studio's volume is holding, and how much room is left.
-    A cloud studio is one service with one volume; nothing measured it, so
-    a full one first showed up as a 502 from a paid render (2026-08-07)."""
-    from . import storage
+    """What the disk is holding, and how much room is left. Nothing measured
+    it once, so a full one first showed up as a 502 from a paid render."""
     return storage.usage()
 
 
-@app.get("/api/projects/safety-zip")
-def api_safety_zip(slug: str = "") -> Response:
-    """The newest pre-import safety copy, as a download. It was insurance
-    with no way to collect it — written to the volume and unreachable."""
-    if slug:
-        paths.safe_id(slug)
-    try:
-        base = backup._project_base(slug)
-    except KeyError as e:
-        raise _err(e)
-    zips = sorted(base.glob("pre-import-*.zip"), key=lambda z: z.stat().st_mtime)
-    if not zips:
-        raise HTTPException(404, "no safety copy — one is written before each import")
-    newest = zips[-1]
-    return Response(newest.read_bytes(), media_type="application/zip",
-                    headers={"Content-Disposition":
-                             f'attachment; filename="{newest.name}"'})
+@app.post("/api/storage/clear")
+def api_storage_clear(body: dict) -> dict:
+    """Delete the rejected takes nothing uses, or the copies kept from before
+    a replace, in every production."""
+    what = body.get("what")
+    if what not in ("rejected", "kept"):
+        raise HTTPException(422, "clear rejected or kept")
+    return storage.clear(what)
+
+
+def _said(e: backup.BackupError) -> HTTPException:
+    return HTTPException({backup.NoRoom: 507, backup.Busy: 409}.get(type(e), 422), str(e))
 
 
 @app.get("/api/projects/backup")
-def api_backup_project(slug: str = "") -> Response:
-    """One zip of one project — screenplay, bible, references, sheets,
-    boards, approvals. API keys are never included."""
+def api_backup_project(request: Request, slug: str = "", run: str = "") -> Response:
+    """One zip of one production: screenplay, bible, references, breakdowns,
+    boards, approvals. API keys are never included. Built on disk and sent
+    from there with its size, which the store checks before it lets a studio
+    be deleted. It counts as a backup only once all of it has gone out."""
     try:
-        if slug:
-            paths.safe_id(slug)  # traversal guard before any path math
-        payload, filename = backup.make_backup(slug)
+        productions.exists(slug)
+        at, filename = backup.make_backup(slug, run)
     except KeyError as e:
         raise _err(e)
-    return Response(payload, media_type="application/zip",
-                    headers={"Content-Disposition":
-                             f'attachment; filename="{filename}"'})
+    except backup.BackupError as e:
+        raise _said(e)
+    size = at.stat().st_size
+
+    async def body():
+        out = 0
+        f = at.open("rb")
+        try:
+            while chunk := await run_in_threadpool(f.read, 1 << 20):
+                if await request.is_disconnected():
+                    break
+                yield chunk
+                out += len(chunk)
+        finally:
+            f.close()
+            backup.sent(slug, at, out == size, run)
+    return StreamingResponse(body(), media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Length": str(size), "Cache-Control": "no-store"})
+
+
+@app.get("/api/projects/backup/status")
+def api_backup_status(run: str) -> dict:
+    return backup.run_status(run)
 
 
 @app.post("/api/projects/import/inspect")
-async def api_inspect_import(file: UploadFile = File(...)) -> dict:
-    """What a zip holds — read-only, writes nothing. An overwrite has to be
-    describable BEFORE it is confirmed, not reported after."""
-    payload = await file.read()
+def api_inspect_import(file: UploadFile = File(...)) -> dict:
+    """What a backup holds. Changes nothing. The file is kept until the
+    window closes, so what happens next does not send it again."""
+    token = ""
     try:
-        return await run_in_threadpool(backup.inspect_backup, payload)
+        token = backup.hold(file.file)
+        return {**backup.inspect_backup(backup.held(token)), "token": token}
     except backup.BackupError as e:
-        raise HTTPException(422, str(e))
+        backup.release(token)
+        raise _said(e)
+
+
+@app.post("/api/projects/import/forget")
+def api_forget_import(body: dict) -> dict:
+    backup.release(str(body.get("token", "")))
+    return {"ok": True}
+
+
+def _from_upload(act, file: UploadFile | None, token: str) -> dict:
+    """Do `act` with a backup sent now, or with one `inspect` is holding. One
+    held is kept when it fails, to try again."""
+    mine = ""
+    try:
+        if file is not None:
+            token = mine = backup.hold(file.file)
+        done = act(backup.held(token))
+    except KeyError as e:
+        raise _err(e)
+    except backup.BackupError as e:
+        raise _said(e)
+    finally:
+        backup.release(mine)
+    backup.release(token)
+    return done
 
 
 @app.post("/api/projects/import")
-async def api_import_project(file: UploadFile = File(...), slug: str = Form(""),
-                             confirm_name: str = Form("")) -> dict:
-    """Set an EXISTING production to the version in a backup zip. Destructive
-    and confirmed by typed name, the same grammar as delete — this replaces
-    the production's screenplay, library, sheets, boards and approvals."""
-    if slug:
-        paths.safe_id(slug)
-    base = paths._project_base(slug)
-    if not base.exists() or (slug and not (paths.PROJECTS_DIR / slug).is_dir()):
-        raise HTTPException(404, f"unknown production: {slug}")
-    name = paths._project_name(base, slug or "Untitled Production")
-    if confirm_name.strip() != name:
-        raise HTTPException(400, f'type the production name exactly — "{name}"')
-    payload = await file.read()
+def api_import_project(file: UploadFile | None = File(None), slug: str = Form(""),
+                       token: str = Form("")) -> dict:
+    """Set an EXISTING production to the version in a backup. No name to
+    type: what was there is kept, and put-back returns it."""
     try:
-        result = await run_in_threadpool(backup.import_into, slug, payload)
-    except backup.BackupError as e:
-        raise HTTPException(422, str(e))
+        productions.exists(slug)
+    except KeyError as e:
+        raise _err(e)
+    result = _from_upload(lambda at: backup.import_into(slug, at), file, token)
     return {**result, "active": paths.ACTIVE_PROJECT,
             "was_active": slug == paths.ACTIVE_PROJECT}
 
 
-@app.post("/api/projects/restore")
-async def api_restore_project(file: UploadFile = File(...)) -> dict:
-    """Restore a backup zip as a NEW project — existing projects are never
-    touched; switch to it from the list when ready."""
-    payload = await file.read()
+@app.post("/api/projects/put-back")
+def api_put_back(body: dict) -> dict:
+    """The production as it was before a backup replaced it."""
+    slug = str(body.get("slug", ""))
     try:
-        restored = await run_in_threadpool(backup.restore_backup, payload)
+        productions.exists(slug)
+        done = backup.put_back(slug)
+    except KeyError as e:
+        raise _err(e)
     except backup.BackupError as e:
-        raise HTTPException(422, str(e))
-    return {**restored, "active": paths.ACTIVE_PROJECT,
-            "projects": paths.list_projects()}
+        raise _said(e)
+    return {**done, "was_active": slug == paths.ACTIVE_PROJECT}
+
+
+@app.post("/api/projects/restore")
+def api_restore_project(file: UploadFile | None = File(None),
+                        token: str = Form("")) -> dict:
+    """Add a backup as a NEW production. Nothing that exists is touched."""
+    return _from_upload(backup.restore_backup, file, token)
 
 
 def _switch_project(slug: str) -> None:
@@ -349,45 +389,65 @@ def api_create_project(body: dict) -> dict:
     name = str(body.get("name", "")).strip()
     if not name:
         raise HTTPException(422, "give the production a name")
-    slug = "".join(c if c.isalnum() or c in "._-" else "-" for c in name).strip("-_.").lower()
-    if not slug:
-        raise HTTPException(422, "the name needs at least one letter or digit")
-    if (paths.PROJECTS_DIR / slug).exists():
-        raise HTTPException(409, f"a production already exists at: {slug}")
-    d = paths.PROJECTS_DIR / slug
-    d.mkdir(parents=True)
-    store._atomic_write_json(d / "project.json",
-                             {"name": name, "created_at": store.utcnow()})
-    _switch_project(slug)
+    try:
+        _switch_project(productions.create(name))
+    except FileExistsError as e:
+        raise _err(e)
     return {"active": paths.ACTIVE_PROJECT, "projects": paths.list_projects()}
 
 
 @app.post("/api/projects/rename")
 def api_rename_project(body: dict) -> dict:
-    """Rename a production — the ACTIVE one unless a slug is sent (the
-    library's cards rename in place). The name lives in project.json and
-    shows in the header, the shelf, and the switcher."""
+    """Rename a production: the open one unless a slug is sent."""
     name = str(body.get("name", "")).strip()
     if not name:
         raise HTTPException(422, "give the production a name")
     slug = str(body.get("slug", paths.ACTIVE_PROJECT))
-    if slug:
-        paths.safe_id(slug)
-        if not (paths.PROJECTS_DIR / slug).is_dir():
-            raise HTTPException(404, f"unknown production: {slug}")
-    base = paths._project_base(slug)
-    meta_path = base / "project.json"
-    meta = {}
-    if meta_path.exists():
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except Exception:
-            meta = {}
-    meta["name"] = name
-    base.mkdir(parents=True, exist_ok=True)
-    store._atomic_write_json(meta_path, meta)
+    try:
+        productions.exists(slug)
+        productions.rename(slug, name)
+    except (KeyError, FileExistsError) as e:
+        raise _err(e)
     return {"name": name, "active": paths.ACTIVE_PROJECT,
             "projects": paths.list_projects()}
+
+
+@app.get("/api/projects/covers")
+def api_covers(slug: str = "") -> dict:
+    """The approved pictures a cover can be chosen from."""
+    try:
+        productions.exists(slug)
+    except KeyError as e:
+        raise _err(e)
+    with paths.pinned(slug):
+        return {"pictures": productions.pictures()}
+
+
+@app.post("/api/projects/cover")
+def api_set_cover(body: dict) -> dict:
+    slug = str(body.get("slug", ""))
+    try:
+        productions.exists(slug)
+        productions.set_cover(slug, str(body.get("spec_id") or ""),
+                              str(body.get("cand_id") or ""))
+    except KeyError as e:
+        raise _err(e)
+    return {"ok": True}
+
+
+@app.get("/api/projects/picture")
+def api_production_picture(slug: str, spec_id: str, cand_id: str,
+                           size: str = "thumb") -> FileResponse:
+    """A take of any production, at a display size. Never opens it."""
+    try:
+        productions.exists(slug)
+        with paths.pinned(slug):
+            p = generate.candidate_variant_path(spec_id, cand_id, size)
+    except KeyError as e:
+        raise _err(e)
+    if p is None:
+        raise HTTPException(404, "That picture isn’t there any more.")
+    return FileResponse(p, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/api/projects/activate")
@@ -404,185 +464,47 @@ def api_activate_project(body: dict) -> dict:
     return {"active": paths.ACTIVE_PROJECT, "projects": paths.list_projects()}
 
 
-# The card reach band's stage order (PRODUCTIONS_PLAN A7). Keys are the
-# app's view ids; labels are the band's Courier text.
-_REACH_STAGES = (("screenplay", "01 SCRIPT"), ("wizard", "02 DESIGN"),
-                 ("specs", "03 BREAKDOWN"), ("boards", "04 PANELS"),
-                 ("assembly", "05 BOARDS"))
-_BLOCK_STAGE = {"dashboard": "screenplay", "references": "wizard",
-                "wizard": "wizard", "specs": "specs", "boards": "boards"}
-
-
-def _production_row(p: dict) -> dict:
-    """One production's card/switcher row, computed against the currently
-    pointed paths. PRODUCTIONS_PLAN A6/A7: reach per stage, counts, the
-    per-production next verb, care state."""
-    blockers = insights.blocking()
-    real = blockers
-    ss = insights.stage_summary(blockers)
-    pd, bd = ss["production_design"], ss["breakdowns"]
-    pn, bo = ss["panels"], ss["boards"]
-
-    ever = {"screenplay": bool(ss["screenplay"]), "wizard": bool(pd["bible_saved"]),
-            "specs": bd["locked"] > 0, "boards": pn["approved"] > 0,
-            "assembly": bo["exported"] > 0}
-    blocked = {"screenplay" if b.get("kind") == "CITE"
-               else _BLOCK_STAGE.get(b.get("action", ""), "specs") for b in real}
-    reach = [{"label": label,
-              "state": "bad" if key in blocked else "ok" if ever[key] else "never"}
-             for key, label in _REACH_STAGES]
-
-    scenes = 0
-    if ss["screenplay"]:
-        try:
-            scenes = sum(g.get("scenes", 0)
-                         for g in insights.locations().get("locations", []))
-        except Exception:
-            pass
-    # One board is not "1 BOARDS" (user 2026-08-07). Every count on this
-    # line can legitimately be 1 — a production with one board, one panel,
-    # one reference — so each carries its own plural.
-    def _n(count: int, one: str, many: str = "") -> str:
-        return f"{count} {one if count == 1 else (many or one + 'S')}"
-
-    counts = (" · ".join([_n(scenes, "SCENE"), _n(pn["approved"], "PANEL"),
-                          _n(bo["total"], "BOARD"),
-                          _n(len(store.list_references()), "REF")])
-              if ss["screenplay"] else "NO SCREENPLAY YET")
-
-    # A6 — every card states its own next verb; ALL STAGES CLEAR has none.
-    if not ss["screenplay"]:
-        nxt = {"kicker": "DO THIS NEXT", "text": "Upload a screenplay to start the read"}
-    elif not pd["bible_saved"]:
-        nxt = {"kicker": "DO THIS NEXT",
-               "text": "Answer the read's open questions and draft the bible"}
-    elif not pd["can_break_down"]:
-        nxt = {"kicker": "DO THIS NEXT", "text": "Approve the look and worlds"}
-    elif real:
-        nxt = {"kicker": "DO THIS NEXT", "text": real[0]["text"]}
-    elif bd["locked"] + bd["drafts"] == 0:
-        nxt = {"kicker": "DO THIS NEXT", "text": "Pick a location and create its breakdown"}
-    else:
-        # C1 (ratified 2026-08-01): never say "Wrapped" — the app does not
-        # know principal photography finished. State only what it knows.
-        last = ""
-        try:
-            lines = activity._log_path().read_text(encoding="utf-8").splitlines()
-            if lines:
-                import datetime as _dt
-                d = _dt.date.fromisoformat(
-                    str(json.loads(lines[-1]).get("ts", ""))[:10])
-                last = f"{d.day} {d.strftime('%b').upper()}"
-        except Exception:
-            pass
-        nxt = {"kicker": "ALL STAGES CLEAR", "clear": True,
-               "text": f"NOTHING WAITING · LAST ACTIVITY {last}" if last
-                       else "NOTHING WAITING"}
-
-    # The switcher's one-line state preview (M4): where the production
-    # stands, so switching is an informed move.
-    holds = sum(1 for b in real if b.get("kind") == "HOLD")
-    if nxt["kicker"] == "ALL STAGES CLEAR" and bo["exported"]:
-        preview = f"CLEAR · {_n(bo['total'], 'BOARD')}"
-    else:
-        keys = [k for k, _ in _REACH_STAGES]
-        stage_no = next((i + 1 for i, r in enumerate(reach) if r["state"] == "bad"),
-                        next((i + 1 for i, r in enumerate(reach) if r["state"] == "never"),
-                             len(keys)))
-        detail = ("NO SCREENPLAY" if not ss["screenplay"]
-                  else f"{holds} HOLD{'S' if holds != 1 else ''}" if holds
-                  else f"{len(real)} BLOCKED" if real
-                  else f"{bd['drafts']} DRAFT{'S' if bd['drafts'] != 1 else ''}" if bd["drafts"]
-                  else f"{bd['locked']} LOCKED" if bd["locked"] else "")
-        preview = f"STAGE {stage_no:02d}" + (f" · {detail}" if detail else "")
-
-    days = backup.days_since_backup(p["slug"])
-    return {**p, "reach": reach, "counts": counts, "next": nxt,
-            "preview": preview,
-            "backup_chip": f"BACKUP {days}D" if days is not None and days >= 30 else "",
-            "last_backup_at": backup.last_backup_at(p["slug"]),
-            "days_since_backup": days}
-
-
 @app.get("/api/projects/summary")
 def api_projects_summary() -> dict:
-    """One row per production for the library cards and the switcher.
-    Each row is read under its own pin, so nothing else in the app sees
-    the sweep. It used to point the shared paths at each production in
-    turn, and a render or world build running at that moment followed it
-    into the wrong one (2026-12-27)."""
-    rows = []
-    for p in paths.list_projects():
-        with paths.pinned(p["slug"]):
-            try:
-                rows.append(_production_row(p))
-            except Exception as e:  # one broken production never hides the shelf
-                rows.append({**p, "reach": [], "counts": "", "error": str(e)[:200],
-                             "next": {"kicker": "DO THIS NEXT",
-                                      "text": f"This production failed to read: {str(e)[:120]}"}})
-    return {"active": paths.ACTIVE_PROJECT, "projects": rows}
+    """One row for each production, for Settings, Productions and the menu
+    under the name."""
+    return {"active": paths.ACTIVE_PROJECT, "projects": productions.shelf()}
 
 
 @app.post("/api/projects/duplicate")
 def api_duplicate_project(body: dict) -> dict:
-    """Copy a production — everything a backup would carry, never keys.
-    The copy is its own production with a fresh created_at and no backup
-    history; the source is untouched."""
-    import shutil
+    """Copy a production. The copy has no backup history; the source is
+    untouched."""
     slug = str(body.get("slug", ""))
-    if slug:
-        paths.safe_id(slug)
-    src = paths._project_base(slug)
-    if not src.exists() or (slug and not (paths.PROJECTS_DIR / slug).is_dir()):
-        raise HTTPException(404, f"unknown production: {slug}")
-    name = f"{paths._project_name(src, slug or 'Untitled Production')} copy"
-    slug_base = "".join(c if c.isalnum() or c in "._-" else "-"
-                        for c in name.lower()).strip("-_.") or "copy"
-    new_slug, n = slug_base, 2
-    while (paths.PROJECTS_DIR / new_slug).exists():
-        new_slug = f"{slug_base}-{n}"
-        n += 1
-    dest = paths.PROJECTS_DIR / new_slug
-    dest.mkdir(parents=True)
-    for top in backup.BACKUP_DIRS:
-        d = src / top
-        if d.exists():
-            shutil.copytree(d, dest / top,
-                            ignore=shutil.ignore_patterns("settings.json"))
-    meta = {"name": name, "created_at": store.utcnow(),
-            "duplicated_from": slug or "(root)"}
-    store._atomic_write_json(dest / "project.json", meta)
-    return {"slug": new_slug, "name": name, "active": paths.ACTIVE_PROJECT,
-            "projects": paths.list_projects()}
+    try:
+        productions.exists(slug)
+        done = backup.duplicate(slug)
+    except KeyError as e:
+        raise _err(e)
+    except backup.BackupError as e:
+        raise _said(e)
+    return {**done, "active": paths.ACTIVE_PROJECT, "projects": paths.list_projects()}
 
 
 @app.post("/api/projects/delete")
 def api_delete_project(body: dict) -> dict:
-    """Delete a production — its screenplay, library and every board. The
-    open production can never be deleted (gate stated in the UI), and the
-    caller must send the production's exact name as confirmation."""
-    import shutil
+    """Delete a production: its screenplay, references and every board. The
+    open one can never be deleted, and its name has to be sent too."""
     slug = str(body.get("slug", ""))
-    confirm = str(body.get("confirm_name", "")).strip()
-    if slug:
-        paths.safe_id(slug)
-    base = paths._project_base(slug)
-    if not base.exists() or (slug and not (paths.PROJECTS_DIR / slug).is_dir()):
-        raise HTTPException(404, f"unknown production: {slug}")
+    try:
+        productions.exists(slug)
+    except KeyError as e:
+        raise _err(e)
     if slug == paths.ACTIVE_PROJECT:
-        raise HTTPException(409, "the open production cannot be deleted — "
-                                 "open another production first")
-    name = paths._project_name(base, slug or "Untitled Production")
-    if confirm != name:
-        raise HTTPException(422, f'type the production name exactly to '
-                                 f'confirm deletion: "{name}"')
-    if slug:
-        shutil.rmtree(base)
-    else:  # the legacy root layout: remove its content dirs, never HOME
-        for top in backup.BACKUP_DIRS:
-            if (paths.HOME / top).exists():
-                shutil.rmtree(paths.HOME / top)
-        (paths.HOME / "project.json").unlink(missing_ok=True)
+        raise HTTPException(409, "Open another production first. The open one "
+                                 "can’t be deleted.")
+    name = paths._project_name(paths._project_base(slug), slug or "Untitled Production")
+    if str(body.get("confirm_name", "")).strip().casefold() != name.strip().casefold():
+        raise HTTPException(422, f"Type {name} to delete it.")
+    try:
+        backup.delete(slug)
+    except backup.BackupError as e:
+        raise _said(e)
     return {"active": paths.ACTIVE_PROJECT, "projects": paths.list_projects()}
 
 
@@ -662,6 +584,16 @@ async def activity_middleware(request: Request, call_next):
                   "body": enrich(body_summary), "status": response.status_code,
                   **({"error": detail} if detail else {}), "ms": ms})
     return response
+
+
+@app.on_event("startup")
+def _finish_what_was_stopped() -> None:
+    """First of all: a replace the app died in the middle of is undone before
+    anything reads that production."""
+    try:
+        backup.sweep()
+    except OSError as e:
+        print(f"[backup] sweep skipped: {e}")
 
 
 @app.on_event("startup")
@@ -770,7 +702,9 @@ def _warm_display_variants() -> None:
 def _err(exc: Exception) -> HTTPException:
     codes = {KeyError: 404, FileExistsError: 409, PermissionError: 423, ValueError: 422,
              store.NoScenes: 422, store.StaleSheet: 409}
-    return HTTPException(status_code=codes.get(type(exc), 500), detail=str(exc))
+    # str() of a KeyError is its text in quotes.
+    said = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+    return HTTPException(status_code=codes.get(type(exc), 500), detail=str(said))
 
 
 # ------------------------------------------------------------------ dashboard

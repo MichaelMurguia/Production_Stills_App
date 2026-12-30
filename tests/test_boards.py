@@ -153,7 +153,7 @@ class WhatIsOnIt(Home):
         self.assertFalse(any(p["kept"] for p in self.board()["panels"].values()))
 
     def test_the_header_counts_boards_ready_to_export(self):
-        self.assertEqual(assemble.counts(), {"total": 1, "ready": 1, "exported": 0})
+        self.assertEqual(assemble.counts(), {"total": 1, "ready": 1, "exported": 0, "waiting": 1})
         self.spec(["P01", "P02", "P03"])
         self.assertEqual(assemble.counts()["ready"], 0)
         self.assertIn("`${bo.ready} of ${bo.total} ready`", APP)

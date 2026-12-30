@@ -36,7 +36,8 @@ PANELS = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
 CLIENT = "\n".join([HTML, APPJS, PANELS, (ROOT / "app/static/boards.js").read_text(encoding="utf-8"), (ROOT / "app/static/production_design.js").read_text(encoding="utf-8"),
                     (ROOT / "app/static/screenplay.js").read_text(encoding="utf-8"),
                     (ROOT / "app/static/reference.js").read_text(encoding="utf-8"),
-                    (ROOT / "app/static/models.js").read_text(encoding="utf-8")])
+                    (ROOT / "app/static/models.js").read_text(encoding="utf-8"),
+                    (ROOT / "app/static/productions.js").read_text(encoding="utf-8")])
 
 
 

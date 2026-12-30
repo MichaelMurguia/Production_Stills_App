@@ -9,6 +9,12 @@ function toast(msg, isError = false) {
   const el = $("#toast");
   el.textContent = msg;
   el.className = "toast" + (isError ? " error" : "");
+  // Out of room, wherever it is said, links to what can be deleted.
+  if (/Settings, Productions, Storage/.test(msg)) {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "text-act", textContent: "Open Storage" });
+    b.onclick = () => { el.classList.add("hidden"); openProductions(["storage", ""]); };
+    el.append(" ", b);
+  }
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("hidden"), 4200);
 }
@@ -379,41 +385,6 @@ const baseOf = id => (barScenes || []).find(s => s.specification_id === id)?.bas
   || String(id).replace(/_R\d+$/, "");
 const revOf = s => Number(s?.revision || 1);
 
-/* Inline rename (PRODUCTIONS_PLAN A5, canonical): a label the user owns is
-   renamed in place — the label becomes an input at the same position and
-   type size, pre-filled and selected; Enter commits, Esc reverts, blur
-   commits. Never a dialog, never a separate edit screen. `save(name)`
-   persists and may return the canonical name. */
-function inlineRename(el, save) {
-  if (el.querySelector("input")) return;
-  const current = el.textContent.trim();
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "inline-rename";
-  input.value = /untitled/i.test(current) ? "" : current;
-  input.placeholder = "name this production…";
-  el.textContent = "";
-  el.append(input);
-  input.focus();
-  input.select();
-  let settled = false;
-  const finish = text => {
-    if (settled) return;
-    settled = true;
-    el.textContent = text;
-  };
-  const commit = async () => {
-    const name = input.value.trim();
-    if (!name || name === current) return finish(current);
-    try { finish((await save(name)) || name); }
-    catch (err) { toast(err.message, true); finish(current); }
-  };
-  input.onkeydown = e => {
-    if (e.key === "Escape") finish(current);
-    else if (e.key === "Enter") { e.preventDefault(); commit(); }
-  };
-  input.onblur = commit;
-}
 async function copyText(text, what = "Prompt") {
   try {
     await navigator.clipboard.writeText(text);
@@ -640,7 +611,7 @@ function initLightbox() {
 const views = { screenplay: renderScreenplay, wizard: renderWizard,
                 references: renderReferences, specs: renderSpecs, boards: renderBoards,
                 assembly: renderAssembly,
-                projects: () => renderSettings("productions"),
+                projects: () => { uiSet("settingsTab", "productions"); return showView("settings", { push: false }); },
                 settings: renderSettings };
 const STAGE_ORDER = ["screenplay", "wizard", "specs", "boards", "assembly"];
 let activeView = "screenplay";
@@ -929,7 +900,9 @@ function applyRoute(pathname) {
   if (view === "settings") {
     if (sel) uiSet("settingsTab", settingsTab(sel));
     mdRouteFrom(sub, location.search);
+    if (settingsTab(uiGet("settingsTab", "") || "productions") === "productions") prRouteFrom(location.search);
   }
+  if (view === "projects") prRouteFrom(location.search);
   if (view === "screenplay") syRouteFrom(location.search);
   if (view === "references") rfRouteFrom(location.search);
   return view;
@@ -962,7 +935,7 @@ function currentPath() {
    that was there already. */
 function pageSearch({ modal = "" } = {}) {
   const s = new URLSearchParams(location.search);
-  [...SY_KEYS, ...RF_KEYS, ...MD_KEYS].forEach(k => s.delete(k));
+  [...SY_KEYS, ...RF_KEYS, ...MD_KEYS, ...PR_KEYS].forEach(k => s.delete(k));
   const mine = activeView === "screenplay" ? syQuery() : activeView === "references" ? rfQuery()
     : activeView === "settings" ? mdQuery() : [];
   mine.forEach(([k, v]) => { if (v) s.set(k, v); });
@@ -1158,7 +1131,7 @@ async function updateBand() {
     [state, settings] = await Promise.all([api("/api/state"), api("/api/settings")]);
   } catch { return; }
 
-  $("#brand-project").textContent = (state.project || "").toUpperCase();
+  $("#brand-project").textContent = pr.first ? "No production" : state.project || "";
 
   adoptNameStopwords(settings);
   _debugTools = !!settings.debug_tools;
@@ -1183,7 +1156,7 @@ async function updateBand() {
     ["image", "IMAGE", "Image generation"],
   ].map(([k, lab, full]) => {
     const st = roles[k] || "none";
-    return `<span class="edot ${st}" title="${esc(full)} — ${ROLE_TITLES[st]}. Set up in Settings."><i></i>${lab}</span>`;
+    return `<button type="button" class="edot ${st}" data-role="${k === "image" ? "image" : "text"}" title="${esc(full)} — ${ROLE_TITLES[st]}. Set up in Settings."><i></i>${lab}</button>`;
   }).join("");
 
   const ss = state.stage_summary || {};
@@ -1247,13 +1220,13 @@ async function updateBand() {
     const isCurrent = isHere || (!STAGE_ORDER.includes(activeView) && stage === frontier && !isHere);
     btn.classList.toggle("here", isHere);
     btn.classList.toggle("s-cur", isCurrent);
-    btn.classList.toggle("s-bad", !isCurrent && blocked.has(stage));
+    btn.classList.toggle("s-bad", !isCurrent && blocked.has(stage) && !pr.first);
     btn.classList.toggle("s-ok", !isCurrent && !blocked.has(stage) && complete[stage]);
     // TRIAGE §2 Q3 (2026-08-18): a red cell with no reason is exactly the
     // defect gate-readable-as-state exists to prevent. Two words in the
     // chip slot that already exists — no new colour.
     let why = $(".no-engine-chip", btn);
-    if (noEngine.has(stage)) {
+    if (noEngine.has(stage) && !pr.first) {
       if (!why) {
         why = document.createElement("span");
         why.className = "no-engine-chip mono";
@@ -1295,333 +1268,7 @@ function markHandEdited(a, field, on = true) {
   a.hand_edited = [...s];
 }
 
-/* ---------------------------------------------------- productions library */
-
-// The Screenboard Library (PRODUCTIONS_PLAN A2): a production is the top
-// of the content hierarchy, so it gets its own view — Settings keeps only
-// install-level configuration. Switching reloads so every view re-reads
-// the newly active production. '' is the legacy root layout.
-// Productions is a TAB of Settings now (user 2026-08-16), not a view of
-// its own: both are "this install", and one of them was in the header
-// while the other was a page. This fills the tab; renderSettings calls it.
-async function renderProjectsView() {
-
-  // Care line escalation (PRODUCTIONS_PLAN A4): faint under 14 days,
-  // --hold to 29, --bad at 30+ — and never a blocker anywhere.
-  const careLine = p => {
-    if (!p.last_backup_at) return { text: "NEVER BACKED UP", cls: "" };
-    const d = p.days_since_backup ?? 0;
-    const text = d === 0 ? "BACKED UP TODAY"
-      : `BACKED UP ${d} DAY${d === 1 ? "" : "S"} AGO`;
-    return { text, cls: d >= 30 ? "care-bad" : d >= 14 ? "care-hold" : "" };
-  };
-
-  const mbs = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(n / 1024))} KB`;
-
-  const renderCards = async () => {
-    const pr = await api("/api/projects/summary");
-    $("#prod-count").textContent =
-      `${pr.projects.length} PRODUCTION${pr.projects.length === 1 ? "" : "S"} · 1 OPEN`;
-    $("#prod-cards").innerHTML = pr.projects.map(p => {
-      const care = careLine(p);
-      const stale = (p.days_since_backup ?? -1) >= 30;
-      const clear = p.next?.kicker === "ALL STAGES CLEAR";
-      return `
-      <div class="panel prod-card ${p.active ? "open" : ""}" data-card="${esc(p.slug)}">
-        <div class="prod-card-head">
-          <span class="prod-name" data-name="${esc(p.slug)}">${esc(p.name)}</span>
-          ${p.active ? '<span class="prod-open mono">OPEN</span>' : ""}
-          <span class="prod-slug mono">${p.slug ? esc(p.slug) : "root layout"}</span>
-        </div>
-        <div class="prod-band">${(p.reach || []).map(r =>
-          `<span class="${r.state === "ok" ? "r-ok" : r.state === "bad" ? "r-bad" : ""}">${esc(r.label)}</span>`).join("")}
-        </div>
-        <div class="prod-counts">${esc(p.counts || "")}</div>
-        <div>
-          <div class="prod-next-k ${clear ? "clear" : ""}">${esc(p.next?.kicker || "DO THIS NEXT")}</div>
-          <div class="prod-next ${clear ? "prod-next-clear mono" : ""}">${monoIds(esc(p.next?.text || ""))}</div>
-        </div>
-        <div class="prod-foot">
-          <span class="prod-care mono ${care.cls}">${esc(care.text)}</span>
-          <span class="prod-actions">
-            <button class="ghost ${stale ? "urgent" : ""}" data-backup="${esc(p.slug)}" title="Download this production as one zip — screenplay, bible, references, sheets, boards, approvals. API keys are never included.">${stale ? "Back up now" : "Back up"}</button>
-            <button class="ghost" data-safety="${esc(p.slug)}" title="Download the safety copy taken automatically before this production's last import. There is one only if an import has happened; it is how you undo one.">Pre-import copy</button>
-            ${p.active ? "" : `<button class="ghost" data-slug="${esc(p.slug)}" title="Open this production — the current one keeps everything and stays on the shelf.">Open</button>`}
-            <button class="ghost" data-rename="${esc(p.slug)}" title="Renames in place — Enter commits, Esc reverts.">Rename</button>
-            <button class="ghost" data-more="${esc(p.slug)}" title="Duplicate or delete this production">&hellip;</button>
-          </span>
-        </div>
-        <div data-busy="${esc(p.slug)}"></div>
-      </div>`;
-    }).join("");
-
-    $$("#prod-cards [data-slug]").forEach(b => b.onclick = async () => {
-      try {
-        await api("/api/projects/activate", { method: "POST", json: { slug: b.dataset.slug } });
-        location.reload();
-      } catch (err) { toast(err.message, true); }
-    });
-    // A backup is a server-side zip of a whole production, and on a large
-    // one the wait is real — it used to be a bare location.href with nothing
-    // on screen (user 2026-08-06). Streaming it through fetch lets the wait
-    // state itself in the canon .busy vocabulary and counts the bytes.
-    // The safety copy taken before an import was written to the volume and
-    // was unreachable — the endpoint's own docstring says so, because it
-    // was added to fix exactly that and the UI half was never built
-    // (adversarial review F9). Insurance you cannot collect is not
-    // insurance. Simple download: it is one file that already exists, so
-    // there is nothing to pack and nothing to stream.
-    $$("#prod-cards [data-safety]").forEach(b => b.onclick = async () => {
-      const slug = b.dataset.safety;
-      b.disabled = true;
-      try {
-        const res = await fetch(
-          `/api/projects/safety-zip?slug=${encodeURIComponent(slug)}`);
-        if (res.status === 404) {
-          toast("No safety copy");
-          return;
-        }
-        if (!res.ok) throw new Error((await res.text()) || `failed (${res.status})`);
-        const fname = /filename="([^"]+)"/.exec(
-          res.headers.get("Content-Disposition") || "")?.[1] || "pre-import.zip";
-        const url = URL.createObjectURL(await res.blob());
-        const a = document.createElement("a");
-        a.href = url; a.download = fname;
-        document.body.append(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        toast(`${fname} downloaded`);
-      } catch (err) { toast(err.message, true); }
-      finally { b.disabled = false; }
-    });
-
-    $$("#prod-cards [data-backup]").forEach(b => b.onclick = async () => {
-      const slug = b.dataset.backup;
-      const card = b.closest(".prod-card");
-      const busy = startBusy($("[data-busy]", card), "Packing the production…");
-      $$(".prod-actions button", card).forEach(x => x.disabled = true);
-      try {
-        const res = await fetch(`/api/projects/backup?slug=${encodeURIComponent(slug)}`);
-        if (!res.ok) throw new Error((await res.text()) || `backup failed (${res.status})`);
-        const total = Number(res.headers.get("Content-Length") || 0);
-        const fname = /filename="([^"]+)"/.exec(
-          res.headers.get("Content-Disposition") || "")?.[1] || "screenboard-backup.zip";
-        const chunks = [];
-        let got = 0;
-        const reader = res.body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          got += value.length;
-          busy.label("Downloading the backup…");
-          busy.progress(total ? `${mbs(got)} OF ${mbs(total)}`.toUpperCase()
-                              : `${mbs(got)}`.toUpperCase());
-        }
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob(chunks, { type: "application/zip" }));
-        a.download = fname;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        toast(`${fname} downloaded — ${mbs(got)}.`);
-      } catch (err) {
-        toast(err.message, true);
-      } finally {
-        busy.done();
-        renderCards();  // pick up the fresh last-backup stamp
-      }
-    });
-    $$("#prod-cards [data-rename]").forEach(b => b.onclick = () => {
-      const slug = b.dataset.rename;
-      const nameEl = $(`#prod-cards [data-name="${CSS.escape(slug)}"]`);
-      const isOpen = !!nameEl?.closest(".prod-card.open");
-      if (nameEl) inlineRename(nameEl, async name => {
-        const r = await api("/api/projects/rename", { method: "POST", json: { name, slug } });
-        toast(`Production named "${r.name}".`);
-        if (isOpen) $("#brand-project").textContent = r.name.toUpperCase();
-        return r.name;
-      });
-    });
-    $$("#prod-cards [data-more]").forEach(b => b.onclick = e => {
-      e.stopPropagation();
-      cardMenu(b, pr.projects.find(p => p.slug === b.dataset.more), renderCards);
-    });
-  };
-
-  // The ⋯ menu: duplicate and delete. Delete is typed-name confirmed —
-  // it destroys a screenplay, a library and every board.
-  const cardMenu = (btn, p, refresh) => {
-    $$(".card-menu").forEach(m => m.remove());
-    const menu = document.createElement("div");
-    menu.className = "card-menu";
-    menu.innerHTML = `
-      <button class="proj-item" data-act="dup">Duplicate</button>
-      <button class="proj-item" data-act="imp">Import backup&hellip;</button>
-      <button class="proj-item danger-act" data-act="del" ${p.active ? "disabled" : ""}
-        ${p.active ? 'title="The open production cannot be deleted — open another first."' : ""}>Delete&hellip;</button>`;
-    btn.closest(".prod-actions").appendChild(menu);
-    const close = () => menu.remove();
-    setTimeout(() => document.addEventListener("click", close, { once: true }));
-    $('[data-act="dup"]', menu).onclick = async () => {
-      try {
-        const r = await api("/api/projects/duplicate", { method: "POST", json: { slug: p.slug } });
-        toast(`"${r.name}" added to the shelf.`);
-        refresh();
-      } catch (err) { toast(err.message, true); }
-    };
-    // Import sets an existing production to the version in a zip — the
-    // destructive twin of restore, which only ever made a NEW production
-    // (user 2026-08-06). The zip is read before the warning is written, so
-    // the modal names what is actually in it rather than guessing.
-    $('[data-act="imp"]', menu).onclick = () => {
-      const inp = document.createElement("input");
-      inp.type = "file";
-      inp.accept = ".zip,application/zip";
-      // The input MUST be in the document before click(): a DETACHED file
-      // input's click() is silently ignored — no picker, no error, no
-      // feedback of any kind (user 2026-08-06). Every other file field in
-      // this app is markup that already lives in the page, which is why
-      // this was the first place it bit.
-      inp.className = "hidden";
-      document.body.append(inp);
-      inp.oncancel = () => inp.remove();
-      inp.onchange = async () => {
-        const f = inp.files[0];
-        inp.remove();
-        if (!f) return;
-        const look = new FormData();
-        look.append("file", f);
-        let info;
-        try {
-          info = await api("/api/projects/import/inspect", { method: "POST", body: look });
-        } catch (err) { return toast(err.message, true); }
-        const when = (info.backed_up_at || "").slice(0, 10);
-        const vals = await modal({
-          title: `Import a backup into "${p.name}"?`,
-          body: `That zip holds "${info.name}" — ${info.files} files, `
-            + `${mbs(info.bytes)}${when ? `, backed up ${when}` : ""}. `
-            + "Importing replaces this production's screenplay, bible, reference "
-            + "library, breakdowns, boards and approval log with what the zip "
-            + "carries; anything here that the zip does not contain is removed. "
-            + `"${p.name}" keeps its own name and its place on the shelf. A safety `
-            + "copy of the current state is saved beside the production first, but "
-            + "it is not a download — back up now if you want one in hand. Type the "
-            + "production's name to confirm.",
-          fields: [{ name: "confirm", label: "Production name", placeholder: p.name }],
-          confirmLabel: "Import and replace", danger: true,
-        });
-        if (vals === null) return;
-        const card = $(`#prod-cards [data-card="${CSS.escape(p.slug)}"]`);
-        const busy = startBusy($("[data-busy]", card), "Importing the backup…");
-        const fd = new FormData();
-        fd.append("file", f);
-        fd.append("slug", p.slug);
-        fd.append("confirm_name", vals.confirm);
-        try {
-          const r = await api("/api/projects/import", { method: "POST", body: fd });
-          toast(`"${r.name}" set to the version from "${r.imported_from}" — `
-                + `${r.files} files`);
-          if (r.was_active) return location.reload();
-          refresh();
-        } catch (err) {
-          toast(err.message, true);
-        } finally { busy.done(); }
-      };
-      inp.click();
-    };
-    $('[data-act="del"]', menu).onclick = async () => {
-      if (p.active) return;
-      const vals = await modal({
-        title: `Delete "${p.name}"?`,
-        body: "This destroys its screenplay, reference library, breakdowns and every board. There is no undo — a backup zip is the only way back. Type the production's name to confirm.",
-        fields: [{ name: "confirm", label: "Production name", placeholder: p.name }],
-        confirmLabel: "Delete production", danger: true,
-      });
-      if (vals === null) return;
-      try {
-        await api("/api/projects/delete", { method: "POST",
-          json: { slug: p.slug, confirm_name: vals.confirm } });
-        toast(`"${p.name}" deleted.`);
-        refresh();
-      } catch (err) { toast(err.message, true); }
-    };
-  };
-
-  $("#proj-restore").addEventListener("submit", async e => {
-    e.preventDefault();
-    const f = $("#proj-zip").files[0];
-    if (!f) return toast("Choose a backup zip first.", true);
-    const fd = new FormData();
-    fd.append("file", f);
-    try {
-      const r = await api("/api/projects/restore", { method: "POST", body: fd });
-      toast(`"${r.name}" restored as a new production (${r.slug})`);
-      $("#proj-zip").value = "";
-      renderCards();
-    } catch (err) { toast(err.message, true); }
-  });
-  $("#proj-new").addEventListener("submit", async e => {
-    e.preventDefault();
-    const name = $("#proj-name").value.trim();
-    if (!name) return toast("Give the production a name first.", true);
-    try {
-      await api("/api/projects", { method: "POST", json: { name } });
-      toast(`${name} created — switching…`);
-      location.reload();
-    } catch (err) { toast(err.message, true); }
-  });
-  await renderCards();
-}
-
 /* --------------------------------------------------------------- settings */
-
-/* What the volume holds (user 2026-08-07, after a studio filled its disk
-   and a paid render died mid-write). Two facts in two voices: the phase
-   in prose, the measurements in Courier. --hold when it is getting tight,
-   --bad when a render would already be refused; otherwise no colour at
-   all, because a healthy disk is not news. */
-async function renderStorage() {
-  const host = $("#storage-body");
-  if (!host) return;
-  let s;
-  try { s = await api("/api/storage"); }
-  catch { host.innerHTML = '<p class="mini">storage could not be read</p>'; return; }
-  if (!host.isConnected) return;   // they left Settings while it measured
-  if (!s.total) {
-    host.innerHTML = '<p class="mini mono">VOLUME NOT MEASURABLE</p>';
-    $("#storage-cond").textContent = "";
-    return;
-  }
-  const mb = n => n >= (1 << 30) ? `${(n / (1 << 30)).toFixed(1)} GB`
-    : n >= (1 << 20) ? `${Math.round(n / (1 << 20))} MB`
-    : `${Math.max(1, Math.round(n / (1 << 10)))} KB`;
-  const pct = Math.min(100, Math.round((s.used / s.total) * 100));
-  // A render is refused below this — the same number the server guards on.
-  const tight = s.free < 350 * 1024 * 1024;
-  const state = tight ? "bad" : s.low ? "hold" : "";
-  $("#storage-cond").textContent = tight
-    ? "A RENDER WOULD BE REFUSED"
-    : s.low ? "GETTING TIGHT" : "";
-  // R6 (canon pass 2026-08-10): the coverage meter is the project's only
-  // meter — a capacity is a Courier number line whose colour carries its
-  // state. The number a user would read aloud is the thing on screen.
-  // DENSITY rule 5 (ruled 2026-08-18): a status word becomes a compound
-  // fact where the reader's next question is obvious. Nobody reads
-  // "14.2 / 40 GB" and stops there — they are asking how many more takes
-  // fit. A 4K take is 20–40 MB; the headroom is stated at the pessimistic
-  // end so the number is never a promise the disk cannot keep.
-  const takes = Math.floor(s.free / (40 * 1024 * 1024));
-  host.innerHTML = `
-    <p class="stor-line mono ${state}">FREE ${mb(s.free)} OF ${mb(s.total)} · ${pct}% USED${
-      takes > 0 ? ` · ROOM FOR ~${takes} MORE 4K TAKE${takes === 1 ? "" : "S"}`
-        : " · NOT ENOUGH FOR ANOTHER 4K TAKE"}</p>
-    <div class="stor-rows">${(s.breakdown || []).map(r => `
-      <div class="stor-row"><span>${esc(r.kind)}</span>
-        <span class="mono">${mb(r.bytes)}</span></div>`).join("")
-      || '<p class="mini mono">NOTHING STORED YET</p>'}</div>`;
-}
 
 /* The tutorial CMS (tutorial-admin.js) is fetched the first time its tab
    is opened and never on a customer's studio — the tab does not exist
@@ -1651,8 +1298,6 @@ const settingsTab = t => t === "api" ? "models" : t;
 
 async function renderSettings(openTab = "") {
   useTemplate("tpl-settings");
-  renderStorage();
-  renderProjectsView();
 
   const settings = await api("/api/settings");
   _debugTools = !!settings.debug_tools;
@@ -1674,6 +1319,8 @@ async function renderSettings(openTab = "") {
     });
     $$("[data-subview]").forEach(v => v.classList.toggle("hidden", v.dataset.subview !== tab));
     if (tab === "tutorials") openTutorialAdmin();
+    ["#pr-backup", "#pr-new"].forEach(b => { $(b).hidden = tab !== "productions"; });
+    if (tab === "productions") await renderProductions();
     if (tab === "models") await renderModels();
   };
   $("#settings-subnav").addEventListener("click", e => {
@@ -1684,9 +1331,9 @@ async function renderSettings(openTab = "") {
     syncUrl(true);
     show(tab).catch(err => toast(err.message, true));
   });
-  // A first visit lands on Models: with none connected nothing else runs.
+  // The last one used; Productions the first time.
   const at = settingsTab(openTab || uiGet("settingsTab", ""));
-  await show(tabs.some(b => b.dataset.sub === at) ? at : "models");
+  await show(tabs.some(b => b.dataset.sub === at) ? at : "productions");
 
   // Debug tools (user request 2026-08-03): the mock engine and page-text
   // edit mode. Both state exactly what they are; neither touches canon.
@@ -2954,71 +2601,13 @@ const sendsPlates = (settings, provider) => {
 
 /* ------------------------------------------------------------------ start */
 
-// Production switcher (PRODUCTIONS_PLAN M4): switching is navigation, so
-// it lives on the production name itself. Every row previews where that
-// production stands — switching is an informed move — and the create gap
-// closes here: + New production is always one click away.
-(() => {
-  const sub = $("#brand-project");
-  sub.classList.add("brand-switch");
-  sub.title = "Switch production";
-  let menu = null;
-  const close = () => { menu?.remove(); menu = null; };
-  document.addEventListener("click", e => {
-    if (menu && !e.target.closest(".proj-menu") && e.target !== sub) close();
-  });
-  sub.onclick = async () => {
-    if (sub.querySelector("input")) return;  // mid-rename
-    if (menu) { close(); return; }
-    const pr = await api("/api/projects/summary");
-    menu = document.createElement("div");
-    menu.className = "proj-menu";
-    menu.innerHTML = `<div class="pm-head mono">SWITCH PRODUCTION</div>`
-      + pr.projects.map(p => `
-      <button class="proj-item ${p.active ? "open" : ""}" data-slug="${esc(p.slug)}" ${p.active ? "disabled" : ""}>
-        <span class="pm-row">
-          <span class="pm-name">${esc(p.name.toUpperCase())}</span>
-          ${p.active ? '<span class="pm-chip open mono">OPEN</span>'
-            : p.backup_chip ? `<span class="pm-chip stale mono">${esc(p.backup_chip)}</span>` : ""}
-        </span>
-        <span class="pm-sub mono">${esc(p.preview || "")}</span>
-      </button>`).join("")
-      + `<div class="pm-div"></div>
-         <button class="text-act pm-new">+ New production</button>
-         <button class="text-act proj-manage">Manage productions…</button>`;
-    $(".brand").appendChild(menu);
-    $$(".proj-item:not([disabled])", menu).forEach(b => b.onclick = async () => {
-      try {
-        await api("/api/projects/activate", { method: "POST", json: { slug: b.dataset.slug } });
-        location.reload();
-      } catch (err) { toast(err.message, true); }
-    });
-    // Never a form in the menu — navigate to the library with the name
-    // field ready to type into.
-    $(".pm-new", menu).onclick = async () => {
-      close();
-      await showView("projects");
-      $("#proj-name")?.focus();
-    };
-    $(".proj-manage", menu).onclick = () => { close(); showView("projects"); };
-  };
-})();
-
-// Header rename (PRODUCTIONS_PLAN M5): the canonical inline rename —
-// the same helper as the library cards. The pencil reveals on hover but
-// stays in the accessibility tree for keyboard and touch.
-$("#brand-rename").onclick = () =>
-  inlineRename($("#brand-project"), async name => {
-    const r = await api("/api/projects/rename", { method: "POST", json: { name } });
-    toast(`Production named "${r.name}".`);
-    return r.name.toUpperCase();
-  });
+$("#brand-menu").onclick = prMenuOpen;
+$("#engine-dots").onclick = e => { const b = e.target.closest("button"); if (b) openModels(b.dataset.role); };
 
 initLightbox();
 
-// First run (PRODUCTIONS_PLAN M6): with no productions and nothing in the
-// root layout, the app opens on naming the show — the pipeline band waits
-// until there is a production to stand in.
+// With no production and nothing in the root layout, the app opens on
+// naming one (productions.js).
 async function boot() {
   // Debug page-text rewrites load first so the first render is already
   // corrected; fire-and-forget chip for text-edit mode.
@@ -3041,33 +2630,11 @@ async function boot() {
     showView(routed
       || (Object.hasOwn(views, hashView) ? hashView
         : Object.hasOwn(views, stored) ? stored : "screenplay"),
-      { push: false });
+      { push: false }).then(prSaid);
     return;
   }
-  $("#nav").classList.add("hidden");
-  useTemplate("tpl-firstrun");
-  $("#firstrun-form").addEventListener("submit", async e => {
-    e.preventDefault();
-    const name = $("#firstrun-name").value.trim();
-    if (!name) return toast("Give the production a name first.", true);
-    try {
-      await api("/api/projects", { method: "POST", json: { name } });
-      location.reload();
-    } catch (err) { toast(err.message, true); }
-  });
-  $("#firstrun-restore").onclick = () => $("#firstrun-zip").click();
-  $("#firstrun-zip").addEventListener("change", async () => {
-    const f = $("#firstrun-zip").files[0];
-    if (!f) return;
-    const fd = new FormData();
-    fd.append("file", f);
-    try {
-      const r = await api("/api/projects/restore", { method: "POST", body: fd });
-      await api("/api/projects/activate", { method: "POST", json: { slug: r.slug } });
-      location.reload();
-    } catch (err) { toast(err.message, true); }
-  });
-  $("#firstrun-name").focus();
+  prFirst();
+  prSaid();
 }
 
 boot();

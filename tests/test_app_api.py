@@ -290,10 +290,9 @@ class ApiTests(unittest.TestCase):
         r = self.client.get("/api/projects").json()
         self.assertFalse(r["first_run"])
 
-    def test_library_summary_reach_and_next(self):
-        # PRODUCTIONS_PLAN M3: one row per production, each with reach,
-        # counts, and its own next verb — computed without disturbing the
-        # active production.
+    def test_the_shelf_says_what_is_next(self):
+        # One row for each production, with what waits in it, read without
+        # disturbing the open one.
         self.client.post("/api/projects", json={"name": "Empty Film"})
         r = self.client.get("/api/projects/summary")
         self.assertEqual(r.status_code, 200)
@@ -301,16 +300,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(data["active"], "empty-film",
                          "summary must restore the active production")
         row = next(p for p in data["projects"] if p["slug"] == "empty-film")
-        self.assertEqual(len(row["reach"]), 5)
-        self.assertTrue(all(c["state"] in ("ok", "bad", "never")
-                            for c in row["reach"]))
-        self.assertEqual(row["counts"], "NO SCREENPLAY YET")
+        self.assertEqual((row["at"], row["script"], row["cover"]), ("", False, None))
         # LOCKED_STAGE_PLAN L3: the gate chain reads scan state live.
         state = self.client.get("/api/state").json()
         self.assertIn("scan_done", state["stage_summary"]["production_design"])
         self.assertFalse(state["stage_summary"]["production_design"]["scan_done"])
-        self.assertEqual(row["next"]["kicker"], "DO THIS NEXT")
-        self.assertIn("Upload a screenplay", row["next"]["text"])
+        self.assertEqual(row["next"], {"text": "Add a screenplay", "stage": "screenplay"})
 
     def test_duplicate_and_delete_lifecycle(self):
         self.client.post("/api/projects", json={"name": "Keeper"})
@@ -447,34 +442,6 @@ class TutorialRoutes(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertIn("title", r.json()["detail"])
         self.assertIn("anchor", r.json()["detail"])
-
-
-class CountsPluralise(unittest.TestCase):
-    """One board is not "1 BOARDS" (user 2026-08-07). Every count on a
-    production card can legitimately be 1 — one board, one panel, one
-    reference — so each carries its own plural."""
-
-    def _n(self, count, one, many=""):
-        # the helper as it is written in api_projects_summary
-        return f"{count} {one if count == 1 else (many or one + 'S')}"
-
-    def test_one_is_singular(self):
-        self.assertEqual(self._n(1, "BOARD"), "1 BOARD")
-        self.assertEqual(self._n(1, "SCENE"), "1 SCENE")
-        self.assertEqual(self._n(1, "REF"), "1 REF")
-
-    def test_zero_and_many_are_plural(self):
-        self.assertEqual(self._n(0, "BOARD"), "0 BOARDS")
-        self.assertEqual(self._n(252, "SCENE"), "252 SCENES")
-
-    def test_the_summary_uses_it_for_every_count(self):
-        src = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        i = src.index("def _n(count: int")
-        block = src[i:i + 600]
-        for word in ("SCENE", "PANEL", "BOARD", "REF"):
-            self.assertIn(f'_n(', block)
-            self.assertIn(f'"{word}"', block, word)
-        self.assertNotIn("SCENES ·", block, "no hardcoded plural survives")
 
 
 if __name__ == "__main__":

@@ -215,14 +215,6 @@ header {
 .brand-title { font-weight: 700; letter-spacing: .2em; font-size: var(--t-body);
   color: inherit; text-decoration: none; cursor: pointer; }
 .brand-title:hover { color: var(--ink); }
-.brand-sub {
-  font-family: var(--mono); color: var(--ink-dim);
-  font-size: var(--t-mark); letter-spacing: .1em;
-}
-.brand-sub::before {
-  content: ""; display: inline-block; width: 1px; height: 13px;
-  background: var(--line); margin-right: 16px; vertical-align: -2px;
-}
 
 /* Header tools + engine dots: Reference and Settings are tools, not
    stages — text links right of the brand; dots state credentials only. */
@@ -1685,15 +1677,6 @@ details.meta pre {
   * { transition: none !important; }
 }
 
-/* UNCANONIZED — 2026-08-01 — screenboard rename pencil (user-directed):
-   first icon in the product; inline SVG, currentColor, faint→ink hover. */
-.brand-rename { background: none; border: none; padding: 2px 4px; cursor: pointer; color: var(--ink-faint); vertical-align: middle; margin-left: 6px; opacity: 0; transition: opacity .15s; }
-/* A5: the pencil reveals on hover of the label but never leaves the
-   accessibility tree — keyboard focus reveals it too. */
-.brand:hover .brand-rename, .brand-rename:focus-visible { opacity: 1; }
-.brand-rename:hover { color: var(--ink); }
-.brand-edit { background: var(--field); border: 1px solid var(--line); color: var(--ink); font-family: var(--mono); font-size: var(--t-body); padding: 3px 8px; width: 220px; }
-
 /* Entry gate (canonized 2026-08-01): the only vertically centered screen —
    wordmark, one field, one primary, one hint; errors are field state plus
    one --bad line, never a toast. */
@@ -1702,141 +1685,7 @@ details.meta pre {
 .gate-page .brand-title { display: block; margin-bottom: 10px; }
 .gate-page input.bad { border-color: var(--bad); }
 
-/* Project switcher (canonized 2026-08-01): the header project name is the
-   switcher — Courier, a caret, hover border; the menu is a compact panel. */
 .brand { position: relative; }
-.brand-switch { cursor: pointer; border: 1px solid transparent; padding: 1px 7px; }
-.brand-switch::after { content: " ▾"; color: var(--ink-faint); }
-.brand-switch:hover { border-color: var(--line); }
-.proj-menu {
-  position: absolute; top: calc(100% + 6px); left: 120px; z-index: 60;
-  background: var(--panel); border: 1px solid var(--line); min-width: 240px;
-  padding: 4px;
-}
-.proj-item {
-  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-  background: none; border: none; cursor: pointer; padding: 8px 10px;
-  font-family: var(--mono); font-size: var(--t-body); color: var(--ink);
-}
-.proj-item:hover:not([disabled]) { background: var(--panel2); }
-.proj-item[disabled] { cursor: default; }
-.proj-menu .proj-manage { display: block; padding: 8px 10px; border-top: 1px solid var(--line-soft); width: 100%; text-align: left; }
-
-/* ================= Productions — the Screenboard Library =================
-   PRODUCTIONS_PLAN 2026-08-01 (M2–M6). Canonized by the same plan's M7
-   doc pass: card reach band, per-card DO-THIS-NEXT, care escalation. */
-
-.lib-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 18px; }
-@media (max-width: 760px) {
-  .lib-head { flex-wrap: wrap; }
-}
-.lib-title { font-size: var(--t-screen); font-weight: 700; letter-spacing: -.01em; margin: 6px 0 8px; }
-.lib-intro { color: var(--ink-dim); font-size: var(--t-body); max-width: 64ch; }
-.lib-count { font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-faint); white-space: nowrap; }
-
-/* `1fr` is max-content-floored, so a head row wider than its track
-   pushes the grid past the window instead of wrapping — it did, by 45px,
-   once the Courier labels took the room the floor gives them
-   (2026-09-12). `minmax(0, 1fr)` lets the track shrink and the head
-   wrap, which is "give the label the room" applied to the layout rather
-   than to the label. */
-.prod-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px; margin-bottom: 14px; }
-.prod-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.prod-card.open { border-left: 3px solid var(--accent); background: var(--panel2); }
-.prod-card-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.prod-name { font-weight: 700; font-size: var(--t-body); }
-.prod-open { color: var(--accent); font-size: var(--t-mark); letter-spacing: .14em; }
-.prod-slug { margin-left: auto; color: var(--ink-faint); font-size: var(--t-body); letter-spacing: .06em; }
-
-/* The reach band: same four colors as the nav band, different question —
-   has this production EVER completed a stage (--ok), is any of its sheets
-   blocked there right now (--bad), never reached (--line). --accent is
-   deliberately absent: a card has no cursor. */
-.prod-band { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; }
-.prod-band span {
-  border-top: 2px solid var(--line); background: var(--bg2);
-  padding: 5px 8px 6px; font-family: var(--mono); font-size: var(--t-mark);
-  letter-spacing: .08em; color: var(--ink-faint);
-}
-.prod-band span.r-ok { border-top-color: var(--ok); color: var(--ink-dim); }
-.prod-band span.r-bad { border-top-color: var(--bad); color: var(--ink-dim); }
-
-.prod-counts { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); }
-.prod-next-k { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .16em; color: var(--accent); margin-bottom: 3px; }
-.prod-next-k.clear { color: var(--ink-faint); }
-.prod-next { font-size: var(--t-body); color: var(--ink); }
-
-.prod-foot { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line-soft); }
-.prod-care { font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-faint); }
-/* A status that is only a colour disappears when the colour is lifted.
-   `--hold` is not one of the floor's seven text colours and `--bad` is
-   only sanctioned at headline scale or beside a hairline, so these marks
-   keep the state on a LEFT RULE and read their words in ink — the same
-   move the delta makes for red, and the idiom `.cd-blocked` already
-   uses. Without it HOLD, BAD and neutral were three identical greys. */
-.prod-care.care-hold { color: var(--ink-faint);
-  border-left: 2px solid var(--hold); padding-left: 7px; }
-.prod-care.care-bad { color: var(--ink-faint);
-  border-left: 2px solid var(--bad); padding-left: 7px; }
-/* Wraps: at the scaled ladder a row of four verbs no longer fits
-   beside the card's head on a 1280px window. */
-.prod-actions { margin-left: auto; display: flex; gap: 8px;
-  flex-wrap: wrap; justify-content: flex-end; }
-.prod-actions .ghost.urgent { border-color: var(--bad-line); }
-
-/* UNCANONIZED — 2026-08-06 — backup/import in-flight strip.
-   The card hosts the canon .busy vocabulary while a backup packs or an
-   import replaces. Absent when idle, not merely empty, so the card's 12px
-   column gap does not open a hole; the strip supplies its own spacing. */
-.prod-card [data-busy]:empty { display: none; }
-.prod-card .busy { margin-top: 0; }
-
-.prod-start .row { margin-top: 8px; }
-.prod-start-note { margin-top: 10px; letter-spacing: .06em; }
-
-@media (max-width: 980px) { .prod-grid { grid-template-columns: 1fr; } }
-
-/* card ⋯ menu + inline rename input (PRODUCTIONS_PLAN M3/M5) */
-.prod-actions { position: relative; }
-.card-menu {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
-  background: var(--panel2); border: 1px solid var(--line); min-width: 150px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
-}
-.card-menu .proj-item { display: block; width: 100%; text-align: left; }
-.card-menu .danger-act { color: var(--bad);
-  border-top: 1px solid var(--line-soft); }
-.card-menu .danger-act[disabled] { color: var(--ink-faint); cursor: default; }
-.inline-rename {
-  font: inherit; color: var(--ink); background: var(--field);
-  border: 1px solid var(--accent); outline: none; padding: 0 6px;
-  min-width: 18ch;
-}
-
-/* switcher menu anatomy (PRODUCTIONS_PLAN M4) */
-.pm-head { padding: 8px 10px; font-size: var(--t-body); letter-spacing: .16em; color: var(--ink-faint); border-bottom: 1px solid var(--line-soft); }
-.proj-menu .proj-item { border-left: 2px solid transparent; }
-.proj-menu .proj-item.open { border-left-color: var(--ok); background: var(--panel2); }  /* audit #7 */
-.pm-row { display: flex; align-items: baseline; gap: 12px; }
-.pm-name { letter-spacing: .06em; }
-.proj-item.open .pm-name { color: var(--ink); }
-.pm-chip { margin-left: auto; font-size: var(--t-body); letter-spacing: .1em; }
-.pm-chip.open { color: var(--ok); }
-.pm-chip.stale { color: var(--ink-faint); }
-.pm-sub { display: block; margin-top: 2px; font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
-.pm-div { border-top: 1px solid var(--line-soft); margin-top: 4px; }
-.proj-menu .pm-new { display: block; width: 100%; text-align: left; padding: 8px 10px; color: var(--ink); }  /* audit #8 */
-.pm-foot { padding: 8px 10px; border-top: 1px solid var(--line-soft); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); max-width: 30ch; }
-
-/* the two dead ends, closed (PRODUCTIONS_PLAN M6) */
-.firstrun { display: flex; justify-content: center; padding: 64px 24px; }
-.firstrun-panel { max-width: 560px; width: 100%; padding: 34px 38px; }
-.firstrun-title { font-size: var(--t-screen); font-weight: 700; letter-spacing: -.01em; line-height: 1.12; margin: 10px 0 12px; }
-.firstrun-div { border-top: 1px solid var(--line-soft); margin: 22px 0 16px; }
-
-/* ratified changes (PRODUCTIONS_PASS_RATIFIED 2026-08-01) */
-.prod-next-clear { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
 
 /* QA batch 2026-08-01 */
 .wiz-loc-row select { width: 100%; min-width: 0; }
@@ -2398,27 +2247,8 @@ body[data-cast="1"] .wiz-head { display: none; }
   .wiz-cols-anchors .wiz-col[data-role="BOARD_RENDERING_STYLE"] { order: 3; }
 }
 
-/* SETTINGS_FIRST_RUN_PLAN (F1-F5) — the page has two lives */
-/* MOCK_PARITY D1: the mock's outer panel — the whole first-run tab sits
-   INSIDE a bordered --bg panel with 30px padding; nothing floats on the
-   page (the dropped-wrapper failure). D8: hero columns 26px apart. */
-#settings-firstrun { background: var(--bg); border: 1px solid var(--line); padding: 30px; }
-#settings-firstrun .fact-head.sec-head { margin: 30px 0 12px; }
-/* AI-models notice per the delivered reference snippet (2026-08-04),
-   tokenized. Typewriter grammar: the rule draws itself once; the block
-   caret SNAPS via steps(1) — a fading caret reads as a glitch. The
-   column stays chrome: unselectable, no text caret ever. */
-
 .wv-tag { display: inline-block; font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
   color: var(--ink-faint); border: 1px dashed var(--line); padding: 8px 12px; }
-/* MOCK_PARITY D6: an action speaks Archivo, not the machine voice. */
-#settings-firstrun .text-act { font-family: var(--sans); font-size: var(--t-body);
-  font-weight: 400; letter-spacing: 0; text-decoration: underline; }
-
-
-
-
-
 /* R16 (CANONIZATION_PASS): the debug tail in every model dropdown. */
 option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
 
@@ -2587,24 +2417,6 @@ option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
 .sv-head .sv-x { margin-left: 12px; }
 /* R4 — removal lives in the footer, where the whole group can be read. */
 .sv-remove { margin-left: 16px; color: var(--ink-faint); }
-
-/* Storage readout (user 2026-08-07). A healthy disk is not news, so the
-   line carries no colour until it matters: --hold when it is getting
-   tight, --bad once a render would be refused. (The bar's selector went
-   with R6's deletion; its orphaned body survived as a headless rule until
-   2026-08-14 — invalid CSS the parser skipped, and the reason a brace
-   count over this file never balanced.) */
-.stor-line { font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-dim); }
-/* R6: no bar — the line's colour carries the state. */
-.stor-line.hold { color: var(--ink-faint);
-  border-left: 2px solid var(--hold); padding-left: 7px; }
-.stor-line.bad { color: var(--ink-faint);
-  border-left: 2px solid var(--bad); padding-left: 7px; }
-.stor-rows { margin: 10px 0; }
-.stor-row { display: flex; justify-content: space-between; padding: 6px 0;
-  border-bottom: 1px solid var(--line-soft); font-size: var(--t-body); color: var(--ink-dim); }
-.stor-row .mono { color: var(--ink); font-size: var(--t-body); }
-
 
 .loc-reg-foot { font-size: var(--t-mark); letter-spacing: .1em;
   color: var(--ink-faint); padding: 10px 0 0; }
@@ -3505,7 +3317,7 @@ code, pre,
 .ref-group .mini, .loc-env-blank, .sc-mark, option.opt-debug,
 .mono, .mini.mono, .doc .chain, nav#nav .stage-sub, .rs-name, .rs-desc, .rs-films,
 .rs-chosen .rs-name, .rs-chosen .rs-desc,
-.text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act, .prod-slug, .bible-path, .wv-tag, .rp-val,
+.text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act, .bible-path, .wv-tag, .rp-val,
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
 .mf-color input[type=text] {
   font-size: var(--t-body);

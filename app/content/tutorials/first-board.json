@@ -27,7 +27,7 @@
       "surface": "page",
       "title": "Start by Connecting a Model",
       "body": "Screenboard Studio needs a model\n\nWe built this with GPT 5.6 for Narrative, and GPT Image 2 for image generation. That's our recommendation. If you add more than one, you can select different models at generation time.\n\nOpenRouter is an option to connect many in one click.",
-      "goto": "/settings",
+      "goto": "/settings/models",
       "wait": "CONNECT A MODEL",
       "skip_if": {
         "state": "capability.any_credential"
