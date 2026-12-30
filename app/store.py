@@ -1354,6 +1354,23 @@ def _refuse_frozen_edits(spec_id: str, current: dict, incoming: dict) -> None:
                 "Withdraw that approval to change them.")
 
 
+def _keep_panel_places(current: dict, spec: dict) -> None:
+    """A place a panel has just chosen is saved with it, so it still means
+    that place in the next draft of the script."""
+    from . import locations
+    was = {p.get("id"): p.get("location_id") for p in current.get("panels") or []}
+    for p in spec.get("panels") or []:
+        lid = p.get("location_id")
+        if not lid:
+            p.pop("location_id", None)
+        elif lid != was.get(p.get("id")):
+            try:
+                p["location_id"] = locations.known(str(lid))
+            except KeyError:
+                raise ValueError("That location is no longer in this production. "
+                                 "Choose another one.")
+
+
 @writes
 def save_spec(spec_id: str, spec: dict, base: str = "") -> dict:
     """`base` is the version the editor opened (spec_version). When the
@@ -1387,6 +1404,7 @@ def save_spec(spec_id: str, spec: dict, base: str = "") -> dict:
     if locked:
         spec["status"] = current.get("status", "APPROVED")
         _refuse_frozen_edits(spec_id, current, spec)
+    _keep_panel_places(current, spec)
     _atomic_write_json(p, spec)
     if locked:
         # The lock re-stamps to the amended document and the change is

@@ -500,3 +500,8 @@ delta as new instructions.
 - `prepare-and-render-addendum.zip` / `prepare-and-render/` (ADDENDUM_2, design,
   mocks) — implemented 2026-12-28, over the bundles above. The same goes for it.
   Michael changed one label: "Go to its takes" is **Go to Renders**.
+- `screenboard-design-package.zip` / `screenboard-design-package/` (START HERE,
+  1-PRODUCTION_DESIGN, 2-LOCATIONS, 3-EARLIER_WORK, design, mocks) — implemented
+  2026-12-29: the Production Design page, worlds and locations. It holds the whole
+  script, so it never goes in the repo or a release: if a folder sync brings it
+  back, delete it.

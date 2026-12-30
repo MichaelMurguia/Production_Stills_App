@@ -59,7 +59,7 @@ Core vocabulary:
 | **Take** | A picture made for a panel. It is **To review** until you approve or reject it. Rejected takes are kept, dimmed, until you delete them. Your notes go with every new take. |
 | **Board** | The assembled 4K wall. Itself a candidate needing your approval; once approved it can be promoted to a `SCENE_REFERENCE` so future renders anchor to it. Since 2026-08-10 a board is a **sheet** with the `BOARD` archetype — one layout mechanism under everything. |
 | **Sheet** | The board's presentation record: approved takes arranged on one page — masthead, blocks of slots, canon footer. Arranged in the **arrange room** (§9), inline on stage 05. |
-| **Lessons** | Standing project-wide rules (Settings on the Production Design page) injected into every prompt. Rejection reasons feed panel-scoped feedback automatically. |
+| **Lessons** | Standing rules for the whole production, in the Art Bible. They go into every prompt. Rejection reasons feed panel-scoped feedback automatically. |
 | **Prohibited inventions** | The never-render list, seeded from rejection history, enforced on every board. Shown on Status. |
 
 ## 3. Reading the screen
@@ -166,45 +166,60 @@ permanently, so it asks first.
 
 ## 5. Stage 02 — Production Design
 
-Six steps produce the **Art Direction Bible** — the locked lookbook every
-render obeys. Each step's header badge states where it stands.
+Everything about how the film looks is here: the look, the worlds, the cast,
+the locations and the **Art Bible**, which every render follows.
 
-1. **Style reference images** — the four anchors in two groups (THE MOVIE:
-   World Texture · Color Palette · Cinematography; THE BOARDS: Board
-   Rendering Style), one column per role, each stating its jurisdiction
-   (`CONTROLS … / NEVER …`). Files upload approved. Board *layout* is not
-   here — it belongs to Assembly, where real panels exist.
-2. **Read the screenplay** — the read presents as a reveal: a summary strip
-   (counts link to their sections), then the project's **design languages**
-   (distinct visual cultures: factions, eras, technology families) and
-   **environments** (the physical worlds panels live in — palette, light,
-   atmosphere; locations group under them). A second self-check pass hunts
-   for named factions no language covers — its finds arrive as `PROPOSED`
-   (dashed chips/cards) for you to CONFIRM or DROP; nothing enters the
-   Bible unconfirmed. Open questions are answerable rows — answers ride
-   into the Bible draft with the interview. The analysis locks after a
-   successful run; re-running keeps everything you've confirmed and never
-   touches answered questions or cast subjects.
-3. **Cast the film** — the door into the library's SUBJECTS shelf. The
-   screenplay read proposes uncast characters, vehicles, and props; casting
-   one creates its card in Reference and carries the screenplay's identity
-   text into every prompt it appears in. Photos uploaded into a card enter
-   the library approved under the card's role (e.g. `VEHICLE_GEOMETRY —
-   GT40`). The step badge reads `n CAST · m UNCAST`.
-4. **Interview** — touchstones, medium, palette, never-list. Blanks come
-   back marked (PROPOSED).
-5. **Draft & review** — the model writes the Bible in the app's section
-   schema; you edit and save. Saving increments the **REV** counter shown on
-   the editor and the band.
-6. **Model Test** — the same brief to every engine; pick a default.
-   The brief is the saved Bible, so a Bible that disagrees with your
-   rendering style would come back in the wrong medium. Changing the
-   rendering style rewrites the Bible's Rendering Language section to
-   match — you do not have to re-draft it, and nothing else in the
-   Bible is touched. If you edit that section by hand back onto a
-   different medium, the Bible panel says so rather than overruling
-   you, and the Model Test refuses instead of spending a render on
-   the contradiction.
+**The first time**, say when and where the film is set and press **Build the
+world**. The app reads the script, chooses the look, writes the Art Bible and
+makes the first pictures. You can leave the page while it works, and change
+anything afterwards.
+
+**Overview** starts with what is left to do. The number beside it is the same
+one the stage tab shows. **Make the missing pictures** lists what it will make,
+and you choose. They are made one at a time. **Stop** keeps the ones that are
+finished. Opening the page never spends anything.
+
+**Look** has the world texture, the cinematography and the board style, with
+the color. **Render a sample** shows a choice before you use it.
+
+**Worlds** are the cultures and places of the story, each with its pictures,
+colors, people and locations. **Edit** changes its words, and its section of the
+Art Bible follows.
+
+**Cast** has the people, vehicles and props. **Render three to choose from**
+makes three pictures of one. The picture you choose goes with every panel that
+person is in. **Look deeper** searches the script for more about them.
+
+**Art Bible** is the whole document, by section. Edit a section, or **Edit it
+all as text**.
+
+What you type stays until you press **Save** or **Cancel**, even if you leave
+the page.
+
+### Locations
+
+Set a place up once, and every scene set there uses it.
+
+**The list** has every place the script names. **Set up** means it has a
+description, or something it must include or exclude. A picture alone is not
+enough. A place you have not set up still works, by its name.
+
+**One location** has:
+
+- **Description**, and what must be included or excluded. **Start from the
+  script**, or **Start from the breakdown** if there is one, writes a first
+  draft and fills only what is empty.
+- **Names in the script.** Add another name when the script calls one place two
+  things. Remove it, and it is its own location again.
+- **Pictures.** One you upload is used at once. One you render waits for **Use
+  this picture**. A take uses the main picture and up to two more.
+- **Used in**, the breakdowns set there.
+
+**Changing a location never changes a breakdown by itself.** The breakdown says
+**Location changed**, and you choose **Use the changes**. Approved panels stay
+as they are.
+
+### The Art Bible's sections
 
 The Bible is data-driven: any non-system `##` section is a design language;
 a `Keywords:` line sets its auto-match triggers. Environments live as `###`
@@ -305,11 +320,19 @@ picture stays.
 **Select** shows an approved panel there instead, and costs nothing. It lists
 every approved panel in the scene. It uses a copy, so the panel does not change.
 
-**Scene details** holds the description, the place and time of day, design
+**Locations**, under the scene, are the places it is set in, from the script.
+**Open location** shows one in Production Design, and **Back to** returns you
+here. **Change it here only** is for what is different in this breakdown, such
+as after a fire: it wins over the location's own words. **Save to location**
+puts the change in Production Design instead. **Use another** picks a different
+location for this breakdown and does not touch the script. All of this works on
+a locked breakdown too.
+
+**Scene details** holds the description, the location and time of day, design
 languages, atmosphere, forbidden elements, lessons and open questions.
 
 **Panel details** holds one panel: its picture and camera on the left, and its
-description, what must be included, what must be excluded and its design
+description, its location, what must be included, what must be excluded and its design
 languages on the right. **Refine with AI** rereads the scene with your notes and
 suggests changes; nothing changes until you accept one.
 
@@ -321,6 +344,9 @@ panel** on a card, or **Go to Renders** once it has takes, opens it there. In
 Panel details with changes, the button reads **Save and render**: it saves first,
 and if the save is refused you stay where you are. A draft renders nothing until
 you choose **Approve breakdown**.
+
+**Location** starts as the scene's own. Choose another when the shot is
+somewhere else.
 
 **Must be included** lists each object with the script line behind it. Click one
 to see its source and open its reference; what you change there is used by the
@@ -368,6 +394,9 @@ scene in the bar at the top; every approved breakdown is there.
 **Too small for the board** means the approved take has fewer pixels than its
 place on the board needs. Choose **Make a full-size version**.
 
+**Location**, under the panel's description, says where the shot is. Click it to
+open the location.
+
 **The picture** is the take you are looking at. Click it for full size. The
 takes below it are numbered from the oldest. **Details** shows how a take was
 made: its size, model, references and prompt. **Replace** puts a picture of your
@@ -406,6 +435,8 @@ reference to turn it on or off, and the number under it to choose its pictures.
 An object you add to a panel brings its own picture to the next take. Once you
 choose references here, your choice stays, and the page says if a required
 object's picture is off.
+If the panel's location is set up, its pictures are here too, and come with every
+take. Turn off any you do not want.
 A model takes only so many pictures. Over that, the page says how many to turn
 off.
 The prompt is written from the panel. If you edit it, the edit is used for the
@@ -555,7 +586,7 @@ along*, not how it arrived:
 
 - **STYLE** — rides along on every render, automatically.
 - **SUBJECTS** — rides along when its subject appears on a panel. The cast
-  cards ARE this shelf; Production Design step 3 ("Cast the film") is the
+  cards ARE this shelf; **Cast** on Production Design is the
   door that fills it. Uncast screenplay proposals appear here as dashed
   cards until you cast them.
 - **SCENES** — rides along when a board covers its scene: promoted takes,
@@ -646,6 +677,9 @@ Full reference: `docs/TUTORIALS.md`.
 | `data/settings.json` | API keys, default engine, engine test results |
 | `data/subjects.json` | Cast & subject title cards |
 | `data/wizard_analysis.json` | The screenplay read |
+| `data/locations.json` | Locations: names, descriptions, pictures, and every earlier version |
+| `data/location_links.json` | Which location each breakdown uses, and its own changes |
+| `data/worlds.json` | Which design language goes with which place |
 | `data/activity_log.jsonl` | The flight recorder — every mutating action, rejection reason, and error, timestamped (secrets redacted) |
 | `data/citation_report.json` | Latest citation re-check |
 | `context/01_ART_DIRECTION_BIBLE.md` | The Bible (also editable in-app) |
@@ -655,7 +689,7 @@ The command-line validators in `scripts/` are the same code the app calls.
 
 ## 14. Recipes
 
-**Start a new project** — Upload the screenplay (01) → wizard steps 1–6
+**Start a new project** — Upload the screenplay (01) → Build the world
 (02) → draft and lock the first breakdown (03) → render and judge (04) →
 assemble (05) → approve the board and promote it to a reference.
 

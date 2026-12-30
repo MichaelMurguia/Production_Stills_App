@@ -57,7 +57,7 @@ const ref = (id, role, more = {}) => ({ id, role, status: "APPROVED", ...more })
 
 def run(body):
     pulled = "".join(_const(n) for n in ("esc", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
-                                         "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW", "pictureQuery"))
+                                         "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW", "pictureQuery", "placePicture", "manyScenes"))
     code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert got.returncode == 0, got.stderr[:1500]

@@ -17,8 +17,8 @@ project. Everything runs and stays on your machine; the browser is just the scre
 The navigation band IS the pipeline, in work order:
 
 **01 Screenplay** (the root dependency: file, per-location coverage map,
-citation health) → **02 Prod. Design** (the visual concept: wizard, Art
-Direction Bible, style anchors, lessons) → **03 Breakdowns** (the script
+citation health) → **02 Prod. Design** (the visual concept: look, worlds,
+cast, locations, Art Bible) → **03 Breakdowns** (the script
 broken into per-board breakdowns) → **04 Panels** (the judging room:
 generate takes, review, approve) → **05 Boards** (readiness: the slot map,
 Assemble, and the Arrange-this-board door into the composer). Each stage
@@ -33,31 +33,20 @@ is your art department.
 
 ## New project setup (Prod. Design stage)
 
-For a fresh screenplay, the **Setup** wizard establishes art direction:
-1. Upload the screenplay (stage 01).
-2. **Style reference images** — three columns, one per style anchor: *Art
-   board layout style* (how the finished board is laid out), *Cinematography
-   style* (how the film is photographed — upload a spread of stills), and
-   *Rendering style* (how panels are painted). Files upload on selection,
-   approved with the matching role; each column shows its images with per-image
-   delete and a use-in-draft toggle. Subject reference photos (actors,
-   vehicles, props) belong on the Research page.
-3. **Analyze screenplay** — the research model proposes the project's *design languages* (factions / cultures / technology families); confirm, rename, or drop.
-   It also recommends **cast & key subjects** (characters, vehicles, props) as
-   tags: click one and it becomes a title card — name, role epithets, and terse
-   traits drawn from the script. Upload reference photos into a card (mosaic
-   grid) and each becomes an approved reference with the card's role (e.g.
-   `CHARACTER_LIKENESS — JOHN STANNER`). Cards live in `data/subjects.json`;
-   deleting a card keeps its references.
-4. **Interview** — touchstones, medium, palette, never-list. Blanks get model
-   proposals marked (PROPOSED).
-5. **Draft & review** — the model writes an Art Direction Bible in the app's
-   section schema; you edit and save. Nothing is overwritten without you.
+Upload the screenplay (stage 01), then say when and where the film is set and
+press **Build the world** (stage 02). The app reads the script, chooses the
+look, writes the Art Bible and makes the first pictures. Everything can be
+changed after.
+
+The page has six tabs: **Overview** (what is left to do), **Look**, **Worlds**,
+**Cast**, **Locations** and **Art Bible**. Opening it never spends. A location
+is set up once, and every breakdown set there uses it; a breakdown can also
+change it for itself only. See `docs/USER_GUIDE.md` §5.
 
 The bible is fully data-driven: any `##` section that isn't a system section is
 a design language; a `Keywords:` line inside a section (or scene lesson) sets
-its auto-match triggers. Specs carry an explicit **Art direction scope**
-(checkboxes in the spec editor) choosing which design languages and scene
+its auto-match triggers. Specs carry an explicit **Scope**
+(in Scene details) choosing which design languages and scene
 lessons apply — keyword inference is only the fallback for specs that predate
 an explicit selection.
 

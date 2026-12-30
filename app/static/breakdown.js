@@ -185,18 +185,19 @@ function roadWord(b, pid) {
 /* ---------------------------------------------------------- the document */
 
 async function readSheet(id) {
-  const [got, subjects, refs, cands, image, map] = await Promise.all([
+  const [got, subjects, refs, cands, image, map, places] = await Promise.all([
     api(`/api/specs/${id}`), api("/api/subjects"), api("/api/references"),
     api(`/api/specs/${id}/candidates`).catch(() => []),
     api(`/api/specs/${id}/scene-image`),
     api(`/api/specs/${id}/slot-map`).catch(() => null),
+    api(`/api/specs/${id}/locations`),
     loadCinemaStyles(), loadCameraRecipes()]);
   const takes = Array.isArray(cands) ? cands : [];
   const approved = takes.filter(c => c.status === "APPROVED");
   const frozen = new Set(approved.map(c => c.panel_id));
   const { spec, locked } = got;
   return {
-    id, spec, locked, version: got.version, subjects, refs, takes, frozen, image,
+    id, spec, locked, version: got.version, subjects, refs, takes, frozen, image, places,
     slots: Object.fromEntries((map?.slots || []).map(s => [s.panel_id, s])),
     key: `${tabProduction}/${id}`,
     bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
@@ -411,11 +412,18 @@ async function openSpecEditor(specId, { move = false, arrive = false } = {}) {
   watchImage(b);
   MODAL_OPENERS["scene-details"] = () => openSceneDetails(b);
   MODAL_OPENERS["scene-image"] = () => pickSceneImage(b);
+  for (const l of b.places.locations) {
+    MODAL_OPENERS[`change-${l.id}`] = () => changePlaceHere(b, l.id);
+    MODAL_OPENERS[`replace-${l.id}`] = () => useAnotherPlace(b, l.id);
+  }
   for (const p of panelsOf(b))
     MODAL_OPENERS[`panel-${p.id}`] = () => openPanelDetails(b, p.id);
   MODAL_OPENERS["new-panel"] = () => openPanelDetails(b, null);
   pointScript(b, move);
-  if (!arrive) requestAnimationFrame(() => toSheetTop($("#spec-editor")));
+  const stood = placeCameFrom?.id === specId ? placeCameFrom.y : null;
+  placeCameFrom = null;
+  if (stood !== null) scrollTo({ top: stood, behavior: "instant" });
+  else if (!arrive) requestAnimationFrame(() => toSheetTop($("#spec-editor")));
   else if (!toCard(markOf(specId))) toSheetTop($("#spec-editor"), false);
   const next = prepareNext;
   prepareNext = null;
@@ -648,6 +656,7 @@ function drawSheet(b) {
         : `${okCount} OF ${list.length} PANELS FROZEN`}</span>
       <button type="button" class="block-act" data-f="lock-unlock">Unlock &amp; edit</button></div>` : ""}
     <div class="scwrap">${sceneCardHtml(b)}</div>
+    ${placesHtml(b)}
     <section class="made2" aria-label="Panels"><div class="step-head">
       <span class="step-label mono k">PANELS</span>
       <span class="step-meta mono k">${list.length} · ${okCount} APPROVED${cites.demoted
@@ -674,6 +683,8 @@ function drawSheet(b) {
     else if (act === "make") makeImage(b);
     else if (act === "pick-image") pickSceneImage(b);
     else if (act === "connect") showView("settings");
+    else if (act === "places-all") { b.allShown = !b.allShown; drawSheet(b); $("#spec-editor [data-f=places-all]")?.focus({ preventScroll: true }); }
+    else if (act?.startsWith("place-")) placeActs[act](b, b.places.locations.find(l => l.id === e.target.closest("[data-lid]").dataset.lid));
     else if (act === "add-panel") openPanelDetails(b, null);
     else if (act === "close-sheet") closeBreakdown();
     else if (act === "tick" || act === "untick") { tickStep(b, "panels", act === "tick"); drawSheet(b); }
@@ -756,6 +767,21 @@ function openSceneDetails(b, { approve = false } = {}) {
       data-many="${f}" value="${esc(n)}" ${fieldNow(b, f).includes(n) ? "checked" : ""} ${off}> ${esc(n)}</label>`).join("")
       || `<span class="mini mono">${none}</span>`;
 
+    // The places Production Design lists. The strip and this menu are one answer.
+    const placeOptions = () => {
+      const here = b.places.locations.find(l => l.from), typed = String(fieldNow(b, "location"));
+      const all = allPlaces.list || (here ? [here] : []);
+      const now = here?.id || all.find(l => (l.headings || []).some(h => lowered(h.heading) === lowered(typed)))?.id || "";
+      return `${now ? "" : `<option value="" selected>${esc(typed || "—")}</option>`}${all.map(l =>
+        `<option value="${esc(l.id)}"${l.id === now ? " selected" : ""}>${esc(l.name)}</option>`).join("")}`;
+    };
+    const setPlace = async lid => {
+      const here = b.places.locations.find(l => l.from), to = allPlaces.list?.find(l => l.id === lid);
+      if (!to) return;
+      if (here) { await placeHere(b, here.id, { swap: lid }, `This breakdown now uses ${to.name}`); draw(); }
+      else { editField(b, "location", to.headings[0].heading); live(); drawSheet(b); }
+    };
+
     const footHtml = () => {
       const { all, answered } = answersOf(b);
       const left = SHEET_STEPS.filter(s => !stepDone(b, s)).length;
@@ -816,7 +842,7 @@ function openSceneDetails(b, { approve = false } = {}) {
           <div class="grid-form">
             <label class="setf k" data-setf="int_ext">INT / EXT ${
               pick("int_ext", ["", "INT", "EXT", "INT/EXT"].map(v => [v, v || "—"]))}</label>
-            <label class="setf k" data-setf="location">Location <input type="text" class="kb" data-f="location" placeholder="as the slugline names it…" value="${val("location")}" ${off}></label>
+            <label class="setf k" data-setf="location">Location <select data-f="location" ${off}>${placeOptions()}</select></label>
             <label class="setf k" data-setf="time_of_day">Time of day ${
               pick("time_of_day", tods.map(v => [v, v || "—"]))}</label>
             <label class="setf k" data-setf="atmosphere">Atmosphere <input type="text" data-f="atmosphere" list="atmo-list" placeholder="e.g. dusk and lanterns, storm approach…" value="${val("atmosphere")}" ${off}>
@@ -861,6 +887,10 @@ function openSceneDetails(b, { approve = false } = {}) {
 
     box.oninput = box.onchange = e => {
       const t = e.target, many = t.dataset.many;
+      if (t.dataset.f === "location") {
+        if (e.type === "change") setPlace(t.value).catch(err => { toast(err.message, true); draw(); });
+        return;
+      }
       if (many) editField(b, many, $$(`[data-many="${many}"]:checked`, box).map(x => x.value));
       else if (t.dataset.f === "environments") editField(b, "environments", t.value ? [t.value] : []);
       else if (t.dataset.f === "forbidden") editField(b, "forbidden",
@@ -940,6 +970,10 @@ function openSceneDetails(b, { approve = false } = {}) {
       } finally { busy = false; }
     };
     draw();
+    allPlaces.read().then(() => {
+      const menu = $("select[data-f=location]", box);
+      if (menu) menu.innerHTML = placeOptions();
+    });
     if (approve) requestAnimationFrame(() => {
       const all = $(".pop-scroll", box);
       if (all) all.scrollTop = all.scrollHeight;
@@ -1009,6 +1043,168 @@ function namesIn(text) {
     if (words.length >= 2) out.add(words.join(" "));
   }
   return [...out];
+}
+
+/* ----------------------------------------------- the places it is set in */
+
+/* Production Design owns a location. A breakdown says which one it uses, and
+   what is different about it here. Both are kept beside the sheet, so a locked
+   breakdown can change them too (rule 36). */
+
+// Every location of the production, for the menus. Read when one opens.
+const allPlaces = { list: null, of: "", async read() {
+  const of = tabProduction;
+  if (this.of !== of) this.list = null;
+  try {
+    const got = (await api("/api/locations")).locations;
+    if (tabProduction === of) Object.assign(this, { of, list: got.sort((a, c) => a.name.localeCompare(c.name)) });
+  } catch (err) { toast(err.message, true); }
+  return this.list || [];
+} };
+let placeCameFrom = null;       // where the page stood when a location was opened from it
+const placeWords = {};          // "production/spec/location" -> a change typed and not saved
+const placePicture = l => l?.pictures?.length || l?.picture
+  ? `/api/references/${encodeURIComponent(l.picture || l.pictures[0].id || l.pictures[0])}/image?size=md` : "";
+const manyScenes = n => `${n} ${n === 1 ? "scene" : "scenes"}`;
+
+function placesHtml(b) {
+  const all = b.places.locations;
+  if (!all.length) return "";
+  const act = (f, text, label = "") => `<button type="button" class="lo-t" data-f="${f}"${label ? ` aria-label="${esc(label)}"` : ""}>${text}</button>`;
+  return `<section class="lo" aria-label="Locations"><div class="lo-h"><span class="lo-k">${all.length === 1 ? "LOCATION" : "LOCATIONS"}</span><span class="lo-dim">${
+    all.length > 1 ? all.length : ""}</span><span class="lo-sp"></span>${all.length > 4
+      ? `<button type="button" class="lo-t" data-f="places-all" aria-expanded="${!!b.allShown}">${b.allShown ? "Show fewer" : `Show all ${all.length}`}</button>` : ""}</div>
+    <div class="lo-g">${(b.allShown || all.length < 5 ? all : all.slice(0, 3)).map(l => {
+      const pic = placePicture(l), n = l.scenes ? `${manyScenes(l.scenes)} here`
+        : l.panels ? `${l.panels} ${l.panels === 1 ? "panel" : "panels"} here` : "Set here";
+      return `<div class="lo-c" data-lid="${esc(l.id)}">${pic ? `<div class="lo-pic"><img src="${pic}" alt="" loading="lazy"></div>` : `<div class="lo-pic none">No picture yet</div>`}
+        <div class="lo-b"><b>${esc(l.name)}</b><span class="lo-s">${n}${l.set_up ? "" : ", not set up yet"}</span>${
+          l.only ? `<p class="lo-only">${esc(l.only)}</p>` : ""}${
+          l.changed ? `<p class="lo-new"><span>Location changed</span><button type="button" class="lo-btn" data-f="place-accept">Use the changes</button></p>` : ""}
+          <div class="lo-a">${act("place-open", l.set_up ? "Open location" : "Set up this location", `${l.set_up ? "Open" : "Set up"} ${l.name}`)}${
+            l.set_up || l.only ? act("place-change", l.only ? "Edit this change" : "Change it here only") : ""}${
+            l.from ? act("place-swap", "Use another", `Use another location instead of ${l.name}`) : ""}</div></div></div>`;
+    }).join("")}</div></section>`;
+}
+
+// Tell the server, and show what it now says.
+async function placeHere(b, lid, change, said) {
+  b.places = await api(`/api/specs/${b.id}/locations`, { method: "PUT", json: { location: lid, ...change } });
+  for (const l of b.places.locations) {
+    MODAL_OPENERS[`change-${l.id}`] = () => changePlaceHere(b, l.id);
+    MODAL_OPENERS[`replace-${l.id}`] = () => useAnotherPlace(b, l.id);
+  }
+  // The scene image is made from the place too.
+  b.image = await api(`/api/specs/${b.id}/scene-image`).catch(() => b.image);
+  drawSheet(b);
+  toast(said);
+}
+
+function leaveForPlace(b, lid) {
+  const y = scrollY;
+  return openLocation(lid, { label: b.spec.subject || b.id, go: () => {
+    placeCameFrom = { id: b.id, y };
+    uiSet("openSpec", b.id);
+    return showView("specs");
+  } });
+}
+
+const placeActs = {
+  "place-open": (b, l) => leaveForPlace(b, l.id),
+  "place-change": (b, l) => changePlaceHere(b, l.id),
+  "place-swap": (b, l) => useAnotherPlace(b, l.id),
+  "place-accept": (b, l) => placeHere(b, l.id, { accept: true },
+    "New takes use the changes. Approved panels stay as they are").catch(err => toast(err.message, true)),
+};
+
+// A window in the strip's own style. Drawing it again keeps its one address.
+const loWindow = (b, url, label, lid, mount) => popUp({ url, label, bare: "low",
+  home: `#spec-editor [data-lid="${lid}"] button`, mount: (box, close) => {
+    box.innerHTML = `<div class="lo"></div>`;
+    mount($(".lo", box), close);
+  } });
+const loTop = (title, close = true) => `<div class="lo-wt"><h2>${esc(title)}</h2><span class="lo-sp"></span>${close ? `<button type="button" class="lo-btn" data-x="close">Close</button>` : ""}</div>`;
+
+function changePlaceHere(b, lid) {
+  const l = b.places.locations.find(x => x.id === lid);
+  if (!l) return;
+  const key = `${b.key}/${lid}`;
+  return loWindow(b, `change-${lid}`, `${l.name} in this breakdown`, lid, (box, close) => {
+    let text = placeWords[key] ?? l.only, busy = false;
+    const bad = `<p class="lo-bad" role="alert" data-x="bad" hidden></p>`;
+    const send = async (change, said) => {
+      if (busy) return;
+      busy = true;
+      try { await placeHere(b, lid, change, said); delete placeWords[key]; close(); }
+      catch (err) { const el = $("[data-x=bad]", box); el.textContent = err.message; el.hidden = false; }
+      finally { busy = false; }
+    };
+    const write = () => {
+      const pic = placePicture(l);
+      box.innerHTML = `<div class="lo-win">${loTop(`${l.name} in this breakdown`)}<div class="lo-wb lo-two"><div>${
+        pic ? `<div class="lo-big"><img src="${pic}" alt=""></div>` : ""}<h3>From Production Design</h3><p class="lo-from">${esc(l.description || (l.set_up ? "" : "Not set up yet"))}</p>${
+        l.include.length ? `<ul>${l.include.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}<button type="button" class="lo-t" data-x="open">Edit the location</button></div>
+        <div><h3>Only in this breakdown</h3><textarea rows="8" aria-label="Only in this breakdown" placeholder="After the fire: roof gone, walls charred">${esc(text)}</textarea>${bad}</div></div>
+        <div class="lo-wf">${l.only ? `<button type="button" class="lo-t" data-x="clear">Remove this change</button>` : ""}<span class="lo-sp"></span>
+          <button type="button" class="lo-btn" data-x="push">Save to location</button><button type="button" class="lo-btn main" data-x="save">Save to this breakdown</button></div></div>`;
+      const ta = $("textarea", box), sync = () => {
+        text = ta.value;
+        if (text.trim() === l.only) delete placeWords[key]; else placeWords[key] = text;
+        $("[data-x=push]", box).disabled = !text.trim();
+        $("[data-x=save]", box).disabled = !text.trim() || text.trim() === l.only;
+      };
+      ta.oninput = sync; sync();
+      const on = (x, fn) => { const el = $(`[data-x=${x}]`, box); if (el) el.onclick = fn; };
+      on("close", close);
+      on("open", async () => { close(); await windowsClosed(); leaveForPlace(b, lid); });
+      on("clear", () => send({ only: "" }, "Back to the location as designed"));
+      on("save", () => send({ only: text.trim() }, "Saved. Only this breakdown changes"));
+      on("push", sure);
+      setTimeout(() => ta.focus({ preventScroll: true }), 0);
+    };
+    const sure = () => {
+      box.innerHTML = `<div class="lo-win">${loTop(`Change ${l.name} everywhere?`, false)}<div class="lo-wb">
+        <p>This breakdown uses it now. Any other breakdown set here can choose to. Approved panels stay as they are.</p><p class="lo-only lo-long">${esc(text.trim())}</p>${bad}</div>
+        <div class="lo-wf"><span class="lo-sp"></span><button type="button" class="lo-btn" data-x="back">Back</button><button type="button" class="lo-btn main" data-x="yes">Save to location</button></div></div>`;
+      $("[data-x=back]", box).onclick = write;
+      $("[data-x=yes]", box).onclick = () => send({ to_location: text.trim() }, `Saved to ${l.name}`);
+      $("[data-x=yes]", box).focus({ preventScroll: true });
+    };
+    write();
+  });
+}
+
+function useAnotherPlace(b, lid) {
+  const l = b.places.locations.find(x => x.id === lid);
+  if (!l) return;
+  return loWindow(b, `replace-${lid}`, "Use another location", lid, (box, close) => {
+    box.innerHTML = `<div class="lo-win sm">${loTop("Use another location")}<div class="lo-find"><input class="lo-in" type="search" placeholder="Find a location" aria-label="Find a location"></div>
+      <div class="lo-wb"><p class="lo-dim" role="status">Loading</p></div></div>`;
+    const field = $("input", box), list = $(".lo-wb", box);
+    let all = null;
+    const draw = () => {
+      if (!all) return;
+      const q = field.value.trim().toLowerCase();
+      const hits = all.filter(x => x.id !== lid && (!q || [x.name, ...x.headings.map(h => h.name)].some(n => n.toLowerCase().includes(q))))
+        .sort((x, y) => y.set_up - x.set_up || !!y.picture - !!x.picture || x.name.localeCompare(y.name));
+      list.innerHTML = hits.map(x => { const pic = placePicture(x.picture ? x : null);
+        return `<button type="button" class="lo-o" data-to="${esc(x.id)}">${pic ? `<span class="lo-pic"><img src="${pic}" alt="" loading="lazy"></span>` : `<span class="lo-pic none"></span>`}
+          <span><b>${esc(x.name)}</b><span class="lo-s">${manyScenes(x.scenes)} in the film</span></span><span class="lo-dim">${x.set_up ? "" : "Not set up"}</span></button>`; }).join("")
+        || `<p class="lo-dim">No location by that name.</p>`;
+    };
+    field.oninput = draw;
+    $("[data-x=close]", box).onclick = close;
+    list.onclick = async e => {
+      const to = e.target.closest("[data-to]")?.dataset.to;
+      if (!to || list.dataset.busy) return;
+      list.dataset.busy = 1;
+      try { await placeHere(b, lid, { swap: to }, `This breakdown now uses ${all.find(x => x.id === to).name}`); close(); }
+      catch (err) { toast(err.message, true); }
+      finally { delete list.dataset.busy; }
+    };
+    allPlaces.read().then(got => { all = got; if (box.isConnected) draw(); });
+    setTimeout(() => field.focus({ preventScroll: true }), 0);
+  });
 }
 
 /* ------------------------------------------------------- panel details */
@@ -1455,6 +1651,25 @@ function openPanelDetails(b, panelId) {
           `<option value="${esc(n)}"${p.environment === n ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`}`;
   });
 
+  /* ---- where the shot is: the scene's place unless this panel has its own ---- */
+  const drawPlace = () => again(() => {
+    const host = at("place"), same = b.places.panels[pid]?.same || b.places.locations.find(l => l.from) || null;
+    const all = allPlaces.list || [], mine = p.location_id || "";
+    const own = mine && (all.find(l => l.id === mine) || [b.places.panels[pid]?.now].find(l => l?.id === mine) || { id: mine, name: mine });
+    const now = own || same;
+    host.hidden = !now && !(b.places.locations.length && all.length);
+    if (host.hidden) return;
+    const pic = placePicture(now), word = same ? `${same.name} (same as scene)` : "Same as scene";
+    const rest = all.filter(l => l.id !== mine && l.id !== same?.id);
+    host.innerHTML = `<div class="pn-head"><h2 class="pn-h">Location</h2><span class="pn-sp"></span>${
+      now ? `<button type="button" class="pn-txt" data-f="open-place" data-k="open-place">Open location</button>` : ""}</div>
+      <div class="pn-place${pic ? "" : " bare"}">${pic ? `<span class="pn-th"><img src="${pic}" alt=""></span>` : ""}${ro
+        ? `<b>${esc(own ? own.name : word)}</b>`
+        : `<select data-f="place-pick" data-k="place-pick" aria-label="Location"><option value="">${esc(word)}</option>${
+            own ? `<option value="${esc(mine)}" selected>${esc(own.name)}</option>` : ""}${
+            rest.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>`}</div>`;
+  });
+
   const draw = () => {
     const word = take && (TAKE_WORDS[take.status] || sentence(String(take.status).toLowerCase()));
     const tone = !take ? "" : take.status === "APPROVED" ? "pn-ok" : take.status === "REJECTED" ? "pn-no" : "pn-rev";
@@ -1477,6 +1692,7 @@ function openPanelDetails(b, panelId) {
           ro || isNew ? "" : `<button type="button" class="pn-txt" data-f="tell">Refine with AI</button>`}</div>${ro
           ? `<p>${esc(p.purpose || "")}</p>`
           : `<textarea class="pn-area" data-f="purpose" rows="3" aria-label="Description" placeholder="Describe what the panel shows">${esc(p.purpose || "")}</textarea>`}</section>
+        <section class="pn-sec pn-loc" aria-label="Location" data-f="place" hidden></section>
         <section class="pn-sec pn-s2" aria-label="Must be included"><div class="pn-head"><h2 class="pn-h">Must be included</h2><span class="pn-dim" data-f="n-must"></span></div>
           <div data-f="must"></div>${ro ? "" : `<div data-f="adder"><div class="pn-add"><span class="pn-plus">${PLUS}</span>
             <input type="text" data-f="add" data-k="add" placeholder="Add an object" autocomplete="off" aria-label="Add an object that must be included"></div></div>`}</section>
@@ -1486,7 +1702,7 @@ function openPanelDetails(b, panelId) {
         ${b.bible?.exists ? `<section class="pn-sec pn-s4" aria-label="Design languages" data-f="languages"></section>` : ""}
       </div></div>
       <div class="pn-foot" data-f="foot"></div>`;
-    drawBand(); drawCamera(); drawObjects(); drawExcluded(); drawLanguages();
+    drawBand(); drawPlace(); drawCamera(); drawObjects(); drawExcluded(); drawLanguages();
     if (!ro) first = now();
     drawFoot();
     if (isNew) askCamera();
@@ -1535,6 +1751,10 @@ function openPanelDetails(b, panelId) {
       has: () => p.required_objects,
       accept: (o, quote, inScript) => addObject(o, inScript ? quote : "") }),
     own: () => { p.design_languages = [...fieldNow(b, "design_languages")]; drawLanguages(); changed(); },
+    "open-place": () => {
+      const lid = p.location_id || (b.places.panels[pid]?.same || b.places.locations.find(l => l.from))?.id;
+      leave(async () => { await windowsClosed(); openLocation(lid, { label: p.title || pid, go: () => toPrepare(isNew ? null : pid) }); });
+    },
     disown: () => { delete p.design_languages; delete p.environment; drawLanguages(); changed(); },
   };
 
@@ -1554,6 +1774,7 @@ function openPanelDetails(b, panelId) {
     mount: (host, close) => {
       box = host; quit = close;
       draw();
+      allPlaces.read().then(() => box.isConnected && drawPlace());
 
       box.addEventListener("input", e => {
         const t = e.target, { row, c, f } = t.dataset;
@@ -1573,6 +1794,10 @@ function openPanelDetails(b, panelId) {
         else if (f === "framing") { p.camera_recipe = t.value; askCamera(); }
         else if (f === "light") p.time_of_day = t.value;
         else if (f === "env") p.environment = t.value;
+        else if (f === "place-pick") {
+          if (t.value) p.location_id = t.value; else delete p.location_id;
+          drawPlace();
+        }
         else if (c === "evidence_class" || c === "status") { d.rows[+row].row[c] = t.value; drawObjects(); }
         else return;
         changed();

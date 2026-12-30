@@ -400,7 +400,19 @@ Enforced by: `app/locations.py::set_here`
 
 Tested by: `tests/test_locations.py`
 
-## 39. A world is linked, never merged
+## 39. A location's pictures come by themselves, and each can be turned off
+
+A take of a panel in a location that is set up carries its main picture and
+up to two more, and Take settings shows them. Turning one off is remembered
+for that panel. They are not the user's own choice, so they do not follow a
+panel that moves somewhere else, and they never push out a picture the user
+chose.
+
+Enforced by: `app/generate.py::_resolve_generation_inputs`, `app/static/panels.js::function placeGroup`
+
+Tested by: `tests/test_locations_screen.py`
+
+## 40. A world is linked, never merged
 
 A design language and its environments are shown as one world. The read keeps
 both lists and prompts get both sections. The match is made once, only when

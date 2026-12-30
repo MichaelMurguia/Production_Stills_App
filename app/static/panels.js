@@ -122,9 +122,9 @@ function takeSettings(p) {
 // The approved references that are about something, one group per name. The
 // production's look rides every take by itself and is not a choice here.
 function refGroups() {
-  const out = new Map();
+  const out = new Map(), rides = new Set(placeGroup(panelNow())?.ids);
   for (const r of panelRoom.refs) {
-    if (r.status !== "APPROVED" || AUTO_ATTACH_HEADS.includes(roleHead(r.role))) continue;
+    if (r.status !== "APPROVED" || rides.has(r.id) || AUTO_ATTACH_HEADS.includes(roleHead(r.role))) continue;
     const name = String(r.role).split("—")[1]?.trim() || String(r.role).trim();
     const key = name.toUpperCase();
     if (!out.has(key)) out.set(key, { name, ids: [] });
@@ -132,6 +132,19 @@ function refGroups() {
   }
   return [...out.values()];
 }
+/* Where the panel is, and the pictures of it that ride by themselves because
+   Production Design set the location up. The user turns one off by its id with
+   a minus before it, the way a palette is turned off. */
+const placeOf = p => p ? panelRoom.places?.panels?.[p.id]?.now || null : null;
+function placeGroup(p) {
+  const l = placeOf(p), live = new Set(panelRoom.refs.filter(r => r.status === "APPROVED").map(r => r.id));
+  const ids = l?.set_up ? l.pictures.slice(0, 3).filter(id => live.has(id)) : [];
+  return ids.length ? { name: l.name, ids, place: true } : null;
+}
+const placeOff = p => (placeGroup(p)?.ids || []).filter(id => (p.ref_ids || []).includes(`-${id}`));
+// The location first, then everything the user can choose.
+const cardsOf = p => [placeGroup(p), ...refGroups()].filter(Boolean);
+
 /* The references one object names. Any word of a name will do, unless other
    references share its words: "GRM soldiers" is not the GRM hover jet, "blue
    light" is not the GRM light truck, and "GRM light truck" is not the heavy
@@ -149,7 +162,7 @@ function groupsNamed(o) {
   return hits.filter(x => x.person || !hits.some(y => y !== x && y.said.length > x.said.length
     && x.said.every(w => y.said.includes(w)))).map(x => x.g.name);
 }
-const objectsNaming = (p, g) => (p.required_objects || []).filter(o =>
+const objectsNaming = (p, g) => g.place ? [] : (p.required_objects || []).filter(o =>
   !(p.ref_exclusions?.[String(o)] || []).includes(g.name) && groupsNamed(o).includes(g.name));
 // Named by the panel, but the user's own choice leaves its picture out.
 const leftOut = p => refGroups().filter(g => !groupOn(p, g) && objectsNaming(p, g).length);
@@ -158,6 +171,7 @@ const leftOut = p => refGroups().filter(g => !groupOn(p, g) && objectsNaming(p, 
    choice. Otherwise what the last take used, and what the panel's objects name
    now: an object added after a take brings its picture (2026-12-29). */
 function groupOn(p, g) {
+  if (g.place) return placeOff(p).length < g.ids.length;
   const last = takesOf(p.id).at(-1), saved = Array.isArray(p.ref_ids) ? p.ref_ids : null;
   const live = new Set(panelRoom.refs.filter(r => r.status === "APPROVED").map(r => r.id));
   // Its picture was deleted and a new one supplied: the object keeps its
@@ -167,12 +181,14 @@ function groupOn(p, g) {
     && String(r.role).split("—")[1]?.trim().toUpperCase() === g.name.toUpperCase());
   if (replaced) return true;
   if (saved) return g.ids.some(id => saved.includes(id));
-  return g.ids.some(id => (last?.references || []).some(r => r.id === id))
+  // A picture that rode for the location is not one the user chose.
+  return g.ids.some(id => (last?.references || []).some(r => r.id === id && !r.location))
     || objectsNaming(p, g).length > 0;
 }
 const picksKey = p => `refpick.${panelRoom.id}.${p.id}`;
 // Which pictures of a group are used.
 function picturesOf(p, g) {
+  if (g.place) return g.ids.filter(id => !placeOff(p).includes(id));
   const saved = uiGet(picksKey(p), {})[g.name], left = g.ids.filter(id => saved?.includes(id));
   if (left.length || (Array.isArray(saved) && !saved.length)) return left;
   const last = takesOf(p.id).at(-1), rode = new Set((last?.references || []).map(r => r.id));
@@ -202,10 +218,10 @@ const paletteOf = p => {
 const paletteIds = name => name === "none" ? ["-COLOR_PALETTE"]
   : palettes().find(x => x.name === name)?.ids || [];
 const refsFor = p => [...refGroups().filter(g => groupOn(p, g)).flatMap(g => picturesOf(p, g)),
-                      ...paletteIds(paletteOf(p))];
+                      ...placeOff(p).map(id => `-${id}`), ...paletteIds(paletteOf(p))];
 
 function settingsLine(p) {
-  const s = takeSettings(p), n = refGroups().filter(g => groupOn(p, g)).length, over = tooMany(p);
+  const s = takeSettings(p), n = cardsOf(p).filter(g => groupOn(p, g)).length, over = tooMany(p);
   if (over) return { text: `${over} too many pictures`, warn: true };
   if (n && !sendsPlates(panelRoom.settings, s.model))
     return { text: `${shortModel(s.model)}, can’t use references`, warn: true };
@@ -285,6 +301,7 @@ async function loadRoom(specId, list = panelRoom?.list) {
       api(`/api/specs/${enc}/candidates?scope=base`), api("/api/settings"),
       api(`/api/specs/${enc}/slot-map`).catch(() => null),
       api(`/api/specs/${enc}/carried-feedback`).catch(() => ({ items: [] })),
+      api(`/api/specs/${enc}/locations`).catch(() => ({ locations: [], panels: {} })),
       loadCinemaStyles(), loadCameraRecipes()]);
   } catch (err) {
     if (turn !== _boardTurn || !$("#panels-page")) return;
@@ -295,14 +312,14 @@ async function loadRoom(specId, list = panelRoom?.list) {
   // Approve acts on what is painted here: a slow answer for the breakdown
   // picked before must not land under the one picked now.
   if (turn !== _boardTurn || !$("#panels-page")) return;
-  const [{ spec, library, cameras }, refs, takes, settings, slots, notes] = got;
+  const [{ spec, library, cameras }, refs, takes, settings, slots, notes, places] = got;
   const real = takes.filter(c => c.kind !== "assembled_board");
   const fresh = panelRoom?.id !== specId;
   panelRoom = { id: specId, list, spec, library: library || [], cameras: cameras || {}, refs, settings,
     takes: real.filter(c => c.spec_id === specId),
     older: real.filter(c => c.spec_id !== specId),
     slots: Object.fromEntries((slots?.slots || []).map(s => [s.panel_id, s])),
-    notes: notes.items || [] };
+    notes: notes.items || [], places };
 
   const pick = boardRoomSel[specId] ??= uiGet("roomSel", {})[specId] || {};
   pick.staged ??= {};
@@ -437,11 +454,23 @@ function panelHtml(p) {
       <div class="pp-sec"><div class="pp-hr"><span class="pp-dim">${esc(p.id)}</span><button type="button" class="pp-b pp-back"
         data-act="panel" data-k="panel">${ROAD_ARROW("left")}${approvedOf(p.id) ? "See how it was prepared" : "Prepare this panel"}</button></div>
         <h1 class="pp-h1">${esc(p.title || p.id)}</h1><p>${esc(p.purpose || "")}</p></div>
+      ${placeHtml(p)}
       ${must.length ? `<div class="pp-sec"><h2 class="pp-h2">Must be included</h2><ul class="pp-ul">${
         must.map(m => `<li>${esc(sentence(m))}</li>`).join("")}</ul></div>` : ""}
       ${notesHtml(p)}
       ${no.length ? `<div class="pp-sec"><h2 class="pp-h2">Must exclude</h2><p class="pp-dim">${esc(no.join(", "))}</p></div>` : ""}
     </div>${actionHtml(p, own)}</aside>`;
+}
+
+// An approved take keeps the location it was made with, whatever changed since.
+function placeHtml(p) {
+  const l = placeOf(p), made = approvedOf(p.id)?.location;
+  const then = made?.name && l && made.id !== l.id;
+  if (!l) return "";
+  const pic = then ? "" : placePicture(l), only = then ? made.only : l.only;
+  return `<div class="pp-sec"><h2 class="pp-h2">Location</h2><button type="button" class="pp-lb" data-act="place" data-k="place"
+    aria-label="Open ${esc(then ? made.name : l.name)}">${pic ? `<span class="pp-th"><img src="${pic}" alt=""></span>` : ""}<span><b>${esc(then ? made.name : l.name)}</b><span class="pp-dim">${
+    only ? `Changed for this breakdown: ${esc(only)}` : then ? "The approved take was made here" : l.set_up ? "From Production Design" : "Not set up yet"}</span></span></button></div>`;
 }
 
 const jobNo = (pid, job) => takesOf(pid).length + 1 + jobsOf(pid).indexOf(job);
@@ -901,6 +930,11 @@ const roomActs = {
   other: () => { uiSet("gen", { ...uiGet("gen", {}), model: noModel().other }); drawRoom(); },
   next: () => roomActs.go({ pid: nextPanel(panelNow()).id }),
   panel: () => toPrepare(panelNow().id),
+  // To the location the box names, and back to this panel.
+  place: () => {
+    const p = panelNow(), id = panelRoom.id, made = approvedOf(p.id)?.location;
+    openLocation(made?.name ? made.id : placeOf(p).id, { label: p.title || p.id, go: () => toRender(id, p.id) });
+  },
   zoom: () => {
     const pid = roomPick().panel, own = takesOf(pid), c = shownTake(pid) || olderTake(pid);
     const all = own.includes(c) ? own : [c];
@@ -1272,8 +1306,20 @@ function openTakeSettings() {
   // The prompt: `now` is what a take would send, `auto` what the panel makes.
   const pr = { open: false, now: "", auto: "", frozen: !!approvedOf(p.id), busy: "", bad: "", check: null };
 
+  // The place and an object can share a name.
+  const cardKey = g => `${g.place ? "place:" : ""}${g.name}`;
   const saveRefs = (groups, pal) => {
-    p.ref_ids = [...groups.flatMap(g => picturesOf(p, g)), ...paletteIds(pal)];
+    const off = placeOff(p);
+    p.ref_ids = [...groups.filter(g => !g.place).flatMap(g => picturesOf(p, g)), ...off.map(id => `-${id}`), ...paletteIds(pal)];
+    sendRefs();
+  };
+  // Which of the location's pictures are left out.
+  const savePlace = off => {
+    const pal = paletteOf(p), on = refGroups().filter(g => groupOn(p, g)).flatMap(g => picturesOf(p, g));
+    p.ref_ids = [...on, ...off.map(id => `-${id}`), ...paletteIds(pal)];
+    sendRefs();
+  };
+  const sendRefs = () => {
     api(`${base}/refs`, { method: "POST", json: { ref_ids: p.ref_ids } })
       .catch(err => toast(`This choice was not saved. ${err.message}`, true));
     count();
@@ -1307,9 +1353,9 @@ function openTakeSettings() {
     return panelRoom.takes.some(c => c.promoted_ref === id || said.includes(`${c.candidate_id} of `));
   };
   const groupsHtml = () => {
-    const all = refGroups(), scene = new Set(panelRoom.library.map(x => String(x.name).toUpperCase()));
+    const all = cardsOf(p), scene = new Set(panelRoom.library.map(x => String(x.name).toUpperCase()));
     // What this panel uses or its scene names. The rest is one click away.
-    const near = all.filter(g => groupOn(p, g) || objectsNaming(p, g).length || scene.has(g.name.toUpperCase())
+    const near = all.filter(g => g.place || groupOn(p, g) || objectsNaming(p, g).length || scene.has(g.name.toUpperCase())
       || g.ids.some(madeHere));
     const shown = everything ? [...near, ...all.filter(g => !near.includes(g))] : near;
     return `${shown.length ? `<div class="pp-refs">${shown.map(g => {
@@ -1317,22 +1363,23 @@ function openTakeSettings() {
       return `<div class="pp-rc"><button type="button" class="pp-ref" data-x="ref" data-n="${i}" data-k="ref-${i}" aria-pressed="${on}">
           <span class="pp-th"><img src="${refUrl(use[0] || g.ids[0])}" alt=""></span>
           <span><b>${esc(g.name)}</b><span>${on ? "On" : "Off"}</span></span></button>
-        ${on && g.ids.length > 1 ? `<button type="button" class="pp-t" data-x="pics" data-n="${i}" data-k="pics-${i}">${
-          use.length === g.ids.length ? `All ${g.ids.length} pictures` : `${use.length} of ${g.ids.length} pictures`}</button>` : ""}</div>`;
+        ${on && g.ids.length > 1 ? `<button type="button" class="pp-t pp-wrap" data-x="pics" data-n="${i}" data-k="pics-${i}">${
+          use.length === g.ids.length ? `All ${g.ids.length} ${g.place ? "location " : ""}pictures` : `${use.length} of ${g.ids.length} pictures`}</button>`
+          : g.place ? `<span class="pp-dim">Location picture</span>` : ""}</div>`;
     }).join("")}</div>` : `<p>None yet. References you add for this scene appear here.</p>`}
     ${all.length > near.length ? `<div><button type="button" class="pp-t" data-x="all" data-k="all">${
       everything ? "Show only this scene’s" : `Show all ${all.length} references`}</button></div>` : ""}`;
   };
   // The pictures of one object, in place of the cards.
   const picturesHtml = g => {
-    const use = picturesOf(p, g), i = refGroups().findIndex(x => x.name === g.name), names = objectsNaming(p, g);
+    const use = picturesOf(p, g), i = cardsOf(p).findIndex(x => cardKey(x) === cardKey(g)), names = objectsNaming(p, g);
     return `<p class="pp-dim">Turn off any picture that pulls the take the wrong way.</p><div class="pp-refs">${g.ids.map((id, n) => `
       <button type="button" class="pp-ref" data-x="pic" data-n="${i}" data-id="${esc(id)}" data-k="pic-${esc(id)}" aria-pressed="${use.includes(id)}">
         <span class="pp-th"><img src="${refUrl(id)}" alt=""></span><span><b>Picture ${n + 1}</b><span>${use.includes(id) ? "On" : "Off"}</span></span></button>`).join("")}</div>
       ${names.map((o, n) => `<button type="button" class="pp-t pp-wrap" data-x="unmatch" data-n="${i}" data-o="${esc(o)}" data-k="un-${i}-${n}">“${esc(o)}” is not ${esc(g.name)}</button>`).join("")}`;
   };
   const refsHtml = blind => {
-    const g = open && refGroups().find(x => x.name === open), m = countOf(p), over = tooMany(p);
+    const g = open && cardsOf(p).find(x => cardKey(x) === open), m = countOf(p), over = tooMany(p);
     const count = blind ? "None will be used" : over ? `Too many pictures. Turn off ${over}.` : m ? `${m.count} of ${m.max} pictures` : "";
     const others = modelsNow().usable.filter(v => sendsPlates(panelRoom.settings, v)).map(shortModel);
     return `<div class="pp-sec pp-gap"><div class="pp-hr"><h2 class="pp-h2">${g && !blind ? `${esc(g.name)} pictures` : "References"}</h2>${
@@ -1413,25 +1460,33 @@ function openTakeSettings() {
     go: () => { close(); newTake(); },
     all: () => { everything = !everything; paint(); },
     ref: ({ n }) => {
-      const g = refGroups()[+n], on = groupOn(p, g);
+      const g = cardsOf(p)[+n], on = groupOn(p, g);
+      if (g.place) {
+        if (on && open === cardKey(g)) open = "";
+        savePlace(on ? g.ids : []); paint(); return;
+      }
       if (!on && !picturesOf(p, g).length) uiSet(picksKey(p), { ...uiGet(picksKey(p), {}), [g.name]: g.ids });
-      if (on && open === g.name) open = "";
+      if (on && open === cardKey(g)) open = "";
       const next = on ? onGroups().filter(x => x.name !== g.name) : [...onGroups(), g];
       saveRefs(next, paletteOf(p)); paint();
     },
-    pics: ({ n }) => { open = refGroups()[+n].name; paint(); $("[data-x=back]", box)?.focus({ preventScroll: true }); },
-    back: () => { const i = refGroups().findIndex(g => g.name === open); open = ""; paint(); $(`[data-k="pics-${i}"]`, box)?.focus({ preventScroll: true }); },
+    pics: ({ n }) => { open = cardKey(cardsOf(p)[+n]); paint(); $("[data-x=back]", box)?.focus({ preventScroll: true }); },
+    back: () => { const i = cardsOf(p).findIndex(g => cardKey(g) === open); open = ""; paint(); $(`[data-k="pics-${i}"]`, box)?.focus({ preventScroll: true }); },
     connect: () => { close(); roomActs.connect(); },
     pic: ({ n, id }) => {
-      const g = refGroups()[+n], now = picturesOf(p, g), pal = paletteOf(p), on = onGroups();
+      const g = cardsOf(p)[+n], now = picturesOf(p, g), pal = paletteOf(p), on = onGroups();
       const next = g.ids.filter(x => (x === id) !== now.includes(x));
+      if (g.place) {
+        if (!next.length) open = "";
+        savePlace(g.ids.filter(x => !next.includes(x))); paint(); return;
+      }
       // The last picture off turns the whole reference off.
       if (!next.length) { open = ""; saveRefs(on.filter(x => x.name !== g.name), pal); paint(); return; }
       uiSet(picksKey(p), { ...uiGet(picksKey(p), {}), [g.name]: next });
       saveRefs(on, pal); paint();
     },
     unmatch: async ({ n, o }) => {
-      const g = refGroups()[+n], pal = paletteOf(p), on = onGroups();
+      const g = cardsOf(p)[+n], pal = paletteOf(p), on = onGroups();
       try {
         await api(`${base}/object-refs`, { method: "POST", json: { object: o, exclude: [g.name] } });
         ((p.ref_exclusions ??= {})[o] ??= []).push(g.name);

@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2681 tests** across 179 files.
+**2696 tests** across 180 files.
 
 
-## Product app — 2407 tests in 157 files
+## Product app — 2422 tests in 158 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -88,7 +88,8 @@ temp home and external services are faked.
 | `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
 | `test_loc_cap.py` | 6 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
 | `test_location_acts.py` | 15 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |
-| `test_locations.py` | 31 | The places a production is set in: Production Design owns the place, a breakdown owns what happens there. |
+| `test_locations.py` | 38 | The places a production is set in: Production Design owns the place, a breakdown owns what happens there. |
+| `test_locations_screen.py` | 8 | Locations in a breakdown, on a panel and in Take settings. |
 | `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
 | `test_looks.py` | 19 | Board looks (2026-08-13): a look is a persisted sheet-level property that survives arrangement commits; dress is PURE DERIVATION resolved from canon a |
 | `test_medium_guard.py` | 4 | Regression (user-hit 2026-08-06): a bake-off sample rendered photo-real past an attached BOARD_RENDERING_STYLE anchor. |

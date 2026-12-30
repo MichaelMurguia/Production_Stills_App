@@ -1,6 +1,6 @@
 """The Production Design page: what is left to do is one rule everywhere, a
 user's words reach the read and the Art Bible together, and nothing on the
-page spends until it is asked. Rule 4 and rule 39 live here too."""
+page spends until it is asked. Rule 4 and rule 40 live here too."""
 import _isolated  # noqa: F401
 
 import shutil

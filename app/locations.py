@@ -325,7 +325,10 @@ def listing() -> dict:
         sid = meta["specification_id"]
         spec = store.get_spec(sid) or {}
         mine = _links_of(links, sid, spec)
-        for x in _set_in(spec, recs, d["joined"], mine, scene_links):
+        rows = _set_in(spec, recs, d["joined"], mine, scene_links)
+        rows += [{"rec": r, "lines": []} for r, _ in _own_places(spec, recs, d["joined"]).values()
+                 if not any(x["rec"]["id"] == r["id"] for x in rows)]
+        for x in rows:
             used.setdefault(x["rec"]["id"], []).append({
                 "spec_id": sid, "name": spec.get("subject") or sid,
                 "picture": scene_images.url(sid),
@@ -647,13 +650,49 @@ def of_spec(spec_id: str) -> list[dict]:
     if spec is None:
         raise KeyError(spec_id)
     d, script = _load()
+    recs = _everything(d, script)
     mine = _links_of(_links(), spec_id, spec)
+    here = _set_in(spec, recs, d["joined"], mine)
+    own = _own_places(spec, recs, d["joined"])
+    # A place only a panel chose has no scene here, but its changes still
+    # need somewhere to be answered.
+    here += [{"rec": r, "from": "", "lines": []} for r, _ in own.values()
+             if not any(x["rec"]["id"] == r["id"] for x in here)]
     return [{**as_place(x["rec"], mine), "from": x["from"], "scenes": len(x["lines"]),
+             "panels": own.get(x["rec"]["id"], (None, 0))[1],
              "lines": x["lines"], "design_version": x["rec"]["version"]}
-            for x in _set_in(spec, _everything(d, script), d["joined"], mine)]
+            for x in here]
 
 
-def for_panel(spec: dict, panel: dict) -> dict | None:
+def _own_places(spec: dict, recs: list[dict], joined: list[dict]) -> dict[str, tuple]:
+    """{location: (record, how many panels chose it themselves)}"""
+    out: dict[str, tuple] = {}
+    for p in spec.get("panels") or []:
+        rec = p.get("location_id") and _find(recs, joined, str(p["location_id"]))
+        if rec:
+            out[rec["id"]] = (rec, out.get(rec["id"], (rec, 0))[1] + 1)
+    return out
+
+
+class _Book:
+    """Everything needed to place the panels of one breakdown, read once."""
+
+    def __init__(self, spec: dict):
+        self.spec = spec
+        d, script = _load()
+        self.joined, self.recs = d["joined"], _everything(d, script)
+        self.mine = _links_of(_links(), str(spec.get("specification_id") or ""), spec)
+        self.here = _set_in(spec, self.recs, self.joined, self.mine)
+        self._text: tuple | None = None
+
+    def text(self) -> tuple:
+        if self._text is None:
+            lines = insights.screenplay_text().splitlines()
+            self._text = lines, insights.scene_heads(lines)
+        return self._text
+
+
+def for_panel(spec: dict, panel: dict, book: _Book | None = None) -> dict | None:
     """Where this shot is: the panel's own choice, else the place whose
     scene holds its quotes, else the breakdown's first."""
     if "_place" in spec:
@@ -661,24 +700,21 @@ def for_panel(spec: dict, panel: dict) -> dict | None:
     if str(spec.get("board_type") or "").upper() in ("ASSET", "MASTER"):
         return None
     sid = str(spec.get("specification_id") or "")
-    scene_links = scenes.links()
-    if sid not in scene_links:
-        return None
-    d, script = _load()
-    recs = _everything(d, script)
-    mine = _links_of(_links(), sid, spec)
-    own = panel.get("location_id") and _find(recs, d["joined"], str(panel["location_id"]))
+    if book is None:
+        if sid not in scenes.links():
+            return None
+        book = _Book(spec)
+    here, mine = book.here, book.mine
+    own = panel.get("location_id") and _find(book.recs, book.joined, str(panel["location_id"]))
     if own:
         return as_place(own, mine, named=True)
-    here = _set_in(spec, recs, d["joined"], mine, scene_links)
     if not here:
         return None
     pick = here[0]
     if len(here) > 1:
-        lines = insights.screenplay_text().splitlines()
         rows = store.evidence_rows_for_panel(spec, panel.get("id", ""))
         cited = [h["line"] for h in scenes._cited_scenes(
-            {"evidence_ledger": rows}, lines, insights.scene_heads(lines))]
+            {"evidence_ledger": rows}, *book.text())]
         held = [sum(n in x["lines"] for n in cited) for x in here]
         if max(held):
             pick = here[held.index(max(held))]
@@ -689,10 +725,12 @@ def on_panels(spec_id: str) -> dict[str, dict]:
     spec = store.get_spec(spec_id)
     if spec is None:
         raise KeyError(spec_id)
-    out = {}
+    linked = str(spec.get("specification_id") or "") in scenes.links()
+    book, out = _Book(spec) if linked else None, {}
     for p in spec.get("panels") or []:
-        same = for_panel(spec, {**p, "location_id": ""})
-        out[p["id"]] = {"same": same, "now": for_panel(spec, p)}
+        same = for_panel(spec, {**p, "location_id": ""}, book)
+        out[p["id"]] = {"same": same,
+                        "now": for_panel(spec, p, book) if p.get("location_id") else same}
     return out
 
 

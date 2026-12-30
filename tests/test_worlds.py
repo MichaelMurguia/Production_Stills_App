@@ -1,5 +1,5 @@
 """A world is a design language and its environments, linked and never merged.
-Enforces PRODUCT_RULES rule 39."""
+Enforces PRODUCT_RULES rule 40."""
 import _isolated  # noqa: F401
 
 import json

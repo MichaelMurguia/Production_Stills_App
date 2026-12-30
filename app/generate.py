@@ -3835,8 +3835,12 @@ def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
         # came back (it did, 2026-08-15: a synthetic palette plate had no
         # sha256 and the whole generation surfaced as {"detail": "'sha256'"}).
         "references": [{"id": r.get("id", ""), "role": r.get("role", ""),
-                        "sha256": r.get("sha256", "")} for r in refs],
-        **({"location": locations.stamp(place)} if place else {}),
+                        "sha256": r.get("sha256", ""),
+                        # It rode for the place, not because anyone chose it.
+                        **({"location": True} if place and place["set_up"]
+                           and r.get("id") in place["pictures"]
+                           and r.get("id") not in ref_ids else {})} for r in refs],
+        **({"location": {**locations.stamp(place), "name": place["name"]}} if place else {}),
         "prompt": prompt,
         "prompt_source": "edited" if override else "spec",
         "model_notes": notes,

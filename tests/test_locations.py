@@ -282,15 +282,29 @@ class Pictures(Base):
         locations.picture(self.shack, new, "main")
         self.assertEqual(locations.one(self.shack)["picture"], new)
 
-    def test_a_take_remembers_where_it_was(self):
-        locations.save(self.shack, {"description": "Tin."})
-        locations.set_here("A", self.shack, {"only": "Roof gone"})
+    def take(self, refs):
         with mock.patch.object(generate, "render_to",
                                lambda *a, **k: a[5].write_bytes(png()) and ""), \
                 mock.patch.object(generate, "all_providers",
                                   return_value={"gemini": {"model": "m", "label": "g"}}):
-            take = generate.generate_panel("A", "P01", [], provider="gemini")
-        self.assertEqual(take["location"], {"id": self.shack, "version": 2, "only": "Roof gone"})
+            return generate.generate_panel("A", "P01", refs, provider="gemini")
+
+    def test_a_take_says_which_pictures_rode_for_the_place(self):
+        """The page must not take them for the user's own choice: they would
+        stay on after the panel moved somewhere else."""
+        locations.save(self.shack, {"description": "Tin."})
+        own = self.ref("PROP_REFERENCE — STOVE")
+        take = self.take([own, self.pics[1]])
+        rode = {r["id"]: r.get("location", False) for r in take["references"]}
+        self.assertEqual(rode, {own: False, self.pics[1]: False,
+                                self.pics[0]: True, self.pics[2]: True})
+
+    def test_a_take_remembers_where_it_was(self):
+        locations.save(self.shack, {"description": "Tin."})
+        locations.set_here("A", self.shack, {"only": "Roof gone"})
+        take = self.take([])
+        self.assertEqual(take["location"], {"id": self.shack, "version": 2,
+                                            "only": "Roof gone", "name": "Shack"})
         self.assertIn("overrides the lines above and the location's pictures: Roof gone",
                       take["prompt"])
 
@@ -387,6 +401,69 @@ class NobodyIsSurprised(Base):
         locations.set_here("A", self.shack, {"only": "x"})
         locations.forget("A")
         self.assertNotIn("A", json.loads(paths.LOCATION_LINKS.read_text("utf-8")))
+
+
+class APanelsOwnPlace(Base):
+    """A panel may be somewhere else than its scene."""
+
+    def setUp(self):
+        super().setUp()
+        self.sheet(panels=2, quotes=("Charlie turns the coupling over",
+                                     "John loads the rifle by the cold stove"))
+        self.lock()
+        self.meadow = self.loc("Meadow")["id"]
+
+    def choose(self, lid, panel=0):
+        doc = store.get_spec("A")
+        doc["panels"][panel]["location_id"] = lid
+        return self.api.put("/api/specs/A", json=doc)
+
+    def test_it_is_saved_with_the_place_and_shown_with_the_others(self):
+        self.assertEqual(self.choose(self.meadow).status_code, 200)
+        self.assertIn(self.meadow, paths.LOCATIONS.read_text("utf-8"))
+        got = self.api.get("/api/specs/A/locations").json()
+        self.assertEqual([(x["name"], x["scenes"], x["panels"], bool(x["from"]))
+                          for x in got["locations"]],
+                         [("Shack", 2, 0, True), ("Meadow", 0, 1, False)])
+        self.assertEqual([got["panels"]["P01"][k]["name"] for k in ("same", "now")],
+                         ["Shack", "Meadow"])
+        self.assertEqual([u["spec_id"] for u in self.loc("Meadow")["used_in"]], ["A"])
+
+    def test_same_as_scene_leaves_nothing_behind(self):
+        self.choose(self.meadow)
+        self.assertEqual(self.choose("").status_code, 200)
+        self.assertNotIn("location_id", store.get_spec("A")["panels"][0])
+
+    def test_one_that_does_not_exist_is_refused(self):
+        got = self.choose("loc_nowhere")
+        self.assertEqual(got.status_code, 422)
+        self.assertIn("no longer in this production", got.json()["detail"])
+
+    def test_an_approved_panel_does_not_move(self):
+        with mock.patch.object(store, "approved_takes_by_panel",
+                               return_value={"P01": ["CAND-1"]}):
+            self.assertGreaterEqual(self.choose(self.meadow).status_code, 400)
+            self.assertEqual(self.choose(self.meadow, panel=1).status_code, 200)
+
+    def test_its_changes_can_be_accepted_here(self):
+        self.choose(self.meadow)
+        locations.save(self.meadow, {"description": "Grass."})
+        locations.save(self.meadow, {"description": "Tall grass."})
+        changed = lambda: {x["name"]: x["changed"] for x in locations.of_spec("A")}["Meadow"]
+        self.assertTrue(changed())
+        locations.set_here("A", self.meadow, {"accept": True})
+        self.assertFalse(changed())
+
+    def test_the_script_is_read_once_however_many_panels(self):
+        """Eleven panels took two seconds."""
+        with mock.patch.object(insights, "screenplay_text",
+                               wraps=insights.screenplay_text) as read:
+            locations.on_panels("A")
+            two = read.call_count
+            self.sheet(panels=9, quotes=("Charlie turns the coupling over",) * 9)
+            read.reset_mock()
+            locations.on_panels("A")
+        self.assertEqual(read.call_count, two)
 
 
 class ADraft(Base):
