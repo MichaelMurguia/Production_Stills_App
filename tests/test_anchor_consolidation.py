@@ -509,6 +509,13 @@ class TheLocalLoopExists(unittest.TestCase):
     """User 2026-08-16: "we should iterate locally for a bunch of these
     polish items so its fast"."""
 
+    def test_nothing_in_it_can_delete_the_users_work(self):
+        """The Beltminers in .devhome is the master copy (2026-12-30), and
+        --fresh used to delete that whole folder."""
+        src = (ROOT / "scripts" / "dev.py").read_text(encoding="utf-8")
+        for gone in ("rmtree", '"--fresh"', "unlink("):
+            self.assertNotIn(gone, src)
+
     def test_the_script_is_there_and_guards_the_obvious_ways_to_lose_time(self):
         p = ROOT / "scripts" / "dev.py"
         self.assertTrue(p.exists())

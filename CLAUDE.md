@@ -27,6 +27,7 @@ These protect Michael's work, money and accounts. They do not loosen.
 - `app/PRODUCT_RULES.md` stays in force. In particular: saved work is never quietly replaced, a redraw keeps the picture it replaces, blocked actions say why before they are pressed, and every pop-up has an address.
 - An approved take freezes its panel. The server refuses the change, not only the screen.
 - Keys and settings files are never opened, printed or copied. `SCREENBOARD_NO_KEYS` stays on in development, so tests cost nothing.
+- `.devhome/` is Michael's real work, not a test folder: The Beltminers in it is the master copy (ruled 2026-12-30). Never delete, reset or test on it, and never run `git clean -x` here. Test on a copy, with `SCREENBOARD_HOME` pointing elsewhere.
 - Nothing from `data/` or `project_state/` goes into a release.
 - Both test suites pass on every commit, and a fixed bug gets a test.
 

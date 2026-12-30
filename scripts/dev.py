@@ -1,10 +1,13 @@
 #!/usr/bin/env python
-"""Local polish loop — boot the app against a throwaway home, auto-reloading.
+"""Local polish loop — boot the app against .devhome/, auto-reloading.
+
+.devhome/ HOLDS REAL WORK: since 2026-12-30 The Beltminers in it is the
+master copy (user). Nothing here may delete it, so --fresh is gone. Test on
+a copy, with SCREENBOARD_HOME pointing somewhere else.
 
     .\dev.bat              find an install, copy it in, boot, open a browser
     .\dev.bat --restore    import the newest backup zip from Downloads
     .\dev.bat --keys       let the real API keys through (renders spend)
-    .\dev.bat --fresh      wipe the local copy and start over
 
 PowerShell will not run `dev.bat` from the current directory — it needs
 the `.\` prefix, which is a Windows thing and not a mistake on your part.
@@ -157,7 +160,7 @@ def clone_install(src: Path) -> None:
             shutil.copyfile(s_f, d_f)
             copied.append(name)
     print(f"cloned from {src}: {', '.join(copied) or 'nothing new'}"
-          f"  (delete .devhome or pass --fresh to re-copy)")
+          "")
 
 
 def main() -> int:
@@ -174,8 +177,6 @@ def main() -> int:
                          "copied once, never written back")
     ap.add_argument("--keys", action="store_true",
                     help="pass the real API keys through (renders cost money)")
-    ap.add_argument("--fresh", action="store_true",
-                    help="delete .devhome first")
     a = ap.parse_args()
     a.port_given = any(x.startswith("--port") for x in sys.argv[1:])
 
@@ -186,8 +187,7 @@ def main() -> int:
     # process itself need that one closed first, so say which.
     if running_screenboard(a.port):
         url = f"http://127.0.0.1:{a.port}"
-        needs_restart = [f for f, on in (("--keys", a.keys), ("--fresh", a.fresh),
-                                          ("--restore", a.restore),
+        needs_restart = [f for f, on in (("--keys", a.keys), ("--restore", a.restore),
                                           ("--from-install", a.from_install)) if on]
         if needs_restart:
             print(f"the dev server is already running at {url}. Close its "
@@ -200,10 +200,6 @@ def main() -> int:
             webbrowser.open(url)
         return 0
 
-    if a.fresh and HOME.exists():
-        import shutil
-        shutil.rmtree(HOME, ignore_errors=True)
-        print("cleared .devhome/")
     HOME.mkdir(parents=True, exist_ok=True)
 
     # No flags at all: find an install, clone it once, and go. The point
