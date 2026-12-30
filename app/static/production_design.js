@@ -1272,7 +1272,7 @@ async function pzMergeWorld(id, into) {
   catch (err) { pzOops(err); }
 }
 async function pzSavePlace(lid, fields) {
-  const l = pzPlace(lid), n = l.used_in.length, words = !("world" in fields);
+  const l = pzPlace(lid), n = l.used_in.length, words = !("world" in fields) || l.set_up;
   await pzDo(() => api(`/api/locations/${lid}?base=${l.version}`, { method: "PUT", json: fields }), words ? n ? `Saved. ${pzPlural(n, "breakdown")} can use the changes` : "Saved" : "World changed", { save: "description" in fields });
 }
 async function pzJoin(lid, heading, confirm = false) {

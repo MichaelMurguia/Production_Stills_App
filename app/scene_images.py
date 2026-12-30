@@ -69,12 +69,16 @@ def _spec(spec_id: str) -> dict:
 # ------------------------------------------------------ what it is made from
 
 def inferred(spec: dict) -> dict:
-    """The Bible sections a sheet that names none of its own falls to."""
-    return bible.infer_selection(" ".join(str(x) for x in
+    """The Bible sections a sheet that names none of its own falls to: its
+    location's world, else the ones its words name."""
+    langs, envs = (None, []) if locations._own_look(spec) else locations.look(spec, {})
+    got = bible.infer_selection(" ".join(str(x) for x in
         [spec.get("subject", ""), spec.get("render_intent", "")]
         + [f"{p.get('title', '')} {p.get('purpose', '')} "
            f"{' '.join(p.get('required_objects', []))}"
            for p in spec.get("panels", [])]))
+    return {**got, **({"design_languages": langs} if langs else {}),
+            **({"environments": envs} if envs else {})}
 
 
 def _environment(location: str, place: dict | None = None) -> list[str]:

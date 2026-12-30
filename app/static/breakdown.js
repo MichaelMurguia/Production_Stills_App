@@ -245,7 +245,7 @@ const savedField = (b, f) => {
   if (f === "board_type") return "LOCATION";
   if (f === "weak") return 2;
   if (f === "forbidden") return [];
-  if (f === "environments") return [environmentsOf(b).inferred].filter(Boolean);
+  if (f === "environments") return b.inferred?.environments || [environmentsOf(b).inferred].filter(Boolean);
   if (SCOPE_FIELDS.includes(f)) return b.inferred?.[f] || [];
   return "";
 };

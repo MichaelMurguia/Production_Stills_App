@@ -375,9 +375,12 @@ exactly what they were. Set up means a description, or something it must
 include or exclude. A picture alone is not enough. The closest word wins:
 the panel, then this breakdown's change, then the location, then its world.
 
-Enforced by: `app/locations.py::prompt_lines`, `app/locations.py::is_set_up`
+The world gives a panel its design language and environment only when its
+breakdown names neither. A breakdown with a look of its own keeps it.
 
-Tested by: `tests/test_locations.py`
+Enforced by: `app/locations.py::prompt_lines`, `app/locations.py::is_set_up`, `app/locations.py::def look`
+
+Tested by: `tests/test_locations.py`, `tests/test_worlds.py`
 
 ## 35. Approved work keeps the location it was rendered with
 

@@ -108,7 +108,8 @@ def _cited_languages(spec: dict) -> list[str]:
     explicit scope when it has one, the same keyword inference the prompt
     compiler uses when it does not. Reused, never reimplemented: the strip
     and the render must agree about which languages are in play."""
-    explicit = spec.get("design_languages")
+    from . import locations
+    explicit = locations.look(spec, {})[0]
     if isinstance(explicit, list) and explicit:
         return [str(x) for x in explicit]
     haystack = " ".join(str(x) for x in [

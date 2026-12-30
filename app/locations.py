@@ -31,7 +31,7 @@ from pathlib import Path
 from . import insights, paths, revisions, scenes, store, worlds
 from .validation import norm_name, word_in
 
-DESIGN = ("description", "include", "exclude", "pictures")   # what a version is
+DESIGN = ("description", "include", "exclude", "pictures", "world")   # what a version is
 PICTURES_SENT = 3
 RESTARTED = "The app restarted while the picture was being made."
 PICTURE_ROLES = ("LOCATION_GEOMETRY", "SCENE_REFERENCE")
@@ -248,9 +248,10 @@ def _as_used(rec: dict, mine: dict) -> tuple[dict, int, bool]:
     return rec, rec["version"], False
 
 
-def _hold_users(d: dict, script: dict, rec: dict) -> None:
+def _hold_users(d: dict, script: dict, rec: dict, look_only: bool = False) -> None:
     """A place already set up is about to change. Every breakdown that uses
-    it keeps the one it has until the user says otherwise."""
+    it keeps the one it has until the user says otherwise. `look_only`: just
+    its world, which a breakdown with a look of its own never used."""
     if not is_set_up(rec):
         return
     recs, links, scene_links = _everything(d, script), _links(), scenes.links()
@@ -258,6 +259,8 @@ def _hold_users(d: dict, script: dict, rec: dict) -> None:
     for meta in store.list_specs():
         sid = meta["specification_id"]
         spec = store.get_spec(sid) or {}
+        if look_only and _own_look(spec):
+            continue
         mine = _links_of(links, sid, spec)
         here = {x["rec"]["id"] for x in _set_in(spec, recs, d["joined"], mine, scene_links)}
         for p in spec.get("panels") or []:
@@ -277,15 +280,19 @@ def _design(rec: dict) -> dict:
 
 def _what_is_sent(rec: dict) -> list:
     return [rec["description"], rec["include"], rec["exclude"],
-            _approved(rec["pictures"])[:PICTURES_SENT]]
+            _approved(rec["pictures"])[:PICTURES_SENT],
+            (rec["world"] or "") if is_set_up(rec) else ""]
 
 
 def _change(d: dict, script: dict, rec: dict, new: dict) -> None:
     """Every change to the design goes through here: the version goes up,
     the old one is kept, and nobody using it is surprised."""
     was, sent = _design(rec), _what_is_sent(rec)
-    if _what_is_sent({**rec, **new}) != sent:
-        _hold_users(d, script, rec)
+    now = _what_is_sent({**rec, **new})
+    if now != sent:
+        _hold_users(d, script, rec, look_only=now[:-1] == sent[:-1])
+        for h in rec["history"]:            # kept before a version had a world
+            h.setdefault("world", rec["world"])
         rec["history"].append({"version": rec["version"], "at": store.utcnow(), **was})
         rec["version"] += 1
     rec.update(new)
@@ -393,11 +400,11 @@ def save(lid: str, fields: dict, base: int | None = None) -> dict:
                       "saved. Reopen it to see the newer one.")
     if "name" in fields:
         rec["name"] = " ".join(str(fields["name"]).split())[:120] or rec["name"]
-    if "world" in fields:
-        rec["world"] = str(fields["world"] or "").strip()
-        if rec["world"] and not worlds.get(rec["world"]):
-            raise ValueError("That world is no longer in this production.")
     new = {}
+    if "world" in fields:
+        new["world"] = str(fields["world"] or "").strip()
+        if new["world"] and not worlds.get(new["world"]):
+            raise ValueError("That world is no longer in this production.")
     if "description" in fields:
         new["description"] = str(fields["description"] or "").strip()
     for k in ("include", "exclude"):
@@ -676,8 +683,8 @@ def as_place(rec: dict, mine: dict | None = None, named: bool = False) -> dict:
     mine = mine or {}
     used, version, changed = _as_used(rec, mine)
     return {"id": rec["id"], "name": rec["name"], "version": version,
-            "world": rec.get("world") or "", "headings": list(rec["headings"]),
-            "set_up": is_set_up(used), "changed": changed, "named": named,
+            "world": used.get("world", rec.get("world")) or "",
+            "headings": list(rec["headings"]), "set_up": is_set_up(used), "changed": changed, "named": named,
             "only": str((mine.get("only") or {}).get(rec["id"]) or ""),
             "description": used["description"], "include": list(used["include"]),
             "exclude": list(used["exclude"]),
@@ -759,6 +766,25 @@ def for_panel(spec: dict, panel: dict, book: _Book | None = None) -> dict | None
         if max(held):
             pick = here[held.index(max(held))]
     return as_place(pick["rec"], mine, named=pick["rec"]["id"] != pick["from"])
+
+
+def _own_look(spec: dict) -> bool:
+    return any(spec.get(k) is not None for k in ("design_languages", "environments"))
+
+
+def look(spec: dict, panel: dict) -> tuple[list[str] | None, list[str]]:
+    """(design languages, environments) in force on a panel. The closest word
+    wins: the panel's, then the breakdown's. One that says neither takes them
+    from the world of the place, once that is set up. Languages None: nobody
+    said, and the panel's words decide."""
+    langs, envs = spec.get("design_languages"), spec.get("environments")
+    if not _own_look(spec):
+        place = for_panel(spec, panel)
+        if place and place["set_up"]:
+            langs, envs = worlds.look_of(place["world"], place["headings"])
+            langs = langs or None
+    return (panel.get("design_languages") or langs,
+            [panel["environment"]] if panel.get("environment") else envs or [])
 
 
 def on_panels(spec_id: str) -> dict[str, dict]:

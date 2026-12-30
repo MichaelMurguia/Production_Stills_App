@@ -1190,18 +1190,14 @@ def _style_context(spec: dict, panel: dict) -> str:
     # back to keyword inference inside render_context. A panel's own scope
     # (design_languages / environment) overrides the sheet's for that panel
     # only. Environments never infer — no scope means none carried.
-    if panel.get("design_languages"):
-        languages = panel["design_languages"]
-    elif "design_languages" in spec:
-        languages = spec["design_languages"]
-    else:
-        languages = None
+    # A breakdown that says neither takes them from its location's world.
+    from . import locations
+    languages, environments = locations.look(spec, panel)
     language = bible.render_context(
         haystack,
         languages,
         spec.get("scene_lessons") if "scene_lessons" in spec else None,
-        environments=([panel["environment"]] if panel.get("environment")
-                      else spec.get("environments") or []),
+        environments=environments,
     ) or load_style_bible().strip()
     if not language:
         # Backstop behind the breakdown gate: never render without the
@@ -2100,8 +2096,8 @@ def _resolve_generation_inputs(spec_id: str, panel_id: str, ref_ids: list[str],
     # The panel's own design languages decide which SCOPED anchors ride.
     # A panel about the pristine Descent Team must not be handed the
     # weathered airbase faction's palette as the one image it sees.
-    langs = [str(x) for x in (panel.get("design_languages")
-                              or spec.get("design_languages") or [])]
+    from . import locations
+    langs = [str(x) for x in locations.look(spec, panel)[0] or []]
     refs = refs + [r for r in store.auto_style_references(langs)
                    if r["id"] not in seen_ids
                    and store.role_head(r.get("role", "")) not in suppress
@@ -2239,9 +2235,8 @@ def resolved_attachments(spec_id: str, panel_id: str,
     # to be handed whichever palette was newest; it now gets none, and
     # "none" must be visible or it is just a quieter version of the same
     # surprise (first user test, 2026-08-23).
-    langs = [str(x) for x in (panel.get("design_languages")
-                              or spec.get("design_languages") or [])]
     from . import locations
+    langs = [str(x) for x in locations.look(spec, panel)[0] or []]
     place = locations.for_panel(spec, panel)
     notes = []
     if langs and not any(store.role_head(r.get("role", "")) == "COLOR_PALETTE"
@@ -4411,13 +4406,15 @@ def create_lighting_study(spec_id: str, cand_id: str,
     study["render_intent"] = ("Lighting study series: identical location, geometry, "
                               "and composition in every panel — only light, palette, "
                               "and atmosphere change.")
-    if "design_languages" in parent:
-        study["design_languages"] = list(parent["design_languages"])
-        study["scene_lessons"] = list(parent.get("scene_lessons", []))
-    # A study lives in its parent's world — environments inherit alongside
-    # languages (plan P8).
-    if parent.get("environments"):
-        study["environments"] = list(parent["environments"])
+    # A study lives in its parent's world (plan P8), also when the parent has
+    # that from its location: the study has no scene of its own to find it by.
+    from . import locations
+    langs, envs = locations.look(parent, {})
+    if langs is not None:
+        study["design_languages"] = list(langs)
+        study["scene_lessons"] = list(parent.get("scene_lessons") or [])
+    if envs:
+        study["environments"] = list(envs)
     panels, layout = [], []
     share = round(100.0 / len(atmos), 2)
     for i, a in enumerate(atmos, 1):

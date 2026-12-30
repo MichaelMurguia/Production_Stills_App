@@ -228,6 +228,9 @@ enough. A place you have not set up still works, by its name.
 **Location changed**, and you choose **Use the changes**. Approved panels stay
 as they are.
 
+Once a location is set up, its **world** gives a new breakdown its design
+language and environment. A breakdown that already has its own keeps them.
+
 ### The Art Bible's sections
 
 The Bible is data-driven: any non-system `##` section is a design language;

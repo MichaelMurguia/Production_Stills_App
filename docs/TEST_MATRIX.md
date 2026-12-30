@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2822 tests** across 186 files.
+**2828 tests** across 186 files.
 
 
-## Product app — 2548 tests in 164 files
+## Product app — 2554 tests in 164 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -194,7 +194,7 @@ temp home and external services are faked.
 | `test_work_stays_in_its_production.py` | 7 | A request or a build stays in the production it started in. |
 | `test_world_build.py` | 27 | Process World Visualization: Production Design fills itself in. |
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
-| `test_worlds.py` | 7 | A world is a design language and its environments, linked and never merged. |
+| `test_worlds.py` | 13 | A world is a design language and its environments, linked and never merged. |
 
 
 ## Storefront — 274 tests in 22 files
