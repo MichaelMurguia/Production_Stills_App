@@ -175,6 +175,107 @@ class TheCast(Base):
         self.assertEqual(self.api.post(f"/api/subjects/{self.sid}/main", json={"ref_id": b}).status_code, 200)
         self.assertEqual([p["id"] for p in design.page()["cast"][0]["pictures"]], [b, a])
 
+    def pictures(self):
+        return [p["id"] for p in design.page()["cast"][0]["pictures"]]
+
+    def key(self):
+        return [r["id"] for r in self.api.get("/api/references").json() if r["key"]]
+
+    def test_an_added_picture_never_takes_the_key_image(self):
+        """rule 41"""
+        self.made()
+        self.ref()          # one is waiting, and is first in the list
+        up = lambda: self.api.post(f"/api/subjects/{self.sid}/reference",
+                                   files={"file": ("a.png", png(), "image/png")}).json()
+        first = up()["ref_ids"][0]
+        self.assertEqual((self.pictures(), self.key()), ([first], [first]))
+        up()
+        self.assertEqual((self.pictures()[0], len(self.pictures()), self.key()), (first, 2, [first]))
+
+    def test_a_picture_taken_out_is_kept_and_can_be_put_back(self):
+        """rule 41"""
+        self.made()
+        a, b = self.ref("APPROVED"), self.ref("APPROVED")
+        do = lambda r, what: self.api.post(f"/api/subjects/{self.sid}/pictures/{r}", json={"do": what}).status_code
+        self.assertEqual(do(a, "out"), 200)
+        self.assertEqual((self.pictures(), self.key()), ([b], [b]))
+        renders = f"/api/subjects/{self.sid}/renders"
+        self.assertEqual([x["id"] for x in self.api.get(renders).json()["removed"]], [a])
+        self.assertIsNotNone(store.reference_image_path(a))
+        self.assertEqual(do(a, "back"), 200)
+        self.assertEqual(self.pictures(), [b, a])
+        self.assertEqual(do("REF-9999", "out"), 404)
+        self.assertEqual(do(a, "burn"), 422)
+
+    def test_a_picture_someone_else_uses_only_leaves_this_card(self):
+        self.made()
+        a = self.ref("APPROVED")
+        other = store.add_subject("DRONE", "PROP", "", [], "")["id"]
+        store.link_subject_ref(other, a)
+        design.take_out(self.sid, a)
+        self.assertEqual(store.get_reference(a)["status"], "APPROVED")
+        self.assertEqual(store.get_subject(other)["ref_ids"], [a])
+        self.assertEqual(self.pictures(), [])
+
+    def test_a_render_or_a_part_of_it_becomes_a_picture(self):
+        import io
+
+        from PIL import Image
+        self.made()
+        buf = io.BytesIO()
+        Image.new("RGB", (200, 100), "red").save(buf, "PNG")
+        spec = {"panels": [{"id": "P01", "title": "Yard", "required_objects": ["John"]},
+                           {"id": "P02", "required_objects": ["a moor"]}]}
+        takes = [{"candidate_id": "CAND-0001", "panel_id": "P01", "status": "PROVISIONAL", "created_at": "2"},
+                 {"candidate_id": "CAND-0002", "panel_id": "P01", "status": "APPROVED", "created_at": "1"},
+                 {"candidate_id": "CAND-0003", "panel_id": "P01", "status": "REJECTED", "created_at": "3"},
+                 {"candidate_id": "CAND-0004", "panel_id": "P02", "status": "APPROVED", "created_at": "4"}]
+        f = self.tmp / "take.png"
+        f.write_bytes(buf.getvalue())
+        with mock.patch.object(store, "list_specs", return_value=[{"specification_id": "S1"}]), \
+                mock.patch.object(store, "get_spec", return_value=spec), \
+                mock.patch.object(generate, "list_candidates", return_value=takes), \
+                mock.patch.object(generate, "candidate_image_path", side_effect=lambda s, c: f if c == "CAND-0002" else None):
+            url = f"/api/subjects/{self.sid}/renders"
+            self.assertEqual([t["id"] for t in self.api.get(url).json()["takes"]], ["CAND-0002", "CAND-0001"])
+            part = {"spec_id": "S1", "candidate_id": "CAND-0002", "rect": {"x": .5, "y": 0, "w": .25, "h": 1}}
+            self.assertEqual(self.api.post(url, json=part).status_code, 200)
+            self.assertEqual(self.api.post(url, json={**part, "rect": {"x": 0, "y": 0, "w": 0, "h": 0}}).status_code, 422)
+            self.assertEqual(self.api.post(url, json={**part, "candidate_id": "CAND-0009"}).status_code, 404)
+        [made] = self.pictures()
+        with Image.open(store.reference_image_path(made)) as im:
+            self.assertEqual(im.size, (50, 100))
+        self.assertEqual(store.get_reference(made)["role"], "CHARACTER_LIKENESS — JOHN")
+
+    def rendered(self, provider="gemini"):
+        """(the prompt, the pictures sent) for one new picture."""
+        got = {}
+
+        def render(p, prompt, refs, size, aspect, out, **kw):
+            got.update(prompt=prompt, refs=[Path(r).stem for r in refs])
+            out.write_bytes(png())
+        with mock.patch.object(generate, "render_to", side_effect=render), \
+                mock.patch("app.casting.ensure", side_effect=lambda s: s):
+            generate.subject_portrait(self.sid, provider)
+        return got["prompt"], got["refs"]
+
+    def test_a_new_picture_is_matched_to_the_ones_they_have(self):
+        """rule 42"""
+        self.made()
+        prompt, refs = self.rendered()
+        self.assertNotIn("THE SAME SUBJECT", prompt)
+        self.assertEqual(refs, [])                  # nothing accepted, nothing to match
+        a, b = self.ref("APPROVED"), self.ref("APPROVED")
+        design.main_portrait(self.sid, b)
+        prompt, refs = self.rendered()
+        self.assertEqual([r.split(".")[0] for r in refs], [b, a])   # not the one still waiting
+        self.assertIn("Images 1–2 are approved pictures of JOHN", prompt)
+        self.assertIn("follow image 1", prompt)
+        self.assertIn("who this is: the face", prompt)
+        with mock.patch.object(generate, "sends_plates", return_value=False):
+            self.assertNotIn("THE SAME SUBJECT", self.rendered()[0])
+            self.assertFalse(design.page()["matches_pictures"])
+
     def test_a_picture_that_is_not_theirs_is_refused(self):
         self.made()
         other = store.add_reference("y.png", png(), "PROP_IDENTITY:CUP", [], [])["id"]
@@ -213,10 +314,22 @@ class ThePageItself(unittest.TestCase):
             self.assertIn(name, opened)
             self.assertIn(name, linked)
 
+    def test_every_tip_points_at_a_button_that_exists(self):
+        import re
+        read = lambda f: (ROOT / "app/static" / f).read_text(encoding="utf-8")
+        tips = read("tips.js")
+        src = "".join(read(f) for f in ("production_design.js", "breakdown.js", "panels.js", "index.html"))
+        rows = re.findall(r'data-(a|act|f|bar|x|i)=([a-z0-9-]+)\]', tips)
+        self.assertGreater(len(rows), 50)
+        for kind, name in rows:
+            self.assertRegex(src, rf'"{name}"|data-{kind}="{name}"', name)
+        self.assertIn("This will render a concept image of this", tips)
+
     def test_the_new_files_are_versioned_with_the_app(self):
         html = main._stamped_index().body.decode("utf-8")
         self.assertIn('src="/production_design.js?v=', html)
         self.assertIn('href="/pd.css?v=', html)
+        self.assertIn('src="/tips.js?v=', html)
 
 
 if __name__ == "__main__":

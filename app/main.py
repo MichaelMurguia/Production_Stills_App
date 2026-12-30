@@ -978,6 +978,27 @@ def api_subject_main_picture(sid: str, body: dict) -> dict:
     return _design(design.main_portrait, sid, str(body.get("ref_id") or ""))
 
 
+@app.post("/api/subjects/{sid}/pictures/{ref_id}")
+def api_subject_picture(sid: str, ref_id: str, body: dict) -> dict:
+    """`{do}` is out or back. Nothing is deleted."""
+    do = {"out": design.take_out, "back": design.put_back}.get(str(body.get("do")))
+    if do is None:
+        raise HTTPException(422, "do must be out or back")
+    return _design(do, sid, ref_id)
+
+
+@app.get("/api/subjects/{sid}/renders")
+def api_subject_renders(sid: str) -> dict:
+    return _design(design.renders_of, sid)
+
+
+@app.post("/api/subjects/{sid}/renders")
+def api_subject_from_render(sid: str, body: dict) -> dict:
+    """A take, or the part of it in `rect`, becomes one of their pictures."""
+    return _design(design.picture_from_take, sid, str(body.get("spec_id") or ""),
+                   str(body.get("candidate_id") or ""), body.get("rect"))
+
+
 @app.get("/api/locations")
 def api_locations() -> dict:
     """Every place in the script, with what Production Design says about it
@@ -1109,7 +1130,9 @@ def api_citation_report() -> dict:
 def api_list_references() -> list[dict]:
     refs = store.list_references()
     usage = insights.reference_usage()
+    keys = design.key_images(refs)
     for r in refs:
+        r["key"] = r["id"] in keys
         r["used_in"] = usage.get(r["id"], 0)
         # Which design language this anchor belongs to, decided HERE and
         # not again in the client. Two places carry it — a titled role
@@ -2940,7 +2963,8 @@ async def api_subject_reference(sid: str, file: UploadFile = File(...)) -> dict:
     # review. Two facts stay true at once: it attaches like any approved
     # plate, and nobody later mistakes it for one that was judged.
     store.set_reference_status(ref["id"], "APPROVED", "ON SUPPLY")
-    return store.link_subject_ref(sid, ref["id"])
+    # The first picture is the key image; a later one never takes its place.
+    return design.link_picture(sid, ref["id"])
 
 
 # ------------------------------------------------------------ setup wizard
@@ -3643,7 +3667,7 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    for own in ("script_viewer", "breakdown", "panels", "production_design"):
+    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design"):
         html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')

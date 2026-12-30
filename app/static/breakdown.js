@@ -982,17 +982,21 @@ function openSceneDetails(b, { approve = false } = {}) {
   } });
 }
 
+// The one picture that stands for a cast member: the key image.
+const keyPicture = (b, s) => (s.ref_ids || []).find(id => b.refs.some(r => r.id === id && r.key))
+  || (s.ref_ids || []).find(id => b.refs.some(r => r.id === id && r.status === "APPROVED")) || "";
+
 /* The reference that a required object will bring to the render. */
 function referenceFor(b, obj) {
-  const o = String(obj).toLowerCase(), withRefs = b.subjects.filter(s => (s.ref_ids || []).length);
+  const o = String(obj).toLowerCase(), withRefs = b.subjects.filter(s => keyPicture(b, s));
   let who = withRefs.find(s => wordIn(s.name.toLowerCase(), o) || s.name.toLowerCase().includes(o));
   if (!who) {
     // "McGuire" belongs to two characters. Two matches is no match: the
     // wrong face on a panel is worse than no marker.
     const named = b.subjects.filter(s => nameWords(s.name).some(w => wordIn(w, o)));
-    if (named.length === 1 && (named[0].ref_ids || []).length) who = named[0];
+    if (named.length === 1 && keyPicture(b, named[0])) who = named[0];
   }
-  if (who) return { name: who.name, id: who.ref_ids[0] };
+  if (who) return { name: who.name, id: keyPicture(b, who) };
   const ref = b.refs.filter(r => r.status === "APPROVED").find(r => {
     const tail = String(r.role).split("—")[1]?.trim().toLowerCase();
     return tail && (o.includes(tail) || tail.includes(o));
@@ -1005,7 +1009,7 @@ function referenceFor(b, obj) {
 function objectsOf(b) {
   const all = new Map(), kind = k => String(k || "").split("_")[0].toUpperCase();
   for (const s of b.subjects)
-    all.set(s.name.toUpperCase(), { name: s.name, kind: kind(s.kind), ref: s.ref_ids?.[0] || "" });
+    all.set(s.name.toUpperCase(), { name: s.name, kind: kind(s.kind), ref: keyPicture(b, s) });
   for (const r of b.refs) {
     const [head, name] = String(r.role).split("—").map(x => x.trim());
     if (r.status !== "APPROVED" || !name) continue;

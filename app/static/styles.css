@@ -5122,3 +5122,7 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
   white-space: nowrap; color: var(--ink); }
 .story-ref-n { font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); }
 .story-refs-add { margin-top: 10px; }
+
+/* The one tooltip (tips.js). */
+.tip { position:fixed; z-index:1000; max-width:min(360px, calc(100vw - 16px)); padding:8px 14px; background:#f2f2f2; color:#111;
+  font:400 19px/26px Archivo,"Helvetica Neue",Arial,sans-serif; letter-spacing:0; text-transform:none; pointer-events:none; overflow-wrap:anywhere; }

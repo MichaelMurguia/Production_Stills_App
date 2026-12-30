@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2696 tests** across 180 files.
+**2702 tests** across 180 files.
 
 
-## Product app — 2422 tests in 158 files
+## Product app — 2428 tests in 158 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -71,7 +71,7 @@ temp home and external services are faked.
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
-| `test_design_page.py` | 21 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
+| `test_design_page.py` | 27 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
 | `test_design_tokens.py` | 82 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |

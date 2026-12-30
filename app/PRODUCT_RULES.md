@@ -422,6 +422,28 @@ Enforced by: `app/worlds.py::match`, `app/worlds.py::_load`
 
 Tested by: `tests/test_worlds.py`
 
+## 41. The user picks the key image
+
+One picture stands for each cast member wherever a single one is shown, and
+it is sent first to a render. Only the first picture becomes it by itself. An
+upload or a render added later never takes its place. A picture that is taken
+out is kept and can be put back.
+
+Enforced by: `app/design.py::link_picture`, `app/design.py::take_out`, `app/static/panels.js::The key image stands for the group`
+
+Tested by: `tests/test_design_page.py`
+
+## 42. A new picture of a cast member matches the ones they have
+
+A render from their page is sent their accepted pictures, the key image
+first, and is told to draw the same one. Where the pictures and the words
+differ, the key image wins. A model that cannot be shown pictures is said to
+be one before the render is paid for.
+
+Enforced by: `app/generate.py::_own_pictures`, `app/static/production_design.js::matches_pictures`
+
+Tested by: `tests/test_design_page.py`
+
 ---
 
 ## The dev key-guard

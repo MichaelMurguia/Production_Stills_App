@@ -305,6 +305,7 @@ def page() -> dict:
     palette = _swatches(rows)
     return {
         **left, "build": world_build.status(), "capability": cap,
+        "matches_pictures": generate.sends_plates(generate.image_engine() or generate.DEFAULT_PROVIDER),
         "logline": str(a.get("logline") or ""),
         "story": {"period": said["period"] or _set(a.get("period")),
                   "place": said["place"] or _set(a.get("place")),
@@ -458,7 +459,8 @@ def render_world(wid: str, provider: str = "") -> dict:
 
 @store.writes
 def main_portrait(sid: str, ref_id: str) -> dict:
-    """The picture every prompt uses first."""
+    """The key image: every prompt uses it first, and it stands for them
+    wherever one picture is shown."""
     subjects = store.list_subjects()
     s = next((x for x in subjects if x["id"] == sid), None)
     if s is None or ref_id not in s["ref_ids"]:
@@ -466,3 +468,113 @@ def main_portrait(sid: str, ref_id: str) -> dict:
     s["ref_ids"] = [ref_id] + [r for r in s["ref_ids"] if r != ref_id]
     store._save_subjects(subjects)
     return s
+
+
+@store.writes
+def take_out(sid: str, ref_id: str) -> dict:
+    """Take a picture off a cast member. It is kept, and put_back returns
+    it. The next picture in use becomes the key image."""
+    subjects = store.list_subjects()
+    s = next((x for x in subjects if x["id"] == sid), None)
+    if s is None or ref_id not in s["ref_ids"]:
+        raise KeyError(ref_id if s else sid)
+    rest = [r for r in s["ref_ids"] if r != ref_id]
+    if any(ref_id in (x.get("ref_ids") or []) for x in subjects if x["id"] != sid):
+        s["ref_ids"] = rest             # someone else still uses it
+    else:
+        s["ref_ids"] = rest + [ref_id]
+        store.set_reference_status(ref_id, "REJECTED", "TAKEN OUT IN PRODUCTION DESIGN")
+    store._save_subjects(subjects)
+    return s
+
+
+@store.writes
+def put_back(sid: str, ref_id: str) -> dict:
+    s = store.get_subject(sid)
+    if s is None or ref_id not in s["ref_ids"]:
+        raise KeyError(ref_id if s else sid)
+    first = not _in_use(s)
+    store.set_reference_status(ref_id, "APPROVED", "CHOSEN IN PRODUCTION DESIGN")
+    return main_portrait(sid, ref_id) if first else s
+
+
+def key_images(refs: list[dict]) -> set[str]:
+    """The one picture that stands for each cast member."""
+    by = {r["id"]: r for r in refs}
+    return {ok[0]["id"] for s in store.list_subjects() if (ok := pictures_of(s, by)[0])}
+
+
+@store.writes
+def link_picture(sid: str, ref_id: str) -> dict:
+    s = store.link_subject_ref(sid, ref_id)
+    return main_portrait(sid, ref_id) if [r["id"] for r in _in_use(s)] == [ref_id] else s
+
+
+def _in_use(subj: dict) -> list[dict]:
+    return pictures_of(subj, {r["id"]: r for r in store.list_references()})[0]
+
+
+def renders_of(sid: str) -> dict:
+    """What can become a picture of this cast member: the takes of every
+    panel that requires them, approved first, and what was taken out."""
+    subj = store.get_subject(sid)
+    if subj is None:
+        raise KeyError(sid)
+    subjects, takes = store.list_subjects(), []
+    for meta in store.list_specs():
+        spec_id = meta["specification_id"]
+        spec = store.get_spec(spec_id) or {}
+        here = {str(p.get("id")): p for p in spec.get("panels") or []
+                if any(x["id"] == sid for o in p.get("required_objects") or []
+                       for x in generate.subjects_for_object(str(o), subjects))}
+        for c in generate.list_candidates(spec_id) if here else []:
+            p = here.get(str(c.get("panel_id", "")))
+            if p is None or c.get("status") == "REJECTED":
+                continue
+            cid = c["candidate_id"]
+            takes.append({"spec_id": spec_id, "id": cid, "panel": str(p.get("id")),
+                          "name": str(p.get("title") or p.get("id") or ""),
+                          "approved": c.get("status") == "APPROVED",
+                          "at": str(c.get("created_at") or ""),
+                          "url": f"/api/specs/{spec_id}/candidates/{cid}/image"})
+    takes.sort(key=lambda t: t["at"], reverse=True)
+    takes.sort(key=lambda t: not t["approved"])
+    refs = {r["id"]: r for r in store.list_references()}
+    return {"takes": takes,
+            "removed": [{"id": i, "url": _url(refs[i])} for i in reversed(subj["ref_ids"])
+                        if i in refs and refs[i]["status"] == "REJECTED"]}
+
+
+def picture_from_take(sid: str, spec_id: str, cand_id: str, rect: dict | None = None) -> dict:
+    """A copy of a take, or of the part of it they are in, as one of their
+    pictures. The user picked it, so it is approved as it lands."""
+    import io
+
+    from PIL import Image
+    subj = store.get_subject(sid)
+    if subj is None:
+        raise KeyError(sid)
+    src = generate.candidate_image_path(spec_id, cand_id)
+    if src is None:
+        raise KeyError(cand_id)
+    content = src.read_bytes()
+    if rect:
+        try:
+            x, y, w, h = (min(1.0, max(0.0, float(rect[k]))) for k in "xywh")
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("That part of the picture could not be read.")
+        if w < 0.02 or h < 0.02:
+            raise ValueError("Choose a larger part of the picture.")
+        with Image.open(io.BytesIO(content)) as im:
+            im = im.convert("RGB")
+            buf = io.BytesIO()
+            im.crop((round(x * im.width), round(y * im.height),
+                     round(min(1.0, x + w) * im.width),
+                     round(min(1.0, y + h) * im.height))).save(buf, "PNG")
+        content = buf.getvalue()
+    ref = store.add_reference(
+        f"{cand_id} ({spec_id}).png", content,
+        f"{store.SUBJECT_ROLE_PREFIX[subj['kind']]} — {subj['name'].upper()}", [], [],
+        notes=f"{'cropped' if rect else 'copied'} from {cand_id} of {spec_id}")
+    store.set_reference_status(ref["id"], "APPROVED", "CHOSEN IN PRODUCTION DESIGN")
+    return link_picture(sid, ref["id"])

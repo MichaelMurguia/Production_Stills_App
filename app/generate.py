@@ -2966,6 +2966,33 @@ def subject_languages(subj: dict) -> list[str]:
     return top if best and len(top) == 1 else []
 
 
+# How many of a cast member's own pictures a new one is matched to.
+OWN_PICTURES_SENT = 6
+_SAME_SUBJECT = {
+    "CHARACTER": ("who this is: the face, build, skin, hair, age, and what they wear and carry",
+                  "pose, expression, framing, lighting, or background"),
+    "VEHICLE": ("exactly which vehicle this is: its proportions, body shape, colors, markings, "
+                "lights, wheels, fittings and interior", "viewing angle, lighting, or background"),
+    "PROP": ("exactly which object this is: its design, construction, materials and markings",
+             "viewing angle, lighting, or background"),
+}
+
+
+def _own_pictures(subj: dict, provider: str, room: int) -> list[dict]:
+    """The pictures of this cast member the user has accepted, the key image
+    first, with one shared job: a new picture is of the same one (user
+    2026-12-29). Nothing for an engine that cannot be shown a picture."""
+    if not sends_plates(provider):
+        return []
+    from .design import pictures_of
+    kind = subj.get("kind", "CHARACTER")
+    controls, never = _SAME_SUBJECT[kind]
+    ok = pictures_of(subj, {r["id"]: r for r in store.list_references()})[0]
+    return [{**r, "role": f"{store.SUBJECT_ROLE_PREFIX[kind]} — {subj['name'].upper()}",
+             "controls": [controls], "does_not_control": [never]}
+            for r in ok if store.reference_image_path(r["id"])][:max(0, min(OWN_PICTURES_SENT, room))]
+
+
 def subject_portrait(sid: str, provider: str = "", size: str = "1K",
                      quality: str = "") -> dict:
     """Render one reference image FOR a subject, from its own words.
@@ -3022,6 +3049,8 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
 
     kind = subj.get("kind", "CHARACTER")
     style_refs = store.auto_style_references(langs)
+    own = _own_pictures(subj, provider, MAX_REFERENCE_IMAGES - len(style_refs))
+    sent = own + style_refs
     parts = [
         f"REFERENCE PLATE — {kind} — {subj['name'].upper()}",
         "",
@@ -3048,11 +3077,23 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
     if kind == "CHARACTER" and _altered(subj):
         parts.append(f"ALTERED BODY: {_altered(subj)}. The screenplay changes "
                      "this body; draw it so. It is not an ordinary person.")
+    if own:
+        n = len(own)
+        parts += ["", "THE SAME SUBJECT",
+                  f"{'Image 1 is an approved picture' if n == 1 else f'Images 1–{n} are approved pictures'} "
+                  f"of {subj['name']}. Render the same one again: anyone who knows "
+                  "these pictures must recognize it at once. "
+                  + ("Image 1 is the key image. Where the pictures differ, or the words "
+                     "below differ from them, follow image 1. " if n > 1 else
+                     "Where the words below differ from it, follow image 1. ")
+                  + "Do not copy a background, or repeat the same picture."]
     if traits:
         parts += ["", "EVERY ONE OF THESE MUST BE TRUE AND VISIBLE:"]
         parts += [f"- {t}" for t in traits]
     # Time and Place ride in `language` — the Bible's TIME AND PLACE section.
-    parts += ["", "Show only what the words above support. Invent no garment, "
+    parts += ["", "Show only what the words above "
+                  + ("and the pictures of this subject " if own else "")
+                  + "support. Invent no garment, "
                   "marking, era or equipment they do not state."]
     # Condition is the world's, not the subject's to state (2026-10-21:
     # the world texture reached walls and never clothes, so a decayed
@@ -3080,17 +3121,17 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
                       "room above and below. Neutral standing pose, facing "
                       "camera, arms at the sides. Flat grey ground, no set, no "
                       "props the words do not state, no cast shadow."]
-    if style_refs:
+    if sent:
         parts += ["", "APPROVED REFERENCE ROLES",
                   "Each attached reference image controls ONLY its assigned scope. "
                   "Match it closely within that scope; it controls nothing else."]
-        parts += _reference_role_lines(style_refs)
+        parts += _reference_role_lines(sent)
     parts += ["", "Render a single full-bleed image. No text, labels, or borders."]
     prompt = chr(10).join(parts)
     _require_prompt_fits(provider, prompt)
 
     aspect = SUBJECT_ASPECT.get(kind, "4:5")
-    ref_paths = _reference_image_paths(style_refs)
+    ref_paths = _reference_image_paths(sent)
     # A private temp file per render: a shared one let two portraits
     # rendering at once read, or delete, each other's paid image. This
     # avoids the single fixed path `data/subject_render.png` being reused

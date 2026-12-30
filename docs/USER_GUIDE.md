@@ -189,6 +189,13 @@ Art Bible follows.
 **Cast** has the people, vehicles and props. **Render three to choose from**
 makes three pictures of one. The picture you choose goes with every panel that
 person is in. **Look deeper** searches the script for more about them.
+On a cast member's page, **+** uploads pictures, the trash can takes one out,
+and **Choose from renders** uses a panel you have rendered, or the part of it
+you drag around. Pictures you took out are there too. The **key image** is the
+one shown wherever there is room for only one, and it is sent first to a
+render. Choose any picture and press **Make key image**.
+**Render concept image** draws the same person, vehicle or prop again, matched to
+the pictures already there.
 
 **Art Bible** is the whole document, by section. Edit a section, or **Edit it
 all as text**.
@@ -212,7 +219,7 @@ enough. A place you have not set up still works, by its name.
 - **Names in the script.** Add another name when the script calls one place two
   things. Remove it, and it is its own location again.
 - **Pictures.** One you upload is used at once. One you render waits for **Use
-  this picture**. A take uses the main picture and up to two more.
+  this picture**. A take uses the key image and up to two more.
 - **Used in**, the breakdowns set there.
 
 **Changing a location never changes a breakdown by itself.** The breakdown says

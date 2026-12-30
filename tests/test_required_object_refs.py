@@ -44,10 +44,11 @@ def subject_for(o, cast=CAST):
     def cut(text, a, b):
         i = text.index(a)
         return text[i:text.index(b, i) + len(b)]
+    refs = [{"id": i, "status": "APPROVED", "role": ""} for s in cast for i in s.get("ref_ids") or []]
     code = (cut(JS, "const wordIn =", ";\n") + cut(JS, "let NAME_STOPWORDS", "]);\n")
             + cut(JS, "const normName", "chamber\n") + cut(JS, "const nameWords", ";\n")
-            + cut(sheet, "function referenceFor(", "\n}\n")
-            + f"console.log(referenceFor({json.dumps({'subjects': cast, 'refs': []})},"
+            + cut(sheet, "const keyPicture", ";\n") + cut(sheet, "function referenceFor(", "\n}\n")
+            + f"console.log(referenceFor({json.dumps({'subjects': cast, 'refs': refs})},"
               f"{json.dumps(o)})?.name || '')")
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True,
                          encoding="utf-8", check=True).stdout.strip()

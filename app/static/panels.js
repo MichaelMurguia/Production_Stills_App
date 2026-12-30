@@ -128,7 +128,8 @@ function refGroups() {
     const name = String(r.role).split("—")[1]?.trim() || String(r.role).trim();
     const key = name.toUpperCase();
     if (!out.has(key)) out.set(key, { name, ids: [] });
-    out.get(key).ids.push(r.id);
+    // The key image stands for the group and is sent first.
+    out.get(key).ids[r.key ? "unshift" : "push"](r.id);
   }
   return [...out.values()];
 }

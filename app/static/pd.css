@@ -96,6 +96,30 @@ body[data-view=wizard] > main.sb { width:100%; max-width:none; margin:0; padding
 .pzw-box > .pz-win { max-height:calc(100dvh - 48px); }
 @media (max-width:1360px) { .pz-bv figure { display:none; } }
 @media (max-width:640px) { .modal-scrim.sb.pzw { padding:0; align-items:stretch; } .pzw-box > .pz-win { max-height:100dvh; height:100dvh; } .modal.pzw-box { align-items:stretch; } }
+/* A cast member's pictures: a grid, a + to add one, a bin on each. */
+.pz-kr { min-height:44px; align-items:center; }
+.pz .pz-key { display:inline-flex; align-items:center; gap:8px; min-height:44px; font-weight:600; }
+.pz-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.pz-tile { position:relative; display:block; }
+.pz .pz-tile > button.pz-pic { margin:0; padding:0; border:0; }
+.pz .pz-tile > button.pz-pic:focus-visible { outline-color:var(--accent); }
+.pz .pz-tile > button.pz-pic:hover img { outline:3px solid var(--ink); outline-offset:-3px; }
+.pz .pz-tile.on > button.pz-pic img { outline:3px solid var(--ink); outline-offset:-3px; }
+.pz .pz-bin { position:absolute; right:6px; bottom:6px; display:flex; align-items:center; justify-content:center; width:40px; height:40px; margin:0; padding:0; background:rgba(8,8,8,.82); border:0; color:var(--ink); }
+.pz .pz-bin:hover { background:var(--ink); color:#111; }
+.pz-hasbin { position:relative; }
+.pz .pz-hasbin > .pz-bin { top:6px; bottom:auto; }
+.pz-star, .pz-new { position:absolute; left:6px; top:6px; display:flex; align-items:center; justify-content:center; background:rgba(8,8,8,.82); color:var(--ink); font-style:normal; }
+.pz-star { width:32px; height:32px; }
+.pz-new { padding:2px 10px; font-weight:600; }
+.pz .pz-plus { display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:4/5; margin:0; padding:0; background:transparent; border:1px dashed var(--line-control); color:var(--ink-2); }
+.pz .pz-plus.wide { aspect-ratio:16/9; }
+.pz .pz-plus:hover { border-color:var(--ink); color:var(--ink); background:var(--raised); }
+.pz .pz-gap { margin-top:32px; }
+.pz-cut { position:relative; width:fit-content; max-width:100%; margin:12px auto 0; cursor:crosshair; touch-action:none; user-select:none; }
+.pz .pz-cut img { width:auto; height:auto; max-width:100%; max-height:calc(100dvh - 330px); object-fit:contain; pointer-events:none; }
+.pz-cut i { position:absolute; border:2px solid var(--ink); box-shadow:0 0 0 1px #000; background:rgba(242,242,242,.14); pointer-events:none; }
+.pz-cut i[hidden], .pz-wf[hidden] { display:none; }
 /* A breakdown's locations (2026-12-29): the strip under the scene and its
    windows, from the approved design's locations-strip.css. */
 .lo { --stage:#080808; --field:#0c0c0c; --surface:#1a1a1a; --raised:#242424; --line:#363636; --line-control:#808080;

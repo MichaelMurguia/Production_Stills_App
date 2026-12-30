@@ -20,15 +20,15 @@
   <div class="brand">
     <a class="brand-title" id="brand-home" href="https://www.screenboardstudio.com"
       target="_blank" rel="noopener"
-      title="screenboardstudio.com — opens in a new tab, so your studio stays where it is">SCREENBOARD</a>
+      title="Open screenboardstudio.com in a new tab">SCREENBOARD</a>
     <span class="brand-sub" id="brand-project"></span><button class="brand-rename" id="brand-rename" title="Rename this production"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M17 3l4 4L8 20l-5 1 1-5L17 3z"/></svg></button>
   </div>
   <div class="head-right">
-    <span class="engine-dots" id="engine-dots" title="Engine credentials — filled green: key saved here · blue: environment variable · hollow: none"></span>
+    <span class="engine-dots" id="engine-dots" title="AI models. Green: connected with a saved key. Blue: with an environment key. Hollow: not connected."></span>
     <nav class="tools" id="tools-nav">
-      <button data-view="status" class="active" title="Where the project stands: the next action, everything blocking, and recent activity">Status</button>
-      <button data-view="references" title="The one reference library: style anchors, cast &amp; subjects, scene anchors — everything a render can anchor to">Reference</button>
-      <button data-view="settings" title="Productions, engines, API keys, workflow reference, FAQ">Settings</button>
+      <button data-view="status" class="active" title="What to do next, and what is in the way">Status</button>
+      <button data-view="references" title="Every picture a render can use">Reference</button>
+      <button data-view="settings" title="Productions, AI models and keys">Settings</button>
     </nav>
   </div>
 </header>
@@ -39,23 +39,23 @@
      the viewed stage. Status/Reference/Settings are tools, not stages — they
      live in the header. app.js binds via closest("button[data-view]"). -->
 <nav id="nav" class="sb">
-  <button data-view="screenplay" title="Stage 01 — the root dependency: the screenplay file, what it gave us per location, and citation health">
+  <button data-view="screenplay" title="Upload the script and see what the app read from it">
     <span class="stage-top"><span class="stage-n">01</span><span class="stage-l">Screenplay</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="screenplay"></span>
   </button>
-  <button data-view="wizard" title="Stage 02 — the visual concept: the wizard, the Art Direction Bible, style anchors, lessons learned">
+  <button data-view="wizard" title="Set the look, the worlds, the cast and the locations">
     <span class="stage-top"><span class="stage-n">02</span><span class="stage-l">Prod. Design</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="wizard"></span>
   </button>
-  <button data-view="specs" title="Stage 03 — scene breakdowns: the script broken into each board's sets, dressing, props, and evidence">
+  <button data-view="specs" title="Split scenes into panels and say what each shot needs">
     <span class="stage-top"><span class="stage-n">03</span><span class="stage-l">Scene Breakdowns</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="specs"></span>
   </button>
-  <button data-view="boards" title="Stage 04 — the judging room: render takes, review, approve panels">
+  <button data-view="boards" title="Render takes and approve the ones you want">
     <span class="stage-top"><span class="stage-n">04</span><span class="stage-l">Panels</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="boards"></span>
   </button>
-  <button data-view="assembly" title="Stage 05 — board assembly: the slot map, layout variants, and the finished 4K boards">
+  <button data-view="assembly" title="Lay approved panels out as finished boards">
     <span class="stage-top"><span class="stage-n">05</span><span class="stage-l">Boards</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="assembly"></span>
   </button>
@@ -434,6 +434,7 @@
     document.write('<script src="/recorder.js"><\/script>');
   }
 </script>
+<script src="/tips.js"></script>
 <script src="/script_viewer.js"></script>
 <script src="/breakdown.js"></script>
 <script src="/panels.js"></script>

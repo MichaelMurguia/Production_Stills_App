@@ -15,7 +15,7 @@ const PZ_STEPS = { read: "Reading what the script says", confirm: "Reading what 
 const PZ_STEP_ORDER = [...new Set(Object.values(PZ_STEPS))];
 
 const pz = { d: null, bible: null, a: null, refs: [], samples: [], settings: {}, tab: "overview", id: "", turn: 0,
-  filt: "all", act: 1, sort: "story", find: "", from: null, ed: "", busy: {}, fail: {}, timer: null, suggest: {}, conflicts: null,
+  filt: "all", act: 1, sort: "story", find: "", from: null, ed: "", busy: {}, fail: {}, timer: null, suggest: {}, conflicts: null, pic: "",
   q: [], run: 0, writing: "", kept: {}, stop: false, tryBusy: false };
 
 const pzPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -39,6 +39,9 @@ const pzB = (a, t, { v = "", c = "", off = false, label = "" } = {}) =>
   `<button type="button" class="pz-b${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}${off ? " disabled" : ""}>${esc(t)}</button>`;
 const pzT = (a, t, { v = "", c = "", label = "" } = {}) =>
   `<button type="button" class="pz-t${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}>${esc(t)}</button>`;
+const PZ_STAR = `<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M9 1.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L9 13.3l-4.6 2.5.9-5.2L1.5 7l5.2-.7z"/></svg>`;
+// The empty place in a row of pictures: press it to add your own.
+const pzPlus = (a, v, wide) => `<button type="button" class="pz-plus${wide ? " wide" : ""}" data-a="${a}" data-v="${esc(v)}" aria-label="Add pictures"><svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4v20M4 14h20"/></svg></button>`;
 const pzHead = (h, extra = "") => `<div class="pz-sh st"><h2>${esc(h)}</h2>${extra}</div>`;
 const PZ_ARROW = `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 7h15M10 1l6 6-6 6"/></svg>`;
 const PZ_BACK = `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 7H2M8 1L2 7l6 6"/></svg>`;
@@ -136,7 +139,7 @@ async function renderWizard() {
   host.addEventListener("change", pzChange);
   host.addEventListener("input", pzInput);
   host.addEventListener("keydown", pzKey);
-  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, colour: pzColourWindow },
+  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, colour: pzColourWindow, "choose-from-renders": pzRenders },
     Object.fromEntries(PZ_LOOKS.map(l => [`look-${l.k}`, () => pzPick(l.k)])));
   syncUrl(false);
   pzDraw();
@@ -342,7 +345,7 @@ function pzOneWorld() {
     <section><h3>Light and air</h3>${w.air.length ? w.air.map(e => `${w.air.length > 1 ? `<h4>${esc(e.name)}</h4>` : ""}<p>${esc(e.text)}</p>`).join("") : `<p class="pz-dim">Not written yet</p>${pzB("edit", "Add", { v: "world", c: "sm" })}`}</section>
     <section><h3>Must exclude</h3>${pzUl(w.exclude, "Nothing yet")}${w.exclude.length ? "" : pzB("edit", "Add", { v: "world", c: "sm", label: "Add something to exclude" })}</section></div>`}
     ${w.pictures.length ? `<section class="pz-s">${pzHead("Pictures")}<div class="pz-g4">${w.pictures.map(p => `<div class="pz-c"><span class="pz-pic">${pzImg(p.url, p.name)}</span><b>${esc(p.name)}</b>${
-      pick(p) ? `<small>Main picture</small>` : pzT("main-world", "Make this the main picture", { v: p.key, c: "l" })}</div>`).join("")}</div></section>` : ""}
+      pick(p) ? `<span class="pz-key">${PZ_STAR}Key image</span>` : pzT("main-world", "Make key image", { v: p.key, c: "l" })}</div>`).join("")}</div></section>` : ""}
     ${cast.length ? `<section class="pz-s">${pzHead("Who belongs here")}<div class="pz-g6 g8">${cast.map(c => pzPersonCard(c)).join("")}</div></section>` : ""}
     ${places.length ? `<section class="pz-s">${pzHead("Locations")}<ul class="pz-pls">${places.slice(0, 12).map(l => `<li>${pzT("place", l.name, { v: l.id })}<em>${pzPlural(l.scenes, "scene")}</em></li>`).join("")}</ul>${
       places.length > 12 ? pzT("go", `All ${places.length} locations`, { v: "locations", c: "l" }) : ""}</section>` : ""}</div>`;
@@ -385,16 +388,22 @@ const pzHasWords = c => !!(c.description.trim() || c.subtitle.trim() || c.traits
 function pzPerson() {
   const c = pzCast(pz.id), at = pzQueued(c.id), stop = pzStop("image", { words: pzHasWords(c) }), fail = pz.fail[c.id], n = pz.q.filter(x => x.id === c.id).length;
   const top = pzCrumb("All cast", "cast", pz.d.cast);
-  if (c.waiting.length && at < 0) return `<div class="pz-m">${top}<section class="pz-s"><h1 class="pz-big">${c.waiting.length + c.pictures.length > 1 ? `Which one is ${esc(pzShort(c))}?` : `Is this ${esc(pzShort(c))}?`}</h1>
-    <div class="pz-g3 three">${c.waiting.map((r, i) => `<div class="pz-c face"><button type="button" class="pz-pic pz-zoom" data-a="zoom-ref" data-v="${r.id}" aria-label="View picture ${i + 1} larger">${pzImg(r.url, `Picture ${i + 1}`)}</button>${pzB("use-ref", "Use this one", { v: r.id, c: "main", label: `Use picture ${i + 1}` })}</div>`).join("")}${
-      c.pictures[0] ? `<div class="pz-c face"><span class="pz-pic">${pzImg(c.pictures[0].url, "The picture in use")}</span>${pzB("reject", "Keep the one in use", { v: c.id })}</div>` : ""}</div>
-    <div class="pz-ac">${pzB("render3", "Render three more", { v: c.id, off: !!stop })}${pzB("upload", "Upload a picture", { v: c.id })}${c.pictures[0] ? "" : pzT("reject", "None of these", { v: c.id })}</div>${pzWhy(stop)}</section></div>`;
+  if (c.waiting.length && !c.pictures.length && at < 0) return `<div class="pz-m">${top}<section class="pz-s"><h1 class="pz-big">${c.waiting.length > 1 ? `Which one is ${esc(pzShort(c))}?` : `Is this ${esc(pzShort(c))}?`}</h1>
+    <div class="pz-g3 three">${c.waiting.map((r, i) => `<div class="pz-c face"><button type="button" class="pz-pic pz-zoom" data-a="zoom-ref" data-v="${r.id}" aria-label="View picture ${i + 1} larger">${pzImg(r.url, `Picture ${i + 1}`)}</button>${pzB("use-ref", "Use this one", { v: r.id, c: "main", label: `Use picture ${i + 1}` })}</div>`).join("")}</div>
+    <div class="pz-ac">${pzB("render3", "Render three more", { v: c.id, off: !!stop })}${pzB("upload", "Upload a picture", { v: c.id })}${pzB("renders", "Choose from renders", { v: c.id })}${pzT("reject", "None of these", { v: c.id })}</div>${pzWhy(stop)}</section></div>`;
+  const all = [...c.waiting, ...c.pictures], on = all.find(r => r.id === pz.pic) || all[0], fresh = c.waiting.includes(on), key = c.pictures[0];
   const wait = `<span class="pz-pic face none" role="status"><span class="pz-em">${at === 0 ? `<i class="pz-ring"></i>Rendering${n > 1 ? `, ${n} to go` : ""}` : "In line"}</span></span>`;
-  const left = at >= 0 ? wait : fail ? `<span class="pz-pic face none bad" role="alert"><span class="pz-em"><b>That didn’t render</b><span>${esc(fail)}</span>${pzB("render3", "Try again", { v: c.id, c: "main", off: !!stop })}${pzB("upload", "Upload a picture", { v: c.id })}</span></span>`
-    : c.pictures.length ? `<button type="button" class="pz-pic face pz-zoom" data-a="zoom-ref" data-v="${c.pictures[0].id}" aria-label="View larger">${pzImg(c.pictures[0].url, c.show)}</button>${
-      c.pictures.length > 1 ? `<div class="pz-ths">${c.pictures.map((r, i) => `<button type="button" class="pz-th${i ? "" : " on"}" aria-pressed="${!i}" aria-label="Use picture ${i + 1}" data-a="main-ref" data-v="${r.id}">${pzImg(r.url)}</button>`).join("")}</div>` : ""}
-      <div class="pz-ac">${pzB("render1", "Render another", { v: c.id, off: !!stop })}${pzB("upload", "Upload", { v: c.id })}</div>${pzWhy(stop)}`
-    : `<span class="pz-pic face none"><span class="pz-em"><b>No picture yet</b>${pzB("render3", "Render three to choose from", { v: c.id, c: "main", off: !!stop })}${pzWhy(stop)}${pzB("upload", "Upload a picture", { v: c.id })}</span></span>`;
+  const frame = on ? `<button type="button" class="pz-pic face pz-zoom" data-a="zoom-ref" data-v="${on.id}" aria-label="View larger">${pzImg(on.url, c.show)}</button>
+      <div class="pz-ac pz-kr">${fresh ? pzB("keep-pic", "Keep it", { v: on.id, c: "main" }) + pzB("key-pic", "Make key image", { v: on.id })
+        : on === key ? `<span class="pz-key">${PZ_STAR}Key image</span>` : pzB("key-pic", "Make key image", { v: on.id })}</div>`
+    : at >= 0 ? wait : `<span class="pz-pic face none${fail ? " bad" : ""}"${fail ? ` role="alert"` : ""}><span class="pz-em"><b>${fail ? "That didn’t render" : "No picture yet"}</b>${fail ? `<span>${esc(fail)}</span>` : ""}${
+      pzB("render3", fail ? "Try again" : "Render three to choose from", { v: c.id, c: "main", off: !!stop })}${pzWhy(stop)}</span></span>`;
+  const left = `${frame}
+      <div class="pz-tiles">${all.map((r, i) => `<span class="pz-tile${r === on ? " on" : ""}"><button type="button" class="pz-pic face" data-a="see-pic" data-v="${r.id}" aria-pressed="${r === on}" aria-label="Show picture ${i + 1}${r === key ? ", the key image" : ""}">${pzImg(r.url)}</button>${
+        r === key ? `<i class="pz-star" data-tip="The key image">${PZ_STAR}</i>` : c.waiting.includes(r) ? `<i class="pz-new">New</i>` : ""}<button type="button" class="pz-bin" data-a="drop-pic" data-v="${r.id}" aria-label="Remove picture ${i + 1}">${TRASH}</button></span>`).join("")}${
+        on && at >= 0 ? `<span class="pz-tile" role="status" aria-label="Rendering"><span class="pz-pic face none"><span class="pz-em">${at ? "In line" : `<i class="pz-ring"></i>`}</span></span></span>` : ""}${pzPlus("upload", c.id)}</div>
+      ${on && fail && at < 0 ? `<p class="pz-body" role="alert">That didn’t render. ${esc(fail)}</p>` : ""}
+      <div class="pz-ac">${pzB("renders", "Choose from renders", { v: c.id })}${on ? pzB("render1", "Render concept image", { v: c.id, off: !!stop }) : ""}</div>${on ? pzWhy(stop || (key && !pz.d.matches_pictures ? { t: "This image model can’t be shown pictures, so a new one may not match", a: "settings", b: "Open Settings" } : null)) : ""}`;
   const q = pz.quotes?.id === c.id ? pz.quotes.rows : null;
   if (!q) pzQuotes(c.id);
   return `<div class="pz-m">${top}<section class="pz-per"><div>${left}${c.library && at < 0 ? `<div class="pz-lib">${pzImg(c.library.url)}<div><b>Already in your library</b>${pzT("use-lib", "Use this picture", { v: c.library.id })}</div></div>` : ""}</div>
@@ -467,9 +476,9 @@ function pzOnePlace() {
     <div class="pz-g3 facts">${list("include", "Must be included", "Add something that must be included")}${list("exclude", "Must exclude", "Add something to exclude")}
     <section><h3>Names in the script</h3><ul class="pz-ed">${names.map(h => `<li><span>${esc(h.name)} <em class="pz-dim">${pzPlural(h.scenes, "scene")}</em></span>${names.length > 1 ? `<button type="button" class="pz-x" aria-label="${esc(h.name)} is a different place" data-a="l-split" data-v="${esc(h.heading)}">Remove</button>` : ""}</li>`).join("")}</ul>
     <select class="pz-sel" aria-label="Add another name for this place" data-i="l-join"><option value="">Add another name</option>${others.map(h => `<option value="${esc(h.heading)}">${esc(h.name)}</option>`).join("")}</select></section></div>
-    ${more.length ? `<section class="pz-s">${pzHead("Pictures", `<span class="pz-sp"></span>${pzT("l-upload", "Upload", { v: l.id })}${stop || wait ? "" : pzT("l-render", "Render another", { v: l.id })}`)}${failed && l.picture ? `<p class="pz-body" role="alert">That didn’t render. ${esc(failed)}</p>` : ""}<div class="pz-g4">${more.map(p => `<div class="pz-c"><button type="button" class="pz-pic pz-zoom" data-a="zoom-place" data-v="${p.id}" aria-label="View ${esc(p.name)} larger">${pzImg(`/api/references/${p.id}/image?size=md`, p.name)}</button><b>${esc(p.name || "Picture")}</b>${
-      p.status === "PROVISIONAL" ? `<div class="pz-ac">${pzB("l-pic", "Use this picture", { v: `accept|${p.id}`, c: "main" })}${pzB("l-pic", "Reject", { v: `reject|${p.id}` })}</div>`
-      : pzMain(l)?.id === p.id ? `<small>Main picture</small>` : pzT("l-pic", "Make this the main picture", { v: `main|${p.id}`, c: "l" })}</div>`).join("")}</div></section>` : ""}
+    ${more.length ? `<section class="pz-s">${pzHead("Pictures", `<span class="pz-sp"></span>${stop || wait ? "" : pzT("l-render", "Render concept image", { v: l.id })}`)}${failed && l.picture ? `<p class="pz-body" role="alert">That didn’t render. ${esc(failed)}</p>` : ""}<div class="pz-g4">${more.map(p => `<div class="pz-c pz-hasbin"><button type="button" class="pz-pic pz-zoom" data-a="zoom-place" data-v="${p.id}" aria-label="View ${esc(p.name)} larger">${pzImg(`/api/references/${p.id}/image?size=md`, p.name)}</button><b>${esc(p.name || "Picture")}</b>${
+      p.status === "PROVISIONAL" ? `<div class="pz-ac">${pzB("l-pic", "Use this picture", { v: `accept|${p.id}`, c: "main" })}</div>`
+      : pzMain(l)?.id === p.id ? `<span class="pz-key">${PZ_STAR}Key image</span>` : pzT("l-pic", "Make key image", { v: `main|${p.id}`, c: "l" })}<button type="button" class="pz-bin" data-a="l-pic" data-v="reject|${p.id}" aria-label="Remove ${esc(p.name || "this picture")}">${TRASH}</button></div>`).join("")}${pzPlus("l-upload", l.id, true)}</div></section>` : ""}
     <section class="pz-s">${pzHead("Used in")}${l.used_in.length ? `<div class="pz-g3">${l.used_in.map(u => `<button type="button" class="pz-c" data-a="breakdown" data-v="${esc(u.spec_id)}">${pzPic(u.picture || "", "", { empty: "" })}<b>${esc(u.name)}</b><small>${pzPlural(u.scenes, "scene")} here, ${pzPlural(u.panels, "panel")}</small>${
       u.only ? `<span class="pz-only">${esc(u.only)}</span>` : ""}</button>`).join("")}</div>` : `<p class="pz-body">No breakdown is set here yet.</p><button type="button" class="pz-b l" data-a="scenes">Go to Scene Breakdowns</button>`}</section></div>`;
 }
@@ -745,6 +754,57 @@ async function pzAddAnchor(role, files) {
   } catch (err) { pzOops(err); }
 }
 
+/* ---- a cast member's pictures ---- */
+
+const pzPicture = (ref, what) => api(`/api/subjects/${pz.id}/pictures/${ref}`, { method: "POST", json: { do: what } });
+
+/* The takes they are in, and the pictures taken out. A take is a whole shot,
+   so the part they are in can be cut out of it first. */
+async function pzRenders() {
+  const c = pzCast(pz.id);
+  if (!c) return;
+  let r;
+  try { r = await api(`/api/subjects/${c.id}/renders`); } catch (err) { return pzOops(err); }
+  let take = null, rect = null, changed = false;
+  return pzWindow("choose-from-renders", "Choose from renders", `${pzTop("Choose from renders", c.show)}<div class="pz-wb"></div><div class="pz-wf" hidden><button type="button" class="pz-b" data-f="back">Back</button><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="add"></button></div>`, (box, close) => {
+    const body = $(".pz-wb", box), foot = $(".pz-wf", box), add = $("[data-f=add]", box);
+    const list = () => {
+      take = rect = null; foot.hidden = true;
+      body.innerHTML = `${r.takes.length ? `<h3>Rendered panels</h3><div class="pz-g4">${r.takes.map((t, i) => `<button type="button" class="pz-c" data-t="${i}"><span class="pz-pic">${pzImg(`${t.url}?size=md`)}</span><b>${esc(t.name)}</b><small>${t.approved ? "Approved" : "Not approved"}</small></button>`).join("")}</div>`
+        : `<p class="pz-body">No rendered panel has ${esc(pzShort(c))} yet.</p>`}${
+        r.removed.length ? `<h3 class="pz-gap">Removed pictures</h3><div class="pz-g6">${r.removed.map(x => `<div class="pz-c face"><span class="pz-pic">${pzImg(x.url)}</span><button type="button" class="pz-b" data-back="${x.id}">Put it back</button></div>`).join("")}</div>` : ""}`;
+    };
+    const cut = () => {
+      foot.hidden = false; add.textContent = "Use the whole picture";
+      body.innerHTML = `<p class="pz-body">Drag around ${esc(pzShort(c))} to use only that part.</p><div class="pz-cut"><img src="${esc(take.url)}?size=md" alt="${esc(take.name)}" draggable="false"><i hidden></i></div>`;
+      const area = $(".pz-cut", body), mark = $("i", area);
+      let from = null;
+      const at = e => { const b = area.getBoundingClientRect(), in1 = n => Math.max(0, Math.min(1, n)); return { x: in1((e.clientX - b.left) / b.width), y: in1((e.clientY - b.top) / b.height) }; };
+      area.onpointerdown = e => { e.preventDefault(); area.setPointerCapture(e.pointerId); from = at(e); rect = null; };
+      area.onpointermove = e => { if (!from) return; const p = at(e);
+        rect = { x: Math.min(from.x, p.x), y: Math.min(from.y, p.y), w: Math.abs(p.x - from.x), h: Math.abs(p.y - from.y) };
+        mark.hidden = false; Object.assign(mark.style, { left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` }); };
+      area.onpointerup = area.onpointercancel = () => { from = null; if (!rect || rect.w < .02 || rect.h < .02) { rect = null; mark.hidden = true; }
+        add.textContent = rect ? "Use this part" : "Use the whole picture"; };
+    };
+    box.onclick = async e => {
+      const t = e.target.closest("[data-t]"), back = e.target.closest("[data-back]"), f = e.target.closest("[data-f]")?.dataset.f;
+      if (t) { take = r.takes[+t.dataset.t]; cut(); return add.focus({ preventScroll: true }); }
+      if (f === "back") { list(); return $("[data-shut]", box).focus(); }
+      if (!back && f !== "add") return;
+      const b = back || add;
+      b.disabled = true;
+      try {
+        if (back) await api(`/api/subjects/${c.id}/pictures/${back.dataset.back}`, { method: "POST", json: { do: "back" } });
+        else await api(`/api/subjects/${c.id}/renders`, { method: "POST", json: { spec_id: take.spec_id, candidate_id: take.id, rect } });
+        if (!c.pictures.length) for (const x of c.waiting) await pzVerdict(x.id, "REJECTED");
+        changed = true; close(); toast("Picture added");
+      } catch (err) { b.disabled = false; pzOops(err); }
+    };
+    list();
+  }, { size: "lg" }).then(() => { if (changed) { delete pz.fail[c.id]; pzRefresh(); } });
+}
+
 /* ---- colour ---- */
 
 const pzGroup = (name, sw) => ({ language: name, swatches: sw.map(s => ({ ...s, name: s.name || s.hex })) });
@@ -928,7 +988,7 @@ const pzActions = {
   },
   draw: v => pzMake([{ kind: "world", id: v, name: pzWorld(v).name }]),
   "zoom-world": v => { const w = pzWorld(v), full = u => u.replace(/\?size=md$/, ""); openLightbox(w.pictures.map(p => ({ src: full(p.url), caption: `${w.name}, ${p.name}` })), Math.max(0, w.pictures.findIndex(p => p.key === w.picture.key))); },
-  "main-world": v => pzDo(() => api(`/api/worlds/${pz.id}/picture`, { method: "POST", json: { key: v } }), "Main picture changed"),
+  "main-world": v => pzDo(() => api(`/api/worlds/${pz.id}/picture`, { method: "POST", json: { key: v } }), "Key image changed"),
   previous: v => { const [kind, name] = v.split("|"); pzDo(() => api("/api/design-languages/previews/restore", { method: "POST", json: { kind, name } }), "The previous picture is back"); },
   cover: v => { const w = pzWorld(v); pzBusy("cover" + v, () => api("/api/bible/cover", { method: "POST", json: { kind: w.language ? "language" : "environment", name: w.language || w.air[0].name } }), "Added to the Art Bible"); },
   confirm: v => pzDo(() => api(`/api/worlds/${v}`, { method: "PUT", json: { confirm: true } }), "Kept"),
@@ -977,12 +1037,20 @@ const pzActions = {
   },
   render3: v => pzMake([1, 2, 3].map(() => ({ kind: "cast", id: v, name: pzCast(v).show }))),
   render1: v => pzMake([{ kind: "cast", id: v, name: pzCast(v).show }]),
-  upload: v => pzFiles(files => pzDo(async () => { for (const f of files) { const fd = new FormData(); fd.append("file", f); const s = await api(`/api/subjects/${v}/reference`, { method: "POST", body: fd }); await api(`/api/subjects/${v}/main`, { method: "POST", json: { ref_id: s.ref_ids[s.ref_ids.length - 1] } }); }
-    for (const r of pzCast(v).waiting) await pzVerdict(r.id, "REJECTED"); delete pz.fail[v]; }, "Picture added")),
+  // A picture is added beside the ones there are; only the first is the key image.
+  upload: v => pzFiles(files => pzDo(async () => { const c = pzCast(v);
+    for (const f of files) { const fd = new FormData(); fd.append("file", f); await api(`/api/subjects/${v}/reference`, { method: "POST", body: fd }); }
+    if (!c.pictures.length) for (const r of c.waiting) await pzVerdict(r.id, "REJECTED");
+    delete pz.fail[v]; }, files.length === 1 ? "Picture added" : `${files.length} pictures added`)),
+  "see-pic": v => { pz.pic = v; pzDraw(); },
+  "keep-pic": v => pzDo(() => pzPicture(v, "back"), "Added to their pictures"),
+  "key-pic": v => pzDo(async () => { if (pzCast(pz.id).waiting.some(r => r.id === v)) await pzPicture(v, "back");
+    await api(`/api/subjects/${pz.id}/main`, { method: "POST", json: { ref_id: v } }); }, "Key image changed"),
+  "drop-pic": v => pzDo(async () => { await pzPicture(v, "out"); if (pz.pic === v) pz.pic = ""; }, "Removed. It is kept under Choose from renders"),
+  renders: () => pzRenders(),
   "use-ref": v => { const c = pzCast(pz.id); pzDo(async () => { await pzVerdict(v, "APPROVED"); await api(`/api/subjects/${c.id}/main`, { method: "POST", json: { ref_id: v } });
-    for (const r of c.waiting) if (r.id !== v) await pzVerdict(r.id, "REJECTED"); }, c.pictures.length ? "Main picture changed" : c.kind === "CHARACTER" ? `${pzShort(c)} has a face` : `${pzShort(c)} has a picture`); },
+    for (const r of c.waiting) if (r.id !== v) await pzVerdict(r.id, "REJECTED"); }, c.kind === "CHARACTER" ? `${pzShort(c)} has a face` : `${pzShort(c)} has a picture`); },
   reject: v => pzDo(async () => { for (const r of pzCast(v).waiting) await pzVerdict(r.id, "REJECTED"); }, "Saved"),
-  "main-ref": v => pzDo(() => api(`/api/subjects/${pz.id}/main`, { method: "POST", json: { ref_id: v } }), "Main picture changed"),
   "use-lib": v => pzDo(async () => { await api(`/api/subjects/${pz.id}/link`, { method: "POST", json: { ref_id: v } }); await api(`/api/subjects/${pz.id}/main`, { method: "POST", json: { ref_id: v } }); }, "Picture added"),
   "zoom-ref": v => { const c = pzCast(pz.id), all = [...c.waiting, ...c.pictures]; openLightbox(all.map(r => ({ src: `/api/references/${r.id}/image`, caption: c.show })), all.findIndex(r => r.id === v)); },
   "save-person": v => pzDo(() => api(`/api/subjects/${v}`, { method: "PUT", json: { description: pzVal("p-desc"), traits: pzLines("p-traits") } }), "Saved", { save: true }),
@@ -996,7 +1064,10 @@ const pzActions = {
   "l-render": v => pzDo(() => api(`/api/locations/${v}/picture`, { method: "POST" })),
   "l-upload": v => pzFiles(files => pzDo(async () => { for (const f of files) { const fd = new FormData(); fd.append("file", f); await api(`/api/locations/${v}/upload`, { method: "POST", body: fd }); } }, "Picture added")),
   "l-draft": v => pzBusy("d" + v, () => api(`/api/locations/${v}/draft`, { method: "POST", json: {} }), "Drafted. Change anything"),
-  "l-pic": v => { const [what, id] = v.split("|"); pzDo(() => api(`/api/locations/${pz.id}/pictures/${id}`, { method: "POST", json: { do: what } }), what === "reject" ? "Rejected" : "Main picture changed"); },
+  "l-pic": async v => { const [what, id] = v.split("|");
+    if (what === "reject" && pzPlace(pz.id).pictures.find(p => p.id === id)?.status === "APPROVED"
+      && !(await askConfirm("Remove this picture?", "New takes here stop using it. Approved panels stay as they are.", "Remove it", true))) return;
+    pzDo(() => api(`/api/locations/${pz.id}/pictures/${id}`, { method: "POST", json: { do: what } }), what === "reject" ? "Removed" : what === "accept" ? "Picture added" : "Key image changed"); },
   "l-drop": v => { const [f, i] = v.split("|"); pzSavePlace(pz.id, { [f]: pzPlace(pz.id)[f].filter((_, k) => k !== +i) }); },
   "l-split": v => { const n = pzPlace(pz.id).headings.find(h => h.heading === v).name; pzDo(() => api(`/api/locations/${pz.id}/names`, { method: "POST", json: { remove: v } }), `${n} is its own location again`); },
   "save-place": v => pzSavePlace(v, { description: pzVal("l-desc") }),
