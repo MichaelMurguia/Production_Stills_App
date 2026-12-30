@@ -20,7 +20,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import bible, generate, imaging, locations, paths, scenes, store, worlds
+from . import bible, design, generate, imaging, locations, paths, scenes, store, worlds
 from . import language_previews as kept     # the versions helpers live there
 
 RATIOS = ("21:9", "16:9", "3:2")            # the first one the engine has
@@ -77,12 +77,13 @@ def inferred(spec: dict) -> dict:
            for p in spec.get("panels", [])]))
 
 
-def _environment(location: str, world: str = "") -> list[str]:
+def _environment(location: str, place: dict | None = None) -> list[str]:
     """The environment Production Design gave this location: its world's,
     else a guess from the name."""
-    mine = (worlds.get(world) or {}).get("environments") if world else None
-    if mine:
-        return mine[:1]
+    if place:
+        mine = worlds.look_of(place["world"], [*place["headings"], location])[1]
+        if mine:
+            return mine
     loc = location.strip().lower()
     envs = [(str(e.get("name", "")), [str(x).lower() for x in e.get("locations") or []])
             for e in (store.load_wizard_analysis() or {}).get("environments") or []]
@@ -122,8 +123,7 @@ def _settled(spec: dict) -> dict:
     if d["design_languages"] is None:
         d["design_languages"] = inferred(spec)["design_languages"]
     if d["environments"] is None:
-        place = locations.for_panel(spec, {})
-        d["environments"] = _environment(d["location"], (place or {}).get("world", ""))
+        d["environments"] = _environment(d["location"], locations.for_panel(spec, {}))
     return d
 
 
@@ -147,8 +147,7 @@ def _speakers(spec_id: str) -> list[dict]:
             if len(fits) != 1 or fits[0]["id"] in seen:
                 continue
             seen.add(fits[0]["id"])
-            refs = [store.get_reference(r) for r in fits[0].get("ref_ids") or []]
-            out += [r for r in refs if r and r.get("status") != "REJECTED"][-1:]
+            out += [r for r in [design.picture_for(fits[0])] if r]
     return out
 
 

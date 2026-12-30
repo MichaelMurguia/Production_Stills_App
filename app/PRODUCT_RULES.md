@@ -110,7 +110,9 @@ Enforced by: `app/wizard.py::def _stated_profile`, `app/wizard.py::Choose the re
 
 Run production design, then Re-run production design. A re-run keeps
 every change, fills what is missing and redraws what those changes left
-out of date, keeping the pictures it replaces (rule 20).
+out of date, keeping the pictures it replaces (rule 20). Someone taken out
+of the cast stays out, two worlds that were merged stay one, a picture put
+back with Previous picture is left, and a suggested world waits for the user.
 
 Enforced by: `app/world_build.py::def start(rerun`, `app/language_previews.py::def due(kind: str, outdated`
 
@@ -207,6 +209,7 @@ A card's picture replaced by a redraw, by hand or by a re-run, is kept,
 and Previous picture puts it back. Swapping back keeps the other, so
 nothing is lost either way. The same holds for a take whose picture the user
 replaces with their own: an approved one first asks to withdraw the approval.
+A style example stays until its new one is drawn.
 
 Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/production_design.js::Previous picture`, `app/generate.py::def replace_picture`, `app/generate.py::def previous_picture`
 Tested by: `tests/test_world_fidelity.py`, `tests/test_replace_a_take.py`

@@ -24,7 +24,7 @@ import threading
 from pathlib import Path
 
 from . import (bible, casting, cinematography, design, generate, imaging, locations,
-               palette_plate, paths, scenes, store, world_build)
+               palette_plate, paths, scenes, store, world_build, worlds)
 from .validation import norm_name
 
 KINDS = ("cast", "location")
@@ -174,8 +174,10 @@ def _place_inputs(lid: str, provider: str) -> tuple[str, list[dict], bool]:
     # A place nobody has described is drawn from its scenes, and only from
     # what they say about the place.
     said = "" if l["set_up"] else scenes.scene_text(l["scene_list"])[:SCRIPT_SENT].strip()
+    langs, envs = worlds.look_of(place["world"], place["headings"])
     prompt, refs = generate.lookdev_inputs(
         look_id="LOOK-TEST", subject=l["name"], board_type="LOCATION",
+        design_languages=langs, environments=envs,
         camera="One wide view, from eye level, showing the whole place and how it is laid out.",
         purpose=f"A test of the production's look on {l['name']}. It is empty: nobody is there.",
         location=l["name"], int_ext=max(set(heads), key=heads.count) if heads else "",

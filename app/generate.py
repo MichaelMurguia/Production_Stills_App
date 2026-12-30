@@ -2940,9 +2940,10 @@ def subject_portrait(sid: str, provider: str = "", size: str = "1K",
             "production's — write who this is first.")
 
     kind = subj.get("kind", "CHARACTER")
-    style_refs = store.auto_style_references(langs)
-    own = _own_pictures(subj, provider, MAX_REFERENCE_IMAGES - len(style_refs))
-    sent = own + style_refs
+    own = _own_pictures(subj, provider, MAX_REFERENCE_IMAGES)
+    # The swatches are one plate, and the look takes what room is left.
+    sent = (own + palette_plate.collapse(store.auto_style_references(langs))
+            )[:MAX_REFERENCE_IMAGES]
     parts = [
         f"REFERENCE PLATE — {kind} — {subj['name'].upper()}",
         "",

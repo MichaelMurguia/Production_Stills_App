@@ -106,6 +106,38 @@ def _no_period(v) -> bool:
     return str(v or "").strip().upper() in _NO_PERIOD
 
 
+MERGED_FIELDS = {"language": "design_worlds", "environment": "environments"}
+
+
+def merged_into(a: dict, field: str, name) -> str:
+    """The card this name was merged into, or the name itself."""
+    into = (a.get("merged") or {}).get(field) or {}
+    return into.get(str(name or "").strip().casefold(), str(name or ""))
+
+
+def _subjects_follow(a: dict) -> None:
+    """The read's subjects name the card that was kept."""
+    if not a.get("subjects"):
+        return
+    a["subjects"] = [
+        {**s, "design_language": merged_into(a, "design_worlds", s["design_language"])}
+        if isinstance(s, dict) and s.get("design_language") else s
+        for s in a["subjects"]]
+
+
+def _add_places(kept: list[dict], fresh: list[dict]) -> None:
+    """Places a new draft adds to an environment the user has. One that is
+    already in an environment stays there."""
+    cf = lambda x: str(x or "").strip().casefold()
+    held = {cf(x) for e in kept for x in e.get("locations") or []}
+    for n, e in enumerate(kept):
+        new = [x for f in fresh if cf(f.get("name")) == cf(e["name"])
+               for x in f.get("locations") or [] if cf(x) not in held]
+        if new:
+            held |= set(map(cf, new))
+            kept[n] = {**e, "locations": [*(e.get("locations") or []), *new]}
+
+
 def merge_analysis(prior: dict, fresh: dict) -> dict:
     """Re-run semantics (Gap 5, approved rulings): everything the user has
     confirmed survives by name — design languages and environments keep
@@ -117,6 +149,14 @@ def merge_analysis(prior: dict, fresh: dict) -> dict:
     if not prior:
         return fresh
     out = dict(fresh)
+    # Two cards the user merged stay one, whatever this read calls them.
+    if prior.get("merged"):
+        out["merged"] = prior["merged"]
+        for field in MERGED_FIELDS.values():
+            if fresh.get(field):
+                out[field] = [{**w, "name": merged_into(prior, field, w.get("name"))}
+                              for w in fresh[field]]
+        _subjects_follow(out)
     # Act names survive a re-run. They are a reading of the story, and a
     # fresh scan that omits the field — or a name the user typed by hand —
     # must not be silently dropped by a run about design languages
@@ -148,7 +188,9 @@ def merge_analysis(prior: dict, fresh: dict) -> dict:
         kept = [w for w in (prior.get(field) or [])
                 if w.get("name") and w.get("status") != "PROPOSED"]
         have = {str(w["name"]).casefold() for w in kept}
-        for w in (fresh.get(field) or []):
+        if field == "environments":
+            _add_places(kept, out.get(field) or [])
+        for w in (out.get(field) or []):
             name = str(w.get("name", "")).casefold()
             if name and name not in have:
                 kept.append({**w, "status": "PROPOSED"})
@@ -156,6 +198,11 @@ def merge_analysis(prior: dict, fresh: dict) -> dict:
         out[field] = kept
     if prior.get("question_answers"):
         out["question_answers"] = prior["question_answers"]
+        # Only a question still listed is read, so an answered one stays.
+        asked = list(out.get("unresolved") or [])
+        out["unresolved"] = asked + [
+            q for q, said in prior["question_answers"].items()
+            if q not in asked and str((said or {}).get("answer") or "").strip()]
     # What the user typed by hand beats a re-run (user 2026-09-28). The
     # page marks a field in `hand_edited` when it is saved by hand; "Name
     # the acts" clears the mark, because asking the model is a choice too.
@@ -209,7 +256,8 @@ def faction_self_check(analysis: dict, provider: str = "gemini") -> list[dict]:
           'include the listed languages. If everything is covered, return '
           '{"missing": []}.')
     result, _model = autofill._draft(provider, doc, mime, instructions)
-    known = {c.casefold() for c in covered}
+    known = {c.casefold() for c in covered} | set(
+        (analysis.get("merged") or {}).get("design_worlds") or {})
     out = []
     for m in result.get("missing", []):
         name = str(m.get("name", "")).strip() if isinstance(m, dict) else ""
@@ -1064,7 +1112,7 @@ def merge_language(kind: str, src: str, into: str) -> dict:
     lacks; every subject the read or the director gave the merged
     language moves to the kept one. Nothing else is deleted: the merged
     card's thumbnail stays on disk."""
-    field = {"language": "design_worlds", "environment": "environments"}.get(kind)
+    field = MERGED_FIELDS.get(kind)
     if not field:
         raise KeyError(kind)
     a = store.load_wizard_analysis() or {}
@@ -1097,6 +1145,13 @@ def merge_language(kind: str, src: str, into: str) -> dict:
                 t["locations"] = locs
         rows.remove(s)
     a[field] = rows
+    # Remembered, so neither a re-run nor a new read brings the name back.
+    into_ = a.setdefault("merged", {}).setdefault(field, {})
+    into_.pop(cf(t["name"]), None)
+    for k in [k for k, v in into_.items() if cf(v) == cf(src)]:
+        into_[k] = t["name"]
+    into_[cf(src)] = t["name"]
+    _subjects_follow(a)
     store.save_wizard_analysis(a)
     moved = 0
     if kind == "language":

@@ -158,12 +158,14 @@ def state(item: dict, kind: str = "language", b: dict | None = None) -> dict:
         st = "current"
     else:
         st = "outdated"
-    due = bool(b["kind"]) and (st == "missing" or rec.get("basis") == "guess")
+    chosen = bool(rec.get("chosen"))    # put back by the user: a run leaves it
+    due = bool(b["kind"]) and (st == "missing"
+                               or rec.get("basis") == "guess" and not chosen)
     with _busy_lock:
         busy = s in _busy
     return {
         "name": name, "slug": s, "kind": kind,
-        "state": st, "due": due and not busy, "rendering": busy,
+        "state": st, "due": due and not busy, "rendering": busy, "chosen": chosen,
         # Said on the card, never skipped in silence (2026-10-21): a card
         # the Bible does not cover cannot render, and says so with the fix.
         "covered": bool(b["kind"]),
@@ -268,6 +270,7 @@ def restore_previous(name: str, kind: str = "language") -> dict:
         _busy.add(s)
     try:
         swap_previous(s, base)
+        store._atomic_write_json(_record_path(s, base), {**_read_record(s), "chosen": True})
     finally:
         with _busy_lock:
             _busy.discard(s)
@@ -299,10 +302,11 @@ def status() -> dict:
 
 def due(kind: str, outdated: bool = False) -> list[str]:
     """The cards to render now. `outdated` adds those whose basis moved —
-    a re-run of Production Design after the director changed something."""
+    a re-run of Production Design after the director changed something. One
+    they put back themselves is their choice, and is left."""
     out = []
     for st in (state(i, kind) for i in _items(kind)):
-        if st["due"] or (outdated and st["state"] == "outdated"
+        if st["due"] or (outdated and st["state"] == "outdated" and not st.get("chosen")
                          and st["next_basis"] and not st["rendering"]):
             out.append(st["name"])
     return out

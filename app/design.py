@@ -7,6 +7,7 @@ Nothing here spends money.
 """
 from __future__ import annotations
 
+import json
 import re
 
 from . import bible, generate, insights, language_previews, paths, store, wizard, worlds
@@ -32,6 +33,12 @@ def pictures_of(subj: dict, refs: dict) -> tuple[list[dict], list[dict]]:
     rows = [refs[i] for i in subj.get("ref_ids") or [] if i in refs]
     return ([r for r in rows if r["status"] == "APPROVED"],
             [r for r in rows if r["status"] == "PROVISIONAL"])
+
+
+def picture_for(subj: dict) -> dict | None:
+    """The one picture to send: the key image, else the latest one waiting."""
+    ok, waiting = pictures_of(subj, {r["id"]: r for r in store.list_references()})
+    return next(iter(ok or waiting[-1:]), None)
 
 
 def questions(a: dict) -> list[dict]:
@@ -192,6 +199,11 @@ def _swatches(refs: list[dict]) -> dict[str, list[dict]]:
     return out
 
 
+def _description(w: dict, lang: dict, envs: list[dict]) -> str:
+    return (str(lang.get("description") or "").strip() or str(w.get("description") or "")
+            or " ".join(str(e.get("notes") or "").strip() for e in envs))
+
+
 def _world_rows(a: dict, subjects: list[dict], refs: dict, places_: list[dict]) -> list[dict]:
     parts = _bible_parts()
     prev = language_previews.status()
@@ -225,8 +237,7 @@ def _world_rows(a: dict, subjects: list[dict], refs: dict, places_: list[dict]) 
         same = card.get("same_as", "")
         out.append({
             "id": w["id"], "name": w["name"], "language": w["language"],
-            "description": str(lang.get("description") or "").strip()
-            or " ".join(str(e.get("notes") or "").strip() for e in mine),
+            "description": _description(w, lang, mine),
             "keywords": list(lang.get("keywords") or []),
             "proposed": [x["name"] for x in ([lang] if lang else []) + mine
                          if x.get("status") == "PROPOSED"],
@@ -363,16 +374,24 @@ def save_world(wid: str, fields: dict) -> dict:
                  if w["language"] and _cf(x.get("name")) == _cf(w["language"])), None)
     envs = [x for x in a.get("environments") or []
             if _cf(x.get("name")) in map(_cf, w["environments"])]
+    was = json.dumps([a, w["name"]]), bible.load_text()
+    # The page sends every box, so only a description that differs is an edit.
+    reworded = "description" in fields and (
+        str(fields["description"]).split() != _description(w, lang or {}, envs).split())
     if "name" in fields and str(fields["name"]).strip():
         worlds.rename(wid, str(fields["name"]).strip())
-    if "description" in fields:
+    if reworded:
         words = str(fields["description"]).strip()
         if lang is not None:
             lang["description"] = words
-        elif envs:
+        elif len(envs) == 1:
             envs[0]["notes"] = words
+        else:       # said of all of them, so it is no one environment's
+            worlds.describe(wid, words)
     if "keywords" in fields and lang is not None:
-        lang["keywords"] = [str(k).strip() for k in fields["keywords"] if str(k).strip()]
+        keys = [str(k).strip() for k in fields["keywords"] if str(k).strip()]
+        if keys != (lang.get("keywords") or []):
+            lang["keywords"] = keys
     for name, words in (fields.get("air") or {}).items():
         e = next((x for x in envs if _cf(x.get("name")) == _cf(name)), None)
         if e is not None:
@@ -387,18 +406,14 @@ def save_world(wid: str, fields: dict) -> dict:
                 {"name": new, "notes": str(words).strip(), "keywords": [], "locations": []})
             store.save_wizard_analysis(a)
             worlds.link(new, wid)
-    if fields.get("confirm"):
-        for x in ([lang] if lang else []) + envs:
-            x.pop("status", None)
     if fields.get("own"):
         for x in ([lang] if lang else []) + envs:
             x.pop("same_as", None)
-    store.save_wizard_analysis(a)
     clean = lambda k: [" ".join(str(x).split()) for x in fields[k] if str(x).strip()]
     written = False
-    if w["language"] and {"description", "build", "exclude"} & set(fields):
+    if w["language"] and (reworded or {"build", "exclude"} & set(fields)):
         def change(body: str) -> str:
-            if "description" in fields:
+            if reworded:
                 body = _with_line(body, "Design language", str(fields["description"]))
             if "build" in fields and clean("build") != _bullets(body):
                 body = _with_bullets(body, clean("build"))
@@ -406,6 +421,12 @@ def save_world(wid: str, fields: dict) -> dict:
                 body = _with_line(body, "Must exclude", "; ".join(clean("exclude")))
             return body
         written = _write_section(w["language"], change)
+    # Changing a suggested world is keeping it.
+    now = json.dumps([a, (worlds.get(wid) or w)["name"]]), bible.load_text()
+    if fields.get("confirm") or reworded or now != was:
+        for x in ([lang] if lang else []) + envs:
+            x.pop("status", None)
+    store.save_wizard_analysis(a)
     return {"id": wid, "in_bible": written}
 
 
@@ -417,6 +438,7 @@ def add_world(name: str, description: str = "") -> dict:
     a = store.load_wizard_analysis() or {}
     if any(_cf(x.get("name")) == _cf(name) for x in a.get("design_worlds") or []):
         raise FileExistsError(f"There is already a world called {name}.")
+    ((a.get("merged") or {}).get("design_worlds") or {}).pop(_cf(name), None)
     a.setdefault("design_worlds", []).append(
         {"name": name, "description": str(description or "").strip(), "keywords": []})
     store.save_wizard_analysis(a)

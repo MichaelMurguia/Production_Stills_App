@@ -37,7 +37,7 @@ import contextvars
 import threading
 from pathlib import Path
 
-from . import bible, generate, paths, store, style_docs
+from . import bible, generate, language_previews, paths, store, style_docs
 
 # library -> (anchor field in the interview, the axis in words, Bible
 # section that states the production's own choice)
@@ -170,7 +170,7 @@ def _likeness_line(lib: str) -> str:
 def _inputs(lib: str, m: dict) -> tuple[str, list[dict]]:
     """The moment as a prompt with no style anchor in it, and the cast's
     likeness pictures. Returns (prompt head, likeness refs)."""
-    from . import casting
+    from . import casting, design
     names = [str(n).strip() for n in m.get("characters") or [] if str(n).strip()]
     every = store.list_subjects()
     people, refs, langs, seen = [], [], [], set()
@@ -188,8 +188,7 @@ def _inputs(lib: str, m: dict) -> tuple[str, list[dict]]:
         her = casting.heritage_line(s) if s.get("kind") == "CHARACTER" else ""
         words = " ".join(x for x in [s.get("description", ""), *(s.get("traits") or [])] if x)
         people.append(f"- {s['name']}" + (f" — {her}" if her else "") + (f". {words}" if words else ""))
-        r = [store.get_reference(x) for x in s.get("ref_ids") or []]
-        refs += [x for x in r if x and x.get("status") != "REJECTED"][-1:]
+        refs += [x for x in [design.picture_for(s)] if x]
         langs += [x for x in generate.subject_languages(s) if x not in langs]
     location = str(m.get("location", "")).strip()
     a = store.load_wizard_analysis() or {}
@@ -255,10 +254,9 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
     _dir(lib).mkdir(parents=True, exist_ok=True)
     if lr.get("moment_key") != key or lr.get("baseline") != "realism":
         # A new moment, or frames drawn under the production's anchors
-        # (before 2026-10-17's baseline): they go.
-        for f in _dir(lib).glob("*.png"):
-            f.unlink(missing_ok=True)
-        lr = {"moment_key": key, "moment": m, "plates": {}, "baseline": "realism"}
+        # (before 2026-10-17's baseline): each stays until its new one lands.
+        lr = {"moment_key": key, "moment": m, "baseline": "realism", "old_base": True,
+              "plates": {k: {**p, "old": True} for k, p in (lr.get("plates") or {}).items()}}
     axis = LIBS[lib][1].lower()
     lock = threading.Lock()
     likeness = generate._reference_image_paths(refs)
@@ -267,19 +265,29 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
         # Recorded the moment it lands, so the page shows each picture as
         # it arrives.
         with lock:
-            if st_key != BASE:
+            if st_key == BASE:
+                lr.pop("old_base", None)
+            else:
                 lr["plates"][st_key] = {"file": out.name}
             rec[lib] = lr
             _save(rec)
 
     def draw(st_key: str, text: str, extra: list[Path]) -> None:
         out = _dir(lib) / f"{st_key}.png"
-        if only_missing and out.exists():
+        old = (lr.get("old_base") if st_key == BASE
+               else (lr["plates"].get(st_key) or {}).get("old"))
+        if only_missing and out.exists() and not old:
             landed(st_key, out)
             return
         generate._require_prompt_fits(provider, text)
-        generate.render_to(provider, text, likeness + extra, size, ASPECT, out,
-                           quality=SIZE_QUALITY)
+        new = _dir(lib) / "_new" / out.name
+        new.parent.mkdir(exist_ok=True)
+        try:
+            generate.render_to(provider, text, likeness + extra, size, ASPECT, new,
+                               quality=SIZE_QUALITY)
+            language_previews._move(new, out)
+        finally:
+            new.unlink(missing_ok=True)
         landed(st_key, out)
 
     def one(st: dict) -> None:
@@ -310,7 +318,12 @@ def render(lib: str, provider: str = "", only_missing: bool = True) -> dict:
                 failed.append(f"{futs[f]['name']}: {e}"[:200])
     if out_of_credits:
         raise out_of_credits[0]
-    return {"library": lib, "rendered": len(lr["plates"]), "failed": failed}
+    return {"library": lib, "rendered": _drawn(lr), "failed": failed}
+
+
+def _drawn(lr: dict) -> int:
+    """How many show the moment of now."""
+    return sum(not p.get("old") for p in (lr.get("plates") or {}).values())
 
 
 def due() -> list[str]:
@@ -319,7 +332,7 @@ def due() -> list[str]:
     for lib, m in moments().items():
         lr = rec.get(lib) or {}
         if (lr.get("moment_key") != _moment_key(m) or lr.get("baseline") != "realism"
-                or len(lr.get("plates") or {}) < len(style_docs.styles(lib))):
+                or _drawn(lr) < len(style_docs.styles(lib))):
             out.append(lib)
     return out
 
