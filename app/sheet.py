@@ -710,7 +710,65 @@ def get_sheet(sheet_id: str) -> dict | None:
     if mh.get("binding"):
         mh["state"] = ("BOUND" if _hash_text(resolve_binding(mh["binding"]))
                        == mh.get("bound_hash") else "STALE")
+    if sheet.get("archetype") == "BOARD" and sheet.get("spec_id"):
+        _seat_takes(sheet)
+        if sheet.get("arrangement"):
+            bench_missing(sheet)
     return sheet
+
+
+def _seat_takes(sheet: dict) -> None:
+    """The one rule for the take in a panel's frame, read by the slot map,
+    assembly, the gate and the room: the take placed there while it is
+    approved, else the panel's newest approved take."""
+    from . import assemble
+    newest = None
+    for _b, s in _iter_slots(sheet):
+        if not s.get("panel_id"):
+            continue
+        rec = (generate.get_candidate(s["spec_id"], s["candidate_id"])
+               if s.get("spec_id") and s.get("candidate_id") else None)
+        if rec and rec.get("status") == "APPROVED":
+            continue
+        if newest is None:
+            newest = assemble._latest_approved_by_panel(sheet["spec_id"])
+        take = newest.get(s["panel_id"])
+        if take:
+            s.update(spec_id=take["take_spec_id"],
+                     candidate_id=take["candidate_id"])
+
+
+def bench_missing(sheet: dict) -> None:
+    """A panel (or an approved palette or materials strip) the arrangement
+    has never heard of waits on the bench, so the room can place it. One
+    the breakdown no longer has leaves the bench."""
+    from . import assemble
+    spec = store.resolve_spec_current(sheet["spec_id"])
+    if spec is None:
+        return
+    arr = sheet["arrangement"]
+    panels = [p["id"] for p in spec.get("panels", [])]
+    strips = ["MATERIALS", "PALETTE"]
+    bench = [b for b in arr.get("bench") or [] if b in panels + strips]
+    here = {s.get("panel_id") for _b, s in _iter_slots(sheet)} | set(bench)
+    if not here.issuperset(strips):
+        approved = assemble._latest_approved_by_panel(sheet["spec_id"])
+        strips = [p for p in strips if p in approved]
+    arr["bench"] = bench + [p for p in panels + strips if p not in here]
+
+
+def refresh_title(sheet: dict) -> None:
+    """A board's bound heading follows its breakdown. An empty source keeps
+    the words it has."""
+    from . import assemble
+    mh = sheet.get("masthead") or {}
+    if (mh.get("binding") or {}).get("kind") != "SPEC_FIELD":
+        return
+    text = resolve_binding(mh["binding"])
+    if text:
+        mh.update(title=text, bound_hash=_hash_text(text),
+                  subject=assemble._slug(
+                      store.resolve_spec_current(mh["binding"]["id"])))
 
 
 def list_sheets() -> list[dict]:
@@ -1154,6 +1212,7 @@ def set_arrangement(sheet_id: str, arrangement: dict) -> dict:
     sheet["blocks"] = blocks
     sheet["arrangement"] = {"rows": norm_rows, "bench": bench,
                             "gutter": gutter}
+    refresh_title(sheet)
     return save_sheet(sheet)
 
 

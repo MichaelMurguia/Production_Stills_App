@@ -145,6 +145,27 @@ def writes(fn):
     return held
 
 
+_DRAWING: list[str] = []        # the productions requests are drawing for
+
+
+def draws(fn):
+    """Marks a render that runs inside its request, so an import into the
+    same production waits for it (backup.rendering)."""
+    @functools.wraps(fn)
+    def held(*args, **kwargs):
+        here = str(paths.DATA)
+        _DRAWING.append(here)
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _DRAWING.remove(here)
+    return held
+
+
+def drawing() -> bool:
+    return str(paths.DATA) in _DRAWING
+
+
 def _atomic_write_json(path: Path, data: Any) -> None:
     _atomic_write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + chr(10))
 

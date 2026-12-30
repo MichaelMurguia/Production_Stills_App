@@ -16,11 +16,14 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from . import paths, store
+from . import paths, storage, store
 
-# Refuse absurd archives before extraction: per-member and total caps.
-MAX_MEMBER_BYTES = 500 * 1024 * 1024
-MAX_TOTAL_BYTES = 4 * 1024 * 1024 * 1024
+# The size limit is the disk, never a fixed total: a 4 GB cap refused large
+# productions' own backups (found 2026-12-29). What stays refused is an
+# archive that unpacks to far more than pictures ever do: takes barely
+# compress, so no real backup comes near this.
+BOMB_RATIO = 200
+BOMB_FLOOR = 1024 * 1024 * 1024
 
 BACKUP_DIRS = ("data", "project_state", "context")
 
@@ -108,6 +111,43 @@ def _safe_member(name: str) -> str:
     return name
 
 
+def _require_space(need: int, what: str) -> None:
+    """Refused before a byte is written. A volume that cannot be measured
+    never blocks, as in storage.require_room."""
+    need += storage.RENDER_HEADROOM
+    free = storage.free_bytes()
+    if free and free < need:
+        raise BackupError(
+            f"Not enough disk space {what}: {storage.human(free)} free, and it "
+            f"needs {storage.human(need)}. Free space first. Nothing was changed.")
+
+
+def rendering(slug: str) -> bool:
+    """Is a picture being made in this production now? Asked of what already
+    tracks each kind of render."""
+    from . import (language_previews, locations, look_tests, scene_images,
+                   world_build)
+    with paths.pinned(slug):
+        here = str(paths.DATA)
+        build = world_build._running.get(slug)
+        return bool(
+            store.drawing()
+            or (build and build.is_alive())
+            or look_tests._drawing()
+            or any(k[0] == here for k in list(locations._running))
+            or any(k[0] == here for k in list(language_previews._busy))
+            or any(k[0] == str(paths.SCENE_IMAGES_DIR)
+                   for k in list(scene_images._running)))
+
+
+def _refuse_while_rendering(slug: str) -> None:
+    """A picture that lands after the swap would be filed in the imported
+    work, under a number that work may already use."""
+    if rendering(slug):
+        raise BackupError("A picture is being made in this production. Import "
+                          "when it is done. Nothing was changed.")
+
+
 def _open_archive(payload: bytes) -> zipfile.ZipFile:
     try:
         return zipfile.ZipFile(io.BytesIO(payload))
@@ -116,8 +156,8 @@ def _open_archive(payload: bytes) -> zipfile.ZipFile:
 
 
 def _validated_members(payload_z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
-    """Every member checked for zip-slip and declared size before a single
-    byte is written. Shared by restore (new project) and import (overwrite)
+    """Every member checked for zip-slip, and the total against the disk,
+    before a single byte is written. Shared by restore (new project) and import (overwrite)
     so the two paths can never drift apart on safety."""
     total = 0
     members = []
@@ -125,14 +165,14 @@ def _validated_members(payload_z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         if info.is_dir():
             continue
         _safe_member(info.filename)
-        if info.file_size > MAX_MEMBER_BYTES:
-            raise BackupError(f"archive member too large: {info.filename}")
         total += info.file_size
-        if total > MAX_TOTAL_BYTES:
-            raise BackupError("archive too large to restore")
         members.append(info)
     if not members:
         raise BackupError("the archive is empty")
+    if total > BOMB_FLOOR and total > BOMB_RATIO * payload_z.fp.seek(0, io.SEEK_END):
+        raise BackupError("that file unpacks to far more than a production "
+                          "holds, so it was not opened")
+    _require_space(total, "to unpack this backup")
     return members
 
 
@@ -145,9 +185,8 @@ def _archive_meta(z: zipfile.ZipFile) -> dict:
 
 def _extract_members(z: zipfile.ZipFile, members: list[zipfile.ZipInfo],
                      staging: Path) -> None:
-    """Size caps are enforced on the DECOMPRESSED stream, not the
-    attacker-controlled header sizes."""
-    total_out = 0
+    """Every size was judged from the headers, so a member may not write
+    more than its header declared."""
     for info in members:
         target = staging / info.filename
         # Belt and braces on top of _safe_member.
@@ -158,8 +197,7 @@ def _extract_members(z: zipfile.ZipFile, members: list[zipfile.ZipInfo],
         with z.open(info) as src, target.open("wb") as out:
             while chunk := src.read(1 << 20):
                 written += len(chunk)
-                total_out += len(chunk)
-                if written > MAX_MEMBER_BYTES or total_out > MAX_TOTAL_BYTES:
+                if written > info.file_size:
                     raise BackupError(
                         f"archive member exceeds its declared size: {info.filename}")
                 out.write(chunk)
@@ -196,6 +234,7 @@ def import_into(slug: str, payload: bytes) -> dict:
     becomes the production.
     """
     base = _project_base(slug)
+    _refuse_while_rendering(slug)
     z = _open_archive(payload)
     members = _validated_members(z)
     source_name = str(_archive_meta(z).get("name") or "Unnamed production")
@@ -211,13 +250,8 @@ def import_into(slug: str, payload: bytes) -> dict:
     payload = make_backup(slug, record=False)[0]
     # Filling the volume to protect against an import is self-defeating —
     # and the import that follows needs room too.
-    from . import storage
-    if not storage.free_bytes() or storage.free_bytes() < len(payload) * 2:
-        raise BackupError(
-            f"Not enough disk space to take a safety copy before importing: "
-            f"{storage.human(storage.free_bytes())} free, and the copy alone "
-            f"is {storage.human(len(payload))}. Free space first — the import "
-            "was not started and nothing was changed.")
+    _require_space(len(payload) + sum(m.file_size for m in members),
+                   "to take a safety copy and import")
     safety.write_bytes(payload)
 
     staging = base / ".import-staging"
@@ -228,6 +262,7 @@ def import_into(slug: str, payload: bytes) -> dict:
     staging.mkdir(parents=True)
     try:
         _extract_members(z, members, staging)
+        _refuse_while_rendering(slug)   # one may have started meanwhile
         trash.mkdir(parents=True)
         moved: list[str] = []
         try:

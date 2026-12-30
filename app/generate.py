@@ -3087,6 +3087,7 @@ def what_was_sent(job: str) -> dict:
     return _SENT.get(job) or {"prompt": ""}
 
 
+@store.draws
 def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
                   instruction: str, ref_ids: list[str] | None = None,
                   provider: str = "openai", job: str = "") -> dict:
@@ -3338,6 +3339,7 @@ readable surfaces: ground reads as ground, grass as grass, in large value
 shapes. Texture only where it states material, scale, or wear."""
 
 
+@store.draws
 def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
                   provider: str = "openai") -> dict:
     """Re-performance for resolution: the take is fed to the engine as its
@@ -3622,6 +3624,7 @@ def lookdev_inputs(*, look_id: str, subject: str, purpose: str,
     return compile_panel_prompt(spec, panel, refs), refs
 
 
+@store.draws
 def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
                    size: str = "1K", aspect: str = "16:9", quality: str = "") -> str:
     """Render a look-dev panel exactly as a panel is rendered."""
@@ -3635,6 +3638,7 @@ def lookdev_render(provider: str, prompt: str, refs: list[dict], out: Path,
                      out, quality=quality) or ""
 
 
+@store.draws
 def generate_panel(spec_id: str, panel_id: str, ref_ids: list[str],
                    image_size: str = "2K", aspect_ratio: str = "16:9",
                    provider: str = DEFAULT_PROVIDER,
@@ -4102,6 +4106,7 @@ def derive_palette(spec_id: str) -> dict:
     return record
 
 
+@store.draws
 def derive_materials(spec_id: str, provider: str = DEFAULT_PROVIDER,
                      image_size: str = "2K") -> dict:
     """Generated materials panel, anchored to the board's own approved

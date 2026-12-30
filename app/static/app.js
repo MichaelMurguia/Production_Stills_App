@@ -1440,10 +1440,11 @@ function applyRoute(pathname) {
     uiSet("boardSpec", sel);
     _routePanel = sub;
   }
-  if (view === "assembly" && sel) {
+  // The address decides here too: /boards is the grid, whatever was open.
+  if (view === "assembly") {
     uiSet("asmSpec", sel);
-    if (sub === "arrange") uiSet("asm.room", sel);
-    else if (sub) uiSet("openBoard", sub);
+    uiSet("asm.room", sub === "arrange" ? sel : "");
+    uiSet("drilledBoard", sub === "arrange" ? "" : sub);
   }
   // Every page has an address (user 2026-10-17): Production Design's tabs
   // and item pages, and the settings tabs, ride in the path too.
@@ -1464,8 +1465,10 @@ function currentPath() {
     : activeView === "assembly" ? uiGet("asmSpec", "") : "";
   if (sel) {
     path += "/" + enc(sel);
-    if (activeView === "assembly" && uiGet("asm.room", "") === sel) {
-      path += "/arrange";
+    if (activeView === "assembly") {
+      const board = uiGet("drilledBoard", "");
+      if (board) path += "/" + enc(board);
+      else if (uiGet("asm.room", "") === sel) path += "/arrange";
     }
   }
   if (activeView === "wizard" && $("#pz")) path += pdPathNow();
@@ -6034,8 +6037,16 @@ async function renderAssembly() {
   const allSpecs = await api("/api/specs");
   const byBase = {};
   const units = [];
-  for (const s of allSpecs.filter(x => x.locked)) {
+  // An unlocked breakdown is listed while it has boards: they count on the
+  // band, and they can still be viewed.
+  const made = {};
+  await Promise.all([...new Set(allSpecs.map(s => baseOf(s.specification_id)))].map(async b => {
+    made[b] = await api(`/api/specs/${b}/boards`).catch(() => []);
+  }));
+  const locked = new Set(allSpecs.filter(x => x.locked).map(x => baseOf(x.specification_id)));
+  for (const s of allSpecs) {
     const b = baseOf(s.specification_id);
+    if (locked.has(b) ? !s.locked : !made[b].length) continue;
     if (!byBase[b]) { byBase[b] = { base: b, structure: s, family: 0 }; units.push(byBase[b]); }
     else if (revOf(s) > revOf(byBase[b].structure)) byBase[b].structure = s;
   }
@@ -6048,7 +6059,7 @@ async function renderAssembly() {
   sel.innerHTML = `<option value="">— select a signed-off breakdown —</option>` +
     units.map(u => `<option value="${esc(u.base)}">${esc(u.base)} — ${esc(u.structure.subject)}${
       u.family > 1 ? ` · ${u.family} REVISIONS` : ""}</option>`).join("");
-  sel.onchange = () => { uiSet("asmSpec", sel.value); syncUrl(true); sel.value ? renderAssemblyFor(sel.value) : renderAssembly(); };
+  sel.onchange = () => { uiSet("asmSpec", sel.value); uiSet("drilledBoard", ""); syncUrl(true); sel.value ? renderAssemblyFor(sel.value) : renderAssembly(); };
 
   const host = $("#assembly-host");
   if (!specs.length) {
@@ -6062,12 +6073,15 @@ async function renderAssembly() {
   // every assembled wall under the sheet picker, newest first. Clicking
   // one replaces the grid with that board full-width; the picker above
   // still opens a sheet's assembly bench.
-  const all = (await Promise.all(units.map(u =>
-    api(`/api/specs/${u.base}/boards`)
-      .then(bs => bs.map(b => ({ ...b, _spec: u.structure, _base: u.base, _family: u.family })))
-      .catch(() => []))))
-    .flat()
+  const all = units
+    .flatMap(u => made[u.base].map(b => ({ ...b, _spec: u.structure, _base: u.base, _family: u.family })))
     .sort((a, b) => String(b.candidate_id).localeCompare(String(a.candidate_id)));
+
+  const drilled = uiGet("drilledBoard", "");
+  if (drilled && !all.some(x => x.candidate_id === drilled)) {
+    uiSet("drilledBoard", "");  // the remembered board no longer exists
+    syncUrl();
+  }
 
   if (!all.length) {
     // C2 (ratified 2026-08-01): the middle state gets one line, not the
@@ -6096,9 +6110,10 @@ async function renderAssembly() {
     caption: `${b.candidate_id} — ${b._spec.subject || b._spec.specification_id} (${b.status}) ${b.width}×${b.height}`,
   }));
 
-  const showGrid = () => {
+  const showGrid = (step = false) => {
     uiSet("drilledBoard", "");
-    syncUrl();  // leaving a drilled board: the address drops its id
+    uiSet("asmSpec", "");
+    syncUrl(step);  // leaving a drilled board: the address drops its id
     host.innerHTML = "";
     const p = document.createElement("div");
     p.className = "panel";
@@ -6120,18 +6135,18 @@ async function renderAssembly() {
           <div class="meta">${b.width}×${b.height}${b.layout_variant ? ` · ${esc(b.layout_variant)} layout` : ""} · ${esc((b.created_at || "").slice(0, 16).replace("T", " "))}${
             b._family > 1 ? ` · BUILT ON R${String(b.specification_id || "").match(/_R(\d+)$/)?.[1] || 1}` : ""}</div>
         </div>`;
-      card.onclick = () => showBoard(b, i);
+      card.onclick = () => showBoard(b, i, true);
       grid.append(card);
     });
     host.append(p);
   };
 
-  const showBoard = (b, i) => {
-    // The drilled board is addressable AND remembered.
+  const showBoard = (b, i, step = false) => {
+    // The drilled board is addressable AND remembered. Only opening one is
+    // a step in history; arriving at one by its address or memory is not.
     uiSet("drilledBoard", b.candidate_id);
-    history.pushState(null, "", "/boards/"
-      + encodeURIComponent(b._base || baseOf(b._spec.specification_id)) + "/"
-      + encodeURIComponent(b.candidate_id));
+    uiSet("asmSpec", b._base);
+    syncUrl(step);
     host.innerHTML = "";
     const p = document.createElement("div");
     p.className = "panel";
@@ -6141,7 +6156,7 @@ async function renderAssembly() {
         <span class="mini">${esc(b._spec.specification_id)} — ${esc(b._spec.subject || "")}</span>
       </div>
       <div data-f="board-host" style="margin-top:12px"></div>`;
-    $("[data-f=back]", p).onclick = showGrid;
+    $("[data-f=back]", p).onclick = () => showGrid(true);
     const bh = $("[data-f=board-host]", p);
     if (b.rects && Object.keys(b.rects).length) {
       // Structural board (user ruling 2026-08-02): the layout frames hold
@@ -6155,7 +6170,12 @@ async function renderAssembly() {
           src: `/api/specs/${sid}/candidates/${takeOf(pid)}/image`,
           caption: `${takeOf(pid)} — ${pid} · full uncropped take`,
         }));
-      bh.innerHTML = `
+      // A take changed since: the frames would show pictures this board
+      // was not made of, so it shows its own.
+      const changed = b.changed || [];
+      bh.innerHTML = `${changed.length ? `
+        <div class="mini" style="margin-bottom:8px">${esc(changed.join(", "))} changed since this board was made</div>
+        <img data-bf="whole" src="${lbItems[i].src}?size=md" alt="${esc(b.candidate_id)}" style="width:100%;cursor:pointer">` : `
         <div class="board-frame" style="aspect-ratio:${b.width}/${b.height}">
           <div class="bf-head">
             <div class="bf-title">${esc((b._spec.subject || sid).toUpperCase())}</div>
@@ -6167,7 +6187,7 @@ async function renderAssembly() {
               ${takeOf(pid) ? `<img src="/api/specs/${sid}/candidates/${esc(takeOf(pid))}/image?size=md" loading="lazy" alt="${esc(pid)}" data-bfp="${esc(pid)}" title="Click for the full-sized, uncropped take (${esc(takeOf(pid))})">` : ""}
               <span class="bf-pid mono">${esc(pid)}</span>
             </div>`).join("")}
-        </div>
+        </div>`}
         <div class="row" style="margin-top:12px;align-items:center">
           <span class="badge ${esc(b.status)}">${esc(b.status === "CANDIDATE" ? "CANDIDATE — UNAPPROVED" : b.status)}</span>
           <span class="mini mono">${b.width}×${b.height} · ${esc(b.layout_variant || "aspect")} LAYOUT</span>
@@ -6182,6 +6202,7 @@ async function renderAssembly() {
           openLightbox(takeItems, Math.max(0, idx));
         };
       });
+      $("[data-bf=whole]", bh)?.addEventListener("click", () => openLightbox(lbItems, i));
       const post = (path, json) => api(path, { method: "POST", json });
       $("[data-bf=approve]", bh)?.addEventListener("click", async () => {
         try {
@@ -6210,18 +6231,18 @@ async function renderAssembly() {
 
   // The drilled board is REMEMBERED (user 2026-08-13): leaving the tab
   // and coming back reopens the same board; showGrid clears it.
-  const pendingOpen = uiGet("openBoard", "") || uiGet("drilledBoard", "");
+  const justMade = uiGet("openBoard", "");
+  const pendingOpen = justMade || uiGet("drilledBoard", "");
   if (pendingOpen) {
     uiSet("openBoard", "");
     const idx = all.findIndex(x => x.candidate_id === pendingOpen);
-    if (idx >= 0) { showBoard(all[idx], idx); return; }
-    uiSet("drilledBoard", "");  // the remembered board no longer exists
+    if (idx >= 0) { showBoard(all[idx], idx, !!justMade); return; }
   }
   // The board being WORKED ON is remembered too (user 2026-08-13):
   // returning to this tab reopens the selected breakdown's bench, not
   // the grid. Clearing the picker is the way back to the grid.
-  const rememberedA = uiGet("asmSpec", "");
-  if (rememberedA && specs.some(s2 => s2.specification_id === rememberedA)) {
+  const rememberedA = baseOf(uiGet("asmSpec", ""));
+  if (rememberedA && specs.some(s2 => s2.base === rememberedA)) {
     sel.value = rememberedA;
     await renderAssemblyFor(rememberedA);
     return;
@@ -6271,6 +6292,7 @@ async function renderAssemblyFor(specId) {
       ${notReady.length ? `<div class="slot-alert">${notReady.length} SLOT${notReady.length > 1 ? "S" : ""} NOT READY —
         ${esc(notReady.map(s =>
           `${s.panel_id} ${VERDICT[s.status].toLowerCase()}`).join(" · "))}</div>` : ""}
+      ${sm.benched?.length ? `<div class="mini" style="margin:10px 0 12px">Not on the board: ${esc(sm.benched.join(", "))}</div>` : ""}
       <div class="slotmap" style="aspect-ratio:${sm.canvas.width}/${sm.canvas.height}">
         <div class="slot apdrawn" style="left:1.7%;top:3%;width:96.6%;height:${Math.max(4, (minY - 0.05) * 100).toFixed(1)}%">
           <span class="slot-id">${esc((_bandState?.project || spec.project || "").toUpperCase())} — ${esc((spec.subject || specId).toUpperCase())}</span>
@@ -6297,13 +6319,17 @@ async function renderAssemblyFor(specId) {
   // BOARD sheet, and the map reads the default grammar.
   const variant = sm?.layout_variant === "arranged" ? "arranged" : "aspect";
   const boardsCount = boards.length;
-  // Same takes + same layout = the board that already exists; assembling
-  // again would mint a duplicate (user ruling 2026-08-02).
-  const currentTakes = Object.fromEntries((sm?.slots || [])
-    .filter(sl => sl.candidate_id).map(sl => [sl.panel_id, sl.candidate_id]));
-  const dupBoard = boards.find(b =>
-    (b.layout_variant || "aspect") === variant &&
-    JSON.stringify(b.panels_used || {}) === JSON.stringify(currentTakes));
+  // The same picture is the board that already exists; assembling again
+  // would mint a duplicate (user ruling 2026-08-02). The server compares.
+  const paintGo = go => {
+    const dup = sm?.assembled_as;
+    go.disabled = !sm?.ready || !sm.locked || !!dup;
+    go.textContent = dup ? "Assembled" : "Assemble 4K board";
+    go.title = sm && !sm.locked ? "Lock this breakdown to assemble"
+      : dup ? `Already assembled as ${dup}, exactly as it is now. Approve a new take or arrange it to assemble again`
+      : sm?.ready ? "Compose the latest approved candidate of every panel onto the canvas with board typography — no upscaling"
+        : "Enabled when every slot reads OK — approve a candidate per panel at sufficient size first";
+  };
 
   const asm = document.createElement("div");
   asm.className = "panel";
@@ -6316,8 +6342,9 @@ async function renderAssemblyFor(specId) {
         <p class="mini" style="margin:4px 0 0">${esc(spec.subject || "")} · ${spec.panels.length} slot${spec.panels.length > 1 ? "s" : ""}</p>
       </div>
       <button class="ghost" id="asm-arrange" title="Open the arrange room right here — this scene's BOARD sheet, slots already made from this slot map. Readiness travels with it and is not recomputed.">Arrange this board</button>
-      <button class="primary" id="asm-go" ${sm?.ready && !dupBoard ? "" : "disabled"} title="${dupBoard ? `Already assembled as ${dupBoard.candidate_id} with these exact takes — approve a new take to assemble again, or rearrange it below` : sm?.ready ? "Compose the latest approved candidate of every panel onto the canvas with board typography — no upscaling" : "Enabled when every slot reads OK — approve a candidate per panel at sufficient size first"}">${dupBoard ? "Assembled" : "Assemble 4K board"}</button>
+      <button class="primary" id="asm-go"></button>
     </div>
+    ${sm && !sm.locked ? `<div class="slot-alert">Lock this breakdown to assemble <button type="button" class="text-act" data-f="to-lock">Open it</button></div>` : ""}
     <div class="slot-caption" style="margin-top:14px">
       <span class="f-label">Slot map · true 4K canvas</span>
     </div>
@@ -6333,6 +6360,11 @@ async function renderAssemblyFor(specId) {
     <div id="asm-busy"></div>
     <div class="ref-grid" id="asm-gallery" style="margin-top:12px"></div>`;
   host.append(asm);
+  paintGo($("#asm-go", asm));
+  $("[data-f=to-lock]", asm)?.addEventListener("click", () => {
+    uiSet("openSpec", structureId);
+    showView("specs");
+  });
 
   // The Keep act — delegated, because the slot map re-renders on every
   // canvas change. An explicit, journaled seat of the old take.
@@ -6353,21 +6385,7 @@ async function renderAssemblyFor(specId) {
       sm = await api(`/api/specs/${specId}/slot-map?variant=${encodeURIComponent(variant)}&width=${w}&height=${h}`);
       $("[data-f=slot-wrap]", asm).innerHTML = slotHtml(sm);
       $("[data-f=canvas-chip]", asm).textContent = `${w} × ${h}`;
-      // The duplicate guard must follow the variant — switching away and
-      // back once re-enabled Assemble for an already-minted board.
-      const takes = Object.fromEntries((sm?.slots || [])
-        .filter(sl => sl.candidate_id).map(sl => [sl.panel_id, sl.candidate_id]));
-      const dup = boards.find(b =>
-        (b.layout_variant || "aspect") === variant &&
-        JSON.stringify(b.panels_used || {}) === JSON.stringify(takes));
-      const go = $("#asm-go", asm);
-      go.disabled = !sm.ready || !!dup;
-      go.textContent = dup ? "Assembled" : "Assemble 4K board";
-      go.title = dup
-        ? `Already assembled as ${dup.candidate_id} with these exact takes — approve a new take to assemble again, or rearrange it below`
-        : sm.ready
-          ? "Compose the latest approved candidate of every panel onto the canvas with board typography — no upscaling"
-          : "Enabled when every slot reads OK — approve a candidate per panel at sufficient size first";
+      paintGo($("#asm-go", asm));
     } catch (err) { toast(err.message, true); }
   };
   $("#asm-size", asm).onchange = refreshMap;
@@ -7048,22 +7066,40 @@ async function renderArrangeRoom(sheetId, host, onClose) {
   };
 
   /* ---------------------------------------------------------- commit */
-  let committing = false;
+  let committing = false, waiting = false;
+  const savedEl = $(".lb-saved", root);
+  const saidSaved = text => { savedEl.textContent = text; };
   const commit = async () => {
+    waiting = true;   // a change made during a save is saved after it
     if (committing) return;
     committing = true;
+    saidSaved("SAVING…");
     try {
-      sh = await api(`/api/sheets/${sheetId}/arrangement`, {
-        method: "PUT", json: { rows: arr.rows, bench: arr.bench, gutter } });
-      arr = clone(sh.arrangement);
-      ready = await api(`/api/sheets/${sheetId}/readiness`);
+      while (waiting) {
+        waiting = false;
+        const saved = await api(`/api/sheets/${sheetId}/arrangement`, {
+          method: "PUT", json: { rows: arr.rows, bench: arr.bench, gutter } });
+        if (waiting) continue;   // the screen is already ahead of this
+        sh = saved;
+        if (!drag) arr = clone(sh.arrangement);
+        ready = await api(`/api/sheets/${sheetId}/readiness`);
+      }
+      saidSaved("EVERY CHANGE SAVED");
     } catch (err) {
+      waiting = false;
+      saidSaved("NOT SAVED");
       toast(err.message, true);
       sh = await api(`/api/sheets/${sheetId}`);
       arr = sh.arrangement?.rows ? clone(sh.arrangement) : arr;
+      gutter = arr.gutter ?? gutter;
+      gutIn.value = gutter;
+      gutVal.textContent = `${gutter} PX`;
+      saidSaved("EVERY CHANGE SAVED");
     } finally {
       committing = false;
-      paint();
+      // Closed mid-save: the map is read again now that it is all saved.
+      if (!boardEl.isConnected) { if (!root.childElementCount) onClose(); }
+      else if (!drag) paint();
     }
   };
 

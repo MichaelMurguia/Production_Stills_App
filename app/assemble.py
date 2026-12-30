@@ -50,6 +50,92 @@ def _arranged_sheet(spec_id: str) -> dict | None:
     return sheet.get_sheet(hit) if hit else None
 
 
+def boards_of(spec_id: str) -> list[dict]:
+    """The unit's assembled boards, oldest first."""
+    out = []
+    for rid in revisions.revisions_of(spec_id) or [spec_id]:
+        d = paths.BOARDS_DIR / paths.safe_id(rid)
+        if d.exists():
+            out += [json.loads(p.read_text(encoding="utf-8"))
+                    for p in sorted(d.glob("BOARD-*.json"))]
+    return sorted(out, key=lambda b: str(b.get("candidate_id", "")))
+
+
+def _takes(placed: dict[str, tuple[str, str]]) -> dict[str, dict]:
+    """Each panel's take and its picture count, as a board records them:
+    replacing a picture keeps the take's id and counts `pixels` up."""
+    return {pid: {"spec_id": sid, "candidate_id": cid,
+                  "pixels": int((generate.get_candidate(sid, cid) or {})
+                                .get("pixels") or 0)}
+            for pid, (sid, cid) in placed.items()}
+
+
+def changed_since(board: dict) -> list[str]:
+    """Panels whose picture is no longer the one on this board. A board
+    from before takes were recorded names none."""
+    out = []
+    for pid, t in (board.get("takes") or {}).items():
+        rec = generate.get_candidate(t["spec_id"], t["candidate_id"])
+        if rec is None or int(rec.get("pixels") or 0) != t["pixels"]:
+            out.append(pid)
+    return out
+
+
+def _arranged_print(view: dict) -> str:
+    """Everything the renderer is given, and each take's pixels: two boards
+    with the same print are the same picture."""
+    from common import stable_hash
+    return stable_hash({
+        **{k: view.get(k) for k in ("size", "style", "blocks", "dress",
+                                    "dress_masthead")},
+        "heading": [view["masthead"].get(k) for k in ("title", "subject")],
+        "takes": _takes(_placed(view))})
+
+
+def _placed(view: dict) -> dict[str, tuple[str, str]]:
+    return {s["panel_id"]: (str(s.get("spec_id")), s["candidate_id"])
+            for _b, s in sheet._iter_slots(view)
+            if s.get("panel_id") and s.get("candidate_id")}
+
+
+def _packed_print(spec: dict, variant: str, width: int, height: int,
+                  rects: dict, takes: dict) -> str:
+    from common import stable_hash
+    return stable_hash({
+        "variant": variant, "canvas": [width, height], "takes": takes,
+        "heading": [spec.get("subject"), _slug(spec), spec.get("mode"),
+                    spec.get("specification_id")],
+        "panels": [[p["id"], p.get("title") or p.get("purpose", "")]
+                   for p in spec.get("panels", [])],
+        "rects": {pid: list(r) for pid, r in rects.items()}})
+
+
+def _assembled_as(base: str, variant: str, slots: list[dict],
+                  print_of) -> str | None:
+    """The board this map would make again, if there is one. A board from
+    before prints were recorded is compared by layout and takes."""
+    boards = boards_of(base)
+    if not boards:
+        return None
+    now = print_of()
+    takes = {s["panel_id"]: s["candidate_id"] for s in slots
+             if s["candidate_id"]}
+    for b in boards:
+        if (b["fingerprint"] == now if b.get("fingerprint") else
+                (b.get("layout_variant") or "aspect") == variant
+                and (b.get("panels_used") or {}) == takes):
+            return b["candidate_id"]
+    return None
+
+
+def _on_canvas(rec: dict, width: int, height: int) -> dict:
+    """The arranged sheet as it is drawn. Dress is additive: the panel field
+    keeps the requested width×height exactly, and a look extends the page
+    around it."""
+    return looks.dressed(dict(rec, size=[width, height],
+                              size_source="CHOSEN"))
+
+
 def _arranged_slot_map(spec_id: str, spec: dict, rec: dict,
                        width: int, height: int) -> dict:
     # The map mirrors the ROOM (corrected 2026-08-13): dress is additive
@@ -128,6 +214,10 @@ def _arranged_slot_map(spec_id: str, spec: dict, rec: dict,
         "layout_variant": "arranged",
         "derived_strip": [],
         "slots": slots,
+        "benched": (rec.get("arrangement") or {}).get("bench") or [],
+        "assembled_as": _assembled_as(
+            base, "arranged", slots,
+            lambda: _arranged_print(_on_canvas(rec, width, height))),
         "ready": not not_ready,
         "assemblable": all(s["status"] in ("OK", "TOO_SMALL") for s in slots),
         "not_ready": [{"panel_id": s["panel_id"], "status": s["status"]}
@@ -140,12 +230,8 @@ def _assemble_arranged(spec_id: str, spec: dict, rec: dict,
     from common import stable_hash
 
     look = rec.get("look")
-    # Dress is additive: the panel field keeps the requested width×height
-    # exactly, and a look extends the page around it — so the dressed
-    # sheet derives from a probe at the REQUESTED canvas, and the artifact
-    # dims are whatever the dressed page came to.
-    probe = dict(rec, size=[width, height], size_source="CHOSEN")
-    view = looks.dressed(probe)
+    # The artifact's size is whatever the dressed page came to.
+    view = _on_canvas(rec, width, height)
     # Gate at the sheet's own size, as always (the letterbox contract
     # allows smaller renders); additive dress makes dressed and bare
     # verdicts identical, so the raw record is the same gate.
@@ -202,6 +288,8 @@ def _assemble_arranged(spec_id: str, spec: dict, rec: dict,
         "layout_variant": "arranged",
         "look": look,
         "panels_used": used,
+        "takes": _takes(_placed(view)),
+        "fingerprint": _arranged_print(view),
         "provenance": provenance,
         "rects": rects,
         "warnings": warnings,
@@ -407,6 +495,13 @@ def slot_map(spec_id: str, width: int = 3840, height: int = 2160,
         "layout_variant": variant,
         "derived_strip": derived,
         "slots": slots,
+        "benched": [],
+        "assembled_as": _assembled_as(
+            base, variant, slots, lambda: _packed_print(
+                spec, variant, width, height, rects, _takes(
+                    {pid: (str(c["take_spec_id"]), c["candidate_id"])
+                     for pid, c in approved.items()
+                     if pid in rects or pid in derived}))),
         "ready": not not_ready,
         "assemblable": all(s["status"] in ("OK", "TOO_SMALL") for s in slots),
         "not_ready": [{"panel_id": s["panel_id"], "status": s["status"]}
@@ -538,6 +633,8 @@ def assemble_board(spec_id: str, width: int = 3840, height: int = 2160,
     board = sheet_render.render_sheet(eph, 1.0, allow_letterbox=True,
                                       warnings=warnings)
 
+    takes = _takes({s["panel_id"]: (s["spec_id"], s["candidate_id"])
+                    for _b, s in sheet._iter_slots(eph)})
     board_id = store.next_counter("board_counter", "BOARD")
 
     # Board artifacts live in the UNIT's dir (the base) — one board per
@@ -559,6 +656,8 @@ def assemble_board(spec_id: str, width: int = 3840, height: int = 2160,
         "height": height,
         "layout_variant": variant,
         "panels_used": used,
+        "takes": takes,
+        "fingerprint": _packed_print(spec, variant, width, height, rects, takes),
         "provenance": provenance,
         # The structural layout (user ruling 2026-08-02): the board page
         # keeps panels as individual images in these frames — click-through

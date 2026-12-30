@@ -155,14 +155,11 @@ refuse one entirely (**Cinematography** in the panel's camera: the
 production's, *None*, or one of the eight). Every take records which grammar it rendered under and where that choice
 came from — the production or the panel.
 
-**One button runs the Bible**, at the top of the section, and its label is
-always the next thing to do: **Create Art Direction Bible** writes it from
-the anchors, the scan and the cast *and saves it*, so stage 03 can make breakdowns after
-that one press. After that it reads **Edit** — which unlocks the text and
-becomes **Save** — and a **Regenerate** button appears beside it. Escape
-discards an edit; saving without changing anything just re-locks. A saved
-Bible is read-only until you press Edit, and regenerating replaces it
-permanently, so it asks first.
+**The Art Bible is written for you** when you press **Build the world**. If
+there is none yet, **Write the Art Bible** on its tab writes and saves one from
+your script and your look, or press **Write it myself**. After that, **Edit**
+changes one section and **Save** keeps it. **Write it again** replaces the
+whole text, so it asks first.
 
 ## 5. Stage 02 — Production Design
 
@@ -235,8 +232,8 @@ as they are.
 
 The Bible is data-driven: any non-system `##` section is a design language;
 a `Keywords:` line sets its auto-match triggers. Environments live as `###`
-entries under the `## Environments` section. Sheets carry an explicit
-**Art direction scope** choosing which design languages and scene lessons
+entries under the `## Environments` section. On a breakdown, step 04
+**Scope** chooses which design languages and scene lessons
 apply — keyword inference is only the fallback — plus **one environment**
 per breakdown (a board lives somewhere; its entry injects between languages and
 lessons, and the sheet's own ATMOSPHERE wins where they overlap). The
@@ -497,7 +494,8 @@ into **arrange mode**: the readiness map hands over to the arrange room —
 one board on screen, never two. The room works on this scene's own
 `BOARD` sheet — created on first use from the current slot map, then
 always the same sheet — with slots filled by each panel's **latest
-approved take**. **Done arranging** (or the room's Close) brings the map
+approved take**. A panel added later waits on the bench, and Boards says
+it is not on the board. **Done arranging** (or the room's Close) brings the map
 back; every change was already saved.
 
 **Assemble 4K board** enables when every slot reads OK. Canvas choices: 4K
@@ -686,7 +684,7 @@ Full reference: `docs/TUTORIALS.md`.
 | `data/boards/<SPEC>/` | Candidates (`CAND-*.png/json`) and boards (`BOARD-*`) |
 | `data/sheets/` | Board sheet JSON (`SH-*.json`) + per-sheet `export/` |
 | `data/lookbooks/` | Pre-rollback lookbook JSON (`LB-*.json`) — inert since 2026-08-12, kept on disk |
-| `data/settings.json` | API keys, default engine, engine test results |
+| `settings.json`, beside `data/` in the app's own folder | API keys, default engine, engine test results |
 | `data/subjects.json` | Cast & subject title cards |
 | `data/wizard_analysis.json` | The screenplay read |
 | `data/locations.json` | Locations: names, descriptions, pictures, and every earlier version |
