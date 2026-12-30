@@ -736,7 +736,8 @@ def _openai_client(timeout_s: float = 300.0, key: str = "", retries: int = 2):
     """`key` lets a caller verify a credential WITHOUT storing it first —
     the Test button's whole job (user 2026-08-20). Everything else passes
     nothing and reads the studio's own. Whatever makes a picture passes
-    retries=0: a slow one asked for again by itself is paid for again."""
+    retries=0 and waits longer: a slow one asked for again by itself is paid
+    for again, and one given up on is paid for and lost."""
     import os
     from openai import OpenAI
     key = (key or "").strip() or openai_key()
@@ -2539,7 +2540,7 @@ def _render_openai(prompt: str, ref_paths: list[Path],
                    quality: str = "high", model: str = OPENAI_MODEL) -> str:
     import base64
 
-    client = _openai_client(retries=0)
+    client = _openai_client(timeout_s=600.0, retries=0)
     size = openai_size(image_size, aspect_ratio)
     try:
         if ref_paths:
@@ -2800,7 +2801,7 @@ def _render_openai_chat(prompt: str, ref_paths: list[Path],
     import base64
     import mimetypes
 
-    client = _openai_client(retries=0)
+    client = _openai_client(timeout_s=600.0, retries=0)
     size = _chat_tool_size(aspect_ratio)
     chat_model = _chat_model()
 
@@ -3383,7 +3384,7 @@ def repair_region(spec_id: str, cand_id: str, mask_png: bytes,
     else:
         import base64
 
-        client = _openai_client(retries=0)
+        client = _openai_client(timeout_s=600.0, retries=0)
         files = [src_path.open("rb")]
         files += [p.open("rb") for p in ref_paths]
         try:
@@ -3533,7 +3534,7 @@ def rerender_full(spec_id: str, cand_id: str, image_size: str = "4K",
         model_used = mockflow.MODEL_NAME
     elif openai_image_model(provider):
         import base64
-        client = _openai_client(retries=0)
+        client = _openai_client(timeout_s=600.0, retries=0)
         with src_path.open("rb") as f:
             try:
                 response = client.images.edit(

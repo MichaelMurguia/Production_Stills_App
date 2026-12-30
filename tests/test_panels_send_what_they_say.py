@@ -160,7 +160,7 @@ class OneClickIsOneRequest(unittest.TestCase):
         src = Path(generate.__file__).read_text(encoding="utf-8")
         for fn in ("def repair_region", "def rerender_full"):
             body = src[src.index(fn):]
-            self.assertIn("_openai_client(retries=0)", body[:body.index("\ndef ")], fn)
+            self.assertIn("_openai_client(timeout_s=600.0, retries=0)", body[:body.index("\ndef ")], fn)
 
 
 class AnEditedPromptNamesItsPictures(Room):

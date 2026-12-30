@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2764 tests** across 184 files.
+**2793 tests** across 185 files.
 
 
-## Product app — 2490 tests in 162 files
+## Product app — 2519 tests in 163 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -116,6 +116,7 @@ temp home and external services are faked.
 | `test_panels_page.py` | 19 | The Panels page (built 2026-12-28 from the design bundle; rule 28). |
 | `test_panels_page_server.py` | 7 | What the Panels page asks the server for since 2026-12-28: a count that answers when there are too many, a crop that says what to copy, and failures t |
 | `test_panels_screen.py` | 52 | The Panels page, as redesigned 2026-12-28 (rule 28, rule 29, rule 33): what each state offers, what a new take is sent, and what is never done without |
+| `test_panels_send_what_they_say.py` | 29 | What Panels shows, what is sent, what is paid for and what is kept agree (review of 2026-12-29). |
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
