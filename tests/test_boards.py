@@ -286,13 +286,6 @@ class TheFile(Home):
             self.assertEqual(self.export(422)["detail"], "The disk is full.")
         self.assertFalse(list(paths.BOARDS_DIR.rglob("BOARD-*")))
 
-    def test_the_first_export_is_the_next_step(self):
-        got = insights.next_verb({
-            "screenplay": {"name": "x"}, "production_design": {"bible_saved": True},
-            "breakdowns": {"locked": 1, "drafts": 0}, "panels": {"approved": 2},
-            "boards": {"total": 1, "ready": 1, "exported": 0}}, [])
-        self.assertEqual(got["action"], "assembly")
-
 
 class TheDrawing(Home):
     SIZES = ((3840, 2160), (4096, 2304), (4500, 2400))

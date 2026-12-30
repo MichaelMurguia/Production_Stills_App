@@ -198,6 +198,7 @@ async function readSheet(id) {
     key: `${tabProduction}/${id}`,
     bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
     cameras: got.cameras || {},
+    separate: got.separate || "", damaged: got.damaged || [],
     usedIds: got.used_panel_ids || [],
     approved, blocked,
     // One approval settles the board-level fields for the whole sheet.
@@ -667,6 +668,7 @@ function drawSheet(b) {
         `R${spec.revision || 1}`, `${done} OF ${SHEET_STEPS.length} ${
           b.settled ? "SETTLED" : "CONFIRMED"}`].filter(Boolean).join(" · ")}</span>
       <button type="button" class="verb" data-f="close-sheet">Close breakdown</button></div>
+    ${b.separate ? `<p class="mini" role="status">An older revision of this breakdown could not be joined to it, so both were kept. ${esc(b.separate)}</p>` : ""}
     ${b.carried.size ? `<p class="mini mono k seq-by">REVISES ${
       spec.revision_scope.revised.length} OF ${list.length} PANELS · ${b.carried.size} CARRIED FROM ${
       esc(spec.revised_from?.specification_id || "")}</p>` : ""}
@@ -1250,8 +1252,8 @@ const ZOOM = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke
 const lowered = x => String(x || "").trim().toLowerCase();
 const sentence = x => { const s = String(x || ""); return s && s[0].toUpperCase() + s.slice(1); };
 // Counted within the panel, oldest first: the same number Panels shows.
-const takeName = (b, take) => `Take ${b.takes.filter(c => c.panel_id === take.panel_id)
-  .findIndex(c => c.candidate_id === take.candidate_id) + 1}`;
+const takeName = (b, take) => `Take ${[...b.takes, ...b.damaged].filter(c =>
+  c.panel_id === take.panel_id && c.candidate_id <= take.candidate_id).length}`;
 
 // Two records that say the same thing, whatever order their fields are in and
 // whether an empty one is written down.

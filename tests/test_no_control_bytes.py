@@ -61,8 +61,6 @@ class SourceHoldsNoControlBytes(unittest.TestCase):
 
     def test_the_two_regexes_that_were_eaten_are_word_boundaries(self):
         """Named explicitly, so a revert reads as a revert."""
-        ins = (ROOT / "app" / "insights.py").read_text(encoding="utf-8")
-        self.assertIn(r"""re.findall(r"\b[A-Z][A-Z0-9'-]{2,}\b", t)""", ins)
         adm = (ROOT / "app" / "static" / "tutorial-admin.js").read_text(
             encoding="utf-8")
         self.assertIn(r"/^id\b/i.test(l)", adm)

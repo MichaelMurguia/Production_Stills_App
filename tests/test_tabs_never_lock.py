@@ -40,7 +40,7 @@ class TabsNeverLock(unittest.TestCase):
                 self.assertNotIn(word, src, f"{word} in {name}")
 
     def test_each_empty_stage_says_so_and_links_back(self):
-        self.assertIn("NO BREAKDOWNS YET", JS)
+        self.assertIn("None yet", JS[JS.index("function listSpecs("):])
         self.assertIn('stageEmpty("NO SCREENPLAY YET", "script")', fn("renderSpecs"))
         panels = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
         self.assertIn("No panels yet", panels)

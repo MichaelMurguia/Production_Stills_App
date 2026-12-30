@@ -128,8 +128,8 @@ class DeepLinkClientWiring(unittest.TestCase):
 
     def test_panel_links_scroll_to_the_panel(self):
         self.assertIn("_routePanel", JS)
-        self.assertIn('scrollIntoView({ behavior: "smooth", block: "start" })',
-                      JS)
+        panels = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
+        self.assertIn("pick.panel = _routePanel;", panels)
 
 
 if __name__ == "__main__":

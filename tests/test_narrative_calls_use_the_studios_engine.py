@@ -17,6 +17,7 @@ from __future__ import annotations
 import _isolated  # noqa: F401 — throwaway home, no real keys
 
 import sys
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -38,7 +39,7 @@ CALLS = [
     ("/api/wizard/swatches", {}, "generate_swatches"),
     ("/api/wizard/acts", {}, "name_acts"),
     ("/api/bible/self-check", {"text": "## Palette\nwarm"}, "bible_self_check"),
-    ("/api/wizard/analyze", {}, "analyze_screenplay"),
+    ("/api/read", {}, "analyze_screenplay"),
 ]
 
 
@@ -47,6 +48,9 @@ class AnOpenAIOnlyStudio(unittest.TestCase):
         _redirect_home(Path(tempfile.mkdtemp(prefix="sb-narrprov-")))
         self.client = TestClient(appmain.app)
         r = self.client.post("/api/settings", json={"openai_api_key": "sk-proj-abc"})
+        self.assertEqual(r.status_code, 200)
+        r = self.client.post("/api/screenplay",
+                             files={"file": ("s.txt", b"INT. ROOM - DAY\n\nDust.\n", "text/plain")})
         self.assertEqual(r.status_code, 200)
 
     def tearDown(self):
@@ -61,6 +65,9 @@ class AnOpenAIOnlyStudio(unittest.TestCase):
             return {}
         with mock.patch.object(wizard, fn, side_effect=fake):
             self.client.post(path, json=body)
+            for t in threading.enumerate():
+                if t.name.startswith("read-"):
+                    t.join(20)
         return seen
 
     def test_no_narrative_call_falls_back_to_an_engine_it_has_no_key_for(self):

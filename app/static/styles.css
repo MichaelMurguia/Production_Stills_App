@@ -188,7 +188,7 @@ code, pre, .badge, .num, .pid, .pid-badge, .role, .subj-sub,
 }
 /* The stragglers: Courier by family, with no size of their own. */
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
-.ref-group .mini, .loc-env-blank, .dsrow b,
+.ref-group .mini, .loc-env-blank,
 .mf-color input[type=text], .sc-mark, option.opt-debug {
   font-size: var(--t-body);
 }
@@ -224,7 +224,7 @@ header {
   background: var(--line); margin-right: 16px; vertical-align: -2px;
 }
 
-/* Header tools + engine dots: Status/Reference/Settings are tools, not
+/* Header tools + engine dots: Reference and Settings are tools, not
    stages — text links right of the brand; dots state credentials only. */
 .head-right { display: flex; align-items: center; gap: 22px; }
 .engine-dots { display: flex; gap: 16px; }
@@ -372,21 +372,6 @@ main { max-width: 1560px; margin: 0 auto; padding: 26px 24px 64px; }
   width: 1px; background: var(--line-soft);
 }
 
-/* ------------------------------------------------------- dashboard columns */
-.dash { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap: 20px; align-items: start; }
-.dash-main, .dash-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-@media (max-width: 1100px) { .dash { grid-template-columns: 1fr; } }
-
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1px; background: var(--line-soft); border: 1px solid var(--line-soft); }
-.card { background: var(--panel); padding: 15px 17px; display: flex; flex-direction: column; gap: 3px; }
-.card .num {
-  font-size: var(--t-step); font-weight: 700; color: var(--ink);
-  line-height: 1.15; font-variant-numeric: tabular-nums;
-}
-.card .lbl {
-  color: var(--ink-dim); font-family: var(--mono);
-  font-size: var(--t-mark); letter-spacing: .13em; text-transform: uppercase;
-}
 
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 
@@ -489,14 +474,6 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
 .badge.REJECTED, .badge.FAIL { color: var(--bad); border-color: var(--bad); background: rgba(205, 97, 85, .08); }
 /* LOCKED is a fact, not an action — it stays grey. */
 .badge.LOCKED { color: var(--ink-dim); border-color: var(--line); background: var(--field); }
-
-.taglist { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 7px; }
-.taglist li {
-  font-family: var(--mono); font-size: var(--t-body); color: var(--ink-dim);
-  border: 1px solid var(--line); background: var(--field);
-  border-radius: var(--radius); padding: 4px 9px;
-}
-.taglist li.mini { border-color: var(--line-soft); }
 
 /* ======================================================== reference cards */
 .ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
@@ -1024,8 +1001,7 @@ label.check {
   color: var(--ink); }
 .cd-desc { font-family: var(--sans); font-size: var(--t-body); line-height: 1.6;
   color: var(--ink); margin: 10px 0 0; max-width: 78ch; }
-.cd-nodesc { font-family: var(--sans); font-size: var(--t-body); line-height: 1.6;
-  color: var(--ink-faint); }
+
 /* Provenance: the page ref in Courier, the line verbatim in italic, and a
    rule marking it as quoted rather than written by this app. */
 .cd-quote { display: flex; gap: 22px; align-items: baseline;
@@ -1058,49 +1034,8 @@ label.check {
   letter-spacing: .08em; color: var(--ink-dim); }
 .cd-acts { display: flex; gap: 10px; margin-top: 20px; }
 .cast-back { margin-right: 12px; }
-/* UNCANONIZED — 2026-08-31 — the stage while a read is running */
-/* Driven by an attribute on <body>, set BEFORE the view renders.
 
-   It was a class applied after: the stage painted in full, then hid
-   itself, and the side rail flashed up and vanished on every upload
-   (user, 2026-08-31: "something flashed and then went away — extremely
-   janky"). A thing that must never be seen cannot be hidden after it is
-   drawn; the rule has to be true at first paint.
 
-   And with the rail gone the read is the only thing on the stage, so it
-   takes the whole width rather than sitting in a 1.55fr column with a
-   column of nothing beside it. */
-body[data-reading="1"] .dash { grid-template-columns: 1fr; }
-body[data-reading="1"] .dash-side,
-body[data-reading="1"] .dash-main > .panel:not(#read-live) { display: none; }
-/* UNCANONIZED — 2026-08-31 — the stage arrives when the read is done */
-/* 220ms, the plan's duration for a layer opening. NOT an entrance
-   animation on load — §2.5 forbids those and this never runs on one; it
-   fires only on the transition out of a read, where the alternative is a
-   page of counts appearing under a panel that just vanished. */
-@keyframes stage-in { from { opacity: 0; } to { opacity: 1; } }
-.stage-in { animation: stage-in 220ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .stage-in { animation: none; } }
-/* UNCANONIZED — 2026-08-30 — the screenplay read takeover */
-/* The stage is not usable until the read lands: every card on it is
-   about to change. So the page is locked rather than left half-true —
-   a director choosing an anchor that a returning read then proposes over
-   is a decision taken twice.
-
-   No progress bar. The read is one model call with nothing to see
-   inside, so this is a spinner and a sentence; a bar would be a picture
-   of a number nobody measured. It appears only after a real wait, so a
-   cached answer never flashes it. */
-.sp-takeover { position: fixed; inset: 0; z-index: 900; display: flex;
-  flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; background: color-mix(in srgb, var(--bg) 75%, transparent);
-  backdrop-filter: blur(2px); }
-.sp-takeover .spinner { width: 26px; height: 26px; flex: none;
-  border-radius: 50%; border: 2.5px solid var(--line);
-  border-top-color: var(--accent); animation: spin .8s linear infinite; }
-.sp-take-label { font-family: var(--sans); font-size: var(--t-body); color: var(--ink); }
-.sp-take-note { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .12em;
-  color: var(--ink-faint); }
 /* UNCANONIZED — 2026-08-29 — a proposed anchor */
 /* A proposal is not an answer. It sits over the card it is about, states
    its reason, and offers the two verbs that resolve it. Dashed, because
@@ -1378,129 +1313,30 @@ details.meta pre {
   padding: 10px 12px; margin: 8px 0 0; color: var(--ink-dim);
 }
 
-/* Blocking rows + DO-THIS-NEXT lead — canonical (plan v3 Part A.1).
-   Row grid: badge (fixed 52px, bordered status color, never filled) ·
-   text · amber text action. The lead presents blocking[0], never a list. */
-.next-label {
-  font-family: var(--mono); font-size: var(--t-kicker); letter-spacing: .14em;
-  color: var(--accent); margin-bottom: 6px;
-}
-.next-row { display: flex; align-items: center; gap: 18px; }
-.next-text { font-size: var(--t-body); font-weight: 600; color: var(--ink); min-width: 0; }
-.next-text .mono-id { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .02em; }
-.next-support { margin: 6px 0 0; font-size: var(--t-body); color: var(--ink-dim); max-width: 74ch; }
-.next-row .primary { flex: none; }
-.block-row {
-  display: flex; align-items: center; gap: 12px;
-  padding: 8px 0; border-top: 1px solid var(--line-soft);
-}
-.block-kind {
-  font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .08em;
-  border: 1px solid var(--line); padding: 2px 0; flex: none;
-  width: 52px; text-align: center;
-}
-.block-kind.HOLD { color: var(--ink-faint); border-color: var(--hold); }
-.block-kind.GAP, .block-kind.SIZE, .block-kind.CITE,
-.block-kind.KEY { color: var(--bad); border-color: var(--bad); }
-/* TRIAGE §2 (ruled 2026-08-18): a list may mix scopes if it names them.
-   The row's stage line carries the precision the text deliberately drops
-   — which is how "the two roles fail separately" reads without a second
-   row. The band's cells say why they are red in the chip slot they
-   already have. */
-/* The upload gate (user ruling 2026-08-18): stated beside the control it
-   disables, with the way out attached — never sprung as an error after
-   the file is chosen. */
-.up-gate { color: var(--ink-faint); font-size: var(--t-body); letter-spacing: .1em;
-  margin: 8px 0 0; display: flex; align-items: center; gap: 10px;
-  flex-wrap: wrap; }
-.block-scope { font-size: var(--t-body); letter-spacing: .14em; color: var(--ink-faint);
-  padding: 12px 0 4px; }
-.block-scope:first-child { padding-top: 0; }
-.block-sub { display: block; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-faint); margin-top: 3px; }
 .no-engine-chip { font-size: var(--t-body); letter-spacing: .12em; color: var(--bad);
   border: 1px solid var(--bad); padding: 1px 4px; margin-left: 8px; }
 /* The chip drops to its own line whole; it was cut off beside HERE. */
 #nav .stage-top { flex-wrap: wrap; row-gap: 3px; }
 #nav .no-engine-chip { white-space: nowrap; margin-left: 0; }
-.block-kind.CARE { color: var(--ink-faint); border-color: var(--line-strong); }  /* advisory is quieter than blocked */
-.advisory-label {
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-faint); border-top: 1px solid var(--line-soft);
-  margin-top: 10px; padding-top: 8px;
-}
-.block-text { flex: 1; font-size: var(--t-body); color: var(--ink); min-width: 0; }
-.block-text .mono-id { font-family: var(--mono); font-size: var(--t-body); }
+
 .block-act {
   flex: none; background: none; border: none; padding: 2px 4px;
   font: inherit; font-size: var(--t-body); color: var(--accent); cursor: pointer;
 }
 .block-act:hover { text-decoration: underline; }
 
-/* Recent activity feed — canonical (plan v3 Part A.2): timestamp column is
-   the rhythm; no icons, no dots. IDs inside the text carry Courier. */
-.recent-row {
-  display: flex; gap: 10px; padding: 5px 0;
-  border-top: 1px solid var(--line-soft); font-size: var(--t-body);
-}
-.recent-row:first-child { border-top: none; }
-.recent-ts { font-family: var(--mono); color: var(--ink-faint); flex: none;
-  font-size: var(--t-mark); }   /* Courier takes the 15px step, not the 14px body */
-.recent-text { color: var(--ink-dim); min-width: 0; }
-.recent-text .mono-id { font-family: var(--mono); color: var(--ink); font-size: var(--t-body); }
-.recent-row.error {
-  border-left: 2px solid var(--bad); padding-left: 10px;
-  background: var(--panel2);
-}
-.recent-row.error .recent-text { color: var(--ink-faint); font-weight: 600; }
-.recent-row.error .recent-ts { color: var(--ink-faint); }
-
-/* Location coverage table + canonical meter (plan v3 Part A.3): 4 segments
-   11×4px, 3px gap; filled = --ok; a single amber first segment = thin. */
-.loc-head { margin: 16px 0 4px; }
-.loc-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 48px 64px minmax(0, 230px);
-  gap: 10px; align-items: center; padding: 6px 0;
-  border-top: 1px solid var(--line-soft);
-}
-.loc-headrow span {
-  font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .1em;
-  color: var(--ink-faint);
-}
-.loc-slug { font-family: var(--mono); font-size: var(--t-body); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.loc-scenes { font-family: var(--mono); font-size: var(--t-mark); color: var(--ink-dim); text-align: right; }
-.loc-meter { display: inline-flex; gap: 3px; }
-.loc-meter i { width: 11px; height: 4px; background: var(--line-soft); }
-.loc-meter i.on { background: var(--ok); }
-.loc-meter.thin i.on { background: var(--accent); }
-.loc-sheet { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.loc-open {
-  background: none; border: none; padding: 0; font-family: var(--mono);
-  font-size: var(--t-body); color: var(--ink-faint); cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.loc-open:hover { color: var(--ink); text-decoration: underline; }
-.loc-open.held { color: var(--ink-faint); }  /* audit #9 */
-.loc-draft { justify-self: start; font-family: var(--mono); font-size: var(--t-body); }
 /* Finder list — canonical (2026-07-30c): Courier search over a scrollable
    list, parent rows expand to children, every row ends in its one verb.
    For any >30-item findable list. */
 .loc-search { max-width: 380px; margin: 8px 0 4px; padding: 7px 11px; font-size: var(--t-body); }
-.loc-scroll { max-height: 460px; overflow-y: auto; }
+
 /* On a phone the scene's name has its own line; the four columns left it none. */
 @media (max-width: 760px) {
-  #dash-locations .loc-row { grid-template-columns: 32px 64px minmax(0, 1fr); }
-  #dash-locations .loc-row .loc-slug { grid-column: 1 / -1; white-space: normal; }
-  #dash-locations .loc-headrow { display: none; }
+
   #settings-firstrun .role-card { flex-wrap: wrap; }
   #settings-firstrun .role-card .wv-tag { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; }
 }
-.scene-row {
-  display: flex; align-items: center; gap: 12px; padding: 4px 0 4px 26px;
-  border-top: 1px dashed var(--line-soft);
-}
-.scene-row .loc-slug { flex: 1; font-size: var(--t-body); }
-.scene-row .loc-draft { flex: none; font-size: var(--t-body); }
+
 /* Wizard read-locations rows (plan P4/R2): name · sheet-match state · verb.
    Same finder vocabulary, three columns instead of four; grouped rows
    (plan P7) add the reassign select as a fourth. */
@@ -1512,14 +1348,11 @@ details.meta pre {
   border-top: 1px solid var(--line); }
 .loc-thead span { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .1em;
   color: var(--ink-faint); }
-.wiz-loc-row .loc-draft, .wiz-loc-row .loc-open,
 .wiz-loc-row .loc-gate { justify-self: end; }
 .wiz-loc-row .loc-state { text-align: left; }
 .loc-env-blank { font-family: var(--mono); color: var(--ink-faint); }
 .wiz-loc-row .loc-reassign { max-width: none; width: 100%; }
-.wiz-v3 .loc-group { background: var(--field); padding: 8px 10px 6px; margin-top: 6px;
-  border-top: none; }
-.wiz-v3 .loc-scroll { max-height: none; overflow-y: visible; }
+
 .wv-tag.loc-gate { margin: 0; font-size: var(--t-body); padding: 3px 8px; }
 /* RULE_PASS_2 D (ruled 2026-08-18): the act heading is a HEADING — it was
    a `.text-act` that rendered identically to the column labels beside it,
@@ -1545,16 +1378,7 @@ details.meta pre {
 .loc-gate-one { margin: 8px 0 10px; padding-left: 10px;
   border-left: 2px solid var(--hold); color: var(--ink-dim);
   font-family: var(--sans); font-size: var(--t-minor); line-height: 1.5; }
-.loc-group .loc-act-name { margin-left: 10px; }
-/* D4: the rows the read named that no slugline placed are a register
-   below the acts, after a hairline — not a fourth act under a head that
-   promises each row becomes a breakdown. */
-.loc-group.loc-register { margin-top: 18px; border-top: 1px solid var(--line); }
-.loc-group {
-  font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .1em;
-  color: var(--ink-faint); padding: 10px 0 3px; margin-top: 2px;
-  border-top: 1px solid var(--line-soft);
-}
+
 .loc-reassign { font-family: var(--mono); font-size: var(--t-body); padding: 2px 4px; max-width: 150px; }
 
 /* Environment cards (mock 6a) — plan P7/Gap 6. Registry-card family:
@@ -1630,12 +1454,6 @@ details.meta pre {
      them. */
   text-transform: none; letter-spacing: 0; }
 
-/* UNCANONIZED — 2026-10-04 — locations as a workbook, one tab per act */
-/* The tabs sit between the search box and the table, flush with the
-   table's top edge. Selection is an ink rule under the tab (selection
-   owns an outline, never amber); the count is Courier. */
-.loc-tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 10px 0 0;
-  border-bottom: 1px solid var(--line); }
 .loc-tab { background: none; border: 0; border-bottom: 2px solid transparent;
   margin-bottom: -1px; padding: 8px 14px; cursor: pointer; text-align: left;
   font-family: var(--sans); font-size: var(--t-body); color: var(--ink-dim); }
@@ -1678,7 +1496,7 @@ details.meta pre {
   justify-content: space-between; gap: 12px 24px; }
 .world-offer .wo-text { display: grid; gap: 4px; max-width: 70ch; }
 .world-offer h3 { margin: 0; }
-.world-consent { color: var(--ink-dim); max-width: 60ch; }
+
 /* Environments as a grid of anchor-style cards (2026-10-04). The card
    reuses .anchor-hero / .ah-*; these rules only fit an environment into
    it: the name in the role slot, a clamped description and a Courier
@@ -1763,9 +1581,6 @@ details.meta pre {
   text-overflow: ellipsis; white-space: nowrap;
 }
 
-/* Fact rows — canonical (mocks 4a/4d): label faint Courier left, value
-   Courier right; the vocabulary for any machine-facts card. */
-.scr-file { font-family: var(--mono); font-weight: 700; font-size: var(--t-body); letter-spacing: .02em; margin: 4px 0 10px; }
 .fact {
   display: flex; justify-content: space-between; gap: 12px; padding: 4px 0;
   font-family: var(--mono); font-size: var(--t-body);
@@ -1777,12 +1592,7 @@ details.meta pre {
   color: var(--ink-faint); margin: 18px 0 4px; padding-top: 14px;
   border-top: 1px solid var(--line-soft);
 }
-.dsrow {
-  display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
-  border-top: 1px solid var(--line-soft); font-size: var(--t-body); color: var(--ink-dim);
-}
-.dsrow:first-of-type { border-top: none; }
-.dsrow b { font-family: var(--mono); color: var(--ink); font-weight: 700; }
+
 .slot {
   position: absolute; border: 1px solid var(--line); background: var(--bg2);
   padding: 6px 8px; display: flex; flex-direction: column;
@@ -2067,7 +1877,7 @@ details.meta pre {
 
 /* ================================================================= motion */
 @media (prefers-reduced-motion: reduce) {
-  .busy .busy-bar, .busy .spinner, .sp-takeover .spinner { animation: none; }
+  .busy .busy-bar, .busy .spinner { animation: none; }
   * { transition: none !important; }
 }
 
@@ -2222,25 +2032,9 @@ details.meta pre {
 /* ratified changes (PRODUCTIONS_PASS_RATIFIED 2026-08-01) */
 .prod-next-clear { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
 
-/* production-design gate tag (user ruling 2026-08-01): the stated,
-   de-emphasized stand-in where Create Breakdown will appear. */
-.pd-lock {
-  font-size: var(--t-mark); letter-spacing: .1em; color: var(--ink-faint);
-  border: 1px dashed var(--line); padding: 2px 8px; white-space: nowrap;
-}
-
 /* QA batch 2026-08-01 */
 .wiz-loc-row select { width: 100%; min-width: 0; }
 .wiz-loc-row .loc-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the Status tool's error breadcrumb — square, per canon */
-.tools button.has-hold::after {
-  content: ""; display: inline-block; width: 6px; height: 6px;
-  background: var(--hold); margin-left: 7px; vertical-align: 7px;
-}
-.tools button.has-err::after {
-  content: ""; display: inline-block; width: 6px; height: 6px;
-  background: var(--bad); margin-left: 7px; vertical-align: 7px;
-}
 
 /* UNCANONIZED — 2026-08-03 — text-edit mode chip (debug tool): a fixed
    state banner while Alt-click rewriting is armed. Existing tokens only;
@@ -2337,61 +2131,6 @@ details.meta pre {
 .act-derive-menu { display: flex; flex-direction: column;
   align-items: flex-start; gap: 10px; padding: 12px 16px; }
 
-/* B10 (RULE_PASS 2026-08-16): facts about an image ride ON it. Absent
-   entirely on a take the grammar did not ride — a fact that is sometimes
-   true is only readable if its absence is also a fact. */
-/* UNCANONIZED — 2026-08-24 — the cinematography a take rode, readable */
-/* Was a static label. The take named the cinematography and the words
-   themselves lived only in docs/CINEMATOGRAPHY_STYLES.md, which is not
-   somewhere a director goes mid-review: "what is the grammer for that
-   cenematography? Let me read it." Now a button — same tag, same place,
-   font and border inherited so it reads as the fact it always was. */
-/* UNCANONIZED — 2026-08-25 — what a prompt is made of */
-/* Every block reaches the model, and until this was measured nobody could
-   see which ones were large. The bar is a value ground, not a colour: this
-   is a measurement, and no block is good or bad on its own. */
-/* UNCANONIZED — 2026-08-25 — the bible read against itself */
-/* A report, not a gate: nothing here blocks a save and nothing is amber,
-   because a contradiction the director meant is still the director's
-   call. The two headings are Courier (they are the document's own
-   section names), the quoted rules are the document's prose, and the
-   consequence is faint prose under them. */
-/* UNCANONIZED — 2026-08-28 — the run ladder */
-/* The Bible draft's live panel (`.rd`) generalised so the script
-   inventory and the design plan get the same treatment. Rows are label +
-   Courier value; a row fills only when its real value lands, and an
-   unfilled one keeps its em dash rather than claiming a zero nothing
-   measured. No progress bar anywhere: where a phase is one model call
-   there is nothing to measure, and a creeping bar would be a picture of
-   an intention. */
-/* Capped, or the phase chips space themselves across the full workbench
-   width and read as three unrelated words. The Bible's panel never hit
-   this because its host is narrow. */
-.up-busy:not(:empty) { margin-top: 12px; }
-.rl { max-width: 92ch; }
-/* §4 — one bar per phase, and it is BINARY: empty, current, done. No
-   percentage and nothing creeping, because nothing here is measured
-   continuously. A bar easing toward a number nobody counted is the fake
-   progress the plan forbids by name. Green only where a phase is
-   genuinely complete (§2.3). */
-.rl-phase { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
-  gap: 14px; margin: 10px 0 0; }
-.rl-phase span { display: block; color: var(--ink-faint); }
-.rl-phase span b { color: var(--ink-faint); font-weight: 700; }
-.rl-phase span.now, .rl-phase span.now b { color: var(--ink); }
-.rl-phase span.done b { color: var(--ok); }
-.rl-bar { display: block; height: 2px; margin-top: 7px; background: var(--line-soft); }
-.rl-phase span.now .rl-bar { background: var(--accent); }
-.rl-phase span.done .rl-bar { background: var(--ok); }
-.up-busy:not(:empty) { margin-top: 12px; }
-.rl { max-width: 92ch; }
-.rl .rl-rows { margin-top: 10px; border-top: 1px solid var(--line-soft); }
-.rl-row { display: flex; justify-content: space-between; align-items: baseline;
-  gap: 16px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
-.rl-row .rl-lab { color: var(--ink-faint); font-size: var(--t-body); }
-.rl-row .rl-val { color: var(--ink-faint); font-size: var(--t-body); }
-.rl-row.in .rl-val { color: var(--ink); }
-.rl-failed .rd-note { color: var(--ink-faint); }
 /* UNCANONIZED — 2026-08-29 — PRODUCTION_DESIGN_UI_PLAN §3.5, the reader */
 /* The Bible rendered as the document it is. Storage is unchanged — the
    file is still markdown parsed by heading — and this renders it without
@@ -4218,176 +3957,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
 .tut-adm-foot { justify-content: flex-end; }
 .tut-adm-back { display: block; margin-bottom: 14px; }
 
-/* UNCANONIZED — 2026-08-20 — the read, as it happens
-   The one thing this app does that takes minutes reported itself with two
-   toasts and nothing in between. This surface fills that with the local
-   parse: a ladder of real scenes whose bars fill as each is read, the
-   script's own text beside it, and observations that are counts.
-
-   It is a PROGRESSIVE fill, which the canonical `.loc-meter` is not — that
-   meter counts coverage in four fixed segments and is finished the moment
-   it is drawn. Hence a new pattern rather than a borrowed one.
-
-   Amber law: exactly one amber here, the bar of the scene being read right
-   now — "the current thing", the same role the band's stage cell carries.
-   Done bars are --ok, matching every other meter. The MODEL phase gets no
-   bar at all, because there is nothing true to put in one. */
-.rd { display: grid; gap: 12px; }
-.rd-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.rd-head .stage-headline { margin: 0; }
-.rd-meta {
-  margin-left: auto; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-dim);
-}
-.rd-meta b { color: var(--ink); font-weight: 400; }
-
-/* Phase as a sentence, not a bar — three words, the live one lit. */
-.rd-phase { display: flex; gap: 0; font-size: var(--t-body); letter-spacing: .12em; }
-.rd-phase span {
-  color: var(--ink-faint); padding: 4px 12px 4px 0;
-  border-top: 1px solid var(--line-soft); flex: 1;
-}
-.rd-phase span.done { color: var(--ink-dim); border-top-color: var(--ok); }
-/* The live phase is NOT amber: the panel's one amber is the bar of the
-   scene being read, and two ambers in one panel is how R1 was lost the
-   first time. The phase strip states position; the ladder shows it. */
-.rd-phase span.now  { color: var(--ink); border-top-color: var(--line); }
-
-.rd-note {
-  margin: 0; font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint);
-  line-height: 1.5;
-}
-.rd-note.bad { color: var(--ink-faint); }
-
-/* Fixed height, both columns (user, 2026-08-21). The snapshot re-flows on
-   every scene — two lines here, six there — and the panel was resizing
-   under the ladder on every tick, so the whole surface popped for the
-   length of the read. The read is the thing being watched; it may not
-   move. Long snapshots scroll inside their own box instead. */
-.rd-body {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 272px);
-  gap: 14px; align-items: stretch; height: 268px;
-}
-@media (max-width: 1100px) { .rd-body { grid-template-columns: minmax(0, 1fr); } }
-
-/* the ladder — one row per scene the parse actually found */
-.rd-ladder {
-  height: 100%; overflow-y: auto; background: var(--field);
-  border: 1px solid var(--line-soft); padding: 4px 0;
-}
-.rd-row {
-  /* No cast column. It was here, and it cost the slug so much room that
-     `INT. RELAY STATION - MA…` and `INT. RELAY STATION - GA…` became the
-     same row — the truncation ate the only distinguishing half. Who is in
-     a scene is legible in the snapshot beside the ladder and in the
-     ticker; which scene this is, is legible nowhere else. */
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) 110px;
-  gap: 12px; align-items: center; padding: 5px 12px;
-  font-family: var(--mono); font-size: var(--t-body); color: var(--ink-faint);
-}
-.rd-row.done, .rd-row.now { color: var(--ink-dim); }
-.rd-row.now { color: var(--ink); }
-.rd-n { color: var(--ink-faint); }
-.rd-slug {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.rd-bar { display: block; height: 4px; background: var(--line-soft); }
-.rd-bar i { display: block; height: 100%; width: 0; background: var(--ok); }
-.rd-row.now .rd-bar i { background: var(--accent); }
-
-/* the page — the script's own lines, set the way a script is set */
-.rd-page {
-  background: var(--field); border: 1px solid var(--line-soft);
-  padding: 12px 14px; font-family: var(--mono); font-size: var(--t-body);
-  line-height: 1.55; color: var(--ink-dim); height: 100%;
-  overflow-y: auto; box-sizing: border-box;
-  display: flex; flex-direction: column; gap: 2px;
-}
-/* The page is a fixed-height flex column, so its lines must refuse to
-   shrink. Without this they compress to fit and a line of action breaks
-   one word per row — "Kelly climbs / into / the". */
-.rd-page > * { flex: 0 0 auto; }
-.rd-slugline { color: var(--ink); margin-bottom: 2px; }
-/* the cast the ladder no longer has room for, where it does */
-.rd-with {
-  color: var(--ink-faint); font-size: var(--t-body); letter-spacing: .1em;
-  margin-bottom: 8px;
-}
-.rd-action { display: block; }
-.rd-cue { display: block; color: var(--ink); padding-left: 84px; }
-
-/* What the parse noticed — counts, never inferences. These are the point
-   of the surface and they were set as a footnote under it (user,
-   2026-08-21: "needs to be highlighted in some way, more prominent"), so
-   they get their own ground, their own size, and a freshness order: the
-   newest finding is at full ink, the ones it pushed up step back. No
-   amber — the panel's single amber is the live bar, and during the model
-   phase it is the spinner. */
-.rd-ticker {
-  /* Four rows are reserved from the first frame. The feed shows the last
-     four findings, so it GREW as they landed — which moved the panel by
-     26px mid-read, the same popping the snapshot column was fixed for.
-     Reserving the space costs an empty box for a few seconds and buys a
-     surface that never moves while it is being watched. */
-  display: grid; gap: 5px; align-content: start;
-  min-height: 106px; box-sizing: border-box;
-  background: var(--field);
-  border: 1px solid var(--line-soft); border-left: 3px solid var(--ok);
-  padding: 11px 14px;
-}
-.rd-obs, .rd-found {
-  margin: 0; font-size: var(--t-body); line-height: 1.45; color: var(--ink);
-  letter-spacing: .02em;
-  /* one line each, always — a wrapped finding would move the panel too */
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.rd-obs { color: var(--ink-faint); }
-.rd-obs:nth-last-child(3) { color: var(--ink-dim); }
-.rd-obs:nth-last-child(2) { color: var(--ink-dim); }
-.rd-obs:last-child { color: var(--ink); }
-.rd-obs::before { content: "▸ "; color: var(--ok); }
-.rd-found { color: var(--ink); border-top: 1px solid var(--line-soft); padding-top: 8px; margin-top: 5px; }
-/* The provider's own words, in the provider's own case. An engine error
-   is evidence: paraphrasing it loses the cause, and uppercasing it buries
-   the one readable sentence inside. */
-.rd-raw {
-  margin: 6px 0 0; font-family: var(--mono); font-size: var(--t-body);
-  line-height: 1.5; color: var(--ink-faint); word-break: break-word;
-  border-left: 1px solid var(--bad-line); padding: 4px 0 4px 10px;
-}
-.rd-done-row { display: flex; gap: 8px; margin: 8px 0 0; }
-
-/* While the model half of a read is running, the app stops offering to
-   start more work (user, 2026-08-21: "no other button can be active
-   during this time").
-
-   Navigation is held too, as of 2026-08-31 — user-directed, and a
-   REVERSAL of this block's own earlier ruling that "navigation stays live
-   — locking someone out of their own app for the length of a model call
-   would be worse than the double-spend this prevents." The user, watching
-   a real read: "the app allows me to switch tabs while it is 'scoping
-   production'. I shouldn't be able to switch until it is done."
-
-   What made the earlier call wrong in practice: every stage downstream is
-   about to be rewritten by the answer in flight, so a stage reached
-   mid-read shows numbers with a shelf life of seconds. That is the same
-   reasoning the Production Design takeover already ran on. The read panel
-   states the hold rather than leaving dead buttons to be discovered. */
-body[data-read-busy="1"] .view button:not(.rd-done-row button):not([data-f^="rd-"]) {
-  pointer-events: none; opacity: .4;
-}
-body[data-read-busy="1"] .view input,
-body[data-read-busy="1"] .view select,
-body[data-read-busy="1"] .view textarea { pointer-events: none; opacity: .4; }
-body[data-read-busy="1"] #nav button,
-body[data-read-busy="1"] #tools-nav button { pointer-events: none; opacity: .4; }
-/* The read's own controls stay live throughout — including the × that
-   ends it. A hold you cannot leave is a trap, not a gate. */
-body[data-read-busy="1"] #read-live button,
-body[data-read-busy="1"] #read-live input { pointer-events: auto; opacity: 1; }
-.rd .busy { margin-top: 0; }
-
 /* ============ the 10px ink floor, Courier that renders lowercase (R2 12) */
 /* User ruling, 2026-09-12: "no case - upper or lower should be smaller than
    10 px ever."
@@ -4403,12 +3972,11 @@ body[data-read-busy="1"] #read-live input { pointer-events: auto; opacity: 1; }
    Last in the file on purpose: every one of these has a size set elsewhere
    for its own reasons, and this is the floor overruling all of them. */
 code, pre,
-.ref-group .mini, .dsrow b, .loc-env-blank, .sc-mark, option.opt-debug,
+.ref-group .mini, .loc-env-blank, .sc-mark, option.opt-debug,
 .mono, .mini.mono, .doc .chain, nav#nav .stage-sub,
 .eng-powers, .rs-name, .rs-desc, .rs-films,
 .rs-chosen .rs-name, .rs-chosen .rs-desc,
-.text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act,
-.scr-file, .prod-slug, .bible-path, .wv-tag, .rp-val, .models-line,
+.text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act, .prod-slug, .bible-path, .wv-tag, .rp-val, .models-line,
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,
 .mf-color input[type=text] {
   font-size: var(--t-body);
@@ -4692,15 +4260,6 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
    full screen; choosing is this button beneath the words. */
 .pd-pick-tile { cursor: zoom-in; }
 .pd-use { align-self: flex-start; margin-top: 2px; }
-
-/* UNCANONIZED — 2026-10-17 — References beside the screenplay: one row a
-   file, its name in Archivo, how much is new in Courier, Remove. */
-.story-ref { display: flex; align-items: baseline; gap: 10px; padding: 6px 0;
-  border-bottom: 1px solid var(--line); }
-.story-ref-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; color: var(--ink); }
-.story-ref-n { font-size: var(--t-mark); letter-spacing: .08em; color: var(--ink-dim); }
-.story-refs-add { margin-top: 10px; }
 
 /* The one tooltip (tips.js). */
 .tip { position:fixed; z-index:1000; max-width:min(360px, calc(100vw - 16px)); padding:8px 14px; background:#f2f2f2; color:#111;

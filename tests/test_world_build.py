@@ -303,29 +303,16 @@ class Consent(unittest.TestCase):
         self.assertFalse(st["consented"], "arriving at the stage is not a click")
 
     def test_the_read_starts_the_build(self):
-        main = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        i = main.index('@app.post("/api/wizard/analyze")')
-        seg = main[i:main.index('@app.get("/api/world/status")', i)]
-        self.assertIn("world_build.start()", seg)
-
-    def test_an_upload_that_skips_the_read_still_starts_the_build(self):
-        """User 2026-10-04, "my build is not working like that": a draft
-        uploaded to a production that already had a read skipped the read
-        (no re-scan of curated work), and the build only started when a
-        read finished. The click is the consent either way."""
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        i = js.index("async function startTheRead()")
-        early = js[i:js.index("const s = await api(\"/api/settings\")", i)]
-        self.assertIn('api("/api/world/build", { method: "POST" })', early)
-        self.assertIn("The world build did not start", early,
-                      "a write never swallows its failure (stop 1)")
+        read = (ROOT / "app/the_read.py").read_text(encoding="utf-8")
+        self.assertIn("world_build.start()", read[read.index("def read("):])
 
     def test_the_button_names_the_cost_of_the_click(self):
         js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
         pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
-        self.assertEqual(js.count(">Process World Visualization</button>"), 2)
+        page = (ROOT / "app/static/screenplay.js").read_text(encoding="utf-8")
+        i = page.index("reads it first. Then your look")
+        self.assertIn("up to an hour. It’s charged to your AI account.", page[i:i + 200])
         self.assertIn('const WORLD_CONSENT = "Can take up to an hour";', js)
-        self.assertEqual(js.count("${WORLD_CONSENT}"), 2, "beside both upload buttons")
         self.assertIn("${WORLD_CONSENT}", pd, "beside Build the world")
         i = pd.index('askConfirm("Re-run production design"')
         self.assertIn("WORLD_CONSENT", pd[i:i + 300], "and in the re-run's question")

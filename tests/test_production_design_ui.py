@@ -91,25 +91,6 @@ class OneChoiceOneControl(unittest.TestCase):
         self.assertNotIn("background", b)
 
 
-class TheLadderStillInventsNothing(unittest.TestCase):
-    """§4 — "Do not fake the progress against a timer.\""""
-
-    def test_a_stage_bar_is_binary(self):
-        """Empty, current, done. Nothing creeps, because nothing here is
-        measured continuously."""
-        for sel, token in ((".rl-phase span.now .rl-bar {", "--accent"),
-                           (".rl-phase span.done .rl-bar {", "--ok")):
-            self.assertIn(token, block(sel), sel)
-        self.assertIn("height: 2px", block(".rl-bar {"))
-
-
-    def test_green_only_where_something_is_genuinely_complete(self):
-        """§2.3 — `#6fae7a` green means done, and only ever appears on a
-        state that is genuinely complete."""
-        self.assertIn("var(--ok)", block(".rl-phase span.done b {"))
-        self.assertNotIn("--ok", block(".rl-phase span {"))
-
-
 class TheBibleIsTwoColumns(unittest.TestCase):
     """§3.5."""
 

@@ -57,14 +57,14 @@ Core vocabulary:
 | **Take** | A picture made for a panel. It is **To review** until you approve or reject it. Rejected takes are kept, dimmed, until you delete them. Your notes go with every new take. |
 | **Board** | One picture sheet for a scene, made from its approved panels. It is always current, and exports as a PNG or PDF. |
 | **Lessons** | Standing rules for the whole production, in the Art Bible. They go into every prompt. Rejection reasons feed panel-scoped feedback automatically. |
-| **Prohibited inventions** | The never-render list, seeded from rejection history, enforced on every board. Shown on Status. |
+| **Prohibited inventions** | The never-render list, seeded from rejection history, enforced on every board. Change it in Production Design, Art Bible. |
 
 ## 3. Reading the screen
 
 **Header** — project name, two **engine dots** (credentials only: filled
 green = key saved, blue = environment variable, hollow = none; never a fake
-"connected"), and the tools: **Status · Reference · Productions
-· Settings**. Tools are not stages — the band condenses while one is open.
+"connected"), and the tools: **Reference · Productions ·
+Settings**. Tools are not stages — the band condenses while one is open.
 
 **Every page is a shareable address** (2026-08-12). The URL always names
 what you're looking at, and pasting one lands anyone (after sign-in)
@@ -80,70 +80,32 @@ viewing, otherwise the work frontier), **red** carrying a blocker, grey not
 reached. The `HERE` chip marks the stage you're standing in. Every stage opens
 at any time; one with nothing in it yet is simply empty.
 
-**Status** (the landing page) — leads with **DO THIS NEXT**: the single next
-action, which is always the first blocker when anything blocks. Below it,
-the **Blocking** list — every obstacle as a row with a kind badge and a
-resolving jump:
-
-| Kind | Meaning | Resolve |
-|---|---|---|
-| `HOLD` | Required objects on a draft breakdown lack PASS evidence rows | Review the breakdown's ledger |
-**DO THIS NEXT names the stage you are on.** Blockers are ranked by the
-stage they block, and the lead is the earliest one you can actually act on
-— a stage 05 need never becomes the verb while stage 02 is unfinished,
-because the later thing is usually produced by the earlier one. Blockers
-beyond that point stay listed under BLOCKING, where they are true and
-useful, without pulling you out of sequence. A missing credential is the
-exception that always leads: it blocks every stage at once.
-
-| `GAP` | A missing input — no screenplay, no approved Master Board, a subject with no approved reference | Add the missing piece |
-| `KEY` | No usable credential for an AI role — the research passes, or renders, or both, cannot run at all | Connect an engine in Settings → AI & engines |
-| `SIZE` | An approved render is smaller than its board slot | Regenerate larger — never upscaled |
-| `CITE` | A cited quote no longer exists in the current screenplay draft | Review the flagged rows |
-
-The sidebar carries library counts, the **Recent** feed (from the activity
-log, newest first), and the prohibited-inventions chips.
-
 ## 4. Stage 01 — Screenplay
 
-The root dependency gets its own room.
+**The first time**, choose your script or drop it on the page, then say when
+and where the film is set. **Read the screenplay** starts the AI's read. It is
+charged to your AI account, and the page says so first. A file with no scenes in
+it is refused, and your current script stays.
 
-- **The coverage table** ("what the script gave us"): every location the
-  deterministic slugline parser found, with scene count and a **detail
-  meter** — four segments; green segments show how much the script actually
-  describes; a single amber segment means *thin* — a breakdown here will
-  lean on inference, and inference is budgeted. Locations already covered by
-  a breakdown show its LOCKED/DRAFT chip (with a held-row count when
-  evidence blocks the lock); uncovered ones offer **Create breakdown**,
-  which opens that scene in Breakdowns.
-- **While the read runs** ("reading the draft"): the read takes minutes,
-  and stage 01 now shows it happening. A **scene ladder** lists every
-  slugline the local parser found, each bar filling as its scene is read;
-  the scene's **own lines** sit beside it, set as screenplay; and a ticker
-  states what the parse noticed — `VERA speaks in 16 of 24 scenes —
-  probably a lead`, `GT40 appears in 4 scenes — the draft shouts it`.
-  Everything on this panel is **counted from your file**, never guessed.
-  Three phases run left to right: **PARSE** (local, instant), **MODEL**
-  (one call — it reports no per-scene progress, and the panel says so
-  rather than inventing a bar), and **FOUND**, which names the design
-  languages and subject count and offers → Prod. Design. Leaving stage 01
-  and coming back does not lose it.
-  *(Owner installs can replay this without calling a model: Settings →
-  Debug tools → **Preview the read on stage 01**. Same parse, same
-  animation, no spend — it stops at a `previewed` phase that says plainly
-  no model was called.)*
-- **The file card**: size, SHA-256, upload time, and what the read produced.
-  **Downstream of this file**: design languages, breakdowns, cited evidence
-  rows, approved panels — everything hanging off this exact draft.
-- **Replacing the draft**: upload a new file any time. Approved work is
-  never invalidated. Instead, every quoted citation on every breakdown is
-  **re-searched in the new text**; quotes that vanish surface as CITE
-  blockers and in the Broken Citations panel here — for *your* review.
-  Nothing is auto-corrected; locked breakdowns are immutable by canon rule.
+**While it reads**, you see your own script go by. You can leave the page,
+reload it or close it. The read carries on, and the page finds it again. If it
+fails, the page says why: the key was refused, the account is out of credit, the
+service is busy, or something else.
 
-Accepted formats: PDF, FDX, Fountain, TXT, HTML. (PDF text extraction is used for
-the coverage map and citation check; an image-only PDF disables those two
-features but nothing else.)
+**After that**, the page is your script, with every scene beside it. Choose a
+scene to go to it. **Create breakdown** or **Open breakdown** is on each one, and
+a character who has no picture yet has a link to add one.
+
+**Replace** puts in a new draft. Nothing is read again until you ask, and
+nothing you approved is changed. If a breakdown quotes a line the new draft no
+longer has, the page says how many, and **Review** shows each one. Nothing is
+corrected for you.
+
+**Other documents** adds notes, a world book or character sheets. They are used
+the next time the script is read.
+
+Accepted formats: PDF, FDX, Fountain, TXT, HTML. A PDF that is only pictures of
+pages has no text to list scenes from.
 
 **The cinematography grammar is a default, not a decree.** Stage 02 picks
 one for the production; any panel can then name a different grammar or
@@ -196,7 +158,10 @@ render. Choose any picture and press **Make key image**.
 the pictures already there.
 
 **Art Bible** is the whole document, by section. Edit a section, or **Edit it
-all as text**.
+all as text**. **Prohibited inventions** is there too: what no picture may show.
+
+**Before your first breakdown**, approve the look and then the worlds. Each has
+its own button, and you are asked once. You can still change either one later.
 
 What you type stays until you press **Save** or **Cancel**, even if you leave
 the page.
@@ -299,7 +264,8 @@ Bible is the fix, not regenerating the swatches.
 ## 6. Stage 03 — Breakdowns
 
 **The page is your screenplay.** Every scene heading has a button:
-**Create Breakdown** if the scene has none, **Open** if it does. When one
+**Create Breakdown** if the scene has none, **Open** if it does. Creating waits
+until you have approved the look and the worlds in Production Design. When one
 place runs across several headings, they can all open the same breakdown.
 
 **Finding a scene.** Turn pages with the arrows or the page pictures, pick a

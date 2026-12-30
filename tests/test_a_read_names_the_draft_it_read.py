@@ -38,18 +38,6 @@ JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 MAIN = (ROOT / "app/main.py").read_text(encoding="utf-8")
 
 
-class AReadNamesItsDraft(unittest.TestCase):
-    def test_the_read_records_the_draft_it_read(self):
-        i = MAIN.index('analysis["analyzed_at"] = store.utcnow()')
-        seg = MAIN[i:MAIN.index("store.save_wizard_analysis(analysis)", i)]
-        self.assertIn('analysis["screenplay_sha256"] = sp.get("sha256", "")', seg)
-
-    def test_the_filename_is_not_the_answer(self):
-        """A revised draft keeps its name."""
-        i = MAIN.index('analysis["screenplay_sha256"]')
-        self.assertIn("a revised\n    # draft keeps its name", MAIN[max(0, i - 400):i])
-
-
 class RecoveryMustNameWhatIsHere(unittest.TestCase):
     """The client guard: it decides whether to upload at all."""
 
@@ -174,29 +162,6 @@ class TheServerRefusesAForeignRead(unittest.TestCase):
         r = self.put({"logline": "x", "screenplay_sha256": "a" * 64})
         self.assertEqual(r.status_code, 409)
         self.assertIn("no screenplay here", r.json()["detail"])
-
-
-class TheStageDoesNotRetractItself(unittest.TestCase):
-    def test_it_asks_before_it_paints(self):
-        i = JS.index("async function renderScreenplay() {")
-        seg = JS[i:JS.index("const sp = state.screenplay;", i)]
-        self.assertLess(seg.index('api("/api/state")'),
-                        seg.index('useTemplate("tpl-screenplay")'))
-
-    def test_the_replace_panel_is_removed_in_the_same_paint(self):
-        """Not a tick later, which is what the eye caught."""
-        i = JS.index("async function renderScreenplay() {")
-        seg = JS[i:JS.index("const sp = state.screenplay;", i)]
-        self.assertNotIn("await", seg[seg.index('useTemplate("tpl-screenplay")'):])
-
-    def test_the_template_still_ships_both_panels(self):
-        """The rail is right for a project that HAS a screenplay; the fix
-        is when it paints, not what it holds."""
-        html = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
-        i = html.index('id="tpl-screenplay"')
-        seg = html[i:html.index("</template>", i)]
-        self.assertIn('id="dash-screenplay"', seg)
-        self.assertIn('id="screenplay-form"', seg)
 
 
 if __name__ == "__main__":

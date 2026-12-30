@@ -67,8 +67,7 @@ class NoLedesOrHintsInTheTemplates(unittest.TestCase):
 
     def test_the_labels_stay(self):
         t = templates()
-        for label in ("STAGE 01 OF 5", "Script Inventory", "Current screenplay",
-                      "New breakdown",
+        for label in ("New breakdown",
                       "<th>SPEC ID</th>", "SET DEFAULT MODELS", "YOUR ACCOUNTS"):
             self.assertIn(label, t, label)
 
@@ -101,8 +100,8 @@ class EmptyStatesAndToasts(unittest.TestCase):
 
 
     def test_an_error_toast_keeps_its_reason(self):
-        self.assertIn("toast(`The read did not finish: ${err.message}`, true);", JS)
-        self.assertIn("toast(`Not saved — ${err.message}`, true);", JS)
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn("toast(`Not saved. ${err.message}`, true)", pd)
 
 
 if __name__ == "__main__":

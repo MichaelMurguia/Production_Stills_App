@@ -130,19 +130,6 @@ class ASkippedChainIsTheOneUnsafeState(unittest.TestCase):
         self.assertTrue(hasattr(revisions, "skipped_migrations"))
         self.assertIsInstance(revisions.skipped_migrations(), list)
 
-    def test_a_skip_reaches_the_blocker_list(self):
-        from app import insights, revisions
-        revisions._SKIPPED.append(
-            {"project": "p", "base": "BOARD_X", "reason": "take id collision"})
-        try:
-            rows = [r for r in insights.blocking()
-                    if "BOARD_X" in str(r.get("text", ""))]
-        finally:
-            revisions._SKIPPED.clear()
-        self.assertEqual(len(rows), 1)
-        self.assertIn("did not consolidate", rows[0]["text"])
-        self.assertIn("take id collision", rows[0]["text"])
-
     def test_the_boot_states_skips_as_loudly_as_successes(self):
         main = (ROOT / "app/main.py").read_text(encoding="utf-8")
         i = main.index("def _collapse_legacy_revisions")

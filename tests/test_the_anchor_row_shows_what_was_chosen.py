@@ -149,28 +149,6 @@ class TheLabelsSurviveAPicture(unittest.TestCase):
         self.assertIn("z-index: 2", lab)
 
 
-class TheTakeoverLetsThePageThrough(unittest.TestCase):
-    """User, 2026-08-30: *"needs to be translucent showing the panel
-    behind — maybe .75 opacity — otherwise it is too disconcerting."*
-
-    Opaque, it read as the app having gone away. Translucent, the lock
-    reads as a pause."""
-
-    def body(self):
-        return CSS.split("\n.sp-takeover {")[1].split("}")[0]
-
-    def test_it_is_translucent(self):
-        b = self.body()
-        self.assertIn("75%", b)
-        self.assertIn("transparent", b)
-        self.assertNotIn("background: var(--bg);", b)
-
-    def test_it_still_covers_the_page_it_locks(self):
-        b = self.body()
-        self.assertIn("position: fixed", b)
-        self.assertIn("inset: 0", b)
-
-
 class AProposalShowsTheLookItProposes(unittest.TestCase):
     """User, 2026-08-30, on a freshly read screenplay: *"preview images
     are still not showing on the anchor cards."*

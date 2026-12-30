@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 from app import generate, paths, store, wizard, world_build  # noqa: E402
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+PAGE = (ROOT / "app/static/screenplay.js").read_text(encoding="utf-8")
 
 
 class _Home(unittest.TestCase):
@@ -112,8 +113,9 @@ class EveryPromptCarriesThePlace(unittest.TestCase):
 
 class TheDialogComesFirst(unittest.TestCase):
     def test_every_door_that_starts_the_build_asks(self):
-        i = JS.index('form.addEventListener("submit", async e => {')
-        self.assertIn("if (!(await askTimePlace())) return;", JS[i:i + 600])
+        # The page holds both boxes, and the button waits for them.
+        self.assertIn("const full = !!(v(\"when\") && v(\"where\"));", PAGE)
+        self.assertIn("go.disabled = !full ||", PAGE)
         pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
         self.assertIn("finish: () => !pz.d.story.stated ? pzTimeWindow()", pd)
         i = pd.index("rerun: async () =>")
@@ -121,18 +123,8 @@ class TheDialogComesFirst(unittest.TestCase):
         self.assertIn("off: !!stop || pz.busy.build || !(s.period && s.place)", pd)
 
     def test_both_are_required_and_prefilled(self):
-        i = JS.index("async function askTimePlace() {")
-        seg = JS[i:i + 1800]
-        self.assertIn('title: "Time and place"', seg)
-        self.assertIn("if (period && place) break;", seg)
-        self.assertIn('const said = String(iv[k] || "").trim();', seg)
-
-    def test_the_unstated_check_is_reachable_from_the_dialog(self):
-        """It lived inside renderWizard; the dialog is module-level and
-        threw ReferenceError on its first real click (2026-10-16)."""
-        i = JS.index("const wizNoPeriod = v =>")
-        self.assertLess(i, JS.index("async function askTimePlace() {"))
-        self.assertEqual(JS[JS.rfind(chr(10), 0, i) + 1:i], "", "module scope, not indented")
+        self.assertIn('data-i="when" value="${esc(s.when)}"', PAGE)
+        self.assertIn('data-i="where" value="${esc(s.where)}"', PAGE)
 
     def test_it_can_be_changed_on_the_overview(self):
         pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")

@@ -463,12 +463,9 @@ class TokenContractTests(unittest.TestCase):
         self.assert_decls(".envm-blast", ["margin-top: auto"])
 
     def test_pd_v3_labelled_table(self):
-        """D4: one fixed track set for header row and rows; group headers
-        on --field; the inner scroll cage is gone."""
+        """D4: one fixed track set for header row and rows."""
         self.assert_decls(".wiz-loc-row, .loc-thead",
                           ["grid-template-columns: minmax(0,1fr) 240px 120px 190px"])
-        self.assert_decls(".wiz-v3 .loc-group", ["background: var(--field)"])
-        self.assert_decls(".wiz-v3 .loc-scroll", ["max-height: none"])
 
     def test_pd_v3_questions_grid(self):
         self.assert_decls(".q-grid", ["grid-template-columns: 1fr 1fr"])
@@ -791,51 +788,6 @@ class TheReadPanelIsLegibleAndHasOneAmber(unittest.TestCase):
         a, b = self._lum(self.ROOT["--ok"]), self._lum(self.ROOT["--accent"])
         self.assertGreater(abs(a - b), 0.05,
                            "the live bar and a done bar are the same value")
-
-
-
-class TheFramingFieldAndTag(unittest.TestCase):
-    """A2 (2026-08-25). Two additions to surfaces that already existed:
-    a select in the camera row, and a tag in the take's badge stack.
-
-    Both had to be measured rather than eyeballed, and one caught a real
-    fault: at 150px the framing select truncated to `Extreme emotion`,
-    hiding the optics that are the entire reason the control exists.
-    """
-
-    def test_a_ladder_row_states_only_what_landed(self):
-        """An unfilled row keeps its em dash in `--ink-faint`; a filled
-        one goes `--ink`. A row that printed 0 before its value arrived
-        would be claiming a measurement nobody made — the fault this
-        project spent a week removing from three other surfaces."""
-        empty = CSS.split(".rl-row .rl-val {")[1].split("}")[0]
-        self.assertIn("var(--ink-faint)", empty)
-        filled = CSS.split(".rl-row.in .rl-val {")[1].split("}")[0]
-        self.assertIn("var(--ink)", filled)
-
-    def test_the_ladder_has_no_progress_bar(self):
-        """Where a phase is one model call there is nothing to measure,
-        and a creeping bar would be a picture of an intention. The check
-        is on the JS, not the CSS: a bar is drawn by setting a width from
-        data, and `max-width` on the container is not that."""
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        i = js.index("const runLadder = {")
-        seg = js[i:js.index("const theRead = {", i)]
-        for word in ("style.width", "busy-bar", "@keyframes", "requestAnimationFrame"):
-            self.assertNotIn(word, seg, word)
-
-    def test_a_ladder_is_capped_so_its_phases_stay_together(self):
-        block = CSS.split(".rl {")[1].split("}")[0]
-        self.assertIn("max-width", block)
-
-    def test_only_a_failure_is_painted_bad(self):
-        block = CSS.split(".rl-failed .rd-note {")[1].split("}")[0]
-        # The note reads in ink now; what makes it a FAILURE is that only
-        # this row carries the colour at all, which the rows assert below.
-        self.assertIn("var(--ink-faint)", block)
-        rows = CSS.split(".rl-row {")[1].split("}")[0]
-        self.assertNotIn("--bad", rows)
-        self.assertNotIn("--accent", rows)
 
 
 class TheNarrowLanguageTiles(unittest.TestCase):

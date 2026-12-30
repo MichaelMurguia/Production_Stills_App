@@ -23,7 +23,7 @@ from PIL import Image  # noqa: E402
 from app import generate, paths, store  # noqa: E402
 import app.main as appmain  # noqa: E402
 
-from test_app_api import _redirect_home, _restore_home  # noqa: E402
+from test_app_api import approve, _redirect_home, _restore_home  # noqa: E402
 
 FIXTURE = json.loads((ROOT / "examples" / "minimal_valid_spec.json")
                      .read_text(encoding="utf-8"))
@@ -45,6 +45,7 @@ class _Base(unittest.TestCase):
         r = self.client.put("/api/style-bible", json={
             "text": "## Test Language\nWarm dust, hard sun.\n"})
         assert r.status_code == 200, r.text
+        approve(self.client)     # and on the look and worlds (rule 1)
 
     def tearDown(self):
         _restore_home()

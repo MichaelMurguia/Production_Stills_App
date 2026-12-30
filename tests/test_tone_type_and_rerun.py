@@ -156,8 +156,8 @@ class ThePage(unittest.TestCase):
 
 
     def test_they_are_not_asked_for_at_generate(self):
-        i = JS.index("async function askTimePlace() {")
-        self.assertNotIn("film_type", JS[i:i + 1800])
+        page = (ROOT / "app/static/screenplay.js").read_text(encoding="utf-8")
+        self.assertNotIn("film_type", page)
 
 
 if __name__ == "__main__":

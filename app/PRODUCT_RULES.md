@@ -14,9 +14,12 @@ Visual rules (amber, Courier, the copy voice) are in
 
 Screenplay → art direction Bible → breakdown sheet → lock → panels →
 board. A later stage is gated on the one before it: only a locked sheet
-can generate panels, and a board needs every panel approved.
+can generate panels, and a board needs every panel approved. The look
+and the worlds are approved, once each, before the first breakdown is
+made (2026-12-30). A production that already had breakdowns counts as
+approved.
 
-Enforced by: `app/generate.py::spec_locked`, `app/assemble.py::This board still needs an approved picture`
+Enforced by: `app/design.py::def gate`, `app/generate.py::spec_locked`, `app/assemble.py::This board still needs an approved picture`
 
 ## 2. Gates are readable before they are hit
 
@@ -512,12 +515,11 @@ Every surface the guard changes:
 | Settings page branch | `any_credential` or any `engines[*].suppressed` | the control panel, not the setup form |
 | A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |
 | Engine test badge | `last_test.stale` | `NO KEY HERE — LAST TEST <date>` |
-| Status "do this next" | `any_credential` | falls through to the credential blocker |
 | Scene card on a breakdown | `image_engine()` | "No AI model connected" |
-| Screenplay upload form | `any_credential` | file input disabled |
+| Screenplay page | `any_credential` | the file button is off, with "AI keys are off on this server" |
 | `POST /api/screenplay` | `any_credential` | 423 |
 
 **Open, decided in part (2026-09-01):** no tab locks now (rule 22), and stage 01 opened first, because
-uploading spends nothing and the read spends. The last three rows still
+uploading spends nothing and the read spends. The last two rows still
 refuse the upload, so the stage opens but cannot take a draft. Finishing
 it means letting a draft land unread, which has not been decided.

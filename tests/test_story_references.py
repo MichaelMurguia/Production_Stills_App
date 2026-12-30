@@ -18,8 +18,7 @@ sys.path.insert(0, str(ROOT))
 
 from app import autofill, paths, store, story_refs, wizard  # noqa: E402
 
-JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
+PAGE = (ROOT / "app/static/screenplay.js").read_text(encoding="utf-8")
 SCRIPT = "\n".join([
     "INT. KOWALSKI CUSTOM & REPAIR — NIGHT",
     "A 1979 International grain truck on the lift, chest height.",
@@ -149,15 +148,12 @@ class TheApi(_Home):
 
 
 class ThePage(unittest.TestCase):
-    def test_the_slot_is_on_the_screenplay_page(self):
-        self.assertIn('<input type="file" id="story-refs-file" multiple hidden', HTML)
-        self.assertIn("USED ON THE NEXT READ", HTML)
-        i = JS.index("async function renderScreenplay() {")
-        j = JS.index('useTemplate("tpl-screenplay");', i)
-        self.assertIn("paintStoryRefs();", JS[j:j + 80])
+    def test_they_are_added_from_the_screenplay_page(self):
+        self.assertIn("MODAL_OPENERS, { replace: syReplace, gone: syGone, documents: syDocs }", PAGE)
+        self.assertIn("Used the next time the script is read.", PAGE)
 
     def test_a_file_that_only_repeats_the_screenplay_says_so(self):
-        self.assertIn('"ALREADY IN THE SCREENPLAY"', JS)
+        self.assertIn("Nothing the script doesn’t already say", PAGE)
 
 
 if __name__ == "__main__":

@@ -74,8 +74,8 @@ onboarding, so the walkthrough waits its turn.**
 ## Step 2 — the studio opens, and the walkthrough starts
 
 After the reload the band appears, every stage opens (an unreached one is
-empty), and the user lands on **Status**, which names one next action:
-*Upload the screenplay*.
+empty), and the user lands on **Screenplay**, which asks for one thing:
+the script.
 
 Now the walkthrough fires — its trigger is "a production exists **and** it
 has no screenplay". Five steps:
@@ -84,14 +84,12 @@ has no screenplay". Five steps:
 |---|---|---|---|
 | 1 | Spotlight — Settings → `Connect OpenRouter` | What the studio does, and that none of it can start until a model is connected | **A model is connected** (`capability.any_credential`) — skipped entirely if one already is |
 | 2 | Spotlight — the band | Five stages, in order; a stage stays empty until the one before it feeds it | Next |
-| 3 | Spotlight — the DO-THIS-NEXT card | Upload the draft. The card stays **clickable through the cutout** | The user actually uploads (`POST /api/screenplay`) |
-| 4 | Centred modal | What stages 02–05 do, and that Status always names the next action | Done |
+| 3 | Spotlight — the Screenplay page's file box | Upload the draft. The box stays **clickable through the cutout** | The user actually uploads (`POST /api/screenplay`) |
+| 4 | Centred modal | What stages 02–05 do, and that the line under each stage says what is left there | Done |
 
 **It starts on Settings by user ruling (2026-08-18), and the upload is
 locked until a model is connected** — `POST /api/screenplay` returns 423,
-and both upload forms disable themselves and say why. The read begins the
-moment the draft lands and the read needs an engine, so taking the file
-first would be accepting work the studio cannot start.
+and the page's file button is off and says why.
 
 This reversed a ruling made hours earlier, which had *removed* the
 credential step on the grounds that a tour should not teach what a blocker

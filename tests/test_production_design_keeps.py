@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from app import (anchor_plates, bible, casting, design, generate, language_previews as lp,
-                 locations, look_tests, paths, scene_images, scenes, store, style_docs,
+                 locations, look_tests, paths, scene_images, scenes, store, style_docs, the_read,
                  wizard, world_build as wb, worlds)
 from test_design_page import BIBLE, ON
 from test_locations import DRAFT, Base as Place, png
@@ -123,7 +123,7 @@ class ReadingAgain(Base):
         with mock.patch.object(wizard, "analyze_screenplay", side_effect=read), \
                 mock.patch.object(wizard, "faction_self_check", return_value=[]), \
                 mock.patch.object(wb, "start") as start:
-            r = self.api.post("/api/wizard/analyze", json={}).json()
+            r = the_read.read("mock")
         self.assertEqual((r["screenplay_sha256"], r["screenplay"]), (old, "d.txt"))
         self.assertTrue(design.page()["older_read"])
         start.assert_not_called()

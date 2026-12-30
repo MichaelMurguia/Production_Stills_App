@@ -49,11 +49,11 @@
       "id": "upload",
       "surface": "spotlight",
       "title": "Stage 01 — Upload the Draft",
-      "body": "It all starts with a story. It can be a brief, short story, or full screenplay. Upload a PDF, Final Draft, Fountain, web page (HTML) or plain text.",
-      "anchor": "status.next",
+      "body": "It all starts with your screenplay. It needs scene headings, like INT. KITCHEN - DAY. Upload a PDF, Final Draft, Fountain, web page (HTML) or plain text.",
+      "anchor": "screenplay.upload",
       "side": "right",
       "align": "start",
-      "goto": "/status",
+      "goto": "/screenplay",
       "wait": "UPLOAD THE SCREENPLAY",
       "advance": {
         "api": {
@@ -66,7 +66,7 @@
       "id": "done",
       "surface": "modal",
       "title": "Screenboard Production Process",
-      "body": "Stage 02 will draft your Art Direction Bible. Stage 03 creates Breakdowns with validated evidence from your story. Stage 04 renders panels to make your story come to life. Stage 05 assembles wallboards and look books.\n\nThe **Status** tool always names the next action. When something is blocked it says what is blocking it and where to fix it."
+      "body": "Stage 02 will draft your Art Direction Bible. Stage 03 creates Breakdowns with validated evidence from your story. Stage 04 renders panels to make your story come to life. Stage 05 assembles wallboards and look books.\n\nThe line under each stage says what is left to do there."
     }
   ],
   "updated": "2026-08-21T04:07:39+00:00"

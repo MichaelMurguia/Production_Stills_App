@@ -271,13 +271,31 @@ class AnApprovalRecordsWhatWasRendered(Home):
 
 
 class ADamagedTakeHidesOnlyItself(Home):
-    def test_the_rest_of_the_panel_opens_and_status_names_it(self):
+    def test_the_rest_of_the_panel_opens_and_the_page_names_it(self):
         self.put(sheet())
         self.take("HANGAR", "CAND-0001")
         (paths.BOARDS_DIR / "HANGAR" / "CAND-0002.json").write_bytes(b'{"candi')
         r = self.client.get("/api/specs/HANGAR/candidates")
         self.assertEqual([c["candidate_id"] for c in r.json()], ["CAND-0001"])
-        self.assertTrue(any("CAND-0002" in b["text"] for b in insights.blocking()))
+        # Cut off before its panel, then after it.
+        got = lambda: self.client.get("/api/specs/HANGAR").json()["damaged"]
+        self.assertEqual(got(), [{"candidate_id": "CAND-0002", "panel_id": "", "picture": False}])
+        (paths.BOARDS_DIR / "HANGAR" / "CAND-0002.json").write_bytes(
+            b'{"candidate_id": "CAND-0002", "panel_id": "P01", "st')
+        (paths.BOARDS_DIR / "HANGAR" / "CAND-0002.png").write_bytes(b"x")
+        self.assertEqual(got(), [{"candidate_id": "CAND-0002", "panel_id": "P01", "picture": True}])
+        panels = (paths.ROOT / "app/static/panels.js").read_text(encoding="utf-8")
+        self.assertIn("is damaged and was left out.", panels)
+
+    def test_a_breakdown_says_when_an_older_revision_stayed_apart(self):
+        self.put(sheet())
+        for project, said in (("another-show", ""), (paths.ACTIVE_PROJECT, "take id collision")):
+            revisions._SKIPPED[:] = [{"project": project, "base": "HANGAR",
+                                      "reason": "take id collision"}]
+            try:
+                self.assertEqual(self.client.get("/api/specs/HANGAR").json()["separate"], said)
+            finally:
+                revisions._SKIPPED.clear()
 
     def test_every_record_is_written_whole_or_not_at_all(self):
         self.put(sheet())

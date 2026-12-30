@@ -65,6 +65,7 @@ class Base(unittest.TestCase):
             "environments": [{"name": "MOOR", "notes": "Low fog.", "keywords": [], "locations": []}],
             "subjects": [{"name": "JOHN", "kind": "CHARACTER"}, {"name": "DRONE", "kind": "PROP"}]})
         paths.BIBLE.write_text(BIBLE, encoding="utf-8")
+        store.update_app_state(lambda s: s.update(approved={"look": "now", "worlds": "now"}))
         self.sid = store.add_subject("JOHN", "CHARACTER", "Father", [], "")["id"]
 
     def ref(self, status="PROVISIONAL"):

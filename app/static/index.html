@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/sb.css">
 <link rel="stylesheet" href="/pd.css">
 <link rel="stylesheet" href="/boards.css">
+<link rel="stylesheet" href="/screenplay.css">
 </head>
 <body>
 <header class="sb">
@@ -27,7 +28,6 @@
   <div class="head-right">
     <span class="engine-dots" id="engine-dots" title="AI models. Green: connected with a saved key. Blue: with an environment key. Hollow: not connected."></span>
     <nav class="tools" id="tools-nav">
-      <button data-view="status" class="active" title="What to do next, and what is in the way">Status</button>
       <button data-view="references" title="Every picture a render can use">Reference</button>
       <button data-view="settings" title="Productions, AI models and keys">Settings</button>
     </nav>
@@ -37,7 +37,7 @@
 <!-- The band IS the pipeline: five numbered stages in work order, each with a
      live status subline. Top-border color states progress (--ok complete,
      --accent current, --bad blocked, --line not reached); the HERE chip marks
-     the viewed stage. Status/Reference/Settings are tools, not stages — they
+     the viewed stage. Reference and Settings are tools, not stages — they
      live in the header. app.js binds via closest("button[data-view]"). -->
 <nav id="nav" class="sb">
   <button data-view="screenplay" title="Upload the script and see what the app read from it">
@@ -80,74 +80,6 @@
   </div>
 </div>
 
-<!-- Dashboard: what is blocking you leads at full width on the left; counts and
-     standing rules recede into a sidebar. Same four render targets as before
-     (#dash-cards, #dash-missing, #dash-prohibited, #dash-screenplay). -->
-<!-- Status: the landing tool — the next action leads, everything blocking
-     below it, counts and history in the sidebar. -->
-<template id="tpl-status">
-  <section class="view dash">
-    <div class="dash-main">
-      <div class="panel panel-lead" id="dash-next"></div>
-      <div class="panel hidden" id="dash-missing"></div>
-    </div>
-    <aside class="dash-side">
-      <div class="cards" id="dash-cards"></div>
-      <div class="panel">
-        <h2>Recent</h2>
-        <div id="dash-recent"></div>
-      </div>
-      <div class="panel">
-        <h2>Prohibited inventions</h2>
-        <ul id="dash-prohibited" class="taglist"></ul>
-      </div>
-    </aside>
-  </section>
-</template>
-
-<!-- Screenplay: stage 01. The root dependency gets its own room — coverage
-     table left, file card + downstream counts + replace right. -->
-<template id="tpl-screenplay">
-  <section class="view dash">
-    <div class="dash-main">
-      <div class="panel">
-        <div class="stage-kicker">STAGE 01 OF 5</div>
-        <h3 class="stage-headline">Script Inventory</h3>
-        <div id="dash-locations"></div>
-      </div>
-      <div class="panel hidden" id="scr-citations"></div>
-    </div>
-    <aside class="dash-side">
-      <div class="panel">
-        <h2>Current screenplay</h2>
-        <div id="dash-screenplay"></div>
-        <div id="scr-downstream"></div>
-      </div>
-      <div class="panel">
-        <h2>Replace</h2>
-        <form id="screenplay-form" class="row">
-          <input type="file" id="screenplay-file" accept=".pdf,.fdx,.txt,.fountain,.html,.htm" required>
-          <button type="submit" class="primary">Upload a new draft</button>
-        </form>
-        <p class="mini">PDF · FDX · FOUNTAIN · TXT · HTML</p>
-      </div>
-      <!-- References (2026-10-17): any supporting documents — a world
-           book, character sheets, notes. The screenplay wins. -->
-      <div class="panel" id="story-refs-panel">
-        <h2>References</h2>
-        <div id="story-refs-list"></div>
-        <button type="button" class="ghost story-refs-add" id="story-refs-btn">Add files</button>
-        <input type="file" id="story-refs-file" multiple hidden
-               accept=".pdf,.txt,.md,.fountain,.fdx,.html,.htm">
-        <p class="mini mono">PDF · TXT · MD · FOUNTAIN · FDX · HTML · USED ON THE NEXT READ</p>
-      </div>
-    </aside>
-  </section>
-</template>
-
-
-<!-- Reference: ONE library, three shelves, sorted by when an image rides
-     along (mock 5a). Subject cards ARE the middle shelf. -->
 <template id="tpl-references">
   <section class="view">
     <div class="panel">
@@ -175,6 +107,7 @@
           </select></label>
         <label title="Which model reads the scene and drafts the breakdown.">Model
           <select id="spec-model"></select></label></div>
+      <div id="spec-gate"></div>
       <div id="spec-script"></div>
     </div>
     <div class="panel gate-strip" id="spec-failed" role="alert" hidden>
@@ -357,7 +290,7 @@
         <h3>Why is my evidence row on HOLD?</h3>
         <p>Auto-fill marks weak inferences HOLD deliberately — the model is not allowed to promote its own guesses. Read the cited source; if you agree, set the row to PASS yourself (you are the evidence when you do — that's <code>USER_DIRECTED</code>). A sheet can't lock with HOLD rows on required objects.</p>
         <h3>What happens when I replace the screenplay?</h3>
-        <p>Approved work is never invalidated. Every quoted citation on every sheet is re-searched in the new draft; quotes that vanish surface as CITE blockers on Status and in the Broken Citations panel on stage 01 — for your review, never auto-corrected.</p>
+        <p>Approved work is never invalidated. Every quoted citation on every sheet is re-searched in the new draft; quotes that vanish are listed on Screenplay for your review, never corrected for you.</p>
         <h3>Why won’t a picture on a board get any larger?</h3>
         <p>It is as large as it stays sharp. For a bigger frame, render that panel again at 4K, or use Make a full-size version, and approve the new take.</p>
         <h3>What image sizes should I use?</h3>
@@ -427,6 +360,7 @@
 <script src="/panels.js"></script>
 <script src="/production_design.js"></script>
 <script src="/boards.js"></script>
+<script src="/screenplay.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

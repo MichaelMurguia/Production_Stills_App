@@ -484,7 +484,7 @@ Given so the design agent knows what is cheap to read and what costs money.
 `POST /api/references/swatch`, `POST /api/references/{id}/hero`,
 `POST /api/references/{id}/rescope`, `POST /api/references/{id}/status`
 
-**Model calls (these cost money):** `POST /api/wizard/analyze` (the scan),
+**Model calls (these cost money):** `POST /api/read` (the scan),
 `POST /api/wizard/draft-bible`, `POST /api/wizard/swatches`,
 `POST /api/wizard/acts`, `POST /api/bible/self-check`,
 `POST /api/wizard/samples/{provider}` (**two renders per call**)

@@ -512,3 +512,9 @@ delta as new instructions.
   2026-12-30: the Boards page. The slot map, the arrange room, the look picker and
   board approval are gone on purpose. It holds artwork from The Beltminers, so it
   never goes in the repo or a release.
+- `design_handoff/screenplay.zip` (BUILD_NOTE, WORDING, design, mocks) — implemented
+  2026-12-30: the Screenplay page, the background read, and approving the look and the
+  worlds before the first breakdown. It holds script and artwork from The Beltminers, so
+  it never goes in the repo or a release.
+- `design_handoff/remove-status.md` — implemented 2026-12-30: the Status page is gone on
+  purpose. `/status` opens Screenplay, and each fact it held is on the page it is about.

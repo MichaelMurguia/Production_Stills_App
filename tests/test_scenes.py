@@ -10,7 +10,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from app import autofill, insights, main, paths, scenes, store
+from app import autofill, insights, main, paths, scenes, store, the_read
 
 DRAFT = """INT. SHACK - NIGHT
 
@@ -100,7 +100,7 @@ class TheScriptByScene(Base):
         want = [s["line"] for s in scenes.script()["scenes"]]
         self.assertEqual(sorted(x["line"] for g in insights.locations()["locations"]
                                 for x in g["scene_list"]), want)
-        self.assertEqual(len(insights.screenplay_digest()["scenes"]), len(want))
+        self.assertEqual(len(the_read.page()["scenes"]), len(want))
 
     def test_lines_know_what_they_are(self):
         self.write(DRAFT)

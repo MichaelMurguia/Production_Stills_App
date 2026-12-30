@@ -255,7 +255,7 @@ class NothingOnEitherScreenIsUnderTwelvePixels(unittest.TestCase):
     SELECTORS = [".cast-name {", ".cast-sub {", ".cast-scenes {",
                  ".cast-kick b {", ".cast-kick span {", ".cast-unrow > b {",
                  ".cast-chip {", ".cd-name {", ".cd-meta {", ".cd-mark {",
-                 ".cd-kick {", ".cd-desc {", ".cd-nodesc {", ".cd-edit {",
+                 ".cd-kick {", ".cd-desc {", ".cd-edit {",
                  ".cd-quote > .cd-page {", ".cd-quote > i {", ".cd-trait {",
                  ".cd-more {", ".cd-spend {", ".cd-none {",
                  ".cd-fact > b {", ".cd-fact > span {"]

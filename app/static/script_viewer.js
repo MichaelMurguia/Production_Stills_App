@@ -2,8 +2,10 @@
    button on every scene heading, search, and the scene list.
    Loaded before app.js; $, $$, esc and the rest are its globals.
 
-   mountScript(host, {data, state, canCreate, onCreate(scene), onOpen(id)})
-     data   GET /api/screenplay/scenes
+   mountScript(host, {data, state, canCreate, onCreate(scene), onOpen(id), onFace(id)})
+     data   GET /api/screenplay/scenes. Until the look and worlds are
+            approved (`data.gate`) there is no Create to press; a
+            breakdown that exists always opens.
      state  {q, who, top, sel} — kept by the caller, so the place in the
             script survives the page being drawn again */
 
@@ -12,13 +14,10 @@ const SCRIPT_WIDE = { heading: 47, action: 61, cue: 38, dialogue: 36, transition
 const ARROW = d => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${d}"></path></svg>`;
 
-function mountScript(host, opts) {
-  const { data, state } = opts;
+/* The script as pages of paragraphs, and the words of each scene. The
+   Screenplay page (screenplay.js) is drawn from the same. */
+function scriptPages(data) {
   const scenes = data.scenes;
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const nice = s => s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase())
-    .replace(/\bGrm\b/g, "GRM");
-
   /* Lines into paragraphs. An extracted draft has lost its blank lines,
      so a paragraph runs until a line stops short of the margin, and a
      line far past it was a whole paragraph already. */
@@ -52,7 +51,32 @@ function mountScript(host, opts) {
     if (b.scene >= 0) text[b.scene].push(b.text);
   }));
   const flat = text.map(t => t.join(" "));
-  const low = flat.map(t => t.toLowerCase());
+  return { pages, flat, low: flat.map(t => t.toLowerCase()) };
+}
+
+/* Pages far away are only roughly placed until they are drawn, so a long
+   jump lands, looks again and settles. */
+function scriptJump(reel, el, lead = 0) {
+  if (!el) return;
+  let tries = 0;
+  const step = () => {
+    const off = el.getBoundingClientRect().top - reel.getBoundingClientRect().top - lead;
+    if (Math.abs(off) > 1 && tries++ < 6) {
+      reel.scrollTop += off;
+      requestAnimationFrame(step);
+    }
+  };
+  step();
+}
+
+function mountScript(host, opts) {
+  const { data, state } = opts;
+  const scenes = data.scenes;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const nice = s => s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase())
+    .replace(/\bGrm\b/g, "GRM");
+
+  const { pages, flat, low } = scriptPages(data);
 
   const tens = Math.ceil(pages.length / 10);
   const group = k => {
@@ -105,20 +129,7 @@ function mountScript(host, opts) {
   let page = 0, marked = [], busy = false;
 
   // ---- moving about
-  const goTo = (el, lead = 0) => {
-    if (!el) return;
-    // Pages far away are only roughly placed until they are drawn, so a
-    // long jump lands, looks again and settles.
-    let tries = 0;
-    const step = () => {
-      const off = el.getBoundingClientRect().top - reel.getBoundingClientRect().top - lead;
-      if (Math.abs(off) > 1 && tries++ < 6) {
-        reel.scrollTop += off;
-        requestAnimationFrame(step);
-      }
-    };
-    step();
-  };
+  const goTo = (el, lead = 0) => scriptJump(reel, el, lead);
   const goScene = i => goTo(tags[i], 60);
   // A phone shows the list without the pages (sb.css, 720 and under).
   const paperless = () => !reel.clientHeight;
@@ -156,6 +167,8 @@ function mountScript(host, opts) {
     const b = flat[i].indexOf(" ", k + q.length + 28);
     return `… ${flat[i].slice(a, b < 0 ? undefined : b)} …`;
   };
+  let gate = data.gate.can_break_down;
+  const can = s => !!s.spec_id || gate;
   const verb = s => (s.spec_id ? "Open" : "Create Breakdown");
   const off = s => (!s.spec_id && (busy || !opts.canCreate) ? " disabled" : "");
   const drawList = () => {
@@ -171,8 +184,9 @@ function mountScript(host, opts) {
         i === state.sel ? ' aria-current="true"' : ""}><b>${esc(s.heading)}</b><span
         class="d k">${s.spec_id ? "BREAKDOWN" : ""}</span><span class="pn">${
         data.paged ? s.page : ""}</span>${t ? `<span class="sn">${esc(t)}</span>` : ""}</button>
-        <button type="button" class="hit-act" data-act="${i}"${off(s)}
-        aria-label="${s.spec_id ? "Open" : "Create"} breakdown, ${esc(s.heading)}">${verb(s)}</button></li>`;
+        ${can(s) ? `<button type="button" class="hit-act" data-act="${i}"${off(s)}
+        aria-label="${s.spec_id ? "Open" : "Create"} breakdown, ${esc(s.heading)}">${verb(s)}</button>` : ""}${
+        gate && s.faceless.length ? `<button type="button" class="hit-mi" data-face="${s.faceless[0].id}">${esc(noPicture(s))}</button>` : ""}</li>`;
     }).join("");
     const lit = new Set(hits.map(i => pages.findIndex(p => p.n === scenes[i].page))
       .map(n => Math.floor(n / 10)));
@@ -227,13 +241,16 @@ function mountScript(host, opts) {
     b.classList.toggle("on", !!s.spec_id);
     b.textContent = verb(s);
     b.disabled = !!off(s);
+    b.hidden = !can(s);
     b.setAttribute("aria-label", `${s.spec_id ? "Open" : "Create"} breakdown, ${s.heading}`);
   });
 
   host.onclick = e => {
     const act = e.target.closest("[data-act]"), go = e.target.closest("[data-go]");
     const ten = e.target.closest("[data-ten]"), turn = e.target.closest("[data-turn]");
-    if (act) {
+    const face = e.target.closest("[data-face]");
+    if (face) opts.onFace(face.dataset.face);
+    else if (act) {
       const s = scenes[+act.dataset.act];
       if (s.spec_id) opts.onOpen(s.spec_id); else opts.onCreate(s);
     } else if (go) {
@@ -296,8 +313,13 @@ function mountScript(host, opts) {
     goLine: line => { const i = scenes.findIndex(s => s.line === line);
       if (i >= 0) { state.sel = i; goScene(i); drawList(); } },
     find: q => { search.value = q; look(); },
-    // spec ids per scene line, after a breakdown is made or deleted
-    covered: map => { scenes.forEach(s => { s.spec_id = map[s.line] || null; }); tag(); drawList(); },
+    // The scenes again, after a breakdown is made or deleted.
+    covered: now => {
+      const at = Object.fromEntries(now.scenes.map(s => [s.line, s]));
+      gate = now.gate.can_break_down;
+      scenes.forEach(s => Object.assign(s, { spec_id: at[s.line]?.spec_id || null, faceless: at[s.line]?.faceless || [] }));
+      tag(); drawList();
+    },
     open: id => { state.open = id; tag(); },
     busy: on => { busy = on; tag(); drawList(); },
   };

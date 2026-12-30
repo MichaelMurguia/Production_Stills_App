@@ -40,9 +40,11 @@ class TheScriptIsTheDoor(unittest.TestCase):
     def test_a_missing_bible_or_model_only_stops_creating(self):
         """The script is still there to read and the list to open."""
         body = fn("renderSpecs")
-        self.assertIn("canCreate: !noBible && !noModel", body)
-        self.assertIn("listSpecs(specs);", body)
-        self.assertNotIn("return;", body[body.index("if (noBible)"):body.index("if (openSheetNow)")])
+        self.assertIn("canCreate: !noModel", body)
+        self.assertIn('$("#spec-gate").innerHTML = script.available ? gateBar(script.gate) : "";', body)
+        self.assertIn("gate.can_break_down", VIEWER)
+        self.assertIn("listSpecs(specs, script.gate);", body)
+        self.assertNotIn("return;", body[body.index("const noModel"):body.index("if (openSheetNow)")])
         self.assertIn("!s.spec_id && (busy || !opts.canCreate)", VIEWER)
 
     def test_leaving_during_a_draft_does_not_lose_it(self):

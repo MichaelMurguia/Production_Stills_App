@@ -112,12 +112,11 @@
     }
   },
 
-  "views": ["status", "screenplay", "wizard", "specs", "boards", "assembly",
+  "views": ["screenplay", "wizard", "specs", "boards", "assembly",
             "references", "settings"],
 
   "_view_note": "Internal view names (what body[data-view] carries) do NOT match the URLs — the band was renamed after the router was written. The editor shows both so an author never guesses.",
   "view_labels": {
-    "status": "Status — the landing tool",
     "screenplay": "Stage 01 — Screenplay",
     "wizard": "Stage 02 — Prod. Design",
     "specs": "Stage 03 — Breakdowns",
@@ -127,7 +126,6 @@
     "settings": "Settings"
   },
   "paths": {
-    "/status": "Status",
     "/screenplay": "Stage 01 — Screenplay",
     "/production-design": "Stage 02 — Prod. Design",
     "/breakdowns": "Stage 03 — Breakdowns",
@@ -156,23 +154,14 @@
       "label": "Header — production name" },
     { "name": "header.engines", "selector": "#engine-dots",
       "label": "Header — engine credential dots" },
-    { "name": "header.status", "selector": "#tools-nav button[data-view=status]",
-      "label": "Header — Status" },
     { "name": "header.references", "selector": "#tools-nav button[data-view=references]",
       "label": "Header — Reference" },
     { "name": "header.settings", "selector": "#tools-nav button[data-view=settings]",
       "label": "Header — Settings" },
 
-    { "name": "status.next", "selector": "#dash-next",
-      "label": "Status — the next action panel" },
-    { "name": "status.blocking", "selector": "#dash-missing",
-      "label": "Status — what is blocking" },
-    { "name": "status.recent", "selector": "#dash-recent",
-      "label": "Status — recent activity" },
-
-    { "name": "screenplay.upload", "selector": "#screenplay-form",
-      "label": "Stage 01 — the REPLACE-draft form (hidden until a draft exists; for a first upload point at status.next)" },
-    { "name": "screenplay.coverage", "selector": "#dash-locations",
+    { "name": "screenplay.upload", "selector": "#sy .sy-fm",
+      "label": "Stage 01 — Choose a file (the first visit)" },
+    { "name": "screenplay.coverage", "selector": "#sy .sy-film",
       "label": "Stage 01 — what the script gave us" },
 
     { "name": "wizard.rail", "selector": ".pz-tabs",

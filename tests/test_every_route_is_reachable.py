@@ -55,6 +55,7 @@ ROUTE_RE = re.compile(r'@app\.(get|post|put|delete|patch)\("([^"]+)"[,)]')
 
 # Consumed by something that is not this app's JS. Each names its caller.
 SERVER_TO_SERVER = {
+    "/api/activity": "the log, kept for support (Status showed it until 2026-12-30)",
     "/login": "server-rendered login page (_LOGIN_HTML in app/main.py)",
     "/api/login": "the login form posts to it directly",
     "/connectors/openrouter/callback": "OAuth redirect target",

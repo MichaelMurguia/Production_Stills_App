@@ -554,12 +554,10 @@ def project_negatives() -> list[str]:
     """Project-wide negative constraints — the prohibited inventions
     recorded in `project_state.json`.
 
-    Written by `scripts/state_manager.py`, an operator CLI, and by nothing
-    in the app. That is deliberate rather than an omission: a project-wide
-    never-include is a standing production rule, so it is set once by
-    whoever owns the canon, not accumulated from individual rejections.
-    Per-panel corrections are a separate mechanism (rejection_feedback) and
-    they are the one that grows by itself.
+    The user changes the list in the Art Bible (`design.set_prohibited`). It
+    is a standing rule for the whole production, so it is set by a person and
+    never grown from single rejections. Per-panel corrections are a separate
+    mechanism (rejection_feedback).
     """
     out: list[str] = []
     if paths.PROJECT_STATE.exists():
@@ -2306,13 +2304,23 @@ def _take_records(d: Path) -> list[tuple[Path, dict | None]]:
     return out
 
 
-def unreadable_takes() -> list[dict]:
-    """The takes the lists above leave out, so Status can name them."""
-    if not paths.BOARDS_DIR.exists():
+def unreadable_takes(spec_id: str) -> list[dict]:
+    """The takes the lists above leave out, so their panel can say so. The
+    panel is read from what is left of the record, "" when that is gone."""
+    d = paths.BOARDS_DIR / paths.safe_id(spec_id)
+    if not d.exists():
         return []
-    return [{"spec_id": d.name, "candidate_id": p.stem}
-            for d in sorted(paths.BOARDS_DIR.iterdir()) if d.is_dir()
-            for p, r in _take_records(d) if r is None]
+    out = []
+    for p, r in _take_records(d):
+        if r is None:
+            try:
+                left = p.read_bytes().decode("utf-8", "replace")
+            except OSError:
+                left = ""
+            on = re.search(r'"panel_id"\s*:\s*"([^"]+)"', left)
+            out.append({"candidate_id": p.stem, "panel_id": on[1] if on else "",
+                        "picture": p.with_suffix(".png").exists()})
+    return out
 
 
 def get_candidate(spec_id: str, cand_id: str) -> dict | None:

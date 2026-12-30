@@ -35,6 +35,13 @@ def _redirect_home(tmp: Path) -> None:
     paths.ensure_dirs()
 
 
+def approve(client):
+    """Say yes to the look and the worlds, which a breakdown waits for."""
+    for what in ("look", "worlds"):
+        r = client.post("/api/design/approve", json={"what": what})
+        assert r.status_code == 200, r.text
+
+
 def _restore_home() -> None:
     paths.HOME = _SAVED["HOME"]
     paths.PROJECTS_DIR = _SAVED["PROJECTS_DIR"]
@@ -134,13 +141,19 @@ class ApiTests(unittest.TestCase):
         r = self.client.post("/api/specs", json={"specification_id": "TEST_SHEET_V001",
                                                  "subject": "A test"})
         self.assertEqual(r.status_code, 423)
-        self.assertIn("Art Direction Bible", r.json()["detail"])
+        self.assertIn("Finish Production Design first", r.json()["detail"])
         r = self.client.post("/api/specs/autofill",
                              json={"specification_id": "TEST_SHEET_V001",
                                    "prompt": "x"})
         self.assertEqual(r.status_code, 423)
         self.client.put("/api/style-bible",
                         json={"text": "## Cinematography\npainterly"})
+        # Rule 1: the look, then the worlds, before the first breakdown.
+        for what, said in (("look", "look and worlds"), ("worlds", "worlds")):
+            r = self.client.post("/api/specs", json={"specification_id": "TEST_SHEET_V001"})
+            self.assertEqual(r.status_code, 423)
+            self.assertIn(f"Approve your {said}", r.json()["detail"])
+            self.client.post("/api/design/approve", json={"what": what})
         r = self.client.post("/api/specs", json={"specification_id": "TEST_SHEET_V001",
                                                  "subject": "A test"})
         self.assertEqual(r.status_code, 200, r.text)
@@ -462,10 +475,6 @@ class CountsPluralise(unittest.TestCase):
             self.assertIn(f'_n(', block)
             self.assertIn(f'"{word}"', block, word)
         self.assertNotIn("SCENES ·", block, "no hardcoded plural survives")
-
-    def test_the_locations_fact_pluralises_too(self):
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        self.assertIn('LOC${data.locations.length === 1 ? "" : "S"}', js)
 
 
 if __name__ == "__main__":

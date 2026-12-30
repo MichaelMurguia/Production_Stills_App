@@ -156,7 +156,7 @@ function bandFor(ss) {
   const i = STAGE_ORDER.indexOf(frontier);
   return { frontier, locked: STAGE_ORDER.filter((s, n) => n > i) };
 }
-const base = { screenplay: "x.pdf", production_design: { bible_saved: true },
+const base = { screenplay: "x.pdf", production_design: { bible_saved: true, can_break_down: true },
                breakdowns: { locked: 1, drafts: 1 } };
 const out = {
   none: bandFor({ ...base, panels: { approved: 0, candidates: 3 },

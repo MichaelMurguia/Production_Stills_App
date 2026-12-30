@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import autofill, connectors, generate, narrative, wizard  # noqa: E402
 import app.main as appmain  # noqa: E402
 
-from test_app_api import _redirect_home, _restore_home  # noqa: E402
+from test_app_api import approve, _redirect_home, _restore_home  # noqa: E402
 
 DRAFT_JSON = {"subject": "Test board", "board_type": "LOCATION",
               "setting": {"int_ext": "INT", "location": "CABIN"},
@@ -76,6 +76,7 @@ class NarrativeTests(unittest.TestCase):
 
     def test_autofill_rejects_unavailable_narrative_provider(self):
         self.client.put("/api/style-bible", json={"text": "## L\nx\n"})
+        approve(self.client)
         r = self.client.post("/api/specs/autofill", json={
             "specification_id": "NARR_V001", "prompt": "the cabin",
             "provider": "anthropic"})

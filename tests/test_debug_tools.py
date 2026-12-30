@@ -21,7 +21,7 @@ from PIL import Image  # noqa: E402
 from app import generate, paths  # noqa: E402
 import app.main as appmain  # noqa: E402
 
-from test_app_api import _redirect_home, _restore_home  # noqa: E402
+from test_app_api import approve, _redirect_home, _restore_home  # noqa: E402
 
 SCREENPLAY = """FADE IN:
 
@@ -106,6 +106,7 @@ class MockEngineTests(DebugToolsBase):
         # (Bible saved first so the provider gate, not the 423 production-
         # design gate, is what answers.)
         self.client.put("/api/style-bible", json={"text": "## L\nx\n"})
+        approve(self.client)
         r = self.client.post("/api/specs/autofill", json={
             "specification_id": "OFF_V001", "prompt": "x", "provider": "mock"})
         self.assertEqual(r.status_code, 422)
@@ -122,9 +123,13 @@ class MockEngineTests(DebugToolsBase):
         self.assertEqual(r.status_code, 200, r.text)
 
         # Scene Scan: real sluglines, stamped MOCK, nothing billed.
-        r = self.client.post("/api/wizard/analyze", json={"provider": "mock"})
+        r = self.client.post("/api/read", json={"provider": "mock"})
         self.assertEqual(r.status_code, 200, r.text)
-        analysis = r.json()
+        for t in threading.enumerate():
+            if t.name.startswith("read-"):
+                t.join(20)
+        self.assertEqual(self.client.get("/api/read").json()["state"], "done")
+        analysis = self.client.get("/api/wizard/analysis").json()
         self.assertEqual(analysis["model"], "mock/static-content")
         self.assertIn("MOCK", analysis["logline"])
         env_locs = [l for e in analysis["environments"] for l in e["locations"]]
@@ -145,6 +150,7 @@ class MockEngineTests(DebugToolsBase):
         self.assertIn("MOCK", md)
         self.assertEqual(self.client.put("/api/style-bible",
                                          json={"text": md}).status_code, 200)
+        approve(self.client)
 
         # Breakdown research pass: cites real sluglines, locks cleanly.
         self.client.post("/api/settings", json={"preferred_provider": "mock"})

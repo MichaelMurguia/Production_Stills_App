@@ -138,15 +138,14 @@ class SecurityTests(unittest.TestCase):
         (paths.SPECS_DIR / "SPEC_A.json").write_text(json.dumps({
             "specification_id": "SPEC_A", "status": "DRAFT", "panels": [],
             "evidence_ledger": [], "layout": {"panels": []}}))
-        from app import insights
-        rows = insights.blocking()
-        care = [b for b in rows if b["kind"] == "CARE"]
-        self.assertEqual(len(care), 1)
-        self.assertEqual("Never backed up", care[0]["text"])   # a label (2026-10-07)
-        self.assertEqual(rows[-1]["kind"], "CARE", "the reminder never outranks real blockers")
+        # Said in Settings, Productions, beside Back up (Status is gone).
+        from app import main
+        row = {"slug": "", "name": "x", "active": True}
+        self.assertIsNone(main._production_row(row)["days_since_backup"])
         backup.make_backup("")
-        self.assertFalse([b for b in insights.blocking() if b["kind"] == "CARE"],
-                         "a fresh backup clears the reminder")
+        self.assertEqual(main._production_row(row)["days_since_backup"], 0)
+        js = (paths.ROOT / "app/static/app.js").read_text(encoding="utf-8")
+        self.assertIn("NEVER BACKED UP", js)
 
 
 if __name__ == "__main__":

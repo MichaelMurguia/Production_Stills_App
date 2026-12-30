@@ -576,7 +576,11 @@ def screenplay_text_cached() -> str:
 SCREENPLAY_TYPES = (".pdf", ".fdx", ".txt", ".fountain", ".html", ".htm")
 
 
-def set_screenplay(original_name: str, content: bytes) -> dict:
+class NoScenes(ValueError):
+    """The file is readable and has no scene heading anywhere in it."""
+
+
+def set_screenplay(original_name: str, content: bytes, need_scenes: bool = False) -> dict:
     """Read the new draft first, then replace the old one. A file that is
     not a screenplay used to take the good draft's place before anything
     had looked at it (found 2026-12-27)."""
@@ -600,6 +604,11 @@ def set_screenplay(original_name: str, content: bytes) -> dict:
             raise ValueError(f"No text could be read from {original_name}, so "
                              "your current screenplay was kept. Export it "
                              "again with selectable text.")
+        if need_scenes:
+            from . import insights
+            if not insights.scene_heads(text.splitlines()):
+                raise NoScenes("No scenes found in this file. There is no scene "
+                               "heading in it, such as INT. SHACK – DAY.")
         record = {
             "file": safe,
             "sha256": sha256_file(new),

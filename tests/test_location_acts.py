@@ -143,11 +143,6 @@ class TheActsAreAWorkbook(unittest.TestCase):
         return JS[i:JS.index("// Flat (plan P4)", i)]
 
 
-    def test_the_finder_places_tabs_above_the_table(self):
-        i = JS.index("function buildLocFinder(host, cfg)")
-        seg = JS[i:i + 900]
-        self.assertLess(seg.index('data-f="loc-tabs"'), seg.index("${cfg.headRow"))
-
     def test_selection_is_ink_never_amber(self):
         css = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
         b = css.split("\n.loc-tab.on {")[1].split("}")[0]

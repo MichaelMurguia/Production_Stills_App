@@ -164,59 +164,19 @@ def blocking() -> list[dict]:
                                         f"{sid} {panel.get('id')}",
                             })
 
-    rep = load_citation_report()
-    if rep and rep.get("missing"):
-        by_spec: dict[str, int] = {}
-        for row in rep["missing"]:
-            by_spec[row["spec_id"]] = by_spec.get(row["spec_id"], 0) + 1
-        for sid, n in sorted(by_spec.items()):
-            out.append({
-                "kind": "CITE", "spec_id": sid, "action": "specs",
-                "text": f"{n} cited quote(s) from {sid} no longer found in "
-                        f"{rep.get('screenplay', 'the current screenplay')}",
-            })
-
-    # A consolidation that did not happen (adversarial review F23). It is
-    # advisory rather than blocking — nothing is broken — but it is the one
-    # state in which the retired revision machinery still matters, so it
-    # must be visible instead of only logged.
-    try:
-        from . import revisions as _rev
-        for sk in _rev.skipped_migrations():
-            out.append({
-                "kind": "CARE", "action": "specs", "spec_id": sk.get("base", ""),
-                "text": f"{sk.get('base', '')} did not consolidate at boot — "
-                        f"{sk.get('reason', 'reason not recorded')}",
-            })
-    except Exception:  # noqa: BLE001 — an advisory row must never break the list
-        pass
-
-    for t in generate.unreadable_takes():
+    by_spec: dict[str, int] = {}
+    for row in gone_quotes():
+        by_spec[row["spec_id"]] = by_spec.get(row["spec_id"], 0) + 1
+    for sid, n in sorted(by_spec.items()):
         out.append({
-            "kind": "CARE", "action": "boards", "spec_id": t["spec_id"],
-            "text": f"{t['candidate_id']} in {t['spec_id']} is damaged and is "
-                    "left out of its panel. Its picture is still on disk.",
+            "kind": "CITE", "spec_id": sid, "action": "specs",
+            "text": f"{n} cited quote(s) from {sid} no longer found in "
+                    "the current screenplay",
         })
 
-    # Backup reminder — advisory, always last so it never outranks real
-    # blockers. Only projects with content deserve the nag.
-    if app_state.get("screenplay") or specs:
-        from . import backup
-        days = backup.days_since_backup(paths.ACTIVE_PROJECT)
-        if days is None:
-            out.append({
-                "kind": "CARE", "action": "projects",
-                "text": "Never backed up",
-            })
-        elif days >= 7:
-            out.append({
-                "kind": "CARE", "action": "projects",
-                "text": f"Last backup {days} days ago",
-            })
     # Pipeline order, so the list reads the way the product runs. Stable,
-    # so rows that block the same stage keep the order they were found in;
-    # advisories sit under everything they are advisory about.
-    out.sort(key=lambda b: (b.get("kind") == "CARE", stage_rank(b)))
+    # so rows that block the same stage keep the order they were found in.
+    out.sort(key=stage_rank)
     return out
 
 
@@ -272,7 +232,7 @@ def _interview_answered() -> int:
 def stage_summary(blockers: list[dict] | None = None) -> dict:
     """Per-stage status for the pipeline band and next-verb logic. Pure
     aggregation — every number is derivable by clicking around the app."""
-    from . import design
+    from . import design, the_read
     app_state = store.load_app_state()
     refs = store.list_references()
     specs = store.list_specs()
@@ -297,6 +257,7 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
     from . import assemble
     return {
         "screenplay": app_state.get("screenplay") or None,
+        "reading": the_read.running(),
         "production_design": {
             "bible_saved": paths.BIBLE.exists(),
             # Pictures only — kept because the reference library reports it.
@@ -309,6 +270,8 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
             "interview_answered": _interview_answered(),
             "style_anchors": anchors,
             "subjects": len(store.list_subjects()),
+            # One answer to whether a breakdown can be made.
+            **{k: v for k, v in design.gate().items() if k != "approved"},
             # What the page itself calls left, from the same rule.
             **{k: v for k, v in design.todo().items() if k != "items"},
         },
@@ -320,60 +283,6 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
         "panels": {"approved": cand_approved, "candidates": cand_total},
         "boards": assemble.counts(),
     }
-
-
-def frontier_rank(summary: dict) -> int:
-    """The earliest stage that is not finished — where the user actually
-    is in the one sequence the product enforces."""
-    if not summary["screenplay"]:
-        return 1
-    if not summary["production_design"]["bible_saved"]:
-        return 2
-    if summary["breakdowns"]["locked"] == 0:
-        return 3
-    if summary["panels"]["approved"] == 0:
-        return 4
-    return 5
-
-
-def next_verb(summary: dict, blockers: list[dict]) -> dict:
-    """The single next action when nothing is blocking — a screen with no
-    verb is not finished (DESIGN_SYSTEM copy rule). Advisory rows (CARE)
-    are never promoted to the lead (design review 2026-08-01 §9).
-
-    The lead may not jump ahead of the work (user, 2026-08-22). It was
-    taking blockers[0] in append order, so a keyed install with a
-    screenplay led with "board layout master not approved" while the Art
-    Direction Bible did not exist yet — asking for a thing stage 02
-    produces, from a user standing at stage 02. A blocker for a stage
-    beyond where the user is stays in the BLOCKING list, where it is true
-    and useful, and does not become the one verb on the screen.
-    """
-    blockers = [b for b in blockers if b.get("kind") != "CARE"]
-    here = frontier_rank(summary)
-    reachable = sorted((b for b in blockers if stage_rank(b) <= here),
-                       key=stage_rank)
-    if reachable:
-        b = reachable[0]
-        return {"text": b["text"], "action": b.get("action", "dashboard")}
-    if not summary["screenplay"]:
-        return {"text": "Upload the screenplay", "action": "dashboard"}
-    if not summary["production_design"]["bible_saved"]:
-        return {"text": "Draft the Art Direction Bible",
-                "action": "wizard"}
-    if summary["breakdowns"]["locked"] == 0:
-        if summary["breakdowns"]["drafts"] == 0:
-            return {"text": "Draft a breakdown",
-                    "action": "specs"}
-        return {"text": "Lock a breakdown",
-                "action": "specs"}
-    if summary["panels"]["approved"] == 0:
-        return {"text": "Generate and approve panels",
-                "action": "boards"}
-    if summary["boards"]["exported"] == 0:
-        return {"text": "Export a board", "action": "assembly"}
-    return {"text": "Generate panels or export a board",
-            "action": "boards"}
 
 
 # -------------------------------------------------------------- activity feed
@@ -458,7 +367,7 @@ def _friendly_event(e: dict) -> dict | None:
         return {"ts": e["ts"], "kind": "ok", "text": "Uploaded a screenplay draft"}
     if p == "/api/style-bible" and m == "PUT":
         return {"ts": e["ts"], "kind": "ok", "text": "Saved the Art Direction Bible"}
-    if p == "/api/wizard/analyze":
+    if p in ("/api/wizard/analyze", "/api/read"):
         return {"ts": e["ts"], "kind": "ok", "text": "Ran screenplay analysis"}
     if p == "/api/specs/autofill":
         drafted = str(body.get("specification_id", "")).strip()
@@ -1097,99 +1006,6 @@ def subject_scene_counts(names: list[str]) -> dict:
     return out
 
 
-def screenplay_digest(max_scenes: int = 400) -> dict:
-    """The deterministic read, scene by scene, with what each scene gave
-    up — for the reading surface that runs while the model works.
-
-    Everything here is PARSED, never inferred: the sluglines come from the
-    same `_SLUG_RE` walk the coverage table uses, the speakers are cue
-    lines, and the observations are counts. The model's findings arrive
-    separately and are marked as the model's. A reading surface that
-    invented commentary would be the one thing this product exists to
-    prevent, so it does not.
-    """
-    text = screenplay_text()
-    if not text.strip():
-        return {"available": False, "scenes": [], "observations": []}
-    lines = text.splitlines()
-
-    heads = scene_heads(lines)
-
-    speakers: dict[str, int] = {}
-    props: dict[str, int] = {}
-    scenes: list[dict] = []
-    for idx, h in enumerate(heads[:max_scenes]):
-        end = heads[idx + 1]["line"] if idx + 1 < len(heads) else len(lines)
-        body = [l.rstrip() for l in lines[h["line"] + 1:end]]
-        said, seen = [], set()
-        for l in body:
-            name = cue_name(l)
-            if name and name not in seen:
-                seen.add(name)
-                said.append(name)
-        for name in said:
-            speakers[name] = speakers.get(name, 0) + 1
-        # Capitalised nouns inside action lines — the script shouting at
-        # you is the script telling you what matters.
-        for l in body:
-            t = l.strip()
-            if not t or t == t.upper():
-                continue
-            for w in re.findall(r"\b[A-Z][A-Z0-9'-]{2,}\b", t):
-                props[w] = props.get(w, 0) + 1
-        snapshot = [l for l in body if l.strip()][:4]
-        # Never end on a cue with nothing under it — a name alone at the
-        # foot of the snapshot reads as a character who says nothing.
-        while snapshot and snapshot[-1].strip() == snapshot[-1].strip().upper()                 and len(snapshot[-1].strip()) <= 34:
-            snapshot.pop()
-        scenes.append({
-            "n": idx + 1, "heading": h["heading"], "location": h["location"],
-            "int_ext": h["int_ext"], "lines": sum(1 for l in body if l.strip()),
-            "speakers": said[:6], "snapshot": snapshot,
-        })
-
-    obs: list[str] = []
-    total_obs_cap = 9          # the ticker shows the last four; more
-                              # than this and early ones never land
-    total = len(scenes)
-    lead = sorted(speakers.items(), key=lambda kv: -kv[1])[:3]
-    for name, n in lead:
-        share = "probably a lead" if n >= max(3, total * 0.25) else "recurring"
-        obs.append(f"{name} speaks in {n} of {total} scenes — {share}")
-    places: dict[str, int] = {}
-    for sc in scenes:
-        places[sc["location"]] = places.get(sc["location"], 0) + 1
-    for place, n in sorted(places.items(), key=lambda kv: -kv[1])[:2]:
-        if n > 1:
-            obs.append(f"{place} carries {n} scenes — "
-                       "the script keeps coming back to it")
-    ext = sum(1 for sc in scenes if sc["int_ext"].startswith("EXT"))
-    if total:
-        obs.append(f"{ext} exterior, {total - ext} interior")
-    # Two things a shouted word is NOT.
-    #
-    # A name the script also gives dialogue to is a character, not a prop:
-    # without this VERA came back twice, once as a lead and again as a
-    # thing the draft shouts, which reads as a parse that does not know
-    # what a person is.
-    #
-    # And the grammar of a screenplay is not its content. INT, EXT, DAY,
-    # NIGHT and CONTINUOUS are in every slugline of every script ever
-    # written, so they top the count on all of them — "INT appears in 20
-    # scenes" was true, useless, and crowded out GT40 (user, 2026-08-21).
-    for w, n in sorted(props.items(), key=lambda kv: -kv[1]):
-        if w in SCREENPLAY_GRAMMAR:
-            continue
-        if w in speakers or any(w in name.split() for name in speakers):
-            continue
-        if len(obs) >= total_obs_cap:
-            break
-        if n > 1:
-            obs.append(f"{w} appears in {n} scenes — the draft shouts it")
-    return {"available": True, "scenes": scenes, "observations": obs,
-            "total": total}
-
-
 def _norm(s: str) -> str:
     s = s.replace("’", "'").replace("‘", "'")
     s = s.replace("“", '"').replace("”", '"')
@@ -1320,3 +1136,21 @@ def load_citation_report() -> dict | None:
         return json.loads(_citation_report_path().read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return None
+
+
+def gone_quotes() -> list[dict]:
+    """The report's lines that a breakdown still quotes. A quote changed or
+    removed since is settled, so it is not listed."""
+    out, seen, specs = [], set(), {}
+    for m in (load_citation_report() or {}).get("missing") or []:
+        sid, quote = m.get("spec_id", ""), m.get("quote", "")
+        if not quote or (sid, m.get("panel_id"), quote) in seen:
+            continue
+        seen.add((sid, m.get("panel_id"), quote))
+        if sid not in specs:
+            specs[sid] = store.get_spec(sid) or {}
+        if any(quote in (str(r.get("quote") or "").strip(), str(r.get("source") or ""))
+               or quote in str(r.get("source") or "")
+               for r in specs[sid].get("evidence_ledger") or []):
+            out.append({**m, "subject": specs[sid].get("subject") or sid})
+    return out

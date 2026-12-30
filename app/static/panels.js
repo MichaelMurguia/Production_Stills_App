@@ -45,7 +45,12 @@ const takesOf = pid => panelRoom.takes.filter(c => c.panel_id === pid);   // old
 // The newest, as the board does.
 const approvedOf = pid => takesOf(pid).findLast(c => c.status === "APPROVED") || null;
 const heldPanel = pid => (panelRoom.spec.revision_scope?.carried || []).includes(pid);
-const takeNo = c => takesOf(c.panel_id).findIndex(x => x.candidate_id === c.candidate_id) + 1;
+// Takes whose record can't be read. They keep their number, so the others keep theirs.
+const lostOf = pid => (panelRoom.damaged || []).filter(x => x.panel_id === pid);
+const madeOf = pid => takesOf(pid).length + lostOf(pid).length;
+const takeNo = c => [...takesOf(c.panel_id), ...lostOf(c.panel_id)].filter(x => x.candidate_id <= c.candidate_id).length;
+const lostHtml = pid => [...lostOf(pid).map(c => [`Take ${takeNo(c)}`, c]), ...lostOf("").map(c => [`A take (${c.candidate_id})`, c])]
+  .map(([n, c]) => `<div class="pp-tip" role="status"><p>${esc(n)} is damaged and was left out.${c.picture ? " Its picture is still on disk." : ""}</p></div>`).join("");
 const jobsOf = pid => takesUnderway[takeKey(pid)] || [];
 // The job whose empty place in the strip is picked.
 const waitingFor = pid => jobsOf(pid).find(j => j.id === roomPick().staged?.[pid])
@@ -318,10 +323,10 @@ async function loadRoom(specId, list = panelRoom?.list) {
   // Approve acts on what is painted here: a slow answer for the breakdown
   // picked before must not land under the one picked now.
   if (turn !== _boardTurn || !$("#panels-page")) return;
-  const [{ spec, library, cameras }, refs, takes, settings, notes, places] = got;
+  const [{ spec, library, cameras, damaged }, refs, takes, settings, notes, places] = got;
   const real = takes.filter(c => c.kind !== "assembled_board");
   const fresh = panelRoom?.id !== specId;
-  panelRoom = { id: specId, list, spec, library: library || [], cameras: cameras || {}, refs, settings,
+  panelRoom = { id: specId, list, spec, library: library || [], cameras: cameras || {}, damaged: damaged || [], refs, settings,
     takes: real.filter(c => c.spec_id === specId),
     older: real.filter(c => c.spec_id !== specId),
     notes: notes.items || [], places };
@@ -443,7 +448,7 @@ function panelHtml(p) {
     ? `<button type="button" class="pp-pic" data-act="zoom" data-k="zoom" aria-label="View full size">
         <img src="${takeUrl(c, "md")}" alt="${esc(p.title || p.id)}"></button>
        <div class="pp-u"><span class="pp-s b ${chip[0]}">${chip[1]}</span>
-        ${own ? `<span class="pp-dim">Take ${takeNo(c)} of ${all.length}</span>` : ""}
+        ${own ? `<span class="pp-dim">Take ${takeNo(c)} of ${madeOf(p.id)}</span>` : ""}
         <span class="pp-sp"></span>${own ? usedBy(own) ? `<span class="pp-dim">${usedBy(own)}</span>` : textBtn("replace", "Replace") : ""}${textBtn("details", "Details")}${own ? textBtn("more", "More", `aria-expanded="${moreOpen}"`) : ""}
         ${own && moreOpen ? moreHtml(c) : ""}</div>
        ${own ? askedHtml(c) : ""}${(c.warnings || []).map(w => `<div class="pp-tip"><p>${esc(w)}</p></div>`).join("")}`
@@ -453,7 +458,7 @@ function panelHtml(p) {
           : heldPanel(p.id) ? "" : "It will appear here"}</span>${
         wait || heldPanel(p.id) ? "" : `<p class="pp-prep">Did you prep this panel?</p>
         <button type="button" class="pp-b" data-act="panel" data-k="panel-mid">Prepare Panel</button>`}</div>${wait ? sentHtml(p, wait) : ""}</div>`;
-  return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${stage}${stripHtml(p.id)}</div>
+  return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${stage}${lostHtml(p.id)}${stripHtml(p.id)}</div>
     <aside class="pp-r" aria-label="${esc(p.title || p.id)}"><div class="pp-i" data-keep="info">
       ${suggestionsHtml(p)}
       <div class="pp-sec"><div class="pp-hr"><span class="pp-dim">${esc(p.id)}</span><button type="button" class="pp-b pp-back"
@@ -478,7 +483,7 @@ function placeHtml(p) {
     only ? `Changed for this breakdown: ${esc(only)}` : then ? "The approved take was made here" : l.set_up ? "From Production Design" : "Not set up yet"}</span></span></button></div>`;
 }
 
-const jobNo = (pid, job) => takesOf(pid).length + 1 + jobsOf(pid).indexOf(job);
+const jobNo = (pid, job) => madeOf(pid) + 1 + jobsOf(pid).indexOf(job);
 // One take at a time. An edit can start beside another.
 const waitsFor = (pid, bad) => !bad.edit && jobsOf(pid).length > 0;
 const ONE_COMING = "One is on its way";
@@ -493,10 +498,10 @@ const failHtml = bad => `<div class="pp-fail" role="alert"><div class="pp-hr"><p
 function stripHtml(pid) {
   const all = takesOf(pid), jobs = jobsOf(pid), shown = shownTake(pid), on = waitingFor(pid);
   if (all.length < 2 && !(jobs.length && all.length)) return "";
-  return `<div class="pp-strip" data-keep="strip" role="group" aria-label="Takes">${all.map((c, i) => `
+  return `<div class="pp-strip" data-keep="strip" role="group" aria-label="Takes">${all.map(c => `
     <button type="button" class="pp-k${c.status === "REJECTED" ? " out" : ""}" data-act="take" data-id="${esc(c.candidate_id)}"
       data-k="take-${esc(c.candidate_id)}" aria-current="${c === shown}"><span class="pp-th"><img src="${takeUrl(c, "thumb")}" alt=""></span>
-      <span class="pp-s ${takeState(c)[0]}"><span class="pp-sr">${takeState(c)[1]}, </span>Take ${i + 1}</span></button>`).join("")}${
+      <span class="pp-s ${takeState(c)[0]}"><span class="pp-sr">${takeState(c)[1]}, </span>Take ${takeNo(c)}</span></button>`).join("")}${
     jobs.map(j => `<button type="button" class="pp-k" data-act="take" data-id="${j.id}" data-k="take-${j.id}" aria-current="${j === on}">
       <span class="pp-th"></span><span class="pp-s gen"><span class="pp-sr">Rendering, </span>Take ${jobNo(pid, j)}</span></button>`).join("")}</div>`;
 }
@@ -773,7 +778,7 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   if (takesUnderway[key] && !edit && !back) return null;
   const before = new Set(panelRoom.takes.map(c => c.candidate_id));
   const pick = boardRoomSel[specId], staged = pick.staged ??= {}, was = back ? "" : staged[pid];
-  const p = panelRoom.spec.panels.find(x => x.id === pid), n = takesOf(pid).length + 1 + jobsOf(pid).length;
+  const p = panelRoom.spec.panels.find(x => x.id === pid), n = madeOf(pid) + 1 + jobsOf(pid).length;
   const name = DERIVED[pid] || `Take ${n} of ${p?.title || pid}`;
   // The id stands in for its take in the strip, and is the same after a reload.
   const token = back || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;

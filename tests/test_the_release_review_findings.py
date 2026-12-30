@@ -46,43 +46,6 @@ class TheCastFlagIsTornDownByTheRouter(unittest.TestCase):
         self.assertIn('body[data-cast="1"] .panel.step', CSS)
 
 
-class TheReadFlagSurvivesUntilTheReadBegins(unittest.TestCase):
-    """FINDING 6. `document.body.dataset.reading = "1"` was set, then
-    `showView("screenplay")` rendered the stage, which calls
-    `syncScreenplayStage()`, which DELETED the flag because `theRead.on`
-    was still false — `startTheRead` makes two round trips before
-    `begin()` sets it, and the render needs one. The stage flashed fully
-    visible: the exact thing the line above it claims to prevent."""
-
-    def test_the_stage_honours_an_arming_read(self):
-        i = JS.index("function syncScreenplayStage()")
-        seg = JS[i:JS.index(NL + "}", i)]
-        self.assertIn("theRead.arming", seg)
-
-    def test_the_upload_path_arms_before_it_navigates(self):
-        i = JS.index("theRead.arming = true;")
-        seg = JS[i:i + 200]
-        self.assertLess(seg.index("theRead.arming = true;"),
-                        seg.index('showView("screenplay")'))
-
-    def test_arming_is_released_on_every_exit(self):
-        """Including the two early returns ABOVE begin() — an analysis
-        already exists, or no model is usable. Nothing cleared it there,
-        and the stage would have stayed hidden for the life of the page:
-        worse than the flash it was added to stop."""
-        i = JS.index("async function startTheRead()")
-        seg = JS[i:JS.index(NL + "}", i)]
-        self.assertIn("} finally {", seg)
-        self.assertIn("theRead.arming = false;", seg)
-        self.assertIn("if (!began) syncScreenplayStage();", seg)
-
-    def test_the_read_itself_clears_it_at_each_end(self):
-        for fn in ("async begin(engine, preview = false) {",
-                   "finish(analysis) {"):
-            i = JS.index(fn)
-            self.assertIn("this.arming = false;", JS[i:i + 320], fn)
-
-
 class TheSpinnerStopsOnSuccessToo(unittest.TestCase):
     """FINDING 7. `stop.done()` was in the `catch` only, so every
     SUCCESSFUL render left a 1s interval ticking against a node
@@ -212,22 +175,6 @@ class TheRestoreGuardCannotBeSkipped(unittest.TestCase):
         seg = self.seg()
         self.assertIn("names screenplay", seg)
         self.assertIn("if said != here:", seg)
-
-
-class AReadSaysWhichDraftItRead(unittest.TestCase):
-    """2026-09-27: replacing a draft does not re-read it, and stage 02
-    labelled the old read with the new draft's name."""
-
-
-    def test_the_sha_decides_when_both_have_one(self):
-        i = JS.index("function readIsOfOtherDraft(")
-        seg = JS[i:JS.index(NL + "}" + NL, i)]
-        self.assertIn("a.screenplay_sha256 !== sp.sha256", seg)
-        self.assertIn("a.screenplay !== sp.file", seg)   # pre-stamp reads
-
-
-    def test_stage_01_marks_the_languages_count(self):
-        self.assertIn('${older ? " (OLDER DRAFT)" : ""}', JS)
 
 
 class AJumpLandsBelowTheBand(unittest.TestCase):

@@ -63,7 +63,7 @@ class Screenplay(unittest.TestCase):
         self.assertEqual(row["evidence_count"], 2)
 
     def test_the_page_opens_no_breakdown(self):
-        page = APP_JS.split("async function renderScreenplay()")[1].split("\nfunction ")[0]
+        page = (paths.ROOT / "app/static/screenplay.js").read_text(encoding="utf-8")
         self.assertNotIn("/api/specs/", page)
 
 
@@ -75,8 +75,7 @@ class OnAPhone(unittest.TestCase):
         css = (paths.ROOT / "app/static/styles.css").read_text(encoding="utf-8")
         phone = "".join(b.split("\n}\n")[0] for b in
                         css.split("@media (max-width: 760px) {")[1:])
-        for rule in ("#dash-locations .loc-row .loc-slug",
-                     ".subnav { overflow-x: auto", "#settings-firstrun .role-card"):
+        for rule in (".subnav { overflow-x: auto", "#settings-firstrun .role-card"):
             self.assertIn(rule, phone)
 
 if __name__ == "__main__":

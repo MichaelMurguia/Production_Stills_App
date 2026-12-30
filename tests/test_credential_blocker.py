@@ -185,14 +185,6 @@ class BlockerTests(Install):
         does."""
         self.assertEqual(self.kinds()[0], "KEY")
 
-    def test_once_the_screenplay_is_in_the_key_becomes_the_next_action(self):
-        from app import store
-        store.save_app_state({"screenplay": {"filename": "s.pdf"}})
-        blockers = insights.blocking()
-        verb = insights.next_verb(insights.stage_summary(blockers), blockers)
-        self.assertIn("No AI model connected", verb["text"])
-        self.assertEqual(verb["action"], "settings")
-
     def test_a_key_row_never_marks_a_stage_it_does_not_block(self):
         """Its action is "settings", which no stage maps to. Without the
         server-sent `stage` the client's `|| "specs"` fallback would paint
@@ -332,16 +324,6 @@ class TheLeadNeverJumpsAheadOfTheWork(Install):
         self.settings(openai_api_key="sk-test")
         store.set_screenplay("d.txt", self.DRAFT)
 
-    def test_the_lead_is_the_stage_the_user_is_actually_on(self):
-        self.a_read_install()
-        b = insights.blocking()
-        sm = insights.stage_summary(b)
-        self.assertEqual(insights.frontier_rank(sm), 2, "standing at stage 02")
-        verb = insights.next_verb(sm, b)
-        self.assertIn("Bible", verb["text"])
-        self.assertEqual(verb["action"], "wizard")
-        self.assertNotIn("board layout", verb["text"].lower())
-
     def test_the_later_blocker_is_still_reported(self):
         """Demoting it from the lead must not hide it."""
         self.a_read_install()
@@ -366,81 +348,6 @@ class TheLeadNeverJumpsAheadOfTheWork(Install):
         """A row nobody has ranked must never outrank a real one."""
         self.assertEqual(insights.stage_rank({"action": "who-knows"}), 9)
         self.assertEqual(insights.stage_rank({}), 9)
-
-
-class AFutureStageIsNotAnError(Install):
-    """User, 2026-10-04, at stage 02 of a first run, looking at a red GAP
-    row for the board layout master: "When onboarding I do not want to be
-    faced with an error at all."
-
-    That row is a stage-05 input. At stage 02 it is future work, not a
-    failure. /api/state marks a row `ahead` when its stage is past the
-    frontier, and Status leaves `ahead` rows out of its BLOCKING list.
-    The data keeps the row (the gap is true), and Status lists it the
-    moment its stage arrives.
-    """
-
-    DRAFT = b"INT. ROOM - DAY\n\nA room.\n"
-
-    def layout_row(self):
-        import app.main as appmain
-        rows = appmain.api_state()["blocking"]
-        return next(r for r in rows
-                    if "board layout master" in r["text"].lower())
-
-    def test_at_stage_02_the_layout_master_is_ahead(self):
-        self.settings(openai_api_key="sk-test")
-        store.set_screenplay("d.txt", self.DRAFT)
-        self.assertTrue(self.layout_row()["ahead"])
-
-    def test_the_lead_row_and_a_credential_are_never_ahead(self):
-        store.set_screenplay("d.txt", self.DRAFT)  # no key at all
-        import app.main as appmain
-        key = next(r for r in appmain.api_state()["blocking"] if r["kind"] == "KEY")
-        self.assertFalse(key["ahead"], "install-scope blocks every stage")
-
-    def test_at_stage_05_it_is_listed_again(self):
-        self.settings(openai_api_key="sk-test")
-        store.set_screenplay("d.txt", self.DRAFT)
-        real = insights.frontier_rank
-        insights.frontier_rank = lambda _s: 5
-        try:
-            self.assertFalse(self.layout_row()["ahead"])
-        finally:
-            insights.frontier_rank = real
-
-    def test_status_leaves_ahead_rows_out_of_its_list(self):
-        i = JS.index("const rest = ")
-        self.assertIn(".filter(b => !b.ahead)", JS[i:i + 120])
-
-
-class TheFirstRunVerbWaitsForAFile(unittest.TestCase):
-    """User, 2026-10-04: during the first run the upload button "should
-    not even show up until a screenplay is selected", and it reads
-    "Process World Visualization" (renamed the same day from "Analyze
-    script world"). The Replace card keeps its stated disabled
-    button: a returning user replacing a draft is not being onboarded."""
-
-    def forms(self):
-        return [JS[i:JS.index("</form>", i)] for i in
-                (JS.index('id="status-screenplay-form"'),
-                 JS.index('id="screenplay-form-main"'))]
-
-    def test_both_first_run_forms_hide_the_verb_and_name_it(self):
-        for f in self.forms():
-            self.assertIn('class="primary hidden" data-reveal>Process World Visualization</button>', f)
-            self.assertNotIn("start the read", f)
-
-    def test_choosing_a_file_reveals_it(self):
-        i = JS.index("function bindScreenplayUpload(")
-        sync = JS[JS.index("const sync = () => {", i):JS.index('input.addEventListener("change", sync)', i)]
-        self.assertIn('if ("reveal" in submit.dataset)', sync)
-        self.assertIn('classList.toggle("hidden", noEngine || !input.files.length)', sync)
-
-    def test_replace_keeps_its_visible_button(self):
-        html = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
-        i = html.index('id="screenplay-form"')
-        self.assertNotIn("data-reveal", html[i:html.index("</form>", i)])
 
 
 class BlockersSpeakEnglish(Install):
@@ -502,25 +409,6 @@ class TheUploadIsLocked(Install):
                    files={"file": ("s.txt", b"INT. ROOM - DAY", "text/plain")})
         self.assertEqual(r.status_code, 200, r.text)
 
-    def test_the_gate_is_readable_before_it_is_hit(self):
-        """A gate surfaced only as an error after the user acts is the
-        thing the product rule forbids."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The gate is a label
-        # + the link to its fix; the tooltip keeps the fuller sentence.
-        self.assertIn('<p class="up-gate mono">NO AI MODEL ·', JS)
-        self.assertIn('data-f="up-gate-go">Connect one ↗</button>', JS)
-        self.assertNotIn("THE MOMENT IT LANDS", JS)
-        self.assertIn("Connect an AI model first — Settings → AI & engines", JS)
-        # every upload form is told what the server declared
-        self.assertEqual(JS.count("bindScreenplayUpload($("), 3)
-        for call in re.findall(r"bindScreenplayUpload\(\$\([^)]*\)([^;]*)", JS):
-            self.assertIn("state.capability", call,
-                          "an ungated upload form would 423 in the user's face")
-
-    def test_the_lead_never_names_an_act_the_studio_refuses(self):
-        self.assertIn("const canUpload = state.capability", JS)
-        self.assertIn("if (!state.screenplay && canUpload)", JS)
-
     def test_the_state_endpoint_declares_what_can_run(self):
         from fastapi.testclient import TestClient
         import app.main as appmain
@@ -571,66 +459,6 @@ class TheWalkthroughStartsOnSettings(unittest.TestCase):
         self.assertLess(ids.index("connect"), ids.index("upload"))
 
 
-class TheUploadStartsTheRead(unittest.TestCase):
-    """User 2026-08-20: the button said `Upload & start the read` and only
-    uploaded. The read is the Scene Scan, and the verb now performs it."""
-
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-    MAIN = (ROOT / "app/main.py").read_text(encoding="utf-8")
-
-    def body(self):
-        i = self.JS.index("async function startTheRead()")
-        return self.JS[i:self.JS.index("\n}\n", i)]   # the whole function
-
-    def test_the_upload_fires_it(self):
-        i = self.JS.index('const rec = await api("/api/screenplay"')
-        self.assertIn("startTheRead();", self.JS[i:self.JS.index("} catch (err) {", i)])
-
-    def test_it_never_re_scans_a_curated_production(self):
-        """A re-run overwrites curated design languages, environments and
-        subjects — the same reason `Name the acts` is not a re-scan."""
-        b = self.body()
-        self.assertIn('api("/api/wizard/analysis")', b)
-        self.assertIn("have.design_worlds || have.subjects || have.analyzed_at", b)
-        self.assertIn("return", b)
-
-    def test_it_does_not_call_a_model_the_studio_does_not_have(self):
-        """The narrative capability is read from /api/settings and the
-        function returns before anything is spent or shown. Asserted as
-        order, not as a literal — the guard was split across two lines
-        adding the live read (2026-08-20) and this test failed over a
-        rename while the behaviour it names never moved."""
-        b = self.body()
-        self.assertRegex(b, r"capability\?\.narrative")
-        self.assertRegex(b, r"if \(!cap\?\.usable\) return;")
-        # …and that guard precedes both the spend and the surface.
-        self.assertLess(b.index("usable) return;"), b.index("/api/wizard/analyze"))
-        self.assertLess(b.index("usable) return;"), b.index("theRead.begin"))
-
-    def test_a_failure_points_at_the_manual_door(self):
-        """RULED 2026-10-07 (user): no on-page explanations or instructions. The failure toast
-        keeps the server's reason and drops the advice."""
-        b = self.body()
-        self.assertIn("toast(`The read did not finish: ${err.message}`, true);", b)
-        self.assertNotIn("build the design plan on", b)
-
-    def test_the_scan_defaults_to_an_engine_this_studio_has(self):
-        """Hardcoding gemini handed an OpenAI-only install a stated-
-        unavailable engine for any caller that did not pass one."""
-        i = self.MAIN.index('@app.post("/api/wizard/analyze")')
-        seg = self.MAIN[i:i + 900]
-        self.assertNotIn('body.get("provider", "gemini")', seg)
-        # The rule moved into one helper every narrative call shares
-        # (2026-10-04) — see test_narrative_calls_use_the_studios_engine.
-        self.assertIn("_narrative_provider(body)", seg)
-        j = self.MAIN.index("def _narrative_provider(")
-        self.assertIn("generate.narrative_default()",
-                      self.MAIN[j:self.MAIN.index("\n\n\n", j)])
-        gen = (ROOT / "app/generate.py").read_text(encoding="utf-8")
-        k = gen.index("def narrative_default(")
-        self.assertIn('capability()["narrative"]', gen[k:gen.index("\n\n\n", k)])
-
-
 class AHeldStepOffersNoNext(unittest.TestCase):
     """User 2026-08-20: a disabled `Next` beside the app's own live button
     read as two competing actions. The step's condition is the only way
@@ -649,34 +477,6 @@ class AHeldStepOffersNoNext(unittest.TestCase):
         i = self.TUT.index("if (step.advance && !running.resumedInto)")
         seg = self.TUT[i:i + 700]
         self.assertNotIn('skip.classList.add("hidden")', seg)
-
-
-class KindsAreFullyWired(unittest.TestCase):
-    """Every kind the server can emit must be renderable. A kind with no
-    verb silently reads "Open"; a kind with no CSS renders unstyled; a kind
-    with no support line loses its explanation."""
-
-    def kinds_the_server_emits(self):
-        return set(re.findall(r'"kind": "([A-Z]+)"', INSIGHTS))
-
-    def test_every_kind_has_a_verb(self):
-        verbs = re.search(r"const BLOCK_VERBS = \{(.*?)\};", JS, re.S).group(1)
-        for kind in self.kinds_the_server_emits():
-            self.assertIn(f"{kind}:", verbs, f"{kind} has no act-button verb")
-
-    def test_every_kind_has_a_badge_rule(self):
-        for kind in self.kinds_the_server_emits():
-            self.assertIn(f".block-kind.{kind}", CSS,
-                          f"{kind} would render as an unstyled badge")
-
-    def test_every_blocking_kind_has_a_support_line(self):
-        """RULED 2026-10-07 (user): no on-page explanations or instructions. The support line
-        under the lead was an explanation and BLOCK_SUPPORT is gone; every
-        kind still renders its verb (above) and the server's own text."""
-        self.assertNotIn("BLOCK_SUPPORT", JS)
-        self.assertNotIn('class="next-support"', JS)
-        i = JS.index('<div class="next-text">${monoIds(esc(next.text))}</div>')
-        self.assertIn("BLOCK_VERBS[first.kind]", JS[i:i + 400])
 
 
 class OneAuthority(unittest.TestCase):

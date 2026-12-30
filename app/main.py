@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
                connectors, generate, insights, language_previews, locations, look_tests, paths, sheet,
-               secrets_at_rest, store, tutorials, wizard,
+               secrets_at_rest, store, the_read, tutorials, wizard,
                worlds)
 from . import validation
 from .validation import check_spec, full_validate, lock_reasons
@@ -417,7 +417,7 @@ def _production_row(p: dict) -> dict:
     pointed paths. PRODUCTIONS_PLAN A6/A7: reach per stage, counts, the
     per-production next verb, care state."""
     blockers = insights.blocking()
-    real = [b for b in blockers if b.get("kind") != "CARE"]
+    real = blockers
     ss = insights.stage_summary(blockers)
     pd, bd = ss["production_design"], ss["breakdowns"]
     pn, bo = ss["panels"], ss["boards"]
@@ -455,6 +455,8 @@ def _production_row(p: dict) -> dict:
     elif not pd["bible_saved"]:
         nxt = {"kicker": "DO THIS NEXT",
                "text": "Answer the read's open questions and draft the bible"}
+    elif not pd["can_break_down"]:
+        nxt = {"kicker": "DO THIS NEXT", "text": "Approve the look and worlds"}
     elif real:
         nxt = {"kicker": "DO THIS NEXT", "text": real[0]["text"]}
     elif bd["locked"] + bd["drafts"] == 0:
@@ -702,7 +704,7 @@ def _collapse_legacy_revisions() -> None:
     # collapses and one skip printed three lines and looked clean
     # (adversarial review F23). A chain that did not collapse is the one
     # case where deleting the revision machinery would change which takes a
-    # board uses, so it is stated here and raised in insights.blocking().
+    # board uses, so it is stated here, and on the breakdown's own page.
     for r in revisions.skipped_migrations():
         print(f"[migrate] SKIPPED {r['base']}: {r['reason']} "
               "— the chain stays split; nothing was moved", flush=True)
@@ -766,7 +768,7 @@ def _warm_display_variants() -> None:
 
 def _err(exc: Exception) -> HTTPException:
     codes = {KeyError: 404, FileExistsError: 409, PermissionError: 423, ValueError: 422,
-             store.StaleSheet: 409}
+             store.NoScenes: 422, store.StaleSheet: 409}
     return HTTPException(status_code=codes.get(type(exc), 500), detail=str(exc))
 
 
@@ -777,28 +779,8 @@ def api_state() -> dict:
     app_state = store.load_app_state()
     refs = store.list_references()
     specs = store.list_specs()
-    project_state = {}
-    if paths.PROJECT_STATE.exists():
-        project_state = json.loads(paths.PROJECT_STATE.read_text(encoding="utf-8"))
-
-    missing = []
-    if not app_state.get("screenplay"):
-        missing.append("Screenplay not uploaded")
-    if not any(r["role"] == "BOARD_LAYOUT_STYLE" and r["status"] == "APPROVED"
-               for r in refs):
-        missing.append("Master Board #001 (BOARD_LAYOUT_STYLE) not approved in reference library")
-
     blockers = insights.blocking()
     summary = insights.stage_summary(blockers)
-    # A gap that belongs to a stage the user has not reached is future
-    # work, not something they are failing at (user 2026-10-04: "When
-    # onboarding I do not want to be faced with an error at all" — the
-    # board layout master, a stage-05 input, was listed as BLOCKING at
-    # stage 02). The row stays in the data; Status lists it once its
-    # stage arrives.
-    frontier = insights.frontier_rank(summary)
-    for b in blockers:
-        b["ahead"] = insights.stage_rank(b) > frontier
     return {
         # The active production's name — never hardcoded.
         "project": paths._project_name(
@@ -811,15 +793,12 @@ def api_state() -> dict:
             "rejected": sum(1 for r in refs if r["status"] == "REJECTED"),
         },
         "specs": specs,
-        "prohibited_inventions": project_state.get("prohibited_inventions", []),
-        "missing_dependencies": missing,
         "blocking": blockers,
         # What this install can actually run (generate.capability). The
         # upload gate reads it, the tour's held step advances on it, and
         # the KEY blocker is built from it — one answer, three readers.
         "capability": generate.capability(),
         "stage_summary": summary,
-        "next": insights.next_verb(summary, blockers),
         "suggested_roles": store.SUGGESTED_ROLES,
     }
 
@@ -863,36 +842,28 @@ def api_story_refs_remove(rid: str) -> dict:
     return story_refs.status()
 
 
+@app.get("/api/screenplay")
+def api_screenplay() -> dict:
+    """The file and where its read stands. The script itself is
+    /api/screenplay/scenes."""
+    return the_read.about()
+
+
 @app.post("/api/screenplay")
 async def api_upload_screenplay(file: UploadFile = File(...)) -> dict:
-    # User ruling 2026-08-18: the screenplay is locked until an AI model is
-    # connected. The read is the first thing the app does with the draft
-    # and it cannot happen without an engine, so accepting the file would
-    # be taking work the studio cannot start. 423 is the app's gate status
-    # (the same one the production-design gate uses), and the UI states
-    # this as state before anyone reaches it.
-    #
-    # THE authority of the three: the Status lead and the screenplay
-    # form's file input mirror this refusal so it reads as state, but this
-    # is the one that enforces it.
-    #
-    # NOT YET AMENDED. On 2026-09-01 the user ruled that stage 01 no
-    # longer waits for a credential — uploading spends nothing, the READ
-    # spends. That unlocked the TAB. Finishing it means accepting a draft
-    # that then sits un-read, which is a product decision nobody has made,
-    # so this still refuses. Raise it rather than quietly relaxing it.
-    # CLAUDE.md → "The dev key-guard" carries the full map.
+    # Locked until an AI model is connected (user 2026-08-18). The page says
+    # so before anyone gets here. Uploading itself spends nothing: the read
+    # starts when the user presses Read the screenplay.
     if not generate.capability()["any_credential"]:
-        raise HTTPException(423, "Connect an AI model first — Settings → AI "
-                                 "& engines. The screenplay is read the "
-                                 "moment it lands, and that read needs an "
-                                 "engine.")
+        raise HTTPException(423, "Connect an AI model first. It reads the "
+                                 "screenplay for you.")
     content = await file.read()
     if not content:
         raise HTTPException(422, "empty file")
     try:
         record = await run_in_threadpool(
-            store.set_screenplay, file.filename or "screenplay.pdf", content)
+            store.set_screenplay, file.filename or "screenplay.pdf", content,
+            need_scenes=True)
     except ValueError as e:
         raise _err(e)
     # Re-search every quoted evidence citation in the new draft. Report-only:
@@ -937,6 +908,23 @@ def _design(fn, *args):
     except (ValueError, autofill.AutofillError, generate.GenerationError,
             language_previews.PreviewError) as e:
         raise HTTPException(422, str(e))
+
+
+@app.post("/api/design/approve")
+def api_approve_design(body: dict) -> dict:
+    """The user approves the look, or the worlds: {"what": "look"}."""
+    try:
+        return design.approve(str(body.get("what") or ""))
+    except (KeyError, PermissionError) as e:
+        raise _err(e)
+
+
+@app.put("/api/design/prohibited")
+def api_save_prohibited(body: dict) -> dict:
+    """The whole list of what no picture may show: {"items": [...]}."""
+    if not isinstance(body.get("items"), list):
+        raise HTTPException(422, "items must be a list")
+    return {"prohibited": design.set_prohibited(body["items"])}
 
 
 # Before `{wid}`, so `link` is never taken for a world.
@@ -1083,8 +1071,8 @@ def api_set_spec_locations(spec_id: str, body: dict) -> dict:
 @app.get("/api/screenplay/scenes")
 def api_screenplay_scenes() -> dict:
     """The whole script by page and scene, with the breakdown that covers
-    each one. See scenes.script()."""
-    return scenes.script()
+    each one. See the_read.page()."""
+    return the_read.page()
 
 
 @app.get("/api/screenplay/file")
@@ -1101,14 +1089,6 @@ def api_screenplay_file():
                         content_disposition_type="inline")
 
 
-@app.get("/api/screenplay/digest")
-def api_screenplay_digest() -> dict:
-    """Scene-by-scene parse for the reading surface. Deterministic and
-    local — the model's read is a single opaque call, so this is what
-    honest per-scene progress is made of."""
-    return insights.screenplay_digest()
-
-
 @app.get("/api/screenplay/keywords")
 def api_screenplay_keywords(name: str = "") -> dict:
     """Trigger words for a design language, derived deterministically from
@@ -1120,8 +1100,8 @@ def api_screenplay_keywords(name: str = "") -> dict:
 
 @app.get("/api/screenplay/citation-report")
 def api_citation_report() -> dict:
-    return insights.load_citation_report() or {"available": False,
-                                               "missing": []}
+    """The lines breakdowns quote that the current draft no longer has."""
+    return {"missing": insights.gone_quotes()}
 
 
 # ----------------------------------------------------------------- references
@@ -1297,14 +1277,16 @@ def api_list_specs() -> list[dict]:
 
 
 def _require_production_design() -> None:
-    """Breakdowns draw their rendering language, environments and subjects
-    from the Art Direction Bible — without it a sheet has nothing to draw
-    from. 423: the resource is locked by an unmet upstream condition (the
-    UI states this gate before it is ever hit)."""
-    if not bible.load_text().strip():
-        raise HTTPException(423, "production design incomplete — save the "
-                                 "Art Direction Bible before drafting "
-                                 "breakdowns")
+    """A breakdown is drawn from the look and the worlds, so both are
+    approved first. 423: the page says so before this is ever hit."""
+    why = design.gate()["waits_for"]
+    if why:
+        raise HTTPException(423, {
+            "building": "Your look and worlds are still being made.",
+            "bible": "Finish Production Design first.",
+            "both": "Approve your look and worlds in Production Design first.",
+            "look": "Approve your look in Production Design first.",
+            "worlds": "Approve your worlds in Production Design first."}[why])
 
 
 @app.post("/api/specs")
@@ -1321,6 +1303,7 @@ async def api_new_spec(body: dict) -> dict:
 
 @app.get("/api/specs/{spec_id}")
 def api_get_spec(spec_id: str) -> dict:
+    from . import revisions
     spec = store.get_spec(spec_id)
     if spec is None:
         raise HTTPException(404, f"unknown specification: {spec_id}")
@@ -1336,6 +1319,11 @@ def api_get_spec(spec_id: str) -> dict:
             "used_panel_ids": sorted(store.panel_ids_with_takes(spec_id)),
             "bible_catalog": bible.sections_catalog(),
             "bible_inferred": scene_images.inferred(spec),
+            # What was left out, said on the page it is missing from.
+            "damaged": generate.unreadable_takes(spec_id),
+            "separate": next((r["reason"] for r in revisions.skipped_migrations()
+                              if r["base"] == spec_id
+                              and r["project"] == paths.ACTIVE_PROJECT), ""),
             "cameras": {p["id"]: camera_recipes.describe(p)
                         for p in spec.get("panels") or [] if p.get("id")},
             "library": scenes.library_for(spec)}
@@ -3087,52 +3075,20 @@ def _narrative_provider(body: dict | None) -> str:
     return provider or generate.narrative_default()
 
 
-@app.post("/api/wizard/analyze")
-async def api_wizard_analyze(body: dict) -> dict:
-    provider = _narrative_provider(body)
-    # The draft it reads. Another may be uploaded before the read is back.
-    sp = store.load_app_state().get("screenplay") or {}
+@app.get("/api/read")
+def api_read_status() -> dict:
+    """How the AI's read of the screenplay is going."""
+    return the_read.status()
+
+
+@app.post("/api/read")
+def api_start_read(body: dict | None = None) -> dict:
+    """Read the screenplay, in the background. It costs money, so only a
+    press starts it. Pressed twice, it is still one read."""
     try:
-        analysis = await run_in_threadpool(wizard.analyze_screenplay, provider)
-    except autofill.AutofillError as e:
-        raise HTTPException(422, str(e))
-    except generate.GenerationError as e:
-        raise HTTPException(422, str(e))
-    except Exception as e:
-        raise HTTPException(502, f"screenplay analysis failed: {e}")
-    # Re-run merge: confirmed languages/environments and answered questions
-    # survive; the fresh read's new finds arrive PROPOSED (Gap 5 rulings).
-    fresh = analysis
-    analysis = wizard.merge_analysis(store.load_wizard_analysis() or {}, fresh)
-    # Faction self-check — one extra cheap pass. Its failure degrades
-    # silently to the main result; the read itself is already valid.
-    try:
-        proposed = await run_in_threadpool(
-            wizard.faction_self_check, analysis, provider)
-    except Exception:
-        proposed = []
-    # Merged again with what is saved NOW: the self-check is a model call,
-    # and an edit made while it ran must not be written over.
-    analysis = wizard.merge_analysis(store.load_wizard_analysis() or {}, fresh)
-    have = {str(w.get("name", "")).casefold()
-            for w in analysis.get("design_worlds", [])}
-    analysis.setdefault("design_worlds", []).extend(
-        m for m in proposed if m["name"].casefold() not in have)
-    analysis["analyzed_at"] = store.utcnow()
-    analysis["screenplay"] = sp.get("file", "")
-    # WHICH draft this read. The filename cannot answer that — a revised
-    # draft keeps its name — and without an answer a read can be attached
-    # to a screenplay nobody read (see the recovery guard in app.js).
-    analysis["screenplay_sha256"] = sp.get("sha256", "")
-    store.save_wizard_analysis(analysis)
-    # The read is the first step of Process World Visualization, whose
-    # click is the consent for the rest (user 2026-10-04): Production
-    # Design now fills itself in the background, Bible first, then the
-    # thumbnails. Once per draft; asking twice never builds twice.
-    from . import world_build
-    if world_build._sha() == analysis["screenplay_sha256"]:
-        world_build.start()
-    return analysis
+        return the_read.start(_narrative_provider(body))
+    except the_read.NotReady as e:
+        raise HTTPException(423, str(e))
 
 
 @app.get("/api/world/status")
@@ -3501,11 +3457,11 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design", "boards"):
+    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design", "boards", "screenplay"):
         html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
-    for own in ("sb", "pd", "boards"):
+    for own in ("sb", "pd", "boards", "screenplay"):
         html = html.replace(f'href="/{own}.css"', f'href="/{own}.css?v={v}"')
     # The tab remembers what it booted with, so a long-lived SPA tab can
     # notice the studio moving on beneath it (stale-tab bar, 2026-08-05).

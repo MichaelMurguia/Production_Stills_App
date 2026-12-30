@@ -89,8 +89,6 @@ class TheGateNamesTheConditionItEnforces(unittest.TestCase):
                          "one definition, one use inside the chooser")
 
 
-
-
 class SettingsStopsOfferingAuthenticateForAKeyItHas(unittest.TestCase):
     """User, 2026-09-01: "my api key is not saving. If I add the key and
     save it — everything still says NO ENGINE and the open AI section does
@@ -252,8 +250,6 @@ class AConcurrentReadNoLongerFailsTheWrite(unittest.TestCase):
         self.assertIn("except PermissionError:", src[i:i + 400])
 
 
-
-
 class ASuppressedInstallIsNotAFirstRunInstall(unittest.TestCase):
     """User, 2026-09-01, after the row fix shipped: "same issues as
     yesterday... the Authenticate section in settings does not indicate
@@ -317,15 +313,13 @@ class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
         NO AI MODEL CONNECTED already. A band and a dropdown disagreeing
         about the name of the missing thing is how one missing thing
         reads as two."""
-        self.assertEqual(JS.count("NO AI MODEL"), 3)
+        self.assertEqual(JS.count("NO AI MODEL"), 2)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. Every site is the
         # same label now; where a link fits, it follows ("Connect one").
         for phrasing in ("NO AI MODEL — ADD A KEY IN SETTINGS",
                          "NO AI MODEL — ADD A GEMINI OR OPENAI KEY IN SETTINGS"):
             self.assertNotIn(phrasing, JS, phrasing)
         self.assertEqual(JS.count(">Connect one ↗</button>"), JS.count("NO AI MODEL ·"))
-
-
 
 
 class TheGuardsMapStaysTrue(unittest.TestCase):
@@ -349,9 +343,8 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
         "Settings page branch": "|| engSupp",
         "A credential row": "KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION",
         "Engine test badge": "NO KEY HERE — LAST TEST",
-        'Status "do this next"': "const canUpload = state.capability",
         "Scene card on a breakdown": 'words("No AI model connected"',
-        "Screenplay upload form": "const noEngine = cap ? !cap.any_credential : false",
+        "Screenplay page": 's.keys_off ? "AI keys are off on this server"',
     }
 
     def table(self):
@@ -370,12 +363,12 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
             self.assertIsNotNone(needle, f"undocumented row: {name}")
             self.assertIn(needle, JS + "".join(
                 (ROOT / "app/static" / f).read_text(encoding="utf-8")
-                for f in ("breakdown.js", "production_design.js")), name)
+                for f in ("breakdown.js", "production_design.js", "screenplay.js")), name)
 
     def test_no_surface_is_missing_from_the_table(self):
         """The other direction: a new reader of the guard that nobody
         listed is exactly how this went wrong."""
-        self.assertEqual(len(self.table()), 10)
+        self.assertEqual(len(self.table()), 9)
 
     def test_the_one_command_it_tells_you_to_run_returns_the_field(self):
         self.assertIn("keys_suppressed", self.CLAUDE)
@@ -389,20 +382,10 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
         self.assertIn("READ THIS BEFORE DIAGNOSING A CREDENTIAL", seg)
         self.assertIn("keys_suppressed", seg)
 
-    def test_the_three_upload_gates_point_at_each_other(self):
-        """They enforce one rule across two files. Changing one alone
-        makes the app disagree with itself."""
-        py = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        self.assertIn("ONE OF THREE PLACES that refuse the upload", JS)
-        self.assertIn("TWO of three", JS)
-        self.assertIn("THE authority of the three", py)
-
     def test_the_unfinished_amendment_is_recorded_in_both_places(self):
         """Stage 01's tab was unlocked and the upload was not. A later
         pass must find that stated, not rediscover it."""
-        py = (ROOT / "app/main.py").read_text(encoding="utf-8")
         self.assertIn("Open, decided in part", self.DOC)
-        self.assertIn("NOT YET AMENDED", py)
         self.assertIn("THIS UNLOCKED THE TAB AND NOTHING ELSE", JS)
 
 

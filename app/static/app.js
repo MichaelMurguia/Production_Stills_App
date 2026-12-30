@@ -1165,13 +1165,13 @@ function initLightbox() {
 
 /* ------------------------------------------------------------- navigation */
 
-const views = { status: renderStatus, screenplay: renderScreenplay, wizard: renderWizard,
+const views = { screenplay: renderScreenplay, wizard: renderWizard,
                 references: renderReferences, specs: renderSpecs, boards: renderBoards,
                 assembly: renderAssembly,
                 projects: () => renderSettings("productions"),
                 settings: renderSettings };
 const STAGE_ORDER = ["screenplay", "wizard", "specs", "boards", "assembly"];
-let activeView = "status";
+let activeView = "screenplay";
 
 // Tabs never lock (user, 2026-12-27: "Never lock tabs. Just keep them
 // empty."). A stage with nothing in it opens and says so; its acts keep
@@ -1423,7 +1423,7 @@ async function fillNarrativeSelect(sel) {
    predate the stage renames; the URL speaks the product's words and
    these tables translate. The server serves index.html for any non-API
    path, so a pasted link boots straight into the addressed room. */
-const VIEW_PATH = { status: "status", screenplay: "screenplay",
+const VIEW_PATH = { screenplay: "screenplay",
   wizard: "production-design", specs: "breakdowns", boards: "panels",
   assembly: "boards", references: "reference", projects: "productions",
   settings: "settings" };
@@ -1434,7 +1434,8 @@ let _routePanel = "";  // /panels/<spec>/<panel> — scroll target, one shot
 
 function applyRoute(pathname) {
   const segs = pathname.split("/").filter(Boolean).map(decodeURIComponent);
-  const view = PATH_VIEW[segs[0] || ""];
+  // Status was removed on 2026-12-30; a bookmark to it opens Screenplay.
+  const view = PATH_VIEW[segs[0] === "status" ? "screenplay" : segs[0] || ""];
   if (!view) return null;
   const sel = segs[1] || "";
   const sub = segs[2] || "";
@@ -1452,6 +1453,7 @@ function applyRoute(pathname) {
   // and item pages, and the settings tabs, ride in the path too.
   if (view === "wizard") _pdRoute = pdRouteFrom(segs.slice(1));
   if (view === "settings" && sel) uiSet("settingsTab", sel);
+  if (view === "screenplay") syRouteFrom(location.search);
   return view;
 }
 
@@ -1461,7 +1463,7 @@ let _pdRoute = null;
 
 function currentPath() {
   const enc = encodeURIComponent;
-  let path = "/" + (VIEW_PATH[activeView] || "status");
+  let path = "/" + (VIEW_PATH[activeView] || "screenplay");
   const sel = activeView === "specs" ? uiGet("openSpec", "")
     : activeView === "boards" ? uiGet("boardSpec", "")
     : activeView === "assembly" ? uiGet("asmSpec", "") : "";
@@ -1477,12 +1479,25 @@ function currentPath() {
   return path;
 }
 
+/* What follows the path: Screenplay's place in the script, and anything
+   that was there already. */
+function pageSearch({ modal = "" } = {}) {
+  const s = new URLSearchParams(location.search);
+  SY_KEYS.forEach(k => s.delete(k));
+  if (activeView === "screenplay") syQuery().forEach(([k, v]) => s.set(k, v));
+  if (modal !== "") { s.delete("m"); if (modal) s.set("m", modal); }
+  const t = s.toString();
+  return t ? "?" + t : "";
+}
+
 // Keep the address honest after any selection change. replace by default
 // (selection refinement); push for a genuine navigation step.
 function syncUrl(push = false) {
-  const p = currentPath();
-  if (location.pathname === p) return;
-  history[push ? "pushState" : "replaceState"](null, "", p + location.search);
+  const p = currentPath(), q = pageSearch();
+  if (location.pathname === p && location.search === q) return;
+  // Only another path is a step to come Back to.
+  const same = location.pathname === p;
+  history[push && !same ? "pushState" : "replaceState"](same ? history.state : null, "", p + q);
   _routedPath = p;
 }
 
@@ -1521,8 +1536,7 @@ function modalName(ov) {
 }
 function modalParam() { return _modals.map(m => m.name).join("~"); }
 function modalUrl() {
-  const m = modalParam();
-  return location.pathname + (m ? "?m=" + encodeURIComponent(m) : "");
+  return location.pathname + pageSearch({ modal: modalParam() || null });
 }
 function modalOpened(ov, name = modalName(ov), close = null) {
   _modals.push({ ov, name, close });
@@ -1568,25 +1582,25 @@ new MutationObserver(muts => muts.forEach(mu => {
 function modalFromUrl() {
   const first = (new URLSearchParams(location.search).get("m") || "").split("~")[0];
   if (!first || _modals.length) return;
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", location.pathname + pageSearch({ modal: null }));
   MODAL_OPENERS[first]?.();
 }
 
 async function showView(name, { push = true } = {}) {
   // Own keys only — #toString would otherwise "exist" via the prototype,
   // dispatch garbage, and persist a view name that renders nothing.
-  if (!Object.hasOwn(views, name)) name = "status";
+  if (!Object.hasOwn(views, name)) name = "screenplay";
   // BAND_CONDENSE B2: tools are not stages — the band condenses while a
   // tool view is open. Keyed here in the one router chokepoint, so boot
   // restores (persistent UI state) and both nav bars stay in sync free.
   document.body.classList.toggle("tool-mode",
-    ["status", "references", "projects", "settings"].includes(name));
+    ["references", "projects", "settings"].includes(name));
   // The active view is addressable from CSS so a surface can own its
   // measure (§1.11: the workbench is authored at 1920 with fixed rails;
   // every other view keeps the standing 1560px measure).
   document.body.dataset.view = name;
   // The redrawn screens wear sb.css; the others keep styles.css alone.
-  $("#main").classList.toggle("sb", ["specs", "boards", "wizard", "assembly"].includes(name));
+  $("#main").classList.toggle("sb", ["screenplay", "specs", "boards", "wizard", "assembly"].includes(name));
   activeView = name;
   uiSet("view", name);
   $("#scene-bar").hidden = !["specs", "boards"].includes(name);
@@ -1691,29 +1705,17 @@ async function updateBand() {
     return `<span class="edot ${st}" title="${esc(full)} — ${ROLE_TITLES[st]}. Configure in Settings → AI & engines."><i></i>${lab}</span>`;
   }).join("");
 
-  // R7 (CANONIZATION_PASS): notification = ONE filled square dot in the
-  // severity color — --bad for errors, --hold for holds. Two conditions
-  // never stack; the worse one wins.
-  api("/api/activity?limit=10").then(rows => {
-    const btn = $('#tools-nav button[data-view="status"]');
-    if (!btn) return;
-    const err = rows.some(r => r.kind === "error");
-    const hold = (state.blocking || []).some(b => b.kind === "HOLD");
-    btn.classList.toggle("has-err", err);
-    btn.classList.toggle("has-hold", !err && hold);
-  }).catch(() => {});
-
   const ss = state.stage_summary || {};
   const pd = ss.production_design || {}, bd = ss.breakdowns || {},
         pn = ss.panels || {}, bo = ss.boards || {};
   const subs = {
-    screenplay: ss.screenplay ? ss.screenplay.file : "not uploaded",
+    screenplay: ss.reading ? "reading" : ss.screenplay ? ss.screenplay.file : "no screenplay",
     wizard: { noscript: "nothing yet", first: "not started", building: "in progress" }[pd.phase]
       || (pd.left ? `${pd.left} left to do` : "ready"),
     specs: (bd.locked || bd.drafts)
       ? `${bd.locked} locked · ${bd.drafts} draft${bd.drafts === 1 ? "" : "s"}${bd.blocked ? ` · ${bd.blocked} blocked` : ""}`
-      : "no sheets yet",
-    boards: pn.candidates ? `${pn.approved} approved of ${pn.candidates}` : "no takes yet",
+      : "none yet",
+    boards: pn.candidates ? `${pn.approved} approved of ${pn.candidates}` : "none yet",
     assembly: bo.total ? `${bo.ready} of ${bo.total} ready` : "none yet",
   };
   // The view named "boards" is STAGE 04, Panels. The view named "assembly"
@@ -1728,7 +1730,7 @@ async function updateBand() {
   // Stage 04 is complete when a PANEL is approved. `pn`, not `bo`.
   const complete = {
     screenplay: !!ss.screenplay,
-    wizard: !!pd.bible_saved,
+    wizard: !!pd.can_break_down,
     specs: (bd.locked || 0) > 0,
     boards: (pn.approved || 0) > 0,
     assembly: (bo.exported || 0) > 0,
@@ -1736,7 +1738,6 @@ async function updateBand() {
   const BLOCK_STAGE = { dashboard: "screenplay", references: "wizard", wizard: "wizard",
                         specs: "specs", boards: "boards" };
   const blocked = new Set((state.blocking || [])
-    .filter(b => b.kind !== "CARE")  // advisories never mark a stage blocked
     // A row may NAME the stage it blocks (server `stage`). Needed since
     // the KEY row: its action is "settings", which no stage maps to, and
     // the `|| "specs"` fallback would have painted stage 03 red for a
@@ -1751,9 +1752,10 @@ async function updateBand() {
   const frontier = STAGE_ORDER.find(s => !complete[s]) || "assembly";
 
   _bandState = state;
+  if (ss.reading) readWatch();
   /* Uploading a draft spends nothing; the read spends.
-     THIS UNLOCKED THE TAB AND NOTHING ELSE (2026-09-01): the Status lead, the screenplay
-     form's file input and POST /api/screenplay's 423 still refuse the
+     THIS UNLOCKED THE TAB AND NOTHING ELSE (2026-09-01): the screenplay
+     page's file button and POST /api/screenplay's 423 still refuse the
      upload without a model. Listed in app/PRODUCT_RULES.md → "The dev
      key-guard". */
   for (const stage of STAGE_ORDER) {
@@ -1793,1165 +1795,22 @@ async function updateBand() {
   }
 }
 
-/* -------------------------------------------------------------- dashboard */
-
-const BLOCK_VERBS = { HOLD: "Review", GAP: "Add", KEY: "Connect",
-                      CITE: "Review", CARE: "Backup" };
-
-// Gate stated before it is hit (user ruling 2026-08-01): a breakdown draws
-// its rendering language, environments and subjects from the bible, so
-// Create Breakdown never appears before Production Design is complete —
-// a de-emphasized tag states the unmet condition instead.
-const PD_LOCK_TAG = `<span class="pd-lock mono" title="Breakdowns draw their rendering language, environments and subjects from the Art Direction Bible — complete Production Design first.">COMPLETE PRODUCTION DESIGN</span>`;
-
 // Machine IDs inside prose render in Courier (design system: data vs voice).
 const monoIds = safeText => safeText.replace(
   /\b((?:CAND|REF|BOARD|OBJ)-\d+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|P\d{2})\b/g,
   '<span class="mono-id">$1</span>');
-
-async function renderStatus() {
-  useTemplate("tpl-status");
-  const [state, recent] = await Promise.all([
-    api("/api/state"),
-    api("/api/activity?limit=8").catch(() => []),
-  ]);
-
-  const specCounts = { APPROVED: 0, DRAFT: 0, REVIEWED: 0, REJECTED: 0 };
-  state.specs.forEach(s => { specCounts[s.status] = (specCounts[s.status] || 0) + 1; });
-
-  $("#dash-cards").innerHTML = [
-    ["Approved references", state.references.approved],
-    ["Provisional references", state.references.provisional],
-    ["Approved specs", specCounts.APPROVED],
-    ["Draft specs", specCounts.DRAFT + (specCounts.REVIEWED || 0)],
-  ].map(([lbl, num]) => `<div class="card"><div class="num">${num}</div><div class="lbl">${lbl}</div></div>`).join("");
-
-  // The lead is a presentation of the first BLOCKER — advisories are never
-  // promoted (review 2026-08-01 §9). With nothing blocking, it carries the
-  // next stage verb instead.
-  const blockers = state.blocking.filter(b => b.kind !== "CARE");
-  const advisories = state.blocking.filter(b => b.kind === "CARE");
-  const first = blockers[0];
-  // U2 (HARNESS_AUDIT): the lead is a promotion, not a copy. The
-  // promoted blocker leaves the list below and the count excludes it —
-  // one fact, one place, one act. (The upload lead promotes the
-  // screenplay blocker the same way.)
-  // Rows for a stage not yet reached (`ahead`) are future work, not
-  // errors — listed once their stage arrives (user 2026-10-04).
-  const rest = (first ? blockers.slice(1) : blockers).filter(b => !b.ahead);
-  const next = state.next || { text: "Upload the screenplay", action: "screenplay" };
-  const action = next.action === "dashboard" ? "screenplay" : next.action;
-  const lead = $("#dash-next");
-  /* The verb IS the form — but only where the form can be used. Since the
-     user's 2026-08-18 ruling the upload is locked until a model is
-     connected, so a lead reading "Upload the screenplay" above a disabled
-     control would be naming an act the studio refuses. With no engine the
-     lead falls through to the promoted blocker, which is the credential.
-
-     ONE OF THREE PLACES that refuse the upload without a credential; the
-     others are the screenplay form (`noEngine`, look for the up-gate) and
-     `POST /api/screenplay`, which answers 423. Change one and the app
-     disagrees with itself. The 2026-09-01 amendment unlocked stage 01's
-     TAB and stopped there, so the stage is reachable and these three
-     still refuse — see CLAUDE.md → "The dev key-guard", Known open. */
-  const canUpload = state.capability ? !!state.capability.any_credential : true;
-  if (!state.screenplay && canUpload) {
-    // The verb IS the form (user ruling 2026-08-01): never a button whose
-    // only job is to reach another button. The upload happens right here;
-    // the side column and the blocking list stay untouched.
-    lead.innerHTML = `
-      <div class="next-label">DO THIS NEXT</div>
-      <div class="next-text">Upload the screenplay</div>
-      <form id="status-screenplay-form" class="row" style="margin-top:10px">
-        <input type="file" accept=".pdf,.fdx,.txt,.fountain,.html,.htm" required>
-        <button type="submit" class="primary hidden" data-reveal>Process World Visualization</button>
-      </form>
-      <p class="mini">PDF · FDX · FOUNTAIN · TXT · HTML</p>
-      <p class="mini world-consent">${WORLD_CONSENT}</p>`;
-    bindScreenplayUpload($("#status-screenplay-form"), state.capability);
-  } else {
-    lead.innerHTML = `
-      <div class="next-label">DO THIS NEXT</div>
-      <div class="next-row">
-        <div style="flex:1;min-width:0">
-          <div class="next-text">${monoIds(esc(next.text))}</div>
-        </div>
-        <button class="primary" data-f="go">${esc(first ? BLOCK_VERBS[first.kind] || "Open" : "Open")}</button>
-      </div>`;
-    $("[data-f=go]", lead).onclick = () => showView(action);
-  }
-
-  // Everything that stops the next render, as structured rows (kind badge,
-  // text, resolving jump). The panel hides entirely when nothing blocks.
-  const blocking = $("#dash-missing");
-  if (rest.length || advisories.length) {
-    blocking.classList.remove("hidden");
-    const row = b => {
-      const i = state.blocking.indexOf(b);
-      return `
-        <div class="block-row">
-          <span class="block-kind ${esc(b.kind)}">${esc(b.kind)}</span>
-          <span class="block-text" title="${esc(b.detail || "")}">${monoIds(esc(b.text))}${
-            b.sub ? `<span class="block-sub mono">${esc(b.sub)}</span>` : ""}</span>
-          <button class="block-act" data-block="${i}">${esc(BLOCK_VERBS[b.kind] || "Open")}</button>
-        </div>`;
-    };
-    // TRIAGE §2 Q1 (2026-08-18): one row survives a production switch, and
-    // a reader who fixes it once must never see it filed as this
-    // production's fault. One scope needs no label, so a normal install's
-    // list is unchanged — the production head is drawn only when an
-    // install row is present.
-    const scoped = rows => {
-      const inst = rows.filter(b => b.scope === "install");
-      const prod = rows.filter(b => b.scope !== "install");
-      if (!inst.length) return prod.map(row).join("");
-      return `<div class="block-scope mono">THIS STUDIO — TRUE IN EVERY PRODUCTION</div>`
-        + inst.map(row).join("")
-        + (prod.length
-          ? `<div class="block-scope mono">${esc((state.project || "THIS PRODUCTION").toUpperCase())}</div>`
-            + prod.map(row).join("")
-          : "");
-    };
-    blocking.innerHTML =
-      (rest.length
-        ? `<h2>Blocking — ${rest.length} more</h2>`
-          + scoped(rest)
-        : `<h2>Advisory</h2>`)
-      + (advisories.length && rest.length
-        ? `<div class="advisory-label">ADVISORY</div>` : "")
-      + advisories.map(row).join("");
-    $$("[data-block]", blocking).forEach(btn => {
-      btn.onclick = () => {
-        const a = state.blocking[+btn.dataset.block].action;
-        showView(a === "dashboard" ? "screenplay" : a || "status");
-      };
-    });
-  } else {
-    blocking.classList.add("hidden");
-  }
-
-  // Timestamps in the viewer's own timezone (user ruling 2026-08-01) —
-  // the log records UTC; the reader lives somewhere.
-  const localTime = ts => {
-    const d = new Date(ts);
-    return isNaN(d) ? (ts || "").slice(11, 16)
-      : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  };
-  $("#dash-recent").innerHTML = recent.length
-    ? recent.map(e => `
-        <div class="recent-row${e.kind === "error" ? " error" : ""}">
-          <span class="recent-ts" title="${esc(e.ts || "")}">${esc(localTime(e.ts))}</span>
-          <span class="recent-text">${monoIds(esc(e.text))}</span>
-        </div>`).join("")
-    : `<p class="mini mono">NO ACTIVITY YET</p>`;
-
-  $("#dash-prohibited").innerHTML =
-    state.prohibited_inventions.map(p => `<li>${esc(p)}</li>`).join("") ||
-    `<li class="mini mono">NONE RECORDED</li>`;
-}
 
 function openSheet(specId) {
   uiSet("openSpec", specId);
   showView("specs");
 }
 
-/* References beside the screenplay (2026-10-17): any documents, several
-   at once. Each row says how much of it is new to a read; a file that only
-   repeats the screenplay says so. The screenplay wins. */
-async function paintStoryRefs() {
-  const host = $("#story-refs-list");
-  if (!host) return;
-  const s = await api("/api/story-refs").catch(() => ({ items: [] }));
-  host.innerHTML = (s.items || []).length ? s.items.map(r => `
-    <div class="story-ref">
-      <span class="story-ref-name">${esc(r.name)}</span>
-      <span class="story-ref-n mono">${r.new_chars ? `${Math.round(r.new_chars / 1000) || 1}K NEW` : "ALREADY IN THE SCREENPLAY"}</span>
-      <button type="button" class="text-act" data-ref-rm="${esc(r.id)}">Remove</button>
-    </div>`).join("") : `<p class="cd-nodesc">NONE</p>`;
-  $$("[data-ref-rm]", host).forEach(b => b.onclick = async () => {
-    try { await api(`/api/story-refs/${encodeURIComponent(b.dataset.refRm)}`, { method: "DELETE" }); }
-    catch (err) { toast(err.message, true); }
-    paintStoryRefs();
-  });
-  const input = $("#story-refs-file");
-  const btn = $("#story-refs-btn");
-  if (btn) btn.onclick = () => input?.click();
-  if (input && !input.dataset.bound) {
-    input.dataset.bound = "1";
-    input.onchange = async () => {
-      if (!input.files.length) return;
-      const fd = new FormData();
-      [...input.files].forEach(f => fd.append("files", f));
-      input.value = "";
-      try {
-        const out = await api("/api/story-refs", { method: "POST", body: fd });
-        (out.refused || []).forEach(m => toast(m, true));
-        if ((out.added || []).length) toast(`${out.added.length} added`);
-      } catch (err) { toast(err.message, true); }
-      paintStoryRefs();
-    };
-  }
-}
-
-async function renderScreenplay() {
-  /* Ask first, paint once.
-
-     The template carries a side rail with a Current screenplay panel and
-     a Replace panel, and with no screenplay the Replace panel is removed
-     — nothing exists to replace. That removal used to happen AFTER these
-     three fetches, so arriving at the stage painted a full rail and then
-     took half of it away again (user, 2026-08-31: "this section on the
-     right flashes on then goes away. janky").
-
-     A stage cannot state a fact it is about to retract. The previous view
-     stays up for the ~80ms this takes, which is what every other tab
-     already does, and the screenplay stage arrives in its settled form.
-     A failed fetch now leaves the old view and an error rather than a
-     half-painted new one. */
-  const [state, analysis, citations] = await Promise.all([
-    api("/api/state"),
-    api("/api/wizard/analysis").catch(() => ({})),
-    api("/api/screenplay/citation-report").catch(() => ({ missing: [] })),
-  ]);
-  useTemplate("tpl-screenplay");
-  paintStoryRefs();
-
-  const sp = state.screenplay;
-
-  if (!sp) {
-    // No screenplay is not a blank page (bug 2026-08-01: arriving here
-    // from Status's Add button found a headline over nothing and an
-    // upload buried in a side panel called "Replace"). The main column
-    // becomes the upload, and Replace hides — nothing exists to replace.
-    const mainPanel = $("#dash-locations").closest(".panel");
-    mainPanel.innerHTML = `
-      <div class="stage-kicker">STAGE 01 OF 5</div>
-      <h3 class="stage-headline">Upload the screenplay</h3>
-      <form id="screenplay-form-main" class="row">
-        <input type="file" accept=".pdf,.fdx,.txt,.fountain,.html,.htm" required>
-        <button type="submit" class="primary hidden" data-reveal>Process World Visualization</button>
-      </form>
-      <p class="mini">PDF · FDX · FOUNTAIN · TXT · HTML</p>
-      <p class="mini world-consent">${WORLD_CONSENT}</p>`;
-    bindScreenplayUpload($("#screenplay-form-main"), state.capability);
-    $("#screenplay-form").closest(".panel").classList.add("hidden");
-  }
-
-  if (sp) {
-    const up = (sp.uploaded_at || "").slice(0, 16).replace("T", " ");
-    $("#dash-screenplay").innerHTML = `
-      <p style="margin-top:0"><span class="badge APPROVED">CURRENT</span></p>
-      <p class="scr-file">${esc(sp.file)}</p>
-      <div class="fact"><span>SIZE</span><b>${(sp.size / 1048576).toFixed(2)} MB</b></div>
-      <div class="fact"><span>SHA256</span><b>${esc((sp.sha256 || "").slice(0, 8))}</b></div>
-      <div class="fact"><span>UPLOADED</span><b>${esc(up)}</b></div>
-      <div class="fact" data-f="read"><span>READ</span><b>—</b></div>
-      <div class="row" style="margin-top:10px">
-        <button class="ghost" data-f="read-script" title="Open the original uploaded file in a new tab — yours to read, never sent to a model">Open screenplay</button>
-      </div>`;
-    $("[data-f=read-script]").onclick = () =>
-      window.open("/api/screenplay/file", "_blank");
-  } else {
-    $("#dash-screenplay").innerHTML = `<p class="mini mono">NO SCREENPLAY YET</p>`;
-  }
-
-  // Downstream counts: everything hanging off this file. The list
-  // carries each breakdown's row count, so none has to be opened here.
-  const specMetas = state.specs || [];
-  const citedRows = specMetas.reduce((n, s) => n + (s.evidence_count || 0), 0);
-  const langs = (analysis.design_worlds || []).length;
-  $("#scr-downstream").innerHTML = sp ? `
-    <div class="fact-head">DOWNSTREAM OF THIS FILE</div>
-    <div class="dsrow"><span>Design languages</span><b>${langs}</b></div>
-    <div class="dsrow"><span>Breakdowns</span><b>${specMetas.length}</b></div>
-    <div class="dsrow"><span>Cited evidence rows</span><b>${citedRows}</b></div>
-    <div class="dsrow"><span>Approved panels</span><b>${(state.stage_summary?.panels || {}).approved ?? 0}</b></div>` : "";
-
-  /* NO ROUTE BUTTON HERE (user-directed 2026-09-14).
-
-     There was one: "Review the read on Prod. Design", added 2026-08-31
-     to replace a button that removed itself after seven seconds. The
-     timer was the real fault and it is still fixed. The button was the
-     wrong repair — the numbered pipeline band at the top of every view
-     IS the navigation, and 02 PROD. DESIGN is one click away from here
-     at all times. A second route to the same place, under a block of
-     counts, is a control competing with the band that already does it. */
-
-  if (sp) renderLocations(state, langs, readIsOfOtherDraft(analysis, sp));
-
-  // Citation report — report-only by canon rule: broken citations are
-  // presented for the director's review, never auto-resolved.
-  const missing = citations.missing || [];
-  const cit = $("#scr-citations");
-  if (missing.length) {
-    cit.classList.remove("hidden");
-    cit.innerHTML = `
-      <h2>Broken citations — ${missing.length}</h2>
-      ${missing.map(m => `
-        <div class="block-row">
-          <span class="block-kind CITE">CITE</span>
-          <span class="block-text"><span class="mono-id">${esc(m.spec_id)}</span> ${esc(m.panel_id)}/${esc(m.object_id)} — ${esc(m.object)} · <span class="mini">"${esc(m.quote.slice(0, 90))}${m.quote.length > 90 ? "…" : ""}"</span></span>
-          <button class="block-act" data-spec="${esc(m.spec_id)}">Review</button>
-        </div>`).join("")}`;
-    $$("[data-spec]", cit).forEach(btn => { btn.onclick = () => openSheet(btn.dataset.spec); });
-  }
-
-  bindScreenplayUpload($("#screenplay-form"), state.capability);
-
-  // A read in flight survives leaving the view and coming back — it is
-  // the longest thing the app does, and losing sight of it is the whole
-  // complaint this surface answers.
-  if (theRead.on) theRead.mount();
-  syncScreenplayStage();
-}
-
-/* Stage 01 shows NOTHING but the read while the read is running (user,
-   2026-08-31: "do not show this panel until the script is read", and the
-   same of the side panels).
-
-   Every number on this stage is about to change — 17 locations, 0
-   languages, 0 breakdowns — and a page of counts that are true for the
-   next forty seconds is a page that has to be re-read afterwards to know
-   which of it still holds. One thing is happening; the stage shows that
-   thing. */
-function syncScreenplayStage() {
-  // `arming` covers the gap between "a read is about to start" and
-  // `theRead.begin()` — two round trips during which `on` is false and
-  // the stage would otherwise paint itself visible and then hide.
-  const reading = theRead.arming
-               || (theRead.on && theRead.phase !== "found"
-                              && theRead.phase !== "failed");
-  // On <body>, so it is already true when the stage renders. Hiding
-  // after the fact is what made the side rail flash.
-  if (reading) document.body.dataset.reading = "1";
-  else delete document.body.dataset.reading;
-}
-
-/* And back, once. A 220ms fade — the plan's duration for a layer opening
-   — and ONLY on the transition out of a read. §2.5 forbids entrance
-   animations on load, which is a different thing: arriving at a stage
-   that is already read shows it immediately, with no fade at all. */
-function revealScreenplayStage() {
-  delete document.body.dataset.reading;
-  if (activeView !== "screenplay") return;
-  for (const el of $$(".dash-main > .panel, .dash-side")) {
-    if (el.id === "read-live") continue;
-    el.classList.add("stage-in");
-    el.addEventListener("animationend", () => el.classList.remove("stage-in"),
-                        { once: true });
-  }
-}
-
-// One upload path for every screenplay form (Status lead, the stage's
-// empty state, and Replace). Success lands on the Screenplay stage to
-// show what the read found.
-/* The button says "Upload & start the read" and, until 2026-08-20, only
-   uploaded (user-caught). The read IS the Scene Scan — the pass that
-   finds design languages, environments, locations and cast — so the verb
-   now performs it.
-
-   Two guards, both deliberate:
-
-   - **Only a FIRST read.** A production that already has an analysis is
-     not re-scanned, because a re-run overwrites curated design languages,
-     environments and subjects — the same reason `Name the acts` is not a
-     re-scan. Replacing a draft therefore uploads and stops, which is what
-     `Upload a new draft` says it does.
-   - **Only with an engine.** The read is a model call; with none it is
-     not attempted, and the upload is gated on a credential anyway. */
-/* A run ladder — phases across the top, results filling in beneath.
-
-   Built 2026-08-28 so two acts that had nothing (the script inventory)
-   or one spinner (the design plan) get the treatment the Bible draft
-   already had: you can see what is being done and what came back.
-
-   The rule it inherits from `theBible`, and the reason that one is worth
-   copying: it NEVER invents progress. Where a phase is one model call,
-   its comment says so — "one call. No per-section progress exists, so
-   none is shown" — and the ladder shows a clock rather than a bar
-   creeping toward a number nobody measured. A fake progress bar is a
-   record describing an intention, which is the fault this project has
-   spent a week removing from three other surfaces.
-
-   So: a row fills when its REAL value lands, and a phase nobody can see
-   inside says so in words. */
-const runLadder = {
-  create(host, { title, phases, rows }) {
-    if (!host) return null;
-    const t0 = Date.now();
-    host.innerHTML = `<div class="rd rl">
-      <div class="rd-head">
-        <h3 class="stage-headline">${esc(title)}</h3>
-        <span class="rd-meta mono"><span data-f="clock">00:00</span></span>
-      </div>
-      <div class="rd-phase rl-phase mono">${phases.map((p, i) =>
-        `<span data-p="${esc(p.key)}"><b>${String(i + 1).padStart(2, "0")}</b> ${esc(p.label)}
-           <i class="rl-bar"></i></span>`).join("")}</div>
-      <p class="rd-note mono" data-f="note"></p>
-      <div class="rl-rows">${rows.map(r =>
-        `<div class="rl-row" data-r="${esc(r.key)}">
-           <span class="rl-lab">${esc(r.label)}</span>
-           <span class="rl-val mono">—</span>
-         </div>`).join("")}</div>
-    </div>`;
-    const el = host.firstElementChild;
-    const order = phases.map(p => p.key);
-    const clock = setInterval(() => {
-      const s = Math.round((Date.now() - t0) / 1000);
-      const c = $("[data-f=clock]", el);
-      if (c) c.textContent = String(Math.floor(s / 60)).padStart(2, "0")
-        + ":" + String(s % 60).padStart(2, "0");
-    }, 1000);
-    return {
-      phase(key, note = "") {
-        const at = order.indexOf(key);
-        $$(".rd-phase span", el).forEach((s, i) => {
-          s.classList.toggle("done", i < at);
-          s.classList.toggle("now", i === at);
-        });
-        const n = $("[data-f=note]", el);
-        n.textContent = note;
-        n.classList.toggle("hidden", !note);
-      },
-      /* A row's value is whatever actually came back. `null` leaves it at
-         the em dash — a phase that produced nothing says nothing rather
-         than claiming a zero it did not measure. */
-      set(key, value) {
-        const r = $(`.rl-row[data-r="${key}"] .rl-val`, el);
-        if (r && value !== null && value !== undefined) {
-          r.textContent = String(value);
-          r.closest(".rl-row").classList.add("in");
-        }
-      },
-      done(note = "") {
-        clearInterval(clock);
-        $$(".rd-phase span", el).forEach(s => {
-          s.classList.add("done"); s.classList.remove("now");
-        });
-        const n = $("[data-f=note]", el);
-        n.textContent = note;
-        n.classList.toggle("hidden", !note);
-      },
-      fail(msg) {
-        clearInterval(clock);
-        $$(".rd-phase span", el).forEach(s => s.classList.remove("now"));
-        const n = $("[data-f=note]", el);
-        n.textContent = msg;
-        n.classList.remove("hidden");
-        el.classList.add("rl-failed");
-      },
-      dismiss() { clearInterval(clock); host.innerHTML = ""; },
-    };
-  },
-};
-
-
-/* ================================================== the read, as it happens
-   The model's read is ONE call. It cannot report per-scene progress, and a
-   bar that implied otherwise would be the exact species of confident
-   fiction this product exists to prevent.
-
-   So the live feedback is the LOCAL parse — real sluglines, real cue
-   lines, real counts, from GET /api/screenplay/digest — walked scene by
-   scene while the model works. Every word on this surface is measured
-   from the file. The model's own phase says plainly that it has nothing
-   to report, because it has nothing to report.
-
-   Amber discipline: exactly one amber in this panel, ever — the bar of
-   the scene being read right now. Done bars are --ok, like every other
-   meter in the app. */
-const theRead = {
-  // `arming` is true between "a read is about to start" and begin() — see
-  // syncScreenplayStage. Cleared by begin(), fail() and finish() so it can
-  // never outlive the read it announced.
-  arming: false,
-  on: false, phase: "", engine: "", t0: 0, scenes: [], obs: [], at: -1,
-  said: [], found: null, error: "", walk: null, clock: null, dwell: 900,
-
-  async begin(engine, preview = false) {
-    this.arming = false;          // the read it announced has begun
-    this.on = true; this.phase = "parse"; this.engine = engine || "the model";
-    this.preview = !!preview;
-    this.t0 = Date.now(); this.at = -1; this.said = []; this.found = null;
-    this.error = "";
-    const d = await api("/api/screenplay/digest").catch(() => null);
-    this.scenes = (d && d.scenes) || [];
-    this.obs = (d && d.observations) || [];
-    /* Ten seconds, not sixty (user-directed 2026-08-31).
-       The walk is a replay: the parse is local, deterministic and already
-       finished before the first row appears, so its pace was always a
-       choice. A minute made the surface the slow part of a read whose
-       real cost is the model call running behind it. */
-    this.dwell = Math.max(160, Math.min(700, 10000 / Math.max(1, this.scenes.length)));
-    if (activeView === "screenplay") { this.mount(); syncScreenplayStage(); }
-    this.clock = setInterval(() => this.tickClock(), 1000);
-    this.step();
-  },
-
-  step() {
-    if (!this.on || this.phase !== "parse") return;
-    this.at += 1;
-    if (this.at >= this.scenes.length) {
-      // The parse is done. In a real read the model is still working; in a
-      // preview there is no model, and saying "MODEL" would be the one
-      // thing this surface exists not to do.
-      this.phase = this.preview ? "previewed" : "model";
-      if (this.preview) { this.said = this.obs.slice(); this.stopTimers(); }
-      this.paint();
-      return;
-    }
-    // Reveal an observation as the scenes that prove it go by.
-    const due = Math.round((this.at + 1) / Math.max(1, this.scenes.length) * this.obs.length);
-    while (this.said.length < Math.min(due, this.obs.length))
-      this.said.push(this.obs[this.said.length]);
-    this.paint();
-    /* And no two rows the same length (user-directed 2026-08-31: "vary
-       the timing of each row"). Every scene sitting for an identical
-       interval is the tell that made this read as manufactured — a real
-       pass over a script does not tick. ±45%, so the rhythm is uneven
-       without any row being too quick to read. */
-    const jitter = this.dwell * (0.55 + Math.random() * 0.9);
-    this.walk = setTimeout(() => this.step(), Math.round(jitter));
-  },
-
-  tickClock() { const el = $("#rd-clock"); if (el) el.textContent = this.elapsed(); },
-
-  elapsed() {
-    const s = Math.max(0, Math.round((Date.now() - this.t0) / 1000));
-    return String(Math.floor(s / 60)).padStart(2, "0") + ":"
-      + String(s % 60).padStart(2, "0");
-  },
-
-  finish(analysis) {
-    this.arming = false;
-    this.stopTimers();
-    this.phase = "found"; this.found = analysis || {};
-    const langs = (this.found.design_worlds || []).length;
-    const subj = (this.found.subjects || []).length;
-    toast(`Read: ${langs} design language(s), ${subj} subject(s)`);
-
-    /* Straight to the end state (user-directed 2026-08-31: "it still has
-       a 7 second display before final state transition. That needs to go
-       away").
-
-       The panel used to hold for seven seconds after the answer landed,
-       first showing a summary and a route, then — once both moved
-       somewhere permanent — showing nothing at all. A pause with nothing
-       in it is just a pause. The work is done; the stage that holds the
-       result is what should be on screen.
-
-       Order matters twice here. `on` goes false BEFORE the repaint, or
-       renderScreenplay remounts the very panel this is removing. And the
-       stage is repainted BEFORE it is revealed, because underneath a
-       read the stage still holds the pre-read view — on a first upload,
-       the upload form — and unhiding that for a frame would show the
-       user the thing they just finished doing. */
-    this.on = false;
-    document.body.dataset.readBusy = "0";
-    if (activeView === "screenplay") {
-      // Guarded: this replaces #main, and a read can finish while the
-      // user is on another stage. Unguarded it painted the screenplay
-      // template over whatever they had navigated to.
-      renderScreenplay().then(revealScreenplayStage).catch(() => {
-        $("#read-live")?.remove();
-        revealScreenplayStage();
-      });
-    } else {
-      $("#read-live")?.remove();
-      revealScreenplayStage();
-    }
-  },
-
-  fail(msg) {
-    this.arming = false;          // never outlive the read it announced
-    this.stopTimers(); this.phase = "failed"; this.error = msg || "";
-    this.paint();
-    // A failed read must not leave the stage empty behind its own error
-    // panel — the inventory is still true, and it is the only thing left
-    // to act on.
-    revealScreenplayStage();
-  },
-
-  /* An engine failure is never just "the read failed" — canon says a
-     blocker states its condition and links to where it is resolved, and
-     these conditions do not share a resolution.
-
-     Learned the hard way (user, 2026-08-21): a key that authenticated
-     fine, on an account with no credit, came back 429/insufficient_quota.
-     That matched nothing here, so the panel said "THE READ DID NOT
-     FINISH" and stopped — while the app was holding a message that said
-     exactly what was wrong and where to fix it. */
-  diagnose() {
-    const e = this.error || "";
-    const E = this.engine.toUpperCase();
-    if (/\b401\b|invalid[_ ]?api[_ ]?key|incorrect api key|unauthoriz/i.test(e))
-      return { kind: "auth", line: E + " REFUSED THE KEY IT WAS GIVEN" };
-    if (/insufficient_quota|credit[_ ]balance|no credits remaining|exceeded your current quota|billing/i.test(e))
-      return { kind: "quota",
-               line: E + " — THE ACCOUNT HAS NO CREDIT LEFT" };
-    if (/rate[_ ]?limit|\b429\b|too many requests/i.test(e))
-      return { kind: "rate",
-               line: E + " IS RATE-LIMITING THIS KEY" };
-    return { kind: "other", line: "THE READ DID NOT FINISH" };
-  },
-
-  refused() { return this.diagnose().kind === "auth"; },
-
-  stopTimers() {
-    clearTimeout(this.walk); clearInterval(this.clock);
-    this.walk = this.clock = null;
-    // A lock that survives its reason is how an app becomes unusable.
-    document.body.dataset.readBusy = "0";
-  },
-
-  dismiss() {
-    this.stopTimers(); this.on = false;
-    document.body.dataset.readBusy = "0";
-    const h = $("#read-live"); if (h) h.remove();
-    revealScreenplayStage();
-  },
-
-  /* ---- markup ---------------------------------------------------- */
-
-  mount() {
-    if (!this.on) return;
-    /* Stage 01 only (user, 2026-08-21: "Reading the Draft panel was
-       copied to the Prod Design tab — remove"). Reading the draft is a
-       stage 01 fact, and a panel that follows the user to the next stage
-       is not progress there, it is a leftover. The Scene Scan reports
-       through its own busy line, where it always did. */
-    const main = $(".dash-main");
-    if (!main) return;
-    let host = $("#read-live");
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "read-live"; host.className = "panel rd";
-      main.prepend(host);
-    }
-    host.innerHTML = this.html();
-    this.paint();
-  },
-
-  html() {
-    const rows = this.scenes.map(sc =>
-      '<div class="rd-row" data-n="' + sc.n + '">'
-      + '<span class="rd-n">' + String(sc.n).padStart(2, "0") + "</span>"
-      + '<span class="rd-slug">' + esc(sc.heading) + "</span>"
-      + '<span class="rd-bar"><i></i></span>'
-      + "</div>").join("");
-    return `
-      <div class="rd-head">
-        <h3 class="stage-headline">Reading the draft</h3>
-        <span class="rd-meta mono"><b>${esc(this.engine.toUpperCase())}</b>
-          · <span id="rd-clock">00:00</span></span>
-      </div>
-      <div class="rd-phase mono">
-        <span data-p="parse">PARSE</span><span data-p="model">MODEL</span><span data-p="found">FOUND</span>
-      </div>
-      <div id="rd-busy"></div>
-      <p class="rd-note mono" id="rd-note"></p>
-      <div class="rd-body">
-        <div class="rd-ladder" id="rd-ladder">${rows
-          || '<p class="mini mono">NO SCENE HEADINGS FOUND</p>'}</div>
-        <div class="rd-page" id="rd-page"></div>
-      </div>
-      <div class="rd-ticker" id="rd-ticker"></div>`;
-  },
-
-  paint() {
-    const host = $("#read-live");
-    if (!host) return;
-
-    $$(".rd-phase span", host).forEach(el => {
-      const p = el.dataset.p;
-      el.classList.toggle("now", p === this.phase
-        || (this.phase === "failed" && p === "model"));
-      el.classList.toggle("done",
-        (p === "parse" && this.phase !== "parse")
-        || (p === "model" && this.phase === "found"));
-    });
-
-    /* The model half is a single call that can run for minutes, and it
-       used to be reported by a static line of text — so a surface whose
-       whole job is to look alive went still at exactly the point the user
-       had least idea what was happening. This is the app's own `.busy`
-       component, not a new one. */
-    const busy = $("#rd-busy", host);
-    if (busy) {
-      /* The way out of the hold, beside the thing it stops. Navigation is
-         locked while the model runs (user-directed 2026-08-31), and a
-         hold with no exit is a trap — a model call can run for minutes
-         and the app is not entitled to the whole of that.
-
-         It rides the busy row rather than the ticker below, which is
-         hundreds of scene rows long: an escape under the fold is not an
-         escape. `.busy-cancel` is the app's existing vocabulary for
-         exactly this, down to the "stops waiting for the result" phrasing.
-
-         And it stops the APP waiting, not the read: the answer saves
-         server-side whether anything is watching, and finish() still
-         toasts when it lands. */
-      busy.innerHTML = this.phase === "model"
-        // `wrap` is required, not decorative: .busy-bar is flex-basis 100%
-        // and without wrapping it squeezes the label to one word per line.
-        ? '<div class="busy wrap"><span class="spinner"></span>'
-          + '<span class="busy-label">Scoping production needs</span>'
-          + '<button type="button" class="ghost busy-cancel" data-f="rd-dismiss"'
-          + ' title="Stops the app waiting, and gives the stages back. The read'
-          + ' itself keeps going and its answers still save — you are told when'
-          + ' they land.">Stop waiting</button>'
-          + '<span class="busy-bar"></span></div>'
-        : "";
-    }
-    // Nothing else in the app offers to start work while a read is
-    // spending money on this one.
-    document.body.dataset.readBusy = this.phase === "model" ? "1" : "0";
-
-    const note = $("#rd-note", host);
-    if (note) {
-      if (this.phase === "parse")
-        note.textContent = this.scenes.length + " SCENES PARSED";
-      else if (this.phase === "model")
-        // "ONE CALL" was not true and this surface exists to be exact
-        // about spend: `/api/wizard/analyze` makes the read AND a cheaper
-        // faction self-check pass whose failure degrades silently. Two.
-        // Either way the point stands — neither reports progress from
-        // inside, which is why there is a sweep here and not a bar.
-        note.textContent = this.engine.toUpperCase() + " IS READING";
-      else if (this.phase === "previewed")
-        note.textContent = "PREVIEW ONLY · NO MODEL CALLED";
-      else if (this.phase === "found") note.textContent = "THE READ IS IN.";
-      else {
-        // Do NOT shout a provider's error back at the user. Uppercasing a
-        // 200-character 401 body — URL, masked key and all — was the first
-        // thing this panel did on its first real failure, and it made the
-        // one sentence that mattered ("the key was refused") the hardest
-        // to find. The verbatim message goes below, in its own voice.
-        note.textContent = this.diagnose().line;
-      }
-      note.classList.toggle("bad", this.phase === "failed");
-    }
-
-    $$(".rd-row", host).forEach(row => {
-      const n = +row.dataset.n, bar = $("i", row);
-      const done = n <= this.at || this.phase === "found" || this.phase === "model";
-      const now = n === this.at + 1 && this.phase === "parse";
-      row.classList.toggle("done", done && !now);
-      row.classList.toggle("now", now);
-      if (now) { bar.style.transitionDuration = this.dwell + "ms"; bar.style.width = "100%"; }
-      else if (done) { bar.style.transitionDuration = "0ms"; bar.style.width = "100%"; }
-      if (now) row.scrollIntoView({ block: "nearest" });
-    });
-
-    const page = $("#rd-page", host);
-    const sc = this.scenes[Math.max(0, this.at)];
-    if (page && sc) {
-      // The snapshot is the script's own text, set the way a script is
-      // set: cue lines indented, action flush left. Nothing rewritten.
-      const lines = (sc.snapshot || []).map(l => {
-        const t = l.trim();
-        const cue = t && t === t.toUpperCase() && t.length <= 34;
-        return '<span class="' + (cue ? "rd-cue" : "rd-action") + '">' + esc(t) + "</span>";
-      }).join("");
-      const who = (sc.speakers || []).length
-        ? '<div class="rd-with">WITH ' + esc(sc.speakers.join(" · ")) + "</div>" : "";
-      page.innerHTML = '<div class="rd-slugline">' + esc(sc.heading) + "</div>"
-        + who + lines;
-    }
-
-    const tick = $("#rd-ticker", host);
-    if (tick) {
-      tick.innerHTML = this.said.slice(-4).map(o =>
-        '<p class="rd-obs mono">' + esc(o) + "</p>").join("");
-      // Nothing on finish. The summary and its route both moved to the
-      // stage, where they persist; repeating them here for seven seconds
-      // was the version that put a primary action on a timer.
-
-      if (this.phase === "previewed") {
-        tick.insertAdjacentHTML("beforeend",
-          '<p class="rd-done-row"><button class="ghost" data-f="rd-dismiss">Close preview</button></p>');
-      }
-      if (this.phase === "failed") {
-        tick.insertAdjacentHTML("beforeend",
-          '<p class="rd-raw">' + esc(this.error || "no reason given") + "</p>"
-          + '<p class="rd-done-row">'
-          + (this.refused()
-              ? '<button class="primary" data-f="rd-settings">Connect a working key</button>'
-              : "")
-          + '<button class="ghost" data-f="rd-dismiss">Dismiss</button></p>');
-        const go = $("[data-f=rd-settings]", host);
-        if (go) go.onclick = () => { this.dismiss(); showView("settings"); };
-      }
-      // All of them: the busy row's now, as well as the ticker's.
-      $$("[data-f=rd-dismiss]", host).forEach(x => { x.onclick = () => this.dismiss(); });
-    }
-  },
-};
-
-/* A replaced draft is not re-read (that would overwrite curated work), so
-   the read can describe an older draft. Reads before 2026-08-31 carry no
-   sha, only a filename. */
 /* A field typed by hand survives a re-run (wizard.merge_analysis reads
    `hand_edited`). Only fields in wizard.HAND_EDITABLE are honoured. */
 function markHandEdited(a, field, on = true) {
   const s = new Set(a.hand_edited || []);
   if (on) s.add(field); else s.delete(field);
   a.hand_edited = [...s];
-}
-
-function readIsOfOtherDraft(a, sp) {
-  if (!a || !sp) return false;
-  if (a.screenplay_sha256 && sp.sha256) return a.screenplay_sha256 !== sp.sha256;
-  return !!(a.screenplay && sp.file) && a.screenplay !== sp.file;
-}
-
-/* The header and the pipeline band are both sticky (~137px together, more
-   when the band wraps). A jump to a section must land below them — the
-   old fixed 80px put every step title under the band. */
-function stickyBottom() {
-  return $("nav#nav")?.getBoundingClientRect().bottom || 0;
-}
-
-async function startTheRead() {
-  try {
-    const have = await api("/api/wizard/analysis").catch(() => ({}));
-    if (have && (have.design_worlds || have.subjects || have.analyzed_at)) {
-      /* No re-scan of a curated production — but the click that brought us
-         here was "Process World Visualization", and that click is the
-         consent for the build (user 2026-10-04: "my build is not working
-         like that" — the read was skipped, so the build it starts never
-         ran). Build from the read this production already has. */
-      await api("/api/world/build", { method: "POST" }).catch(err =>
-        toast(`The world build did not start: ${err.message}`, true));
-      return;
-    }
-    const s = await api("/api/settings");
-    const cap = s.capability?.narrative;
-    if (!cap?.usable) return;
-    // The read takes minutes and used to report itself with one toast at
-    // each end. Between them the app looked idle over the most expensive
-    // thing it does (user, 2026-08-20). theRead runs the local parse as
-    // live feedback for the duration.
-    const engine = s.narrative_provider || cap.engines?.[0] || "the model";
-    await theRead.begin(engine);
-    try {
-      const a = await api("/api/wizard/analyze", { method: "POST", json: {} });
-      theRead.finish(a);
-      if (activeView === "wizard") renderWizard();
-      updateBand();
-    } catch (err) {
-      theRead.fail(err.message);
-      throw err;
-    }
-  } catch (err) {
-    toast(`The read did not finish: ${err.message}`, true);
-  } finally {
-    /* `arming` must never outlive this call. There are two early returns
-       ABOVE begin() — an analysis already exists, or no model is usable —
-       and on those paths nothing would ever clear it, so the stage would
-       stay hidden for the life of the page. Worse than the flash it was
-       added to stop. If begin() never ran, the stage is shown again. */
-    const began = theRead.on;
-    theRead.arming = false;
-    if (!began) syncScreenplayStage();
-  }
-}
-
-/* "Nobody has said": the read is TOLD to answer UNSTATED when the
-   screenplay does not fix a period (mirrors wizard._NO_PERIOD). Module
-   scope since 2026-10-16 — the Time and place dialog is opened from
-   outside Production Design's renderer, and it threw a ReferenceError
-   there while it lived inside it. */
-const wizNoPeriod = v =>
-  ["", "UNSTATED", "UNKNOWN", "N/A", "NONE"].includes(String(v || "").trim().toUpperCase());
-
-/* Time and Place, asked at the click that starts the world build
-   (user 2026-10-16: "Need to enter General Time and Place as soon as you
-   hit the generate button" — the "US airplane" renders came from a build
-   that knew neither). Pre-filled from what the director said, then from
-   the read's guess; both are required. Resolves true once saved. */
-async function askTimePlace() {
-  const [iv, a] = await Promise.all([
-    api("/api/wizard/interview").catch(() => ({})),
-    api("/api/wizard/analysis").catch(() => ({})),
-  ]);
-  const pick = k => {
-    const said = String(iv[k] || "").trim();
-    if (said) return said;
-    const g = String(a[k] || "").trim();
-    return wizNoPeriod(g) ? "" : g;
-  };
-  let period = pick("period"), place = pick("place");
-  for (;;) {
-    const v = await modal({ title: "Time and place", confirmLabel: "Continue", fields: [
-      { name: "period", label: "Time", value: period,
-        hint: '"200 years into the future", or "The 1930s", or "A long time ago in a galaxy far far..."' },
-      { name: "place", label: "Place", value: place,
-        hint: '"An invented country, no real flags", or "Rural Ohio", or "A Mars colony"' },
-    ] });
-    if (v === null) return false;
-    period = v.period; place = v.place;
-    if (period && place) break;
-    toast("Time and place are both needed", true);
-  }
-  try {
-    await api("/api/wizard/interview", { method: "PUT", json: { period, place } });
-    return true;
-  } catch (err) { toast(`Not saved — ${err.message}`, true); return false; }
-}
-
-function bindScreenplayUpload(form, cap = null) {
-  // Gate readable as state: the verb stays disabled, with the condition
-  // stated, until a file is actually chosen — and, since the user's
-  /* 2026-08-18 ruling, until an AI model is connected. The read starts
-     the moment the draft lands and the read needs an engine, so taking
-     the file first would be accepting work the studio cannot begin.
-
-     TWO of three — the Status lead gates on the same fact, and
-     `POST /api/screenplay` answers 423. The server is the one that
-     matters; these two exist so the refusal reads as state before it is
-     hit rather than as an error after. See CLAUDE.md → "The dev
-     key-guard" for the full map and for what the 2026-09-01 amendment
-     left unfinished. */
-  const input = $('input[type="file"]', form);
-  const submit = $('button[type="submit"]', form);
-  const noEngine = cap ? !cap.any_credential : false;
-  if (noEngine) {
-    input.disabled = true;
-    form.insertAdjacentHTML("afterend",
-      `<p class="up-gate mono">NO AI MODEL ·
-       <button type="button" class="text-act" data-f="up-gate-go">Connect one ↗</button></p>`);
-    form.parentElement.querySelector("[data-f=up-gate-go]").onclick =
-      () => showView("settings");
-  }
-  const sync = () => {
-    // First run: the verb does not exist until there is a file for it to
-    // act on (user 2026-10-04). Replace keeps its stated disabled button.
-    if ("reveal" in submit.dataset)
-      submit.classList.toggle("hidden", noEngine || !input.files.length);
-    submit.disabled = noEngine || !input.files.length;
-    submit.title = noEngine
-      ? "Connect an AI model first — Settings → AI & engines"
-      : input.files.length ? "" : "Choose a screenplay file first";
-  };
-  input.addEventListener("change", sync);
-  sync();
-  /* The upload takes seconds — the file goes up, the server extracts its
-     text, and every quote the breakdowns cite is re-checked against the
-     new draft — and it used to do all of that behind a button that did
-     not change (user, 2026-08-30: "it should have a progress indicator
-     as soon as I click"). A control that takes a press and then says
-     nothing is a control people press twice.
-
-     The ladder appears on the CLICK, before anything is awaited. The
-     send is one opaque call, so it shows a clock and says so rather than
-     a bar creeping toward a number nobody measured; the rows fill from
-     the answer when it lands. */
-  let upBusy = form.parentElement.querySelector(".up-busy");
-  if (!upBusy) {
-    upBusy = document.createElement("div");
-    upBusy.className = "up-busy";
-    form.after(upBusy);
-  }
-  form.addEventListener("submit", async e => {
-    e.preventDefault();
-    const file = $('input[type="file"]', form).files[0];
-    if (!file) return;
-    // The upload starts the read and the world build: Time and Place first.
-    if (!(await askTimePlace())) return;
-    submit.disabled = true;
-    input.disabled = true;
-    const mb = (file.size / 1048576).toFixed(2);
-    const lad = runLadder.create(upBusy, {
-      title: "Reading the screenplay",
-      phases: [{ key: "send", label: "SEND" }, { key: "read", label: "EXTRACT" },
-               { key: "check", label: "CHECK CITATIONS" }],
-      rows: [{ key: "file", label: "File" },
-             { key: "chars", label: "Characters of text extracted" },
-             { key: "checked", label: "Cited quotes re-checked" },
-             { key: "missing", label: "Quotes the new draft no longer has" }],
-    });
-    lad.set("file", `${file.name} · ${mb} MB`);
-    lad.phase("send", "");
-    const fd = new FormData();
-    fd.append("file", file);
-    try {
-      lad.phase("read", "");
-      const rec = await api("/api/screenplay", { method: "POST", body: fd });
-      const cc = rec.citation_check;
-      lad.phase("check", "");
-      lad.set("chars", (rec.text_chars || 0).toLocaleString());
-      lad.set("checked", cc ? cc.quotes_checked : null);
-      lad.set("missing", cc ? cc.missing : null);
-      lad.done(cc && cc.missing
-        ? `${cc.missing} OF ${cc.quotes_checked} CITED QUOTES MISSING`
-        : "UPLOADED");
-      toast(cc && cc.missing
-        ? `Draft uploaded — ${cc.missing} of ${cc.quotes_checked} cited quote(s) missing`
-        : "Draft uploaded");
-      /* Before the view renders, not after: the stage must never draw the
-         panels a read is about to hide.
-
-         Setting the attribute alone did not survive. `showView` renders
-         the stage, which calls `syncScreenplayStage()`, which DELETES
-         the flag whenever `theRead.on` is false — and `startTheRead`
-         makes two round trips (/wizard/analysis, /settings) before
-         `begin()` sets it, while the render needs one. The stage flashed
-         fully visible, which is the exact thing this line claims to
-         prevent. `arming` is the read saying "I am about to begin", and
-         `syncScreenplayStage` honours it. */
-      theRead.arming = true;
-      document.body.dataset.reading = "1";
-      showView("screenplay");
-      startTheRead();
-    } catch (err) {
-      // The ladder keeps its rows and states the failure in place — a
-      // gate ("connect a model first") is the commonest answer here and
-      // it must not vanish with the panel.
-      lad.fail(err.message);
-      toast(err.message, true);
-      submit.disabled = false;
-      input.disabled = false;
-      input.value = "";   // or re-choosing the same file fires no `change`
-    }
-  });
-}
-
-// One finder-list scaffold (plan P4/R2): the screenplay coverage table and
-// the wizard's read-locations list render through this single code path —
-// Courier search over a scrolling row host, plus the shared verbs (Draft a
-// Breakdown prefills the breakdown prompt; Open Breakdown jumps to it).
-function buildLocFinder(host, cfg) {
-  host.innerHTML = `
-    ${cfg.head || ""}
-    ${cfg.gate || ""}
-    <input type="text" data-f="loc-search" class="loc-search" placeholder="${cfg.placeholder || "search locations…"}">
-    ${cfg.tabs ? `<div class="loc-tabs" role="tablist" data-f="loc-tabs"></div>` : ""}
-    <div class="loc-scroll"${cfg.maxHeight ? ` style="max-height:${cfg.maxHeight}px"` : ""}>
-      ${cfg.headRow || ""}
-      <div data-f="loc-list"></div>
-    </div>
-    ${cfg.footer || ""}`;
-  const go = $("[data-f=loc-gate-go]", host);
-  if (go) go.onclick = () => $('.panel.step[data-step="4"]')
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const draw = () => {
-    const q = $("[data-f=loc-search]", host).value;
-    if (cfg.tabs) $("[data-f=loc-tabs]", host).innerHTML = cfg.tabs(q.trim().toUpperCase());
-    $("[data-f=loc-list]", host).innerHTML = cfg.rows(q.trim().toUpperCase(), q);
-    $$(".loc-draft", host).forEach(btn => {
-      btn.onclick = () => {
-        goToScript(btn.dataset.line ? { line: +btn.dataset.line }
-                                    : { location: btn.dataset.loc });
-      };
-    });
-    $$("[data-open]", host).forEach(btn => {
-      btn.onclick = () => openSheet(btn.dataset.open);
-    });
-    cfg.onDraw?.(draw);
-  };
-  $("[data-f=loc-search]", host).addEventListener("input", draw);
-  draw();
-}
-
-async function renderLocations(state = null, langs = 0, older = false) {
-  const host = $("#dash-locations");
-  if (!host) return;
-  let data;
-  try { data = await api("/api/screenplay/locations"); }
-  catch { return; }
-  if (!data.available) {
-    host.innerHTML = `<p class="mini">${esc(data.reason || "location map unavailable")}</p>`;
-    return;
-  }
-  const readFact = $("[data-f=read] b");
-  if (readFact) readFact.textContent =
-    `${langs} LANGUAGE${langs === 1 ? "" : "S"}${older ? " (OLDER DRAFT)" : ""} · ${data.locations.length} `
-    + `LOC${data.locations.length === 1 ? "" : "S"}`;
-
-  // Canonical coverage meter (plan v3 Part A.3): 4 segments; filled = --ok;
-  // a single amber first segment means thin — inference will be spent here.
-  const meter = d => `<span class="loc-meter${d === 1 ? " thin" : ""}" title="how much the script describes — thin coverage spends inference budget faster">`
-    + [1, 2, 3, 4].map(i => `<i class="${i <= d ? "on" : ""}"></i>`).join("") + `</span>`;
-
-  const heldBySpec = {};
-  for (const b of (state?.blocking || [])) {
-    if (b.kind === "HOLD" && b.spec_id) {
-      const m = b.text.match(/^(\d+)/);
-      heldBySpec[b.spec_id] = m ? +m[1] : 1;
-    }
-  }
-  const pdReady = !!state?.stage_summary?.production_design?.bible_saved;
-  const sheetCell = l => {
-    if (!l.sheet) return pdReady
-      ? `<button class="text-act loc-draft" data-loc="${esc(l.location)}">Create breakdown</button>`
-      : PD_LOCK_TAG;
-    const held = heldBySpec[l.sheet.spec_id];
-    return `<span class="loc-sheet">
-      <span class="badge ${l.sheet.locked ? "LOCKED" : "DRAFT"}">${l.sheet.locked ? "LOCKED" : esc(l.sheet.status)}</span>
-      <button class="loc-open${held ? " held" : ""}" data-open="${esc(l.sheet.spec_id)}">${held ? `${held} held row${held > 1 ? "s" : ""}` : "Open breakdown"}</button>
-    </span>`;
-  };
-
-  // Scrollable, searchable, expandable: every location, every scene under
-  // it, each scene draftable as its own SCENE breakdown.
-  const expanded = new Set();
-  buildLocFinder(host, {
-    head: `<div class="loc-head">
-      <span class="f-label">Locations · ${data.locations.length}</span>
-      <span class="mini mono">${data.scene_count} SCENES</span></div>`,
-    headRow: `<div class="loc-row loc-headrow"><span>SCENE HEADING</span><span>SCENES</span><span>DETAIL</span><span>SHEET</span></div>`,
-    placeholder: "search locations and scenes…",
-    rows: (needle, q) => {
-      const list = data.locations.filter(l =>
-        !needle || l.location.includes(needle) ||
-        (l.scene_list || []).some(s => s.heading.toUpperCase().includes(needle)));
-      const rowHtml = l => {
-        const open = expanded.has(l.location) ||
-          (needle && !l.location.includes(needle));  // scene-only hits auto-expand
-        const sceneRows = open ? (l.scene_list || [])
-          .filter(s => !needle || s.heading.toUpperCase().includes(needle) || l.location.includes(needle))
-          .map(s => `
-            <div class="scene-row">
-              <span class="loc-slug" style="color:var(--ink-dim)">${esc(s.heading)}</span>
-              ${pdReady ? `<button class="text-act loc-draft" data-line="${s.line}">Create breakdown</button>` : PD_LOCK_TAG}
-            </div>`).join("") : "";
-        return `
-          <div class="loc-row" data-exp="${esc(l.location)}" style="cursor:pointer" title="click to ${open ? "collapse" : "list"} this location's scenes">
-            <span class="loc-slug">${open ? "▾" : "▸"} ${esc(l.int_ext)}. ${esc(l.location)}</span>
-            <span class="loc-scenes">${l.scenes}</span>
-            ${meter(l.detail)}
-            ${sheetCell(l)}
-          </div>${sceneRows}`;
-      };
-      const empty = `<p class="mini mono">NO MATCH FOR "${esc(q)}"</p>`;
-      // Environment grouping (plan P7): the read's verbatim slugline
-      // assignments — the same buckets as the wizard's finder list, zero
-      // fuzzy matching. No environments = the flat table it always was.
-      const envs = (wizACache()
-        ?.environments || []).filter(e => (e.name || "").trim());
-      if (!envs.length) return list.map(rowHtml).join("") || empty;
-      const assignedTo = {};
-      envs.forEach(e => (e.locations || []).forEach(l => { assignedTo[l] = e.name; }));
-      const buckets = [
-        ...envs.map(e => ({ name: e.name, rows: list.filter(l => assignedTo[l.location] === e.name) })),
-        { name: "UNASSIGNED", rows: list.filter(l => !assignedTo[l.location]) },
-      ].filter(b => b.rows.length);
-      return buckets.map(b =>
-        `<div class="loc-group">${esc(b.name.toUpperCase())} — ${b.rows.length}</div>`
-        + b.rows.map(rowHtml).join("")).join("") || empty;
-    },
-    onDraw: draw => {
-      $$("[data-exp]", host).forEach(row => {
-        row.onclick = (e) => {
-          if (e.target.closest("button")) return;  // actions win over expand
-          const key = row.dataset.exp;
-          expanded.has(key) ? expanded.delete(key) : expanded.add(key);
-          draw();
-        };
-      });
-    },
-  });
 }
 
 /* ---------------------------------------------------- productions library */
@@ -3887,24 +2746,9 @@ async function renderSettings(openTab = "") {
         toast(mockBox.checked ? "Mock engine on" : "Mock engine off");
       } catch (err) { mockBox.checked = !mockBox.checked; toast(err.message, true); }
     };
-    /* Preview the read (owner tools only). The parse half needs no engine
-       — it is the same GET /api/screenplay/digest the real read walks — so
-       the animation and the copy can be checked without spending anything.
-       It stops where the model would take over rather than faking that
-       phase, because a preview that invented the model's half would be a
-       lie told by the one surface built to avoid telling them. */
+    // The show of a read, with no model called.
     const rp = $("#dbg-read-preview");
-    if (rp) rp.onclick = async () => {
-      const st = $("#dbg-read-state");
-      const d = await api("/api/screenplay/digest").catch(() => null);
-      if (!d || !d.available || !d.scenes.length) {
-        st.textContent = "NO SCREENPLAY PARSED";
-        return;
-      }
-      st.textContent = "";
-      showView("screenplay");
-      setTimeout(() => theRead.begin("preview — no model called", true), 400);
-    };
+    if (rp) rp.onclick = previewRead;
     const te = $("#dbg-textedit");
     te.checked = textEditMode();
     te.onchange = () => {
@@ -5137,29 +3981,27 @@ async function renderSpecs(openId = null) {
   mode.value = uiGet("specMode", "CANON_EXTRACTION");
   mode.onchange = () => uiSet("specMode", mode.value);
 
-  // Why nothing can be created, said once beside Mode and Model. Reading
-  // the script and opening what exists never wait for it.
-  const noBible = !state?.stage_summary?.production_design?.bible_saved;
-  const noModel = $("#spec-model").disabled;
-  const why = $("#spec-why");
-  const say = (text, label, go) => {
-    why.hidden = false;
-    why.innerHTML = `<span class="mono">${esc(text)}</span>
-      <button type="button" class="verb">${esc(label)}</button>`;
-    $("button", why).onclick = go;
-  };
-  if (noBible) say("NEEDS THE ART DIRECTION BIBLE", "Production Design",
-                   () => showView("wizard"));
-  else if (noModel) say("NO AI MODEL", "Connect a model",
-                        () => showView("settings"));
+  // What a new breakdown waits for. Reading the script and opening what
+  // exists never wait. Approvals come first; then only a model is missing.
+  const noModel = $("#spec-model").disabled, why = $("#spec-why");
+  $("#spec-gate").innerHTML = script.available ? gateBar(script.gate) : "";
+  $("#spec-gate button")?.addEventListener("click", () => showView("wizard"));
+  $$(".vwhead label", page).forEach(l => { l.hidden = script.available && !script.gate.can_break_down; });
+  why.hidden = !noModel || !script.gate?.can_break_down;
+  if (!why.hidden) {
+    why.innerHTML = `<span class="mono">NO AI MODEL</span>
+      <button type="button" class="verb">Connect a model</button>`;
+    $("button", why).onclick = () => showView("settings");
+  }
 
   // It is drawn above the panels, so they are kept where they are.
   const sheetAt = () => $("#spec-editor").getBoundingClientRect().top, was = sheetAt();
   if (script.available) {
     const key = tabProduction;
     scriptView = mountScript($("#spec-script"), {
-      data: script, state: scriptPlace[key] ||= {}, canCreate: !noBible && !noModel,
-      onOpen: id => openSpecEditor(id), onCreate: draftScene });
+      data: script, state: scriptPlace[key] ||= {}, canCreate: !noModel,
+      onOpen: id => openSpecEditor(id), onCreate: draftScene,
+      onFace: id => openPerson(id, "Scene Breakdowns", () => showView("specs")) });
   } else {
     $("#spec-script").innerHTML = stageEmpty("NO SCREENPLAY YET", "script");
     bindStageEmpty($("#spec-script"), "script");
@@ -5174,7 +4016,7 @@ async function renderSpecs(openId = null) {
   if (!page.isConnected) return;
   prepareNext = null;
   if (want) { uiSet("openSpec", ""); syncUrl(); drawBar(); }
-  listSpecs(specs);
+  listSpecs(specs, script.gate);
   if (drafting) { showDrafting(); return; }
 
   // "Create breakdown" on Screenplay and Production Design lands here,
@@ -5192,6 +4034,16 @@ async function renderSpecs(openId = null) {
   }
 }
 
+/* In place of Mode and Model until the look and worlds are approved. */
+function gateBar(g) {
+  if (g.can_break_down) return "";
+  const one = g.waits_for === "look" || g.waits_for === "worlds" ? g.waits_for : "look and worlds";
+  const [t, d] = g.waits_for === "building"
+    ? ["Your look and worlds are being made", "Approve them in Production Design, then break down scenes here."]
+    : [`Approve your ${one} first`, "Every scene is drawn from them. Then you can break down scenes here."];
+  return `<section class="gtb"><div><b>${t}</b><p>${d}</p></div><button type="button">Go to Production Design</button></section>`;
+}
+
 function goToScript(at) {
   sessionStorage.setItem("scriptAt", JSON.stringify(at));
   showView("specs");
@@ -5204,12 +4056,12 @@ function underScript(what) {
   if (what !== "sheet") $("#spec-editor")?.replaceChildren();
 }
 
-function listSpecs(specs) {
+function listSpecs(specs, gate = null) {
   underScript("list");
   const tbody = $("#spec-table tbody");
   $("#spec-count").textContent = specs.length || "";
   tbody.innerHTML = specs.length ? "" :
-    `<tr><td colspan="6" class="mini mono">NO BREAKDOWNS YET</td></tr>`;
+    `<tr><td colspan="6"><p class="gtz">None yet${gate?.can_break_down ? ". Pick a scene above and press Create Breakdown." : ""}</p></td></tr>`;
   for (const s of specs) {
     const tr = document.createElement("tr"), held = withdrawFirst(s.approved, "delete");
     tr.innerHTML = `
@@ -5251,8 +4103,8 @@ async function refreshSpecs(show = true) {
   barScenes = specs;
   drawBar();
   if (!$("#spec-list")) return;
-  scriptView?.covered(Object.fromEntries(script.scenes.map(s => [s.line, s.spec_id])));
-  if (show) listSpecs(specs);
+  scriptView?.covered(script);
+  if (show) listSpecs(specs, script.gate);
   return specs;
 }
 
@@ -5977,11 +4829,11 @@ async function boot() {
     // outranks the remembered view; "/" reopens exactly where the app
     // was left. Legacy #view hashes still land, then read as paths.
     const routed = applyRoute(location.pathname);
-    const stored = uiGet("view", "status");
+    const stored = uiGet("view", "screenplay");
     const hashView = location.hash.slice(1).split("/")[0];
     showView(routed
       || (Object.hasOwn(views, hashView) ? hashView
-        : Object.hasOwn(views, stored) ? stored : "status"),
+        : Object.hasOwn(views, stored) ? stored : "screenplay"),
       { push: false });
     return;
   }

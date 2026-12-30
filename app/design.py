@@ -48,9 +48,73 @@ def questions(a: dict) -> list[dict]:
             for q in a.get("unresolved") or [] if str(q).strip()]
 
 
+# ----------------------------------------------------------- the approvals
+
+APPROVALS = ("look", "worlds")
+
+
+def approved() -> dict:
+    """{look, worlds}: when the user approved each. A production that already
+    had a breakdown when this began was approved by making it."""
+    got = store.load_app_state().get("approved")
+    if got is None and store.list_specs():
+        now = store.utcnow()
+
+        def put(state):
+            state.setdefault("approved", {k: now for k in APPROVALS})
+        got = store.update_app_state(put)["approved"]
+    return dict(got or {})
+
+
+def approve(what: str) -> dict:
+    """The user agrees to the look, or to the worlds. Changing either later
+    does not ask again."""
+    if what not in APPROVALS:
+        raise KeyError(what)
+    if not bible.load_text().strip():
+        raise PermissionError("Production Design is not finished yet.")
+    before = approved()
+
+    def put(state):
+        state["approved"] = {**before, what: before.get(what) or store.utcnow()}
+    store.update_app_state(put)
+    return gate()
+
+
+def gate(ph: str = "") -> dict:
+    """Whether a breakdown can be made, and what it waits for: `building`,
+    `bible`, `both`, `look` or `worlds`. The only answer, for the server and
+    every page."""
+    from . import world_build
+    done = approved()
+    left = [k for k in APPROVALS if not done.get(k)]
+    why = ""
+    if not bible.load_text().strip() or left:
+        ph = ph or phase(world_build.status(), store.load_wizard_analysis() or {},
+                         store.list_subjects())
+        why = ("building" if ph == "building" else "bible" if not bible.load_text().strip()
+               else "both" if len(left) > 1 else left[0])
+    return {"can_break_down": not why, "waits_for": why, "approved": done}
+
+
+def set_prohibited(items: list) -> list[str]:
+    """What no picture in this production may show. Only this list changes in
+    `project_state.json`; the rest of the file stays as it was."""
+    said = [" ".join(str(x).split())[:200] for x in items]
+    with paths.SWITCH_LOCK:
+        state = {}
+        if paths.PROJECT_STATE.exists():
+            state = json.loads(paths.PROJECT_STATE.read_text(encoding="utf-8"))
+        state["prohibited_inventions"] = [x for x in said if x]
+        paths.PROJECT_STATE.parent.mkdir(parents=True, exist_ok=True)
+        store._atomic_write_json(paths.PROJECT_STATE, state)
+    return generate.project_negatives()
+
+
 def phase(build: dict, a: dict, subjects: list[dict]) -> str:
     """noscript, first, building or ready."""
-    if build.get("state") == "running":
+    from . import the_read
+    if build.get("state") == "running" or (not a and the_read.running()):
         return "building"
     if paths.BIBLE.exists() or build.get("ran") or build.get("consented") \
             or (subjects and a):
@@ -70,6 +134,9 @@ def todo(cap: dict | None = None) -> dict:
     items: list[dict] = []
     if ph != "ready":
         return {"phase": ph, "left": 0, "items": items}
+    if bible.load_text().strip():
+        done = approved()
+        items += [{"k": f"approve_{k}"} for k in APPROVALS if not done.get(k)]
     words, pics = cap["narrative"]["usable"], cap["image"]["usable"]
     if not (words and pics):
         items.append({"k": "model", "off": cap["keys_suppressed"],
@@ -273,7 +340,7 @@ def _in_library(subj: dict, refs: dict) -> dict | None:
 
 
 def page() -> dict:
-    from . import locations, world_build
+    from . import locations, the_read, world_build
     a = store.load_wizard_analysis() or {}
     subjects, rows = store.list_subjects(), store.list_references()
     refs = {r["id"]: r for r in rows}
@@ -315,8 +382,9 @@ def page() -> dict:
                 for w in ws if not w["picture"] and not w["same_as"]]
     palette = _swatches(rows)
     return {
-        **left, "build": world_build.status(), "capability": cap,
+        **left, "gate": gate(left["phase"]), "reading": the_read.running(), "build": world_build.status(), "capability": cap,
         "matches_pictures": generate.sends_plates(generate.image_engine() or generate.DEFAULT_PROVIDER),
+        "prohibited": generate.project_negatives(),
         "logline": str(a.get("logline") or ""),
         "story": {"period": said["period"] or _set(a.get("period")),
                   "place": said["place"] or _set(a.get("place")),
