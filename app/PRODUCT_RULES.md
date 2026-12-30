@@ -16,7 +16,7 @@ Screenplay → art direction Bible → breakdown sheet → lock → panels →
 board. A later stage is gated on the one before it: only a locked sheet
 can generate panels, and a board needs every panel approved.
 
-Enforced by: `app/generate.py::spec_locked`, `app/assemble.py::every panel needs an APPROVED candidate`
+Enforced by: `app/generate.py::spec_locked`, `app/assemble.py::This board still needs an approved picture`
 
 ## 2. Gates are readable before they are hit
 
@@ -29,12 +29,12 @@ Enforced by: `app/main.py::HTTPException(423`, `app/static/production_design.js:
 
 ## 3. Nothing is ever upscaled
 
-A render smaller than its slot is flagged and must be regenerated at
-size. Boards are native resolution. An edit is refused before it is paid for
+On a board, a small picture gets a smaller frame: the whole layout shrinks
+until every picture is at its own size or less, at each export size. An edit is refused before it is paid for
 when the model cannot make the painted part as sharp as the take. One that
 comes back smaller anyway is kept, and the take says so.
 
-Enforced by: `app/assemble.py::never-upscale gate`, `app/generate.py::def _edit_size`
+Enforced by: `app/sheet.py::def sharp`, `app/static/boards.js::const boFits`, `app/generate.py::def _edit_size`
 
 ## 4. The user can change everything
 
@@ -470,6 +470,26 @@ Enforced by: `app/generate.py::_own_pictures`, `app/static/production_design.js:
 Tested by: `tests/test_design_page.py`
 
 ---
+
+## 43. A board is always the approved pictures
+
+Every approved breakdown has a board, and nobody makes it. It shows each
+panel's newest approved take, read fresh every time. A deleted panel leaves
+it and the gap closes; a panel added after the user arranged it waits under
+**Not on this board**. Only the arrangement is saved, each change as it is
+made, and every change can be undone. Opening a board saves nothing.
+
+Enforced by: `app/assemble.py::def _layout`, `app/sheet.py::def save`, `app/static/boards.js::function boEdit`
+Tested by: `tests/test_boards.py`
+
+## 44. An export is a file, not a decision
+
+An export is exactly what the page shows, at the size chosen. It is never
+approved and never holds its breakdown: the user can open the breakdown for
+changes, and the earlier file stays as it was made until they delete it.
+
+Enforced by: `app/assemble.py::def assemble_board`, `app/store.py::assembled_board`
+Tested by: `tests/test_boards.py`, `tests/test_board_layout.py`
 
 ## The dev key-guard
 

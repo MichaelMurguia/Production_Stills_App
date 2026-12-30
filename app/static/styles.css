@@ -1494,8 +1494,6 @@ details.meta pre {
   #dash-locations .loc-headrow { display: none; }
   #settings-firstrun .role-card { flex-wrap: wrap; }
   #settings-firstrun .role-card .wv-tag { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; }
-  #assembly-host .asm-head { flex-wrap: wrap; }
-  #assembly-host .asm-head > div { flex: 1 1 100% !important; }
 }
 .scene-row {
   display: flex; align-items: center; gap: 12px; padding: 4px 0 4px 26px;
@@ -1759,10 +1757,6 @@ details.meta pre {
 }
 .pscope select { max-width: 260px; }
 .carry-ovr { color: var(--ink-dim); margin-top: 3px; }
-
-/* Gallery drill-in (canonized 2026-08-01): the selected finished board
-   replaces the grid — same card anatomy, contained image, never cropped. */
-.ref-card.board-solo img { height: auto; max-height: 72vh; object-fit: contain; }
 .loc-state {
   font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .05em;
   color: var(--ink-faint); text-align: right; overflow: hidden;
@@ -1789,33 +1783,12 @@ details.meta pre {
 }
 .dsrow:first-of-type { border-top: none; }
 .dsrow b { font-family: var(--mono); color: var(--ink); font-weight: 700; }
-
-/* Assembly slot map — canonical (plan v3 Part A.4, mock 4b): geometry +
-   verdicts before a render is spent. ID chip top-left, verdict chip
-   bottom-right, status colors report state only, APP-DRAWN blocks labeled. */
-.slot-caption { margin: 4px 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.slot-alert {
-  font-family: var(--mono); font-size: var(--t-body); color: var(--bad);
-  border: 1px solid var(--bad); border-left-width: 3px;
-  background: rgba(205, 97, 85, .07); padding: 8px 12px; margin: 10px 0 12px;
-}
-.slotmap {
-  position: relative; width: 100%; background: var(--field);
-  border: 1px solid var(--line); margin-bottom: 14px;
-}
 .slot {
   position: absolute; border: 1px solid var(--line); background: var(--bg2);
   padding: 6px 8px; display: flex; flex-direction: column;
   justify-content: space-between; align-items: flex-start; gap: 4px;
   overflow: hidden; min-width: 0;
 }
-.slot .slot-verdict { align-self: flex-end; }
-.slot.TOO_SMALL { border-color: var(--bad); background: rgba(205, 97, 85, .07); }
-.slot.TOO_SMALL .slot-id { color: var(--ink-faint); }
-.slot.NO_CANDIDATE { border-style: dashed; background: transparent; }
-.slot.apdrawn { border-style: solid; flex-direction: row; align-items: center; justify-content: space-between; }
-.asm-head { display: flex; align-items: flex-start; gap: 18px; }
-.asm-head .primary { flex: none; }
 .variant-chips { display: inline-flex; gap: 6px; margin: 0 10px; }
 .vchip {
   font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
@@ -1824,18 +1797,6 @@ details.meta pre {
 }
 .vchip:hover { border-color: var(--line-strong); color: var(--ink); }
 .vchip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
-.slot-id { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim); }
-.slot-verdict {
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
-  border: 1px solid; padding: 1px 6px; align-self: flex-start;
-}
-.slot-verdict.OK { color: var(--ok); border-color: var(--ok); }
-.slot-verdict.UNAPPROVED { color: var(--ink-faint); border-color: var(--hold); }
-.slot-verdict.TOO_SMALL { color: var(--bad); border-color: var(--bad); }
-.slot-verdict.NO_CANDIDATE { color: var(--ink-faint); border-color: var(--line); }
-.slot-dims { font-family: var(--mono); font-size: var(--t-body); color: var(--ink-faint); }
-
-.rail-sheet { font-family: var(--mono); font-weight: 700; font-size: var(--t-body); letter-spacing: .02em; word-break: break-all; }
 
 .shot-under { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
 
@@ -2078,17 +2039,9 @@ details.meta pre {
   color: var(--ink-dim); white-space: pre-wrap; word-break: break-word;
   margin: 0; max-height: 70vh; overflow-y: auto;
   background: var(--field); border: 1px solid var(--line-soft); padding: 14px 16px;
-}
-
-/* Placeholder bands — canonical (user ruling HATCH_CORRECTION 2026-07-30,
-   supersedes review c §1): opaque two-tone 135° bands, no thin lines, no
-   translucent ink — the Board Assembly band stripe everywhere. Band tones
-   are deliberate near-surface pairs, not new greys. Hatch means "an image
-   belongs here and isn't here" — never on populated surfaces, never behind
-   body text. Applied by class; rules MUST stay last in the component
-   cascade (background: shorthand resets). */
+}       /* standard blocks ≥60px */
 .hatch { background: repeating-linear-gradient(135deg, var(--panel2) 0 7px, #1c1f23 7px 14px); }       /* standard blocks ≥60px */
-.hatch-fine { background: repeating-linear-gradient(135deg, var(--panel2) 0 5px, #1c1f23 5px 10px); }  /* thumbs < 60px */
+.hatch-fine { background: repeating-linear-gradient(135deg, var(--panel2) 0 5px, #1c1f23 5px 10px); }   /* TOO-SMALL / error surfaces */
 .hatch-bad { background: repeating-linear-gradient(135deg, #211b1b 0 7px, #1b1717 7px 14px); }   /* TOO-SMALL / error surfaces */
 
 /* =============================================================== scrollbars
@@ -2268,7 +2221,6 @@ details.meta pre {
 
 /* ratified changes (PRODUCTIONS_PASS_RATIFIED 2026-08-01) */
 .prod-next-clear { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
-.asm-none { margin-bottom: 12px; letter-spacing: .08em; color: var(--ink-faint); }
 
 /* production-design gate tag (user ruling 2026-08-01): the stated,
    de-emphasized stand-in where Create Breakdown will appear. */
@@ -2288,37 +2240,6 @@ details.meta pre {
 .tools button.has-err::after {
   content: ""; display: inline-block; width: 6px; height: 6px;
   background: var(--bad); margin-left: 7px; vertical-align: 7px;
-}
-
-/* UNCANONIZED — 2026-08-02 — structural board view. CONTENT PALETTE
-   EXEMPTION: these hexes mirror assemble.py's drawn-board constants
-   (BG/INK/ACCENT) — the on-screen frame must match the exported
-   composite pixel-for-pixel, so they follow the BOARD's palette, not the
-   UI tokens. Designer to ratify the exemption (audit #15). */
-.board-frame { position: relative; width: 100%; background: #2a2723; overflow: hidden; }
-.bf-head { position: absolute; left: 1.7%; top: 2.5%; right: 1.7%; z-index: 2; }
-/* TYPE HERE IS UI, NOT THE EXPORT (corrected 2026-09-12, user-caught:
-   "you still have 9px fonts").
-
-   The colours below follow the BOARD's palette on purpose — this is a
-   picture of a board and it should look like one (audit #15). The SIZES
-   were exempted on the same reasoning and that was wrong: the 4K
-   composite is drawn server-side by `assemble.assemble_board` with PIL
-   and never comes from this DOM, so nothing here has to match it. What
-   this markup actually is, is a caption a person reads on screen — and
-   `clamp(8px, 1vw, 13px)` rendered at 9px on a 900px viewport, which is
-   where the floor was being broken.
-
-   Fluid type cannot obey a nine-step scale by construction, so both are
-   steps now. */
-.bf-title { color: #e8e5dd; font-weight: 700; font-size: var(--t-screen); letter-spacing: .02em; }
-.bf-sub { color: #9a978f; font-size: var(--t-body); letter-spacing: .08em; margin-top: 4px; }
-.bf-rule { border-top: 3px solid var(--accent); margin-top: 8px; }
-.bf-slot { position: absolute; background: #232019; border: 1px solid var(--line); }  /* R12: frames are containment */
-.bf-slot img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
-.bf-pid {
-  position: absolute; left: 6px; top: 6px; font-size: var(--t-body); letter-spacing: .1em;
-  color: #e8e5dd; background: rgba(42, 39, 35, .75); padding: 1px 6px; pointer-events: none;
 }
 
 /* UNCANONIZED — 2026-08-03 — text-edit mode chip (debug tool): a fixed
@@ -3417,40 +3338,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 .carried .text-act { flex: none; font-size: var(--t-body); }
 
 .carried.retired [data-retire] { color: var(--ink-faint); }
-
-/* UNCANONIZED — 2026-08-10 — Lookbook shelf & sheet composer
-   (SHEET_SYSTEM_PLAN §11, mocks lb-1a..lb-3c). Tray · fitted sheet ·
-   rail; overlays are app chrome and never print. Sanctioned ambers on
-   this surface, per the plan's §8/§11: the selection outline, the one
-   primary act (Export when ready), AUTHORED chips, and the stale
-   binding's take-the-new-line act. */
-.lb-arch-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.lb-count { color: var(--ink-faint); font-size: var(--t-body); margin-left: 8px; }
-.lb-list { display: flex; flex-direction: column; }
-.lb-row { display: flex; align-items: center; gap: 12px; padding: 8px 2px;
-  border-top: 1px solid var(--line-soft); }
-.lb-row:first-child { border-top: 0; }
-.lb-sheet-row { cursor: pointer; }
-.lb-sheet-row:hover { background: var(--panel2); }
-.lb-id { color: var(--ink-faint); font-size: var(--t-body); flex: none; width: 72px; }
-.lb-name { font-weight: 600; font-size: var(--t-body); }
-.lb-facts { color: var(--ink-dim); font-size: var(--t-body); flex: 1;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lb-acts { flex: none; display: flex; gap: 8px; }
-.lb-intake { margin-top: 10px; }
-
-.lb-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
-.lb-title { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink); }
-.lb-saved { margin-left: auto; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ok); }
-.lb-room { display: grid; grid-template-columns: 186px minmax(0, 1fr) 300px;
-  gap: 14px; align-items: start; }
-/* UNCANONIZED — 2026-08-12 — inline arrange room (Lookbook rollback): the
-   block tray is gone, so the board's arrange room is stage + rail only. */
-.lb-room-board { grid-template-columns: minmax(0, 1fr) 300px; }
-
-.sheet-tray { background: var(--panel); border: 1px solid var(--line);
-  padding: 10px; display: flex; flex-direction: column; gap: 4px; }
 .tray-group-label { font-size: var(--t-body); letter-spacing: .14em;
   color: var(--ink-faint); margin: 8px 0 4px; }
 .tray-group-label:first-child { margin-top: 0; }
@@ -3461,311 +3348,23 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
   background: var(--panel2); }
 .tray-foot { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint);
   margin-top: 10px; line-height: 1.7; }
-
-.sheet-stage { min-width: 0; }
-.stage-meta { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-dim);
-  margin-bottom: 8px; display: flex; gap: 14px; align-items: baseline; }
 .stage-meta-note { display: block; text-align: left; margin-top: 4px;
   color: var(--ink-faint); letter-spacing: .04em;
   font-family: var(--sans); font-size: var(--t-body); margin-left: auto; }
-.sheet-wrap { position: relative; background: var(--field);
-  border: 1px solid var(--line); line-height: 0; }
-.sheet-wrap img { max-width: 100%; height: auto; display: block; }
-.sheet-overlay { position: absolute; inset: 0; }
-.ov-block { position: absolute; border: 1px solid transparent; }
-.ov-block:hover { border-color: var(--line); cursor: pointer; }
-.ov-block.sel { border-color: var(--ink); }
-/* R1 (canon pass 2026-08-10): the chip is a label, not a signal — the
-   tags-ride-the-image vocabulary. Outline says WHICH block, chip says
-   WHAT it is; one job each. */
-.ov-chip { position: absolute; top: -18px; left: -1px;
-  background: rgba(11, 12, 14, .82); color: var(--ink);
-  border: 1px solid var(--line); font-family: var(--mono); font-size: var(--t-body);
-  letter-spacing: .1em; padding: 1px 7px; line-height: 1.4;
-  white-space: nowrap; }
-.ov-slot { position: absolute; border: 1px dashed var(--line);
-  touch-action: none; }
-.ov-slot:hover { border-color: var(--line-bright); cursor: move; }
-.ov-empty { position: absolute; inset: 0; display: grid; place-items: center;
-  font-size: var(--t-body); letter-spacing: .12em; color: var(--ink-faint); }
 
-.sheet-rail { background: var(--panel); border: 1px solid var(--line);
-  padding: 12px; display: flex; flex-direction: column; gap: 14px; }
-.lb-rail-sec { border-top: 1px solid var(--line-soft); padding-top: 12px; }
-.lb-rail-sec:first-child { border-top: 0; padding-top: 0; }
-.lb-rail-k { font-size: var(--t-body); letter-spacing: .14em; color: var(--ink-faint);
-  margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
-.lb-slots { display: flex; flex-direction: column; }
-.lb-slot-row { display: flex; align-items: center; gap: 8px; padding: 5px 0;
-  border-top: 1px solid var(--line-soft); font-size: var(--t-body); }
-.lb-slot-row:first-child { border-top: 0; }
-.lb-slot-c { flex: 1; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: var(--t-body); }
-.lb-slot-c.faint { color: var(--ink-faint); }
-.lb-slot-acts { display: flex; gap: 8px; flex: none; }
-.lb-slot-acts .text-act { font-size: var(--t-body); }
-.lb-dot { flex: none; width: 7px; height: 7px; border: 1px solid var(--line); }
-.lb-dot.ok { background: var(--ok); border-color: var(--ok); }
-.lb-dot.bad { background: var(--bad); border-color: var(--bad); }
-.lb-dot.empty { background: transparent; }
-.lb-slot-manage { margin-top: 6px; display: flex; gap: 12px; }
-.lb-caps { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-.lb-cap-row { display: flex; align-items: baseline; gap: 8px; font-size: var(--t-body); }
-.lb-cap-k { font-size: var(--t-body); letter-spacing: .12em; color: var(--ink-faint);
-  flex: none; width: 52px; }
-.lb-cap-text { flex: 1; color: var(--ink-dim); overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-.lb-chip { font-size: var(--t-body); letter-spacing: .1em; padding: 1px 6px;
-  border: 1px solid var(--line); color: var(--ink-dim); flex: none; }
-.lb-chip.ok { border-color: var(--ok); color: var(--ok); }
-.lb-chip.bad { border-color: var(--bad); color: var(--bad); }
-/* R1: AUTHORED is a fact, not a signal — amber marks what blocks, and an
-   authored caption blocks nothing. Plain Courier, no chip frame. */
-.lb-chip.authored { border: 0; padding: 0; color: var(--ink-dim); }
-.lb-stale-acts { display: flex; gap: 8px; margin: 4px 0 2px 60px; }
-.lb-del-block { margin-top: 10px; font-size: var(--t-body); }
-.lb-ladder { display: flex; flex-wrap: wrap; gap: 6px; }
-.lb-rail-foot { margin-top: auto; }
-.lb-ready { color: var(--ok); font-size: var(--t-body); letter-spacing: .1em; }
-.lb-not-ready { color: var(--ink-faint); font-size: var(--t-body); letter-spacing: .1em; }
-
-.lb-blocked { margin-top: 12px; }
-.lb-blocked-k { color: var(--accent); font-size: var(--t-body); letter-spacing: .14em;
-  margin-bottom: 6px; }
-.lb-blocked-rows { display: flex; flex-direction: column; gap: 4px;
-  font-size: var(--t-body); color: var(--ink-dim); }
-
-.lb-fill-modal { width: min(760px, 94vw); }
-.lb-fill-need { font-size: var(--t-body); color: var(--ink-faint); letter-spacing: .1em;
-  margin-bottom: 10px; }
-.lb-fill-grid { display: grid; grid-template-columns: repeat(auto-fill,
-  minmax(150px, 1fr)); gap: 10px; max-height: 52vh; overflow: auto; }
-.lb-fill-cell { background: var(--field); border: 1px solid var(--line);
-  padding: 6px; display: flex; flex-direction: column; gap: 4px;
-  cursor: pointer; text-align: left; color: var(--ink-dim); }
-.lb-fill-cell:hover { border-color: var(--line-bright); }
-.lb-fill-cell img { width: 100%; height: 84px; object-fit: cover; }
-.lb-fill-cell .mono { font-size: var(--t-body); letter-spacing: .06em; }
-.lb-fill-v.ok { color: var(--ok); }
-.lb-fill-v.hold { color: var(--ink-faint);
-  border-left: 2px solid var(--hold); padding-left: 7px; }
-.lb-fill-v.bad { color: var(--ink-faint);
-  border-left: 2px solid var(--bad); padding-left: 7px; }
-
-.lb-crop-modal { width: min(820px, 94vw); }
-.lb-crop-chips { display: flex; gap: 6px; align-items: center;
-  margin-bottom: 10px; }
-.lb-rot { margin-left: auto; font-size: var(--t-body); color: var(--ink-dim); }
-.lb-rot input { width: 64px; }
-.lb-crop-stage { position: relative; background: var(--field);
-  border: 1px solid var(--line); line-height: 0; cursor: crosshair;
-  touch-action: none; }
-.lb-crop-stage img { max-width: 100%; max-height: 52vh; display: block;
-  margin: 0 auto; }
-.lb-crop-box { position: absolute; border: 1px solid var(--accent);
-  box-shadow: 0 0 0 4000px rgba(11, 12, 14, .45); pointer-events: none; }
-
-/* Sheet ink — the artifact's own surfaces (SHEET_SYSTEM_PLAN §4), NOT app
-   tokens: never in :root, never on chrome. The DOM shell mirrors
-   sheet_render.STYLE_INK so a future DOM-rendered sheet ground cannot
-   drift from the exported pixels. */
-.sheet[data-style="GALLERY"] { --sheet-paper: #efe9dd; --sheet-inset: #e4ddd0;
-  --sheet-ink: #1f1d19; }
-.sheet[data-style="CONTACT"] { --sheet-paper: #17181a; --sheet-ink: #e8e5dd; }
-.sheet[data-style="NEWSPRINT"] { --sheet-paper: #d9d4c8; --sheet-ink: #1a1814; }
-.sheet[data-style="BLUEPRINT"] { --sheet-paper: #1c4f7c; --sheet-ink: #eef3f8; }
-.sheet[data-style="PLATE"] { --sheet-paper: #fbfbf9; --sheet-ink: #1e1e1c; }
-.sheet[data-style="INK"] { --sheet-paper: #131418; --sheet-inset: #e2ddd0;
-  --sheet-ink: #e8e5dd; }
-/* B4 (RULE_PASS_2 B, ruled 2026-08-18): the look styles were the two of
-   eight outside the mirror — the exact drift the mirror exists to
-   prevent. Transcribed from STYLE_INK; ART_BOARD's inset is its mat. */
-/* The tour layer is made of board stock (TUTORIAL_MATERIAL, ruled
-   2026-08-19) and reads this same declaration, so its material cannot
-   drift from the artifact it is made of. THE ONE SANCTIONED EXCEPTION to
-   "artifact ink, never chrome": a tour is not chrome, it is an artifact
-   laid over the app. */
-.sheet[data-style="ART_BOARD"], .tut-pop { --sheet-paper: #ece4d2; --sheet-inset: #ded4c0;
+/* The tour layer is made of the old paper board's stock
+   (TUTORIAL_MATERIAL, ruled 2026-08-19). */
+.tut-pop { --sheet-paper: #ece4d2; --sheet-inset: #ded4c0;
   --sheet-ink: #28221a; --sheet-mat: #ded4c0; --sheet-accent: #a6763a;
-  /* screen-calibrated derivation, tour layer only — NOT a sheet ink.
-     ART_BOARD's own dim (122,110,92) is 3.94:1 on this paper: print-legible,
+  /* screen-calibrated derivation, tour layer only.
+     The paper board's own dim (122,110,92) is 3.94:1 on this paper: print-legible,
      below AA as 9px UI text. --sheet-accent is a RULE colour, never text
      (3.15:1 — fine for a 2px rule, fails AA for type). */
   --sheet-dim-ui: #695e4c; }
-.sheet[data-style="TECH_DESIGN"] { --sheet-paper: #101216;
-  --sheet-ink: #e2e6eb; }
-.sheet { background: var(--sheet-paper); color: var(--sheet-ink); }
 
 /* R10: the board's shape qualifies the brief, so it stands before it —
    a capped select, never full-width. */
 .f-btype select { max-width: 260px; }
-
-/* UNCANONIZED — 2026-08-12 — arrange room physics (Reflow Lab fold-in).
-   Tiles are the real takes, ghosted via a field-tone scrim that lifts on
-   hover; overlay verbs (claim arrows, trash, dock-+, crop) are icon
-   chips sized to the Lab's tuning. The Lab prototyped these as ROUND
-   buttons; canon forbids rounded corners, so they ship square — the
-   round-vs-square call is the designer's (see Uncanonized table). */
-.arr-board { position: relative; width: 100%; background: var(--field);
-  border: 1px solid var(--line); overflow: hidden; touch-action: none;
-  user-select: none; margin-top: 8px; }
-.arr-tile { position: absolute; overflow: hidden;
-  border: 1px solid var(--line); background-color: var(--bg2);
-  background-size: cover; background-position: center;
-  transition: left .14s, top .14s, width .14s, height .14s; }
-.arr-tile::before { content: ""; position: absolute; inset: 0;
-  background: var(--field); opacity: .45; pointer-events: none; }
-.arr-tile:hover::before { opacity: .12; }
-.arr-tile.active { border-color: var(--ink); z-index: 30; transition: none; }
-.arr-tile.lifted { opacity: .9; z-index: 40; transition: none;
-  outline: 1px solid var(--ink); pointer-events: none; }
-.arr-tile.short::after { content: ""; position: absolute; inset: 0;
-  pointer-events: none; background: repeating-linear-gradient(45deg,
-  rgba(107, 114, 120, .25) 0 2px, transparent 2px 9px); }
-.arr-tag { position: absolute; left: 6px; top: 5px; z-index: 2;
-  font-size: var(--t-body); letter-spacing: .08em; color: var(--ink);
-  background: var(--field); padding: 2px 6px; pointer-events: none; }
-.arr-dim { position: absolute; right: 6px; bottom: 5px; z-index: 2;
-  font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim);
-  background: var(--field); padding: 2px 6px; pointer-events: none; }
-.arr-verdict { position: absolute; left: 6px; bottom: 5px; z-index: 2;
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
-  color: var(--ink); background: var(--field); padding: 2px 6px;
-  pointer-events: none; }
-.arr-verdict:empty { display: none; }
-.arr-ghost { position: absolute; border: 1px dashed var(--accent);
-  background: transparent; z-index: 20; pointer-events: none; display: none; }
-.arr-ghost-k { position: absolute; left: 6px; top: 5px; font-size: var(--t-body);
-  letter-spacing: .1em; color: var(--accent); background: var(--field);
-  padding: 2px 6px; }
-.arr-arrows { position: absolute; inset: 0; z-index: 36; pointer-events: none; }
-/* A2 (RULE_PASS_2 A): 28px, not 20. The claim arrow is the only chip in
-   the room that MUTATES OTHER TILES — it dissolves a neighbour and re-homes
-   it — and it was the smallest target and the most expensive click. Size
-   tracks consequence. It also sits on a scrimmed photograph, where an 11px
-   stroke has no ground. */
-.arr-arrow { position: absolute; width: 28px; height: 28px; display: none;
-  align-items: center; justify-content: center; padding: 0;
-  color: var(--ink); background: var(--field);
-  border: 1px solid var(--line-strong); cursor: pointer;
-  pointer-events: auto; transform: translate(-50%, -50%); }
-.arr-arrow svg { display: block; width: 14px; height: 14px; }
-.arr-arrow.show { display: flex; }
-.arr-arrow:hover { border-color: var(--ink); background: var(--panel); }
-.arr-act { position: absolute; top: 6px; width: 40px; height: 40px;
-  display: none; align-items: center; justify-content: center; padding: 0;
-  color: var(--ink); background: var(--field);
-  border: 1px solid var(--line-strong); cursor: pointer; opacity: .55;
-  z-index: 3; }
-.arr-act svg { display: block; width: 22px; height: 22px; }
-.arr-tile:hover .arr-act { display: flex; }
-.arr-act:hover { opacity: 1; border-color: var(--ink); }
-.arr-trash { right: 6px; }
-.arr-trash:hover { border-color: var(--bad); color: var(--bad); }
-.arr-plus { right: 52px; }
-.arr-plus.empty { opacity: .22; cursor: default; }
-.arr-plus.empty:hover { opacity: .22; border-color: var(--line-strong);
-  color: var(--ink); }
-.arr-crop { right: 98px; }
-.arr-board.dragging .arr-arrow, .arr-board.dragging .arr-act,
-.arr-board.dragging .arr-corner-add { display: none !important; }
-/* A2 (RULE_PASS_2 A): it used to float at the board's bottom-right — which
-   is ALWAYS some tile's bottom-right corner, four pixels off that tile's
-   .arr-dim readout, in every arrangement the room can produce. It now lives
-   in the control row as a 40px sibling of the other room verbs, labelled
-   with the bench count, and is absent (not disabled) on an empty bench: a
-   control for returning benched panels has no business being visible when
-   there is nothing to return. */
-.arr-corner-add { display: flex; align-items: center; gap: 8px;
-  height: 40px; padding: 0 12px; color: var(--ink);
-  background: var(--field); border: 1px solid var(--line-strong);
-  font-family: var(--mono); font-size: var(--t-body); letter-spacing: .1em;
-  cursor: pointer; }
-.arr-corner-add svg { display: block; width: 18px; height: 18px; }
-.arr-corner-add:hover { border-color: var(--ink); }
-.arr-menu { position: absolute; z-index: 37; background: var(--panel);
-  border: 1px solid var(--line); display: none; flex-direction: column;
-  min-width: 160px; }
-.arr-menu.open { display: flex; }
-.arr-menu button { font-family: var(--mono); font-size: var(--t-body);
-  letter-spacing: .06em; color: var(--ink-dim); background: transparent;
-  border: 0; border-top: 1px solid var(--line-soft); padding: 8px 10px;
-  text-align: left; cursor: pointer; }
-.arr-menu button:first-child { border-top: 0; }
-.arr-menu button:hover { color: var(--ink); background: var(--field); }
-.arr-chip { position: absolute; z-index: 50; pointer-events: none;
-  display: none; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink); background: var(--field);
-  border: 1px solid var(--line); padding: 2px 7px; }
-.arr-hud { margin-top: 8px; font-size: var(--t-body); letter-spacing: .06em;
-  color: var(--ink-dim); min-height: 18px; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.arr-hud b { color: var(--ink); font-weight: 400; }
-.arr-bad { color: var(--ink); }
-.arr-ok { color: var(--ok); }
-/* Slot map panels carry their takes, ghosted, under the verdict chrome */
-.slot .slot-img { position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; opacity: .35; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  .arr-tile { transition: none; }
-}
-/* arrange room controls (2026-08-13): gutter is a sheet property baked
-   into stored fracs server-side; readouts are room-local. Crop modal
-   gains the HAND view — a slot-aspect viewport the image pans within. */
-/* A8 (RULE_PASS_2 A): `Assemble 4K board` clipped `board` past its bottom
-   edge and `Export PNG` clipped `PNG` — fixed-height primaries overflowing
-   their own labels. */
-.arr-head button, .asm-head button { white-space: nowrap; height: auto;
-  min-height: 34px; }
-.arr-ctls { display: flex; align-items: center; gap: 14px; margin: 6px 0 0;
-  flex-wrap: wrap;
-  font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-dim); }
-.arr-ctls label { display: flex; align-items: center; gap: 8px; }
-.arr-ctls input[type="range"] { width: 140px; accent-color: var(--ink); }
-.arr-board.hide-dims .arr-dim { display: none; }
-.arr-crop-modal { width: min(860px, 92vw); }
-.arr-crop-tools { display: flex; align-items: center; gap: 8px;
-  flex-wrap: wrap; margin-bottom: 10px; }
-.arr-crop-ratios { display: flex; gap: 6px; }
-.arr-crop-ratios.hidden, .arr-crop-hand.hidden { display: none; }
-.arr-crop-view { position: relative; overflow: hidden; width: 100%;
-  background: var(--field); border: 1px solid var(--line);
-  cursor: grab; touch-action: none; user-select: none; }
-.arr-crop-view.grabbing { cursor: grabbing; }
-.arr-crop-view img { position: absolute; max-width: none; }
-/* arrange room migration 2026-08-13 (from the Reflow Lab): tiles render
-   THROUGH the crop's display window via an inner img; the crop modal is
-   one full-plate stage with hand/crop icon tools and a live panel
-   preview. Crop-as-framing-intent semantics live in sheet.display_window. */
-.arr-img { position: absolute; max-width: none; pointer-events: none; }
-.arr-tool { width: 32px; height: 32px; padding: 0; display: flex;
-  align-items: center; justify-content: center; color: var(--ink-dim);
-  background: var(--field); border: 1px solid var(--line); cursor: pointer; }
-.arr-tool svg { width: 16px; height: 16px; display: block; }
-.arr-tool:hover { color: var(--ink); border-color: var(--line-strong); }
-.arr-tool.on { color: var(--ink); border-color: var(--ink); }
-.arr-crop-side { display: flex; gap: 12px; align-items: flex-start; }
-.arr-crop-plate { flex: 1; min-width: 0; }
-.arr-crop-stage { position: relative; width: 100%; background: var(--field);
-  border: 1px solid var(--line); touch-action: none; user-select: none;
-  overflow: hidden; }
-.arr-crop-stage img { display: block; width: 100%; height: auto;
-  pointer-events: none; }
-.arr-crop-box { position: absolute; border: 1px solid var(--ink);
-  box-shadow: 0 0 0 9999px rgba(15, 17, 20, .62); cursor: move; }
-.arr-crop-box .bk { position: absolute; left: 4px; top: 3px;
-  font-size: var(--t-body); letter-spacing: .1em; color: var(--ink);
-  background: var(--field); padding: 1px 5px; pointer-events: none;
-  white-space: nowrap; }
-.arr-crop-preview-wrap { width: 240px; flex: none; }
-.arr-crop-preview-k { font-size: var(--t-body); letter-spacing: .14em;
-  color: var(--ink-faint); margin-bottom: 6px; }
-.arr-crop-preview { position: relative; overflow: hidden; width: 100%;
-  background: var(--field); border: 1px solid var(--line); }
-.arr-crop-preview img { position: absolute; max-width: none; }
-/* 2026-08-13: an OK slot on the map shows its take plainly — the ghost
-   and hatch belong to problems, not to health. */
-.slot.clean .slot-img { opacity: .85; }
 
 /* UNCANONIZED — 2026-08-16 — rendering style picker (user-directed).
    A field whose answer comes from a known vocabulary is a choice, not a
@@ -4062,34 +3661,6 @@ body.tool-mode nav#nav button:hover .stage-l { color: var(--ink); }
 .rs-own { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 2px;
   font-family: var(--mono); font-size: var(--t-mark); font-weight: 700;
   letter-spacing: .13em; text-transform: uppercase; color: var(--ink-dim); }
-
-/* UNCANONIZED — 2026-08-13 — board look picker (arrange room Style…).
-   Cards are real renders of the sheet; selection is an ink keyline, not
-   amber — a chosen style is state, and amber stays with the primary
-   action (Apply). */
-.arr-style-modal { width: min(960px, 94vw); }
-.arr-style-cards { display: flex; gap: 12px; margin: 12px 0 10px; }
-.arr-style-card { flex: 1 1 0; min-width: 0; padding: 8px;
-  background: var(--field); border: 1px solid var(--line-soft);
-  cursor: pointer; display: flex; flex-direction: column; gap: 7px;
-  text-align: left; }
-.arr-style-card:hover { border-color: var(--line-strong); }
-.arr-style-card.on { border-color: var(--ink); }
-.arr-style-img { display: flex; align-items: center; justify-content: center;
-  width: 100%; background: var(--bg2); border: 1px solid var(--line-soft);
-  overflow: hidden; }
-.arr-style-img img { width: 100%; height: 100%; object-fit: contain;
-  display: block; }
-.arr-style-name { font-size: var(--t-body); letter-spacing: .08em;
-  color: var(--ink-dim); }
-.arr-style-card.on .arr-style-name { color: var(--ink); }
-.arr-style-opts { display: flex; gap: 16px; flex-wrap: wrap;
-  min-height: 22px; margin-bottom: 4px; }
-.arr-style-opts label { display: inline-flex; gap: 6px; align-items: center;
-  font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim);
-  cursor: pointer; }
-.lb-head [data-f=style].on { color: var(--ink);
-  border-color: var(--line-strong); }
 
 /* ==========================================================================
    UNCANONIZED — 2026-08-14 — the step sequence (STEP_SEQUENCE_SPEC Part 1,

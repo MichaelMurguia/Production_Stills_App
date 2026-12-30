@@ -189,13 +189,12 @@ class MockEngineTests(DebugToolsBase):
                 f"/api/specs/MOCKFLOW_V001/candidates/{cand['candidate_id']}/status",
                 json={"status": "APPROVED"}).status_code, 200)
 
-        # Board: slot map ready, assembly records the structural contract.
-        sm = self.client.get("/api/specs/MOCKFLOW_V001/slot-map").json()
-        self.assertTrue(sm["ready"], sm["not_ready"])
+        # Board: it is there by itself, and exports.
+        self.assertEqual(self.client.get("/api/boards").json()[0]["missing"], [])
         b = self.client.post("/api/specs/MOCKFLOW_V001/assemble", json={})
         self.assertEqual(b.status_code, 200, b.text)
         board = b.json()
-        self.assertEqual(set(board["rects"]), {p["id"] for p in spec["panels"]})
+        self.assertEqual(set(board["takes"]), {p["id"] for p in spec["panels"]})
         img = paths.BOARDS_DIR / "MOCKFLOW_V001" / f"{board['candidate_id']}.png"
         with Image.open(img) as im:
             self.assertEqual(im.size, (3840, 2160))

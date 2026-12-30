@@ -194,10 +194,10 @@
     { "name": "boards.panels", "selector": "#panels-page",
       "label": "Stage 04 — the panels workbench" },
 
-    { "name": "assembly.picker", "selector": "#asm-spec",
-      "label": "Stage 05 — breakdown picker" },
-    { "name": "assembly.host", "selector": "#assembly-host",
-      "label": "Stage 05 — slot map and boards" },
+    { "name": "assembly.picker", "selector": "#bo",
+      "label": "Stage 05 — the boards" },
+    { "name": "assembly.host", "selector": ".bo-st",
+      "label": "Stage 05 — the open board" },
 
     { "name": "references.add", "selector": "#ref-add-btn",
       "label": "Reference — + Add reference" },

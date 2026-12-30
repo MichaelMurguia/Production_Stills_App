@@ -25,6 +25,7 @@ from app import paths  # noqa: E402
 import app.main as appmain  # noqa: E402
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+BOARDS = (ROOT / "app/static/boards.js").read_text(encoding="utf-8")
 PY = (ROOT / "app/main.py").read_text(encoding="utf-8")
 
 _SAVED = {}
@@ -111,7 +112,6 @@ class DeepLinkClientWiring(unittest.TestCase):
         self.assertIn('uiSet("openSpec", sel)', block)
         self.assertIn('uiSet("boardSpec", sel)', block)
         self.assertIn('uiSet("asmSpec", sel)', block)
-        self.assertIn('uiSet("asm.room", sub === "arrange" ? sel : "")', block)
         self.assertIn('uiSet("drilledBoard", sub === "arrange" ? "" : sub)', block)
 
     def test_history_stays_wired(self):
@@ -119,12 +119,12 @@ class DeepLinkClientWiring(unittest.TestCase):
         self.assertIn("applyRoute(location.pathname)", JS)
         # a drilled board is addressable — by its UNIT's base id since
         # one-board-across-revisions (2026-08-13)
-        self.assertIn('uiSet("asmSpec", b._base)', JS)
+        self.assertIn('uiSet("asmSpec", bo.b ? bo.b.id : "")', BOARDS)
 
     def test_selection_changes_update_the_address(self):
         # Every selection door calls syncUrl so a copied address is
         # always the page being looked at.
-        self.assertGreaterEqual(JS.count("syncUrl(true)"), 5)
+        self.assertGreaterEqual((JS + BOARDS).count("syncUrl("), 5)
 
     def test_panel_links_scroll_to_the_panel(self):
         self.assertIn("_routePanel", JS)

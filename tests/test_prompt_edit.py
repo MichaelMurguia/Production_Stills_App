@@ -51,9 +51,5 @@ class TheOverridePathIsUnchanged(unittest.TestCase):
         self.assertIn('"prompt_source": "edited" if override else "spec"', py)
         self.assertIn('record["render_prompt"] = override', py)
 
-    def test_the_take_card_reads_an_edited_prompt_back(self):
-        self.assertIn('c.prompt_source === "edited" ? "edited render prompt"', JS)
-
-
 if __name__ == "__main__":
     unittest.main()

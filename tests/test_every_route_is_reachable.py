@@ -83,7 +83,6 @@ RETIRED = {
     "/api/specs/{spec_id}/consolidation": "F1 — the migration runs at boot",
     "/api/specs/{spec_id}/consolidate": "F1 — the migration runs at boot",
     "/api/bible/sections": "F9 — duplicate; bible_catalog rides GET /api/specs/{id}",
-    "/api/sheets/candidates": "F9 — wire to the arrange room's tray or delete",
 }
 
 

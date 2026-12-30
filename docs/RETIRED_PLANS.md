@@ -508,3 +508,7 @@ delta as new instructions.
 - `design_handoff/try-the-look.zip` (BUILD_NOTE, WORDING, design, mocks) — implemented
   2026-12-29: Try the look on the Look tab. It holds artwork from The Beltminers, so it
   never goes in the repo or a release.
+- `design_handoff/boards.zip` (BUILD_NOTE, WORDING, design, mocks) — implemented
+  2026-12-30: the Boards page. The slot map, the arrange room, the look picker and
+  board approval are gone on purpose. It holds artwork from The Beltminers, so it
+  never goes in the repo or a release.

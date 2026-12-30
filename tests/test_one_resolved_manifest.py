@@ -94,46 +94,5 @@ class TheClientStoppedComputingIt(unittest.TestCase):
             self.assertIn(role, JS[i:i + 200], role)
 
 
-class TheArrangeRoomHasOneVerdict(unittest.TestCase):
-    def test_short_is_computed_once(self):
-        self.assertEqual(JS.count("const shortFor = (pid, r) =>"), 1)
-
-    def test_both_readers_call_it(self):
-        tile = JS[JS.index("const layout = (st, skipId"):JS.index("const paintChrome")]
-        hud = JS[JS.index("const hudFor = (pid"):JS.index("const hudFor = (pid") + 1400]
-        self.assertIn("shortFor(pid, r)", tile)
-        self.assertIn("shortFor(pid, r)", hud)
-
-    def test_neither_reader_re_derives_it(self):
-        """The exact two expressions that disagreed: the tile read availW,
-        the HUD read t.w."""
-        tile = JS[JS.index("const layout = (st, skipId"):JS.index("const paintChrome")]
-        hud = JS[JS.index("const hudFor = (pid"):JS.index("const hudFor = (pid") + 1400]
-        for seg, name in ((tile, "tile"), (hud, "HUD")):
-            self.assertNotIn("pw > t.w || ph > t.h", seg, name)
-            self.assertNotIn("pw > availW + 1", seg, name)
-
-    def test_the_verdict_uses_the_cropped_window(self):
-        """The tile's rule was the correct one — the crop is what the plate
-        actually shows — so the shared function keeps it."""
-        i = JS.index("const shortFor = (pid, r) =>")
-        seg = JS[i:i + 700]
-        self.assertIn("winFor(cropFor(pid), pw / ph, t.w, t.h)", seg)
-        self.assertIn("short: pw > availW + 1 || ph > availH + 1", seg)
-
-    def test_the_hud_gained_the_actionable_number(self):
-        """It said SHORT without saying short of WHAT — the tile always had
-        the plate's real dimensions and the HUD did not."""
-        hud = JS[JS.index("const hudFor = (pid"):JS.index("const hudFor = (pid") + 1400]
-        self.assertIn("PLATE SHOWS ${availW} × ${availH}", hud)
-
-    def test_a_take_with_no_pixels_is_not_short(self):
-        """No approved take is a different state from an undersized one."""
-        i = JS.index("const shortFor = (pid, r) =>")
-        seg = JS[i:i + 700]
-        self.assertIn("if (!t || !t.w) return", seg)
-        self.assertIn("short: false", seg)
-
-
 if __name__ == "__main__":
     unittest.main()

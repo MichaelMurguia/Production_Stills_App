@@ -77,8 +77,7 @@ const keepDraft = (key, text) => {
 const STATE_WORDS = { APPROVED: ["ok", "Approved"], CANDIDATE: ["rev", "To review"],
                       REJECTED: ["no", "Rejected"] };
 const takeState = c => STATE_WORDS[c.status] || ["", sentence(String(c.status).toLowerCase())];
-const panelState = pid => stateOfPanel(panelRoom.id, panelRoom.spec, panelRoom.takes, panelRoom.slots, pid);
-const tooSmall = pid => !!approvedOf(pid) && panelRoom.slots[pid]?.status === "TOO_SMALL";
+const panelState = pid => stateOfPanel(panelRoom.id, panelRoom.spec, panelRoom.takes, pid);
 
 /* ------------------------------------------------------------ take settings */
 
@@ -307,7 +306,6 @@ async function loadRoom(specId, list = panelRoom?.list) {
     got = await Promise.all([
       api(`/api/specs/${enc}`), api("/api/references"),
       said.then(() => api(`/api/specs/${enc}/candidates?scope=base`)), api("/api/settings"),
-      api(`/api/specs/${enc}/slot-map`).catch(() => null),
       said,
       api(`/api/specs/${enc}/locations`).catch(() => ({ locations: [], panels: {} })),
       loadCinemaStyles(), loadCameraRecipes()]);
@@ -320,13 +318,12 @@ async function loadRoom(specId, list = panelRoom?.list) {
   // Approve acts on what is painted here: a slow answer for the breakdown
   // picked before must not land under the one picked now.
   if (turn !== _boardTurn || !$("#panels-page")) return;
-  const [{ spec, library, cameras }, refs, takes, settings, slots, notes, places] = got;
+  const [{ spec, library, cameras }, refs, takes, settings, notes, places] = got;
   const real = takes.filter(c => c.kind !== "assembled_board");
   const fresh = panelRoom?.id !== specId;
   panelRoom = { id: specId, list, spec, library: library || [], cameras: cameras || {}, refs, settings,
     takes: real.filter(c => c.spec_id === specId),
     older: real.filter(c => c.spec_id !== specId),
-    slots: Object.fromEntries((slots?.slots || []).map(s => [s.panel_id, s])),
     notes: notes.items || [], places };
 
   const pick = boardRoomSel[specId] ??= uiGet("roomSel", {})[specId] || {};
@@ -456,8 +453,7 @@ function panelHtml(p) {
           : heldPanel(p.id) ? "" : "It will appear here"}</span>${
         wait || heldPanel(p.id) ? "" : `<p class="pp-prep">Did you prep this panel?</p>
         <button type="button" class="pp-b" data-act="panel" data-k="panel-mid">Prepare Panel</button>`}</div>${wait ? sentHtml(p, wait) : ""}</div>`;
-  return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${
-      small && own?.status === "APPROVED" && tooSmall(p.id) ? smallHtml(p.id) : ""}${stage}${stripHtml(p.id)}</div>
+  return `<div class="pp-c">${small && bad ? failHtml(bad) : ""}${stage}${stripHtml(p.id)}</div>
     <aside class="pp-r" aria-label="${esc(p.title || p.id)}"><div class="pp-i" data-keep="info">
       ${suggestionsHtml(p)}
       <div class="pp-sec"><div class="pp-hr"><span class="pp-dim">${esc(p.id)}</span><button type="button" class="pp-b pp-back"
@@ -483,11 +479,6 @@ function placeHtml(p) {
 }
 
 const jobNo = (pid, job) => takesOf(pid).length + 1 + jobsOf(pid).indexOf(job);
-const smallHtml = pid => {
-  const s = panelRoom.slots[pid];
-  return `<div class="pp-tip"><b class="pp-amber">Too small for the board</b>${s.candidate_width && s.slot_width
-    ? `<p>It is ${s.candidate_width} × ${s.candidate_height}. The board needs ${s.slot_width} × ${s.slot_height}.</p>` : ""}</div>`;
-};
 // One take at a time. An edit can start beside another.
 const waitsFor = (pid, bad) => !bad.edit && jobsOf(pid).length > 0;
 const ONE_COMING = "One is on its way";
@@ -651,16 +642,15 @@ function actionHtml(p, c) {
     data-act="${act}" data-k="${act}" ${extra}><b>${a}</b><span>${b}</span></button>`;
   const two = act => `<div class="pp-two even">${way("fix", false, "Edit this take", "Keeps this picture")}${
     way(act, state === "out", "New take", why, off)}</div>`;
-  const next = state === "ok" ? nextPanel(p) : null, tiny = state === "ok" && tooSmall(p.id);
+  const next = state === "ok" ? nextPanel(p) : null;
   const body = {
     gen: () => `<p class="pp-q" role="status">${wait.slow ? "Still rendering" : "Rendering"} take ${n}</p>
       <p>${wait.slow ? "This is taking longer than usual. It will appear here when it’s done."
         : n > 1 ? "Look at your other takes or another panel while you wait." : "You can work on another panel while you wait."}</p>
       ${wait.slow ? `<button type="button" class="pp-b" data-act="stop" data-k="stop">Stop waiting</button>` : ""}`,
-    ok: () => `<p class="pp-q">Take ${takeNo(c)} is the shot</p>${tiny ? `${small ? "" : smallHtml(p.id)}${
-        bigBtn("bigger", "Make a full-size version", under ? "disabled" : "")}${under ? `<p>${ONE_COMING}</p>` : ""}` : ""}${
-      next ? `<button type="button" class="pp-b big pp-wrap${tiny ? "" : " main"}" data-act="next" data-k="next">Next: ${esc(next.title || next.id)}</button>`
-        : tiny ? "" : `<p>Every panel in this scene is approved.</p>${bigBtn("boards", "Go to Boards")}`}
+    ok: () => `<p class="pp-q">Take ${takeNo(c)} is the shot</p>${
+      next ? `<button type="button" class="pp-b big pp-wrap main" data-act="next" data-k="next">Next: ${esc(next.title || next.id)}</button>`
+        : `<p>Every panel in this scene is approved.</p>${bigBtn("boards", "Go to Boards")}`}
       <div class="pp-hr">${textBtn("withdraw", "Withdraw approval")}${textBtn("fix", "Edit this take")}</div>`,
     held: () => `<p class="pp-q">Not in this revision</p><p class="pp-h">Add it to work on this panel.</p>${bigBtn("revise", "Add to revision")}`,
     key: () => `<p class="pp-q">${esc(none.title)}</p><p>${esc(none.text)}</p>${bigBtn("connect", none.act)}${

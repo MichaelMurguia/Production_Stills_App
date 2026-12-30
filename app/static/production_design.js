@@ -302,7 +302,8 @@ const tlWhen = iso => {
   const d = new Date(iso), now = new Date();
   if (isNaN(d)) return "";
   const at = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return d.toDateString() === now.toDateString() ? `Today, ${at}`
+  const day = back => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).toDateString();
+  return d.toDateString() === day(0) ? `Today, ${at}` : d.toDateString() === day(1) ? `Yesterday, ${at}`
     : `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${at}`;
 };
 const tlTest = id => pz.tl.tests.find(t => t.id === id);

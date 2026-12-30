@@ -45,7 +45,9 @@ class TabsNeverLock(unittest.TestCase):
         panels = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
         self.assertIn("No panels yet", panels)
         self.assertIn('showView("specs")', panels)
-        self.assertIn('stageEmpty("NO BOARDS YET", "assembly")', fn("renderAssembly"))
+        boards = (ROOT / "app/static/boards.js").read_text(encoding="utf-8")
+        self.assertIn("No boards yet", boards)
+        self.assertIn('data-a="breakdowns"', boards)
 
     def test_opening_production_design_starts_nothing(self):
         """Opening the page never spends, model or no model."""

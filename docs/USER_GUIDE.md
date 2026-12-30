@@ -6,9 +6,7 @@ core mechanics remain accurate, but the app has since gained productions
 boards, cloud studios, provider connectors (one OpenRouter/fal
 connection unlocks a model catalog; first run is a setup form), a
 narrative role that runs on OpenAI, Gemini, Anthropic or OpenRouter,
-and — 2026-08-10 — the **sheet grammar**: one renderer for boards, with
-the **arrange room** inline on stage 05 (§8–§9; the standalone Lookbook
-tool was rolled back 2026-08-12). See
+and, since 2026-12-30, boards that are always current (§8–§9). See
 [`INTENT.md`](INTENT.md) for the current shape and
 [`ARCHITECTURE.md`](ARCHITECTURE.md) for the technicals.*
 
@@ -53,12 +51,11 @@ Core vocabulary:
 |---|---|
 | **Reference** | An image in the library with exactly one **role** — its jurisdiction. `CHARACTER_LIKENESS — JOHN STANNER` controls John's face and build, *not* his costume or lighting. References are PROVISIONAL until approved; approved ones are **canon anchors**. |
 | **Style anchors** | The four-anchor shelf — **three movie parameters**: `WORLD_TEXTURE` (the world's condition — wear, patina, entropy), `COLOR_PALETTE` (the film's color language — hue, value key, saturation), `CINEMATOGRAPHY_STYLE` (light behaviour, lens, framing — never palette); and **one board parameter**: `BOARD_RENDERING_STYLE` (how boards are presented — medium only, nothing about the film). All four auto-attach to **every** generation, capped per role. `BOARD_LAYOUT_STYLE` is assembly grammar: it gates board assembly and never enters a panel render. |
-| **Breakdown** (specification) | The brief you'd give a concept artist, written down and enforceable: subject, board type, slugline setting, scene paragraph, render intent, panels, forbidden elements, and the evidence ledger. Breakdowns are DRAFT until **approved & locked**. (Renamed from "breakdown sheet" 2026-08-10 — "sheet" now names exactly one thing, below.) |
+| **Breakdown** (specification) | The brief you'd give a concept artist, written down and enforceable: subject, board type, slugline setting, scene paragraph, render intent, panels, forbidden elements, and the evidence ledger. Breakdowns are DRAFT until **approved & locked**. (Renamed from "breakdown sheet" 2026-08-10.) |
 | **Evidence ledger** | One row per visible object, saying why it may exist: the evidence class (screenplay-explicit → user-directed → weak inference), the cited quote or source, and a state — PASS renders, HOLD blocks the lock, REMOVE marks for removal. |
 | **Spec hash** | Locking a breakdown mints a content hash. Every candidate records the hash it was generated against — the audit trail of *exactly what brief* produced *exactly what image*. |
 | **Take** | A picture made for a panel. It is **To review** until you approve or reject it. Rejected takes are kept, dimmed, until you delete them. Your notes go with every new take. |
-| **Board** | The assembled 4K wall. Itself a candidate needing your approval; once approved it can be promoted to a `SCENE_REFERENCE` so future renders anchor to it. Since 2026-08-10 a board is a **sheet** with the `BOARD` archetype — one layout mechanism under everything. |
-| **Sheet** | The board's presentation record: approved takes arranged on one page — masthead, blocks of slots, canon footer. Arranged in the **arrange room** (§9), inline on stage 05. |
+| **Board** | One picture sheet for a scene, made from its approved panels. It is always current, and exports as a PNG or PDF. |
 | **Lessons** | Standing rules for the whole production, in the Art Bible. They go into every prompt. Rejection reasons feed panel-scoped feedback automatically. |
 | **Prohibited inventions** | The never-render list, seeded from rejection history, enforced on every board. Shown on Status. |
 
@@ -73,8 +70,7 @@ green = key saved, blue = environment variable, hollow = none; never a fake
 what you're looking at, and pasting one lands anyone (after sign-in)
 exactly there: `/screenplay`, `/production-design`,
 `/breakdowns/SPEC-0001`, `/panels/SPEC-0001` (add `/P03` to land on one
-panel), `/boards/SPEC-0001`, `/boards/SPEC-0001/arrange` (the arrange
-room open), `/boards/SPEC-0001/BOARD-0002` (a completed board), plus
+panel), `/boards/SPEC-0001`, `/boards/SPEC-0001/BOARD-0002` (an export), plus
 `/reference`, `/productions`, `/settings`. Back/forward walk your steps.
 
 **The band** — five stages, each cell showing a live status subline
@@ -403,9 +399,6 @@ scene in the bar at the top; every approved breakdown is there.
 | **Not in revision** | This revision left the panel alone. **Add to revision** brings it in, and cannot be undone |
 | **Rendering** | A take is being made. You can keep working, here or on another panel |
 
-**Too small for the board** means the approved take has fewer pixels than its
-place on the board needs. Choose **Make a full-size version**.
-
 **Location**, under the panel's description, says where the shot is. Click it to
 open the location.
 
@@ -479,121 +472,51 @@ The result is a new take, and the one you edited is kept.
 OpenAI's image models and Gemini can edit. If one keeps missing a detail, choose the other
 in Take settings and try again.
 
-## 8. Stage 05 — Boards: assembly
+## 8. Stage 05 — Boards
 
-Stage 05 **judges whether a scene is ready**; how the board is *presented*
-is arranged in the **arrange room** (§9), which opens inline on this same
-page. The division (ruled 2026-08-10, rehomed 2026-08-12): readiness is a
-judgement about the work; presentation is a judgement about the audience.
-Stage 05 keeps both, in two panels of one page — the room never grows a
-second opinion about whether a panel is big enough.
+A board is one picture sheet for a scene, made from its approved panels.
+Every approved breakdown gets one by itself, and it always shows the newest
+approved pictures.
 
-**The slot map** shows the exact assembler geometry on a true 4K canvas
-before you spend anything: each slot with its panel ID, allocation, and a
-verdict — `OK` · `UNAPPROVED` · `TOO SMALL` (the approved render would need
-upscaling, which never happens — regenerate larger) · `NO CANDIDATE`. The
-title and canon blocks are marked APP-DRAWN: all board typography is drawn
-by the app, never by the model.
+**All boards** shows every board and its state: **Ready to export**,
+**Exported**, **Changed since the last export**, or how many pictures are
+still to go. Click one to open it.
 
-**Arrange this board** (the one door, beside Assemble) switches the page
-into **arrange mode**: the readiness map hands over to the arrange room —
-one board on screen, never two. The room works on this scene's own
-`BOARD` sheet — created on first use from the current slot map, then
-always the same sheet — with slots filled by each panel's **latest
-approved take**. A panel added later waits on the bench, and Boards says
-it is not on the board. **Done arranging** (or the room's Close) brings the map
-back; every change was already saved.
+**Pictures to go** lists what is missing, beside the board. **Render it**,
+**Review it** and **Choose one** take you to that panel. When a description
+changed after you approved its picture, you can render it again or **Keep
+it**. **Leave it off this board** goes on without it.
 
-**Assemble 4K board** enables when every slot reads OK. Canvas choices: 4K
-UHD, DCI-flavor wide, print-leaning. The board renders through the same
-engine as every sheet (the `INK` style — matted panels on near-black),
-so what you compose is what exports. The result is a BOARD CANDIDATE —
-judge it like any take; approve it, then **→ Reference** promotes it as a
-`SCENE_REFERENCE` and future renders anchor to it. That is how consistency
-tightens over time without drifting.
+**Not on this board** lists panels you took off, and panels added after you
+arranged it. **Add** puts one back.
 
-**Made from approved panels** (at the end of the list on Panels): **Palette** —
-dominant colors *measured* from the approved panels' pixels, no AI, zero
-drift; **Materials** — a generated close-up strip whose only allowed
-sources are the board's own approved panels. Both land as candidates; both
-can join the board as a bottom strip.
+## 9. Arranging and exporting a board
 
-## 9. The arrange room
+Every change is saved as you make it. **Undo** and **Redo** go through all of
+them, and so do `Ctrl+Z` and `Ctrl+Shift+Z`.
 
-> The standalone **Lookbook** tool (shelf, sheet archetypes, styles,
-> block tray, lookbook PDF sets) was rolled back on 2026-08-12 — it was
-> too big and too separate from the board work. What survives is this
-> room: the same composer machinery, scoped to a scene's board and
-> opened **inline on stage 05** by **Arrange this board**. Any sheets or
-> lookbooks made before the rollback stay on disk untouched.
+- **Move** — drag a picture. A dashed frame shows where it will land. `Esc`
+  cancels.
+- **Resize** — drag the bar between two pictures.
+- **Choose a picture** for **Larger**, **Smaller**, the four **Move** arrows,
+  **Crop**, **See the whole picture**, **Open in Panels** and **Take off this
+  board**. On a phone, tap it. On a keyboard, `Tab` to it and press `Enter`.
+- **Crop** — drag the picture inside the frame, zoom, or straighten it. The
+  approved picture itself is never changed.
+- **Arrange for me** — lays the pictures out in panel order with the least
+  cropping.
+- **Style** — **Dark**, **Paper** or **Technical**. Paper and Technical can
+  also show colour swatches and material samples, and Technical a panel list.
+  They add room to the page, so the pictures keep their size.
+- **Spacing** — the space between pictures.
 
-The room never changes canon: it shows approved takes; the takes, the
-breakdowns and the references are never touched. The board is direct
-manipulation — tiles are the real takes, ghosted so the chrome stays
-readable — and there is no save button: **every change saves** (the
-structure commits whole; the server maps it to stored geometry).
+**Nothing is ever enlarged.** When a picture is small, its frame is smaller.
+To give it more room, render that panel again at 4K, or choose **More** →
+**Make a full-size version** on Panels, and approve the new take.
 
-- **Drag a tile's edges or corners to resize** — its neighbors give and
-  take space proportionally, in realtime. Edges land on a 24×12 grid;
-  corner drags click through the film ratios (`2.39:1 · 16:9 · 4:3 ·
-  1:1` and the take's own). Hold `Alt` for free-hand.
-- **Drag a tile's middle to move it** — the rest of the board takes its
-  post-drop positions live, with a dashed amber ghost marking the
-  landing slot. **Drop on another tile to split it**: its left/right
-  thirds put you beside it, its top/bottom thirds stack you with it.
-  The thin bands between rows make a new row. `Esc` cancels.
-- **Claim arrows** — hover a tile and an arrow sits at each edge's
-  midpoint; hovering it outlines the territory a claim would take, and
-  **clicking cuts through the next panel**: the edge extends to that
-  neighbor's far edge and only that neighbor re-homes (into its nearest
-  neighbor). Click again to keep walking toward the canvas. Expansion
-  displaces, never destroys.
-- **Trash and +** — the trash benches a panel off the board (the take
-  is untouched); every tile's `+` docks a benched panel next to it, and
-  the corner `+` returns one as a bottom row.
-- **Crop** (the tile's crop chip) opens the **whole plate** with the
-  crop box sitting on the region the panel currently displays, the
-  outside dimmed, and a live ON THE PANEL preview beside it. The
-  **HAND** icon slides the window from anywhere; the **CROP** icon
-  edits the box — edges resize, inside moves, outside draws fresh,
-  film-ratio chips apply. The frame never rotates; the image moves
-  inside it.
-- **A crop is framing intent, not a prison** — when a frame changes
-  shape, the displayed window re-derives for the new aspect, growing
-  back out toward the full plate. A deliberate slot-shaped zoom is
-  honored exactly and still gates; `SHORT — PLATE SHOWS…` fires only
-  when the plate itself runs out of pixels.
-- **Gutter and readouts** — the gutter slider sets the board's breathing
-  space (a sheet property, honored by exports); READOUTS toggles the
-  per-frame pixel figures.
-- **The pixel gate reads while you drag** — grow a frame past its
-  take's native pixels and it hatches `SHORT` under your hand.
-- **Style…** — an arranged board can carry a **presentation look**.
-  The picker shows this board actually rendered three ways: **INK —
-  none** (the bare working sheet), **Art Board** (parchment, serif
-  masthead with the breakdown's render intent as a tagline, the slots'
-  annotations handwritten on the images, a palette swatch strip from
-  the approved design languages, an atmosphere slug line) and **Tech
-  Design** (near-black, mono, keylined panels with registration ticks
-  and panel ids, a spec table column, material reference chips, a
-  compact hex row). Each look has option checkboxes; Apply saves it.
-  **The room always works in INK** — the look dresses previews, export
-  and the assembled board only, and everything it shows is pulled live
-  from canon at render time, so an approved swatch added tomorrow is
-  on tomorrow's export. **Dress is additive**: the page grows to hold
-  the bands and column, and your arranged panels keep their exact
-  pixels and crops — what you framed in the room is what exports, and
-  the pixel verdicts never change because a style was applied. Material
-  chips never upscale: a small source is skipped with a warning, never
-  stretched, and never blocks export.
-
-**The export gate** — one list, every kind of unready stated before a
-pixel is spent: `SLOT_PIXELS` (a take short of the pixels its size
-needs — regenerate larger or crop less), `SLOT_APPROVAL` (a placed take
-lost its approval — approve it again on Panels), `TYPE_FLOOR`
-(type would set under the medium's floor). While anything is listed,
-export is disabled and the gate below the board states every item.
-**Export PNG** and **Export PDF** are the two doors.
+**Export** makes a PNG or a PDF, at 4K screen, 4K cinema or print size, and
+downloads it. Earlier exports are listed beside the board, where you can open,
+download or delete them. An export doesn't stop you changing the breakdown.
 
 ## 10. Reference — one library, three shelves
 
@@ -707,7 +630,7 @@ The command-line validators in `scripts/` are the same code the app calls.
 
 **Start a new project** — Upload the screenplay (01) → Build the world
 (02) → draft and lock the first breakdown (03) → render and judge (04) →
-assemble (05) → approve the board and promote it to a reference.
+arrange and export the board (05).
 
 **Fight a wrong detail** (e.g. the GT40) — Reject, and write a *specific* note
 (every new take follows it) → attach tighter geometry references →
@@ -721,9 +644,9 @@ citations; decide per row whether the breakdown still holds.
 **Same brief, different painters** — Lock once, generate the same panel with
 each engine, compare in the filmstrip; every take records its model.
 
-**A presentable board** — Approve panels (04) → **Arrange this board**
-(05) → swap, crop and resize takes in the arrange room until the page
-reads right → Export PNG for screens, Export PDF for the meeting.
+**A presentable board** — Approve panels (04) → open the scene on Boards
+(05) → move, crop and resize until the page reads right → **Export** a PNG
+for screens or a PDF for the meeting.
 
 **Lighting study** — Approve a panel → **More** → **Try other lighting** → a geometry-locked
 draft breakdown appears on 03 with one panel per approved atmosphere → trim,
@@ -739,20 +662,18 @@ Read the citation; if you agree, set PASS yourself.
 
 **What does a render cost?** Each is a paid API call on your key — rejected
 takes cost the same as approved ones. That is why validation runs *before*
-generation, and why the slot map exists.
+generation. Arranging and exporting a board costs nothing.
 
 **2K or 4K?** Iterate at 2K; regenerate final picks at 4K. Hero slots suit
-4:3/3:2; strips suit 16:9/21:9. The slot map tells you when a take is too
-small for its slot.
+4:3/3:2; strips suit 16:9/21:9. A small picture gets a smaller
+frame on the board.
 
 **Can I rearrange a board without touching the locked breakdown?** Yes —
-**Arrange this board** on stage 05 opens the composer on the scene's own
-BOARD sheet. Presentation, not canon; the breakdown is never touched.
+everything you do on Boards is saved with the board. The breakdown is
+never touched.
 
-**Why is Export disabled on my sheet?** The panel under the sheet lists
-every reason — a caption under the legibility floor at this size, an
-empty slot, or a take short of pixels. Fix any of the three or take the
-recommended size.
+**Why is Export disabled?** A picture is still to go, or the breakdown is
+open for changes. The board says which.
 
 **Where does my rejection reason go?** Onto the take's record, into the
 rejection history, and into the panel's future prompts as rejection

@@ -1521,14 +1521,14 @@ def panel_ids_with_takes(spec_id: str) -> set[str]:
 
 
 def approved_outputs(spec_id: str) -> list[dict]:
-    """Approved takes/boards generated AGAINST this spec id — scanned
-    across the unit's sibling revision dirs (2026-08-13): board artifacts
-    now land in the base dir but carry the structure revision's id, so a
-    board built on R2 must keep blocking R2's unlock wherever it lives."""
+    """Approved takes generated AGAINST this spec id, in any of the unit's
+    revision folders. A board is an export of them, and never holds its
+    breakdown, whenever it was made (2026-12-30)."""
     out = []
     for rid in revisions.revisions_of(revisions.base_of(spec_id)) or [spec_id]:
         for r in _board_records(rid):
             if (r.get("status") == "APPROVED"
+                    and r.get("kind") != "assembled_board"
                     and str(r.get("specification_id") or rid) == spec_id):
                 out.append({"candidate_id": r.get("candidate_id"),
                             "panel_id": str(r.get("panel_id") or "")})

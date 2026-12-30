@@ -75,14 +75,9 @@ class OnAPhone(unittest.TestCase):
         css = (paths.ROOT / "app/static/styles.css").read_text(encoding="utf-8")
         phone = "".join(b.split("\n}\n")[0] for b in
                         css.split("@media (max-width: 760px) {")[1:])
-        for rule in ("#dash-locations .loc-row .loc-slug", "#assembly-host .asm-head",
+        for rule in ("#dash-locations .loc-row .loc-slug",
                      ".subnav { overflow-x: auto", "#settings-firstrun .role-card"):
             self.assertIn(rule, phone)
-
-    def test_the_bar_counts_a_new_board_at_once(self):
-        made = APP_JS.split("/assemble`, { method")[1].split("} catch")[0]
-        self.assertIn("updateBand()", made)
-
 
 if __name__ == "__main__":
     unittest.main()

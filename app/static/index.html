@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/sb.css">
 <link rel="stylesheet" href="/pd.css">
+<link rel="stylesheet" href="/boards.css">
 </head>
 <body>
 <header class="sb">
@@ -55,7 +56,7 @@
     <span class="stage-top"><span class="stage-n">04</span><span class="stage-l">Panels</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="boards"></span>
   </button>
-  <button data-view="assembly" title="Lay approved panels out as finished boards">
+  <button data-view="assembly" title="One picture sheet for each scene, to arrange and export">
     <span class="stage-top"><span class="stage-n">05</span><span class="stage-l">Boards</span><span class="here-chip">HERE</span></span>
     <span class="stage-sub" data-ssub="assembly"></span>
   </button>
@@ -141,20 +142,6 @@
         <p class="mini mono">PDF · TXT · MD · FOUNTAIN · FDX · HTML · USED ON THE NEXT READ</p>
       </div>
     </aside>
-  </section>
-</template>
-
-<!-- Assembly: stage 05. Sheet picker, slot map + variant picker, the
-     assemble action, and the board gallery. -->
-<template id="tpl-assembly">
-  <section class="view">
-    <div class="panel">
-      <h2>Board assembly</h2>
-      <div class="row" style="margin-top:0">
-        <select id="asm-spec" style="max-width:480px"></select>
-      </div>
-    </div>
-    <div id="assembly-host"></div>
   </section>
 </template>
 
@@ -345,17 +332,17 @@
       <div class="panel doc">
         <h2>The workflow</h2>
         <p>This app builds <b>canon-locked art direction boards</b>. The chain is:</p>
-        <p class="chain">Screenplay → Cast &amp; anchors (REFERENCE) → Specification → Approve &amp; lock → Render panels → Approve panels → Assemble 4K board → Approve board → Promote to reference</p>
+        <p class="chain">Screenplay → Cast &amp; anchors (REFERENCE) → Specification → Approve &amp; lock → Render panels → Approve panels → Arrange and export the board</p>
         <h3>1 — Load your sources (01 Screenplay / Reference)</h3>
         <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film on Production Design → Cast to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to make it a canon anchor; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
         <h3>2 — Write or auto-fill a breakdown (03 Breakdowns)</h3>
         <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or approved canon). Run the breakdown to have the AI read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown with a content hash.</p>
         <h3>3 — Render and judge takes (04 Panels)</h3>
         <p>Each panel renders individually at native 1K/2K/4K — never upscaled. Every render re-anchors to the approved references you attach; the prompt is compiled mechanically from the locked breakdown and spells out each reference's role boundary. Takes land in the filmstrip as <b>CANDIDATE — UNAPPROVED</b> until you judge them; reject with a specific reason and it feeds the panel's future prompts. Repair region fixes a painted area with your choice of engine.</p>
-        <h3>4 — Assemble the board (05 Boards)</h3>
-        <p>The slot map shows the exact canvas geometry and a verdict per slot before you spend anything. Once every slot reads OK, <b>Assemble 4K board</b> composes the approved takes onto a true 4K canvas with board typography drawn by the app (never by the model). Slots crop images to fit the layout — the originals stay one click away in the judging room. How the board is presented is arranged in the composer (Arrange this board) — recorded on the board, the locked breakdown untouched. Nothing is ever blown up: a take too small to fill its slot is letterboxed and flagged instead.</p>
+        <h3>4 — Arrange and export the board (05 Boards)</h3>
+        <p>Every approved breakdown has a board, and it always shows your approved pictures. Drag a picture to move it, drag the bar between two to resize them, or choose one to crop it. Every change is saved and can be undone. <b>Export</b> makes a PNG or a PDF at 4K or print size. Nothing is ever enlarged: when a picture is small, its frame is made smaller.</p>
         <h3>5 — Close the loop</h3>
-        <p>Approve the board, then <b>→ Reference</b> promotes it (or any approved panel) into the reference library — e.g. as a <code>SCENE_REFERENCE</code> anchoring that screenplay scene. Future generations attach it, so consistency tightens with every approval. That is how the system improves over time without drifting.</p>
+        <p><b>→ Reference</b> promotes any approved panel into the reference library — e.g. as a <code>SCENE_REFERENCE</code> anchoring that screenplay scene. Future generations attach it, so consistency tightens with every approval. That is how the system improves over time without drifting.</p>
         <h3>Canon vs. Design Exploration</h3>
         <p><b>CANON_EXTRACTION</b>: paint what the screenplay and approved canon already establish. Strict — nothing unsupported, max 2 weak inferences. For official boards.<br>
         <b>DESIGN_EXPLORATION</b>: the screenplay is silent, pitch me options. Everything is proposed-not-canon until you approve a winner and promote it.</p>
@@ -371,8 +358,8 @@
         <p>Auto-fill marks weak inferences HOLD deliberately — the model is not allowed to promote its own guesses. Read the cited source; if you agree, set the row to PASS yourself (you are the evidence when you do — that's <code>USER_DIRECTED</code>). A sheet can't lock with HOLD rows on required objects.</p>
         <h3>What happens when I replace the screenplay?</h3>
         <p>Approved work is never invalidated. Every quoted citation on every sheet is re-searched in the new draft; quotes that vanish surface as CITE blockers on Status and in the Broken Citations panel on stage 01 — for your review, never auto-corrected.</p>
-        <h3>Why did assembly warn about a panel?</h3>
-        <p>That panel's render cannot fill its slot on the 4K canvas at native size. The app never upscales — it letterboxes and flags instead. Regenerate that panel at a larger size (usually 4K), or use → Full-size take, and re-approve it.</p>
+        <h3>Why won’t a picture on a board get any larger?</h3>
+        <p>It is as large as it stays sharp. For a bigger frame, render that panel again at 4K, or use Make a full-size version, and approve the new take.</p>
         <h3>What image sizes should I use?</h3>
         <p>Iterate at 2K (cheaper, faster), regenerate final picks at 4K. Hero slots fill best with 4:3 or 3:2 aspect; the right-column strips suit 16:9 or 21:9.</p>
         <h3>What happens when I reject something?</h3>
@@ -382,7 +369,7 @@
         <h3>Where is everything stored?</h3>
         <p>Locally: <code>data/</code> holds references, screenplay, specs, boards, and your API key. <code>project_state/approval_log.md</code> is the running approval record. Nothing goes to any server except generation calls to Google.</p>
         <h3>What does a generation cost?</h3>
-        <p>Each render is a paid API call to the engine you picked, billed to your key — rejected takes cost the same as approved ones, which is why validation runs before generation and the slot map shows readiness before assembly.</p>
+        <p>Each render is a paid API call to the engine you picked, billed to your key — rejected takes cost the same as approved ones, which is why validation runs before generation. Boards cost nothing to arrange or export.</p>
       </div>
     </div>
 
@@ -439,6 +426,7 @@
 <script src="/breakdown.js"></script>
 <script src="/panels.js"></script>
 <script src="/production_design.js"></script>
+<script src="/boards.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

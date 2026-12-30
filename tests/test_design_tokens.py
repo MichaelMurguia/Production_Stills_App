@@ -165,7 +165,7 @@ class TheColourFloorIsMeasuredNotListed(unittest.TestCase):
     FLOOR = 4.5
     # Dark-on-light: these sit on paper or on amber, never on the app's
     # darks, and the delta leaves them alone.
-    LIGHT_GROUND = {"--accent-ink", "--sheet-paper", "--sheet-dim-ui", "--sheet-mat"}
+    LIGHT_GROUND = {"--accent-ink", "--sheet-paper", "--sheet-ink", "--sheet-dim-ui", "--sheet-mat"}
     # The BOARD FRAME is not UI (audit #15). `.bf-*` renders the exported
     # composite on screen and must match it pixel-for-pixel, so it follows
     # the board's own palette on #2a2723 — not the app's tokens and not
@@ -310,7 +310,6 @@ class TokenContractTests(unittest.TestCase):
         self.assertNotIn("rgba(224, 163, 63, .14)", CSS)
         self.assert_decls("option.opt-debug",
                           ["color: var(--ink-faint)", "font-family: var(--mono)"])
-        self.assert_decls(".bf-slot", ["border: 1px solid var(--line)"])
 
     def test_two_mode_band(self):
         """BAND_CONDENSE snippet: condensed geometry, receded surfaces,
@@ -556,38 +555,6 @@ class TokenContractTests(unittest.TestCase):
         self.assertNotIn("--accent", b)
         self.assertNotIn("--bad", b)
 
-    # -- the sheet grammar (SHEET_SYSTEM_PLAN §4/§11, 2026-08-10) ----------
-
-    def test_sheet_ink_lives_only_under_sheet_data_style(self):
-        """Sheet ink is the artifact's surface, not an app token: --sheet-*
-        may be DECLARED only inside .sheet[data-style=…] rules, and never
-        in :root. The paper hexes may appear nowhere else in the file."""
-        root = block(":root")
-        self.assertNotIn("--sheet-", root)
-        for hx in ("#efe9dd", "#d9d4c8", "#1c4f7c", "#fbfbf9"):
-            for m in re.finditer(re.escape(hx), CSS):
-                start = CSS.rfind("{", 0, m.start())
-                sel = CSS[CSS.rfind("}", 0, start) + 1:start].strip()
-                self.assertIn('.sheet[data-style="', sel,
-                              f"{hx} escaped the .sheet[data-style] namespace: {sel}")
-        for m in re.finditer(r"--sheet-[a-z]+\s*:", CSS):
-            start = CSS.rfind("{", 0, m.start())
-            sel = CSS[CSS.rfind("}", 0, start) + 1:start].strip()
-            self.assertIn(".sheet", sel,
-                          f"--sheet-* declared outside .sheet: {sel}")
-
-    def test_composer_room_tracks(self):
-        self.assert_decls(".lb-room", [
-            "grid-template-columns: 186px minmax(0, 1fr) 300px"])
-
-    def test_composer_selection_is_an_outline_not_a_colour(self):
-        """RULE_PASS_2 A5 (2026-08-18) reversed this: status owns colour,
-        selection owns an outline. Amber marks the current stage, the one
-        primary action and focus — a selected block is none of the three,
-        and the arrange room had SIX ambers on one screen."""
-        self.assert_decls(".ov-block.sel", ["border-color: var(--ink)"])
-        self.assertNotIn("--accent", block(".ov-block.sel"))
-        self.assert_decls(".ov-block", ["border: 1px solid transparent"])
 
     def test_no_second_bar_exists(self):
         """Canon pass R6: the coverage meter is the only meter — the
@@ -605,32 +572,6 @@ class TokenContractTests(unittest.TestCase):
         self.assert_decls(".loc-reg-row", [
             "grid-template-columns: minmax(0, 1fr) 130px 210px 170px"])
         self.assert_decls(".loc-reg-cols", ["background: var(--field)"])
-
-    def test_stale_binding_reads_bad_and_bound_reads_ok(self):
-        self.assert_decls(".lb-chip.bad", ["border-color: var(--bad)"])
-        self.assert_decls(".lb-chip.ok", ["border-color: var(--ok)"])
-
-    def test_tray_and_rail_are_contained_panels(self):
-        for sel in (".sheet-tray", ".sheet-rail"):
-            self.assert_decls(sel, ["background: var(--panel)",
-                                    "border: 1px solid var(--line)"])
-
-    def test_no_radius_in_the_composer(self):
-        """Square everywhere — the composer adds no rounding."""
-        i = CSS.index("Lookbook shelf & sheet composer")
-        self.assertNotIn("border-radius", CSS[i:])
-
-    def test_style_picker_selection_is_ink_not_amber(self):
-        """Board looks (2026-08-13, uncanonized): a chosen style is
-        STATE — the card keylines in ink; amber stays with the primary
-        action. Cards sit on the field like every other well."""
-        self.assert_decls(".arr-style-card", [
-            "background: var(--field)",
-            "border: 1px solid var(--line-soft)"])
-        self.assert_decls(".arr-style-card.on", [
-            "border-color: var(--ink)"])
-        self.assertNotIn("--accent", block(".arr-style-card.on"))
-        self.assert_decls(".arr-style-img", ["background: var(--bg2)"])
 
     # -- tutorials (UNCANONIZED 2026-08-17) --------------------------------
 
@@ -657,7 +598,7 @@ class TokenContractTests(unittest.TestCase):
         """So the tour's material cannot drift from the board stock it is
         made of — and the one sanctioned exception to `artifact ink, never
         chrome` is visible in the CSS rather than remembered."""
-        self.assertIn('.sheet[data-style="ART_BOARD"], .tut-pop {', CSS)
+        self.assertIn('.tut-pop { --sheet-paper', CSS)
 
     def test_over_a_dimmed_app_elevation_is_not_a_shadow(self):
         """Near-black on near-black is about one value step in 255."""
@@ -718,46 +659,6 @@ class TokenContractTests(unittest.TestCase):
         would claim to be the artifact it edits."""
         for sel in (".tut-adm-step", ".tut-adm-errors"):
             self.assertNotIn("--sheet-", block(sel))
-
-
-class ArrangeRoomTests(unittest.TestCase):
-    """RULE_PASS_2 Part A (ruled 2026-08-18). The room had SIX ambers on
-    one screen and used the approval colour for autosave and the rejection
-    colour for a frame that is merely too small. Status owns colour;
-    selection owns an outline."""
-
-    def assert_decls(self, sel, decls):
-        b = block(sel)
-        for d in decls:
-            self.assertIn(d, b, f"{sel}: missing '{d}'")
-
-    def test_selection_is_an_outline_not_the_accent(self):
-        for sel in (".arr-tile.active", ".arr-tile.lifted", ".arr-tool.on",
-                    ".arr-crop-box", ".arr-crop-box .bk", ".ov-block.sel"):
-            self.assertNotIn("--accent", block(sel),
-                             f"{sel} still spends the amber on selection")
-
-    def test_a_short_frame_is_not_a_rejected_one(self):
-        self.assertNotIn("rgba(224, 82, 66", block(".arr-tile.short::after"))
-        self.assert_decls(".arr-verdict", ["color: var(--ink)"])
-        self.assert_decls(".arr-bad", ["color: var(--ink)"])
-
-    def test_a_control_at_rest_is_not_the_primary_act(self):
-        self.assert_decls('.arr-ctls input[type="range"]',
-                          ["accent-color: var(--ink)"])
-
-    def test_size_tracks_consequence(self):
-        """The claim arrow mutates OTHER tiles and was the smallest
-        target in the room."""
-        self.assert_decls(".arr-arrow", ["width: 28px", "height: 28px"])
-        self.assert_decls(".arr-arrow svg", ["width: 14px", "height: 14px"])
-
-    def test_the_corner_add_left_the_board(self):
-        """It floated on the board's bottom-right, which is always some
-        tile's bottom-right, four pixels off that tile's readout."""
-        b = block(".arr-corner-add")
-        self.assertNotIn("position: absolute", b)
-        self.assertIn("height: 40px", b)
 
 
 class BrandMarkTests(unittest.TestCase):
@@ -821,7 +722,7 @@ class TourContrast(unittest.TestCase):
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
     def vars_(self):
-        m = re.search(r'\.sheet\[data-style="ART_BOARD"\], \.tut-pop \{([^}]*)\}',
+        m = re.search(r'\.tut-pop \{( --sheet-paper[^}]*)\}',
                       CSS, re.S)
         self.assertTrue(m, "the tour must read the artifact's own declaration")
         return dict(re.findall(r"(--sheet-[\w-]+):\s*(#[0-9a-f]{6})", m.group(1)))
@@ -841,19 +742,6 @@ class TourContrast(unittest.TestCase):
         self.assertLess(self.ratio(v["--sheet-paper"], v["--sheet-accent"]), 4.5)
         for sel in (".tut-title", ".tut-p", ".tut-wait", ".tut-kicker"):
             self.assertNotIn("color: var(--sheet-accent)", block(sel))
-
-
-class TheSheetMirror(unittest.TestCase):
-    def test_the_sheet_mirror_covers_every_render_style(self):
-        """RULE_PASS_2 B4: two of eight styles had no DOM mirror, which is
-        exactly the drift the mirror's own comment says it prevents. This
-        reads the renderer, so a new style fails here until it is
-        mirrored."""
-        sys.path.insert(0, str(ROOT))
-        from app.sheet_render import STYLE_INK
-        for key in STYLE_INK:
-            self.assertIn(f'.sheet[data-style="{key}"]', CSS,
-                          f"{key} has no DOM mirror")
 
 
 class TheReadPanelIsLegibleAndHasOneAmber(unittest.TestCase):

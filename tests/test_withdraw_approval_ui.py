@@ -30,18 +30,9 @@ MAIN = (ROOT / "app/main.py").read_text(encoding="utf-8")
 
 
 class TheUiOffersIt(unittest.TestCase):
-
-    def test_the_gallery_offers_it_too(self):
-        """The gallery is where a user lands when reviewing what is already
-        approved, so it is where they notice one should go back."""
-        self.assertIn('wd.textContent = "Withdraw approval";', JS)
-
-
-class TheCopySaysHowItDiffersFromReject(unittest.TestCase):
-
-    def test_the_gallery_copy_says_it_too(self):
-        i = JS.index('wd.textContent = "Withdraw approval";')
-        self.assertIn("unlike Reject it records no reason", JS[i:i + 400])
+    def test_an_approved_take_offers_it(self):
+        panels = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
+        self.assertIn('textBtn("withdraw", "Withdraw approval")', panels)
 
 
 class TheBackendWasAlreadyThere(unittest.TestCase):

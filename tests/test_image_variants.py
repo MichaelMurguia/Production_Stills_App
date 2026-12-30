@@ -291,11 +291,5 @@ class GridImagesNeverLoadFull(unittest.TestCase):
             self.assertIn("size=", m.group(1),
                           f"inline <img> loads full resolution: {m.group(0)[:120]}")
 
-    def test_completed_boards_grid_uses_thumb(self):
-        js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        i = js.index("Completed boards")
-        self.assertIn("?size=thumb", js[i:i + 900])
-
-
 if __name__ == "__main__":
     unittest.main()

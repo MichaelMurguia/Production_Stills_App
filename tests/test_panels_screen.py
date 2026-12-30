@@ -85,12 +85,6 @@ class WhatTheListSays(unittest.TestCase):
           return olderTake("P01").candidate_id;""")
         self.assertEqual(got, "A")
 
-    def test_only_an_approved_take_can_be_too_small(self):
-        got = run("""const slots = { P01: { status: "TOO_SMALL" } }; room({ slots, takes: takes("CANDIDATE") }); const a = tooSmall("P01");
-          room({ slots, takes: takes("APPROVED") }); return [a, tooSmall("P01")];""")
-        self.assertEqual(got, [False, True])
-
-
 @node
 class WhatEachStateOffers(unittest.TestCase):
     def acts(self, more):

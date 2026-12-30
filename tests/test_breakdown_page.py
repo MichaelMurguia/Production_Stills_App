@@ -208,7 +208,6 @@ class WhatHoldsABreakdown(unittest.TestCase):
         self.assertIn('data-f="unlock"${b.approved?.length ? " disabled" : ""}', SHEET)
         self.assertNotIn("READ-ONLY", SHEET)
         self.assertIn('withdrawFirst(s.approved, "delete")', APP)
-        self.assertIn('data-bf="withdraw"', APP)
 
     def test_the_page_takes_it_from_the_server(self):
         got = run("""const b = await readSheet("S1"); return [b.settled, b.approved.length];""", """
@@ -236,7 +235,6 @@ class ThePageAndTheServerAgree(unittest.TestCase):
         got = run(base + """barScenes = [{ specification_id: "DECK_R2", base_id: "DECK_R2" }];
           return [baseOf("DECK_R2"), baseOf("OLD_R3")];""")
         self.assertEqual(got, ["DECK_R2", "OLD"])
-        self.assertIn('allSpecs = barScenes = await api("/api/specs")', APP)
 
     def test_a_deleted_breakdown_leaves_nothing_for_the_next(self):
         got = run("""const b = sheet();

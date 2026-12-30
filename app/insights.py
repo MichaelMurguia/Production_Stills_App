@@ -69,7 +69,7 @@ def stage_rank(b: dict) -> int:
 def blocking() -> list[dict]:
     """Everything that stops the next render, as structured rows:
     kind HOLD (evidence), GAP (missing input), KEY (no usable credential
-    for an AI role), SIZE (undersized render), CITE (screenplay citation
+    for an AI role), CITE (screenplay citation
     no longer found). Each row carries an `action` view hint so the UI can
     offer the resolving jump, and may carry a `stage` hint naming the
     pipeline stage it blocks when that is not derivable from `action`."""
@@ -163,33 +163,6 @@ def blocking() -> list[dict]:
                                         f"{subj['name']} — required by "
                                         f"{sid} {panel.get('id')}",
                             })
-
-    # Undersized approved renders on locked sheets (never upscaled — 4b rule).
-    # One row per UNIT (2026-08-13): revisions share one board, so the
-    # slot map is evaluated once per base with a locked revision.
-    from . import assemble, revisions
-    seen_bases: set[str] = set()
-    for meta in specs:
-        if not meta["locked"]:
-            continue
-        sid = revisions.base_of(meta["specification_id"])
-        if sid in seen_bases:
-            continue
-        seen_bases.add(sid)
-        try:
-            sm = assemble.slot_map(sid)
-        except Exception:
-            continue
-        for slot in sm["slots"]:
-            if slot["status"] == "TOO_SMALL":
-                out.append({
-                    "kind": "SIZE", "spec_id": sid, "action": "boards",
-                    "panel_id": slot["panel_id"],
-                    "text": f"Panel {slot['panel_id']} rendered "
-                            f"{slot['candidate_width']}×{slot['candidate_height']}px "
-                            f"into a {slot['slot_width']}×{slot['slot_height']}px "
-                            f"slot — {sid}",
-                })
 
     rep = load_citation_report()
     if rep and rep.get("missing"):
@@ -314,22 +287,14 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
                      if b["kind"] == "HOLD" and b.get("spec_id")}
 
     cand_total = cand_approved = 0
-    boards_total = boards_approved = 0
     for s in specs:
         sid = s["specification_id"]
         for c in generate.list_candidates(sid):
             cand_total += 1
             if c.get("status") == "APPROVED":
                 cand_approved += 1
-        d = paths.BOARDS_DIR / sid
-        for p in (d.glob("BOARD-*.json") if d.exists() else []):
-            boards_total += 1
-            try:
-                if json.loads(p.read_text(encoding="utf-8")).get("status") == "APPROVED":
-                    boards_approved += 1
-            except json.JSONDecodeError:
-                continue
 
+    from . import assemble
     return {
         "screenplay": app_state.get("screenplay") or None,
         "production_design": {
@@ -353,7 +318,7 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
             "blocked": len(blocked_sheets),
         },
         "panels": {"approved": cand_approved, "candidates": cand_total},
-        "boards": {"assembled": boards_total, "approved": boards_approved},
+        "boards": assemble.counts(),
     }
 
 
@@ -405,9 +370,9 @@ def next_verb(summary: dict, blockers: list[dict]) -> dict:
     if summary["panels"]["approved"] == 0:
         return {"text": "Generate and approve panels",
                 "action": "boards"}
-    if summary["boards"]["assembled"] == 0:
-        return {"text": "Assemble the first 4K board", "action": "assembly"}
-    return {"text": "Generate panels or assemble a board",
+    if summary["boards"]["exported"] == 0:
+        return {"text": "Export a board", "action": "assembly"}
+    return {"text": "Generate panels or export a board",
             "action": "boards"}
 
 
@@ -479,7 +444,7 @@ def _friendly_event(e: dict) -> dict | None:
     if p.endswith("/revise"):
         return {"ts": e["ts"], "kind": "ok", "text": f"Created a revision of {sid}"}
     if p.endswith("/assemble"):
-        return {"ts": e["ts"], "kind": "ok", "text": f"Assembled a 4K board for {sid}"}
+        return {"ts": e["ts"], "kind": "ok", "text": f"Exported the board for {sid}"}
     if p.endswith("/promote"):
         return {"ts": e["ts"], "kind": "ok",
                 "text": f"Promoted {cid} into the reference library"}

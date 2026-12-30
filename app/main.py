@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 
 from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
-               connectors, generate, insights, language_previews, locations, look_tests, looks, paths, sheet,
-               secrets_at_rest, sheet_render, store, tutorials, wizard,
+               connectors, generate, insights, language_previews, locations, look_tests, paths, sheet,
+               secrets_at_rest, store, tutorials, wizard,
                worlds)
 from . import validation
 from .validation import check_spec, full_validate, lock_reasons
@@ -424,7 +424,7 @@ def _production_row(p: dict) -> dict:
 
     ever = {"screenplay": bool(ss["screenplay"]), "wizard": bool(pd["bible_saved"]),
             "specs": bd["locked"] > 0, "boards": pn["approved"] > 0,
-            "assembly": bo["assembled"] > 0}
+            "assembly": bo["exported"] > 0}
     blocked = {"screenplay" if b.get("kind") == "CITE"
                else _BLOCK_STAGE.get(b.get("action", ""), "specs") for b in real}
     reach = [{"label": label,
@@ -445,7 +445,7 @@ def _production_row(p: dict) -> dict:
         return f"{count} {one if count == 1 else (many or one + 'S')}"
 
     counts = (" · ".join([_n(scenes, "SCENE"), _n(pn["approved"], "PANEL"),
-                          _n(bo["assembled"], "BOARD"),
+                          _n(bo["total"], "BOARD"),
                           _n(len(store.list_references()), "REF")])
               if ss["screenplay"] else "NO SCREENPLAY YET")
 
@@ -479,8 +479,8 @@ def _production_row(p: dict) -> dict:
     # The switcher's one-line state preview (M4): where the production
     # stands, so switching is an informed move.
     holds = sum(1 for b in real if b.get("kind") == "HOLD")
-    if nxt["kicker"] == "ALL STAGES CLEAR" and bo["assembled"]:
-        preview = f"CLEAR · {bo['assembled']} BOARD{'S' if bo['assembled'] != 1 else ''}"
+    if nxt["kicker"] == "ALL STAGES CLEAR" and bo["exported"]:
+        preview = f"CLEAR · {_n(bo['total'], 'BOARD')}"
     else:
         keys = [k for k, _ in _REACH_STAGES]
         stage_no = next((i + 1 for i, r in enumerate(reach) if r["state"] == "bad"),
@@ -3327,242 +3327,63 @@ async def api_autofill_spec(body: dict) -> dict:
         raise HTTPException(502, f"auto-fill failed: {e}")
 
 
-# ------------------------------------------------------------------ assembly
+# -------------------------------------------------------------------- boards
+# Stage 05. A scene's board always exists; the only things written are the
+# user's arrangement of it and the files they export.
 
-@app.get("/api/specs/{spec_id}/slot-map")
-def api_slot_map(spec_id: str, width: int = 3840, height: int = 2160,
-                 variant: str = "default") -> dict:
-    """Slot geometry + per-slot readiness verdicts before any render is
-    spent — makes the never-upscaled rule visible in advance. `variant`
-    previews a presentation layout: default | grid | hero:<panel>."""
+def _board_call(fn, *args, **kwargs):
     try:
-        return assemble.slot_map(spec_id, width, height, variant)
+        return fn(*args, **kwargs)
+    except sheet.SheetConflict as e:
+        raise HTTPException(409, str(e))
+    except (sheet.SheetError, assemble.AssemblyError) as e:
+        raise HTTPException(422, str(e))
     except KeyError as e:
         raise _err(e)
-    except assemble.AssemblyError as e:
-        raise HTTPException(422, str(e))
+
+
+@app.get("/api/boards")
+def api_boards() -> list[dict]:
+    """Every approved scene's board, as it is now."""
+    return assemble.boards()
+
+
+@app.put("/api/boards/{spec_id}")
+def api_save_board(spec_id: str, body: dict) -> dict:
+    """One whole change: layout, spacing, crops and style. `rev` is the board
+    the change was made to; another window's newer one is not written over."""
+    return _board_call(assemble.save, spec_id, body)
+
+
+@app.post("/api/boards/{spec_id}/arrange")
+def api_arrange_board(spec_id: str, body: dict) -> dict:
+    """The rows that crop these pictures least. Nothing is saved."""
+    return {"rows": _board_call(assemble.arrange, spec_id,
+                                [str(i) for i in body.get("ids") or []])}
 
 
 @app.post("/api/specs/{spec_id}/assemble")
 async def api_assemble(spec_id: str, body: dict) -> dict:
+    """Export the board: make the file and keep it."""
     try:
-        return await run_in_threadpool(
-            assemble.assemble_board, spec_id,
-            int(body.get("width", 3840)), int(body.get("height", 2160)),
-            body.get("variant", "default"))
-    except KeyError as e:
-        raise _err(e)
-    except assemble.AssemblyError as e:
-        raise HTTPException(422, str(e))
+        size = int(body.get("width", 3840)), int(body.get("height", 2160))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "width and height are numbers of pixels")
+    return await run_in_threadpool(
+        _board_call, assemble.assemble_board, spec_id, *size,
+        str(body.get("format") or "png"))
 
 
-@app.get("/api/specs/{spec_id}/boards")
-def api_list_boards(spec_id: str) -> list[dict]:
-    """The UNIT's assembled boards — aggregated across every revision's
-    directory (new boards land in the base dir; legacy per-revision
-    boards still list), ordered by board id. `changed` names the panels
-    whose take has changed or gone since the board was made."""
-    return [{**b, "changed": assemble.changed_since(b)}
-            for b in assemble.boards_of(spec_id)]
+@app.get("/api/boards/{spec_id}/exports/{board_id}")
+def api_board_file(spec_id: str, board_id: str) -> FileResponse:
+    path, name = _board_call(assemble.export_file, spec_id, board_id)
+    return FileResponse(path, filename=name)
 
 
-# ------------------------------------------------- sheets & lookbooks (§9)
-# The sheet grammar: one mechanism for boards and lookbook pages
-# (SHEET_SYSTEM_PLAN). SheetError → 422, KeyError → 404 throughout.
-
-def _sheet_call(fn, *args, **kwargs):
-    try:
-        return fn(*args, **kwargs)
-    except sheet.SheetError as e:
-        raise HTTPException(422, str(e))
-    except KeyError as e:
-        raise _err(e)
-
-
-@app.post("/api/specs/{spec_id}/arrange")
-def api_arrange(spec_id: str) -> dict:
-    """Stage 05's one new door: idempotent — a spec has at most one BOARD
-    sheet, created on first call from the spec's current slot map."""
-    if store.get_spec(spec_id) is None:
-        raise HTTPException(404, spec_id)
-    try:
-        return sheet.arrange_board(spec_id)
-    except sheet.SheetError as e:
-        raise HTTPException(422, str(e))
-    except assemble.AssemblyError as e:
-        raise HTTPException(422, str(e))
-
-
-# The sheet API was trimmed to the arrange room's needs 2026-08-12 (the
-# Lookbook authoring surface was rolled back, user): sheets are made only
-# by /api/specs/{id}/arrange, and the composer verbs that remain are
-# slot edits (fill/crop/frac), readiness, render and export. The model
-# layer keeps its full grammar — it is the boards' renderer.
-
-# /candidates and /looks are declared BEFORE /{sheet_id} — FastAPI
-# matches in declaration order, and neither must be captured as an id.
-@app.get("/api/sheets/candidates")
-def api_fill_candidates() -> list[dict]:
-    return sheet.fill_candidates()
-
-
-@app.get("/api/sheets/looks")
-def api_looks_catalog() -> list[dict]:
-    return looks.catalog()
-
-
-@app.get("/api/sheets/{sheet_id}")
-def api_get_sheet(sheet_id: str) -> dict:
-    rec = _sheet_call(sheet.get_sheet, sheet_id)
-    if rec is None:
-        raise HTTPException(404, sheet_id)
-    # BOARD sheets predating the arrange-room physics get an arrangement
-    # inferred from their slot geometry (not persisted by a read).
-    if rec.get("archetype") == "BOARD" and "arrangement" not in rec:
-        rec["arrangement"] = sheet.derive_arrangement(rec)
-        if rec.get("spec_id"):
-            sheet.bench_missing(rec)
-    # The sheet states where its panels actually live (derived, never
-    # persisted): blocks render inside the content rect — margins plus
-    # the masthead band — not the full page. The arrange room MUST work
-    # at this field's aspect or it previews panel shapes the export will
-    # not have (user bug, 2026-08-13: room disagreed with map + export).
-    # B6 (RULE_PASS_2 B, ruled 2026-08-18): the rect is the DRESSED one
-    # when a look is in force. The room computed its pixel readouts from
-    # the undressed field, while Tech Design's rail takes ~15% of the
-    # width and the swatch band takes a strip off the bottom — so the room
-    # said OK and the gate said SHORT for the same frame. Two numbers for
-    # one fact; the gate was the one that was right. The room reads the
-    # geometry of the look in force, and says which look that is.
-    geo = looks.dressed(rec) if (rec.get("look") or {}).get("key") else rec
-    cw, ch, cx, cy = sheet._content_rect_fracs(geo)
-    if geo is not rec:
-        # dressed() grows the PAGE to keep the panel field intact, so the
-        # fracs are of that larger page — restate them against the stored
-        # size the room actually draws.
-        gw, gh = float(geo["size"][0]), float(geo["size"][1])
-        sw_, sh_ = float(rec["size"][0]), float(rec["size"][1])
-        cw, cx = cw * gw / sw_, cx * gw / sw_
-        ch, cy = ch * gh / sh_, cy * gh / sh_
-    rec["content_rect"] = {"w": cw, "h": ch, "x": cx, "y": cy}
-    return rec
-
-
-@app.put("/api/sheets/{sheet_id}/arrangement")
-def api_set_arrangement(sheet_id: str, body: dict) -> dict:
-    """The arrange room's commit door (2026-08-12): the client edits a
-    rows/columns/cells structure; the server maps it to slot geometry and
-    stores both. Gesture math in the client is feedback only."""
-    return _sheet_call(sheet.set_arrangement, sheet_id, body)
-
-
-@app.put("/api/sheets/{sheet_id}/blocks/{block_id}/slots/{slot_id}")
-def api_set_slot(sheet_id: str, block_id: str, slot_id: str,
-                 body: dict) -> dict:
-    return _sheet_call(sheet.set_slot, sheet_id, block_id, slot_id, body)
-
-
-@app.put("/api/sheets/{sheet_id}/look")
-def api_set_look(sheet_id: str, body: dict) -> dict:
-    """Persist (or clear, key null) a board's presentation look. The look
-    is a sibling of the arrangement — it survives every arrange commit."""
-    return _sheet_call(looks.set_look, sheet_id, body.get("key"),
-                       body.get("options"))
-
-
-@app.get("/api/sheets/{sheet_id}/readiness")
-def api_sheet_readiness(sheet_id: str) -> dict:
-    def _ready():
-        rec = sheet.get_sheet(sheet_id)
-        if rec is None:
-            raise KeyError(sheet_id)
-        # Judge what will ship: a look shrinks the panel area, and the
-        # gate must be readable before export is hit.
-        return sheet.readiness(looks.dressed(rec))
-    return _sheet_call(_ready)
-
-
-@app.post("/api/sheets/{sheet_id}/render")
-async def api_render_sheet(sheet_id: str, body: dict) -> Response:
-    """Preview PNG at a scale — the same renderer as export, so the two
-    cannot drift (§10)."""
-    rec = sheet.get_sheet(sheet_id)
-    if rec is None:
-        raise HTTPException(404, sheet_id)
-    scale = max(0.05, min(1.0, float(body.get("scale", 0.25))))
-    # Look resolution: by default the stored look dresses the render; a
-    # "look" key in the body overrides WITHOUT persisting (the picker's
-    # preview cards). {"look": null} previews the naked INK sheet.
-    if "look" in body:
-        rec = dict(rec)
-        rec.pop("look", None)
-        ov = body.get("look")
-        if ov and ov.get("key"):
-            try:
-                rec["look"] = {"key": str(ov["key"]),
-                               "options": looks.resolved_options(
-                                   str(ov["key"]), ov.get("options"))}
-            except KeyError:
-                raise HTTPException(422, f"unknown look: {ov.get('key')}")
-            except sheet.SheetError as e:
-                raise HTTPException(422, str(e))
-    try:
-        view = looks.dressed(rec)
-    except sheet.SheetError as e:
-        raise HTTPException(422, str(e))
-    # Preview-scale renders feed slot images from the md display tier —
-    # a picker card must not decode a dozen 4K PNGs. Full-scale renders
-    # (and export/assemble, which never pass a tier) read the source.
-    tier = "md" if scale <= 0.25 else "full"
-    import io
-
-    manifest: list = []
-
-    def _render() -> bytes:
-        img = sheet_render.render_sheet(view, scale, allow_letterbox=True,
-                                        manifest=manifest,
-                                        image_tier=tier)
-        buf = io.BytesIO()
-        img.save(buf, "PNG")
-        return buf.getvalue()
-    try:
-        data = await run_in_threadpool(_render)
-    except sheet.SheetError as e:
-        raise HTTPException(422, str(e))
-    # R2 (canon pass): geometry is computed once and declared — the
-    # renderer's own rects ride the response; the overlay aims with them
-    # and measures nothing.
-    return Response(content=data, media_type="image/png",
-                    headers={"X-Sheet-Rev": str(rec.get("rev", 0)),
-                             "X-Sheet-Scale": str(scale),
-                             "X-Sheet-Geometry": json.dumps(manifest),
-                             "Cache-Control": "no-store"})
-
-
-@app.post("/api/sheets/{sheet_id}/export")
-async def api_export_sheet(sheet_id: str, body: dict) -> dict:
-    try:
-        out = await run_in_threadpool(
-            sheet_render.export_sheet, sheet_id,
-            str(body.get("format", "png")))
-    except sheet.SheetError as e:
-        raise HTTPException(422, str(e))
-    except KeyError as e:
-        raise _err(e)
-    return {"ok": True, "file": out.name}
-
-
-@app.get("/api/sheets/{sheet_id}/export/{name}")
-def api_download_sheet_export(sheet_id: str, name: str) -> FileResponse:
-    p = sheet.sheet_export_dir(sheet_id) / paths.safe_id(name)
-    if not p.exists():
-        raise HTTPException(404, name)
-    return FileResponse(p, filename=p.name)
-
-
-# /api/lookbooks* removed 2026-08-12: the Lookbook surface was rolled back
-# (user). The fill tray moved to /api/sheets/candidates (declared above the
-# /{sheet_id} routes); any lookbook JSON files on disk stay inert.
+@app.delete("/api/boards/{spec_id}/exports/{board_id}")
+def api_delete_board_file(spec_id: str, board_id: str) -> dict:
+    _board_call(assemble.delete_export, spec_id, board_id)
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------------ ui
@@ -3680,11 +3501,11 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design"):
+    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design", "boards"):
         html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
-    for own in ("sb", "pd"):
+    for own in ("sb", "pd", "boards"):
         html = html.replace(f'href="/{own}.css"', f'href="/{own}.css?v={v}"')
     # The tab remembers what it booted with, so a long-lived SPA tab can
     # notice the studio moving on beneath it (stale-tab bar, 2026-08-05).

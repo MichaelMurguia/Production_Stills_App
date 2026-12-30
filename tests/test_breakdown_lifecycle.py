@@ -12,7 +12,7 @@ from unittest import mock
 
 from test_saved_work_is_protected import Home
 
-from app import (autofill, generate, insights, locations, main, paths, revisions,
+from app import (assemble, autofill, generate, insights, locations, main, paths, revisions,
                  scene_images, scenes, store)
 
 DRAFT = ("INT. SHACK - NIGHT\n\nCharlie turns the coupling over in the lamplight.\n\n"
@@ -54,14 +54,16 @@ class ADeletedBreakdownIsGone(Life):
         self.put(sheet("OTHER"), locked=True)
         generate.save_note("HANGAR", "P01", "bigger jet, more dust")
         generate.save_note("OTHER", "P01", "keep this")
-        mine = self.client.post("/api/specs/HANGAR/arrange").json()["sheet_id"]
-        other = self.client.post("/api/specs/OTHER/arrange").json()["sheet_id"]
+        rows = [{"h": 1, "cols": [{"w": 1, "cells": [{"id": "P01", "h": 1}]}]}]
+        for sid in ("HANGAR", "OTHER"):
+            self.assertEqual(self.client.put(f"/api/boards/{sid}", json={"rows": rows}).status_code, 200)
+        self.assertTrue(assemble.sheet.load("HANGAR"))
         self.assertEqual(self.client.delete("/api/specs/HANGAR").status_code, 200)
         self.put(sheet(objects=("cat",)), locked=True)
         self.assertEqual(generate.rejection_feedback("HANGAR", "P01"), [])
         self.assertEqual(generate.rejection_feedback("OTHER", "P01"), ["keep this"])
-        self.assertFalse((paths.SHEETS_DIR / f"{mine}.json").exists())
-        self.assertTrue((paths.SHEETS_DIR / f"{other}.json").exists())
+        self.assertIsNone(assemble.sheet.load("HANGAR"))
+        self.assertTrue(assemble.sheet.load("OTHER"))
 
     def test_they_stay_while_another_revision_does(self):
         self.put(sheet(), locked=True)
@@ -173,19 +175,6 @@ class AnApprovalHoldsItsOwnPanel(Life):
 
 
 class WhatHoldsItIsSaidFirst(Life):
-    def test_an_approved_board_is_named_and_can_be_withdrawn(self):
-        self.put(sheet(), locked=True)
-        self.take("HANGAR", "BOARD-0001", status="APPROVED", panel_id="BOARD",
-                  kind="assembled_board")
-        held = [{"candidate_id": "BOARD-0001", "panel_id": "BOARD"}]
-        self.assertEqual(self.sheet_now()["approved"], held)
-        self.assertEqual(self.client.get("/api/specs").json()[0]["approved"], held)
-        self.assertEqual(self.client.post("/api/specs/HANGAR/unlock").status_code, 423)
-        self.assertEqual(self.client.post(
-            "/api/specs/HANGAR/candidates/BOARD-0001/unapprove").status_code, 200)
-        self.assertEqual(self.sheet_now()["approved"], [])
-        self.assertEqual(self.client.post("/api/specs/HANGAR/unlock").status_code, 200)
-
     def test_every_refusal_of_an_approval_comes_with_the_sheet(self):
         def bare(d):
             d["panels"][0].update(purpose="", required_objects=[])

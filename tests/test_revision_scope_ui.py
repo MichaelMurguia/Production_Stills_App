@@ -36,27 +36,5 @@ class CarriedRowPins(unittest.TestCase):
         self.assertIn("/revision-scope", JS)
 
 
-class StageFivePins(unittest.TestCase):
-    def test_the_picker_lists_bases_with_revision_counts(self):
-        self.assertIn("` · ${u.family} REVISIONS`", JS)
-        self.assertIn('uiGet("asmSpec", "")', JS)
-        self.assertIn('baseOf(uiGet("asmSpec", ""))', JS)
-
-    def test_the_stale_slot_states_the_choice(self):
-        self.assertIn("STALE_APPROVAL", JS)
-        self.assertIn("RE-RENDER ON THE WORKBENCH OR KEEP", JS)
-        self.assertIn("data-keep=", JS)
-        self.assertIn("/board-keeps/", JS)
-
-    def test_provenance_chips(self):
-        self.assertIn("` · FROM R${s.from_revision}`", JS)
-        self.assertIn('" · KEPT"', JS)
-        self.assertIn("BUILT ON R", JS)
-
-    def test_the_arrange_room_reads_the_unit_pool(self):
-        self.assertIn("candidates?scope=base", JS)
-        self.assertIn("data-gate-keep", JS)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -52,15 +52,6 @@ class AnAnswerIsNeverShownAsSavedUnlessItWas(unittest.TestCase):
                 f"a write at offset {m.start()} swallows its own failure")
 
 
-class ARefusalSaysWhatItWants(unittest.TestCase):
-    """B2.1 — 'why isn't it allowing you to repair region. I don't know why
-    that's a bug.' The author could not diagnose his own disabled button on a
-    call; a customer has no chance."""
-
-    def test_the_repair_dialog_has_a_gate_line(self):
-        self.assertIn('data-f="gate"', JS)
-
-
 class TheLauncherIntroducesTheRightProduct(unittest.TestCase):
     """B3.2 — reported repeated Windows security warnings."""
 
@@ -138,7 +129,7 @@ class StageFourIsCompleteWhenAPanelIsApproved(unittest.TestCase):
 
     def test_stage_five_still_reads_boards(self):
         b = block("const complete = {", "const BLOCK_STAGE")
-        self.assertIn("assembly: (bo.approved || 0) > 0", b)
+        self.assertIn("assembly: (bo.exported || 0) > 0", b)
 
     def test_an_approved_panel_completes_stage_04(self):
         """Not an assembled board, which is stage 05's own output."""

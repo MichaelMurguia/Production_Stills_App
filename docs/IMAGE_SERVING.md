@@ -75,9 +75,9 @@ Add any new tier's suffix to the candidate unlink loop if the set grows.
 
 ### The size gate is NOT affected
 
-`assemble.slot_map` / `legal_openai_size` read `record["width"/"height"]` — the
+`assemble._panels` / `legal_openai_size` read `record["width"/"height"]` — the
 render's real dimensions — never a served file. Derivatives are display-only, so
-"never upscaled" and TOO_SMALL verdicts are unchanged.
+"never upscaled" is unchanged.
 
 ---
 

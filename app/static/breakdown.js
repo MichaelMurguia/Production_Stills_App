@@ -62,11 +62,10 @@ function markPanel(specId, pid) {
 }
 
 // A panel's state, said the same way on both pages.
-function stateOfPanel(specId, spec, takes, slots, pid) {
+function stateOfPanel(specId, spec, takes, pid) {
   const all = takes.filter(c => c.panel_id === pid);
   if (takesUnderway[`${specId}/${pid}`]?.length) return ["gen", "Rendering"];
-  if (all.some(c => c.status === "APPROVED"))
-    return slots?.[pid]?.status === "TOO_SMALL" ? ["warn", "Too small"] : ["ok", "Approved"];
+  if (all.some(c => c.status === "APPROVED")) return ["ok", "Approved"];
   if ((spec.revision_scope?.carried || []).includes(pid)) return ["", "Not in revision"];
   if (all.some(c => c.status !== "REJECTED")) return ["rev", "To review"];
   return all.length ? ["no", "Rejected"] : ["", "No take yet"];
@@ -86,8 +85,8 @@ function drawBar() {
   const now = [from, openSheetNow, panelRoom].find(x => x?.id === id);
   if (here && now) { here.subject = now.spec.subject; if (now === openSheetNow) here.locked = !!now.locked; }
   const list = prep ? all : all.filter(s => s.locked), draft = prep && !!here && !here.locked;
-  const seg = now && now.spec.panels.map(p => stateOfPanel(id, now.spec, now.takes, now.slots, p.id)[0]);
-  const ok = seg?.filter(x => x === "ok" || x === "warn").length;
+  const seg = now && now.spec.panels.map(p => stateOfPanel(id, now.spec, now.takes, p.id)[0]);
+  const ok = seg?.filter(x => x === "ok").length;
   const job = (key, on, title, says, no = false) => `<button type="button" class="sw-s${on ? " on" : no ? " no" : ""}"
     data-bar="${key}" data-k="bar-${key}" ${on ? `aria-current="page"` : ""} ${no ? `aria-disabled="true"` : ""}>${
     !on && key === "prepare" ? ROAD_ARROW("left") : ""}<span class="sw-t"><b>${title}</b><span${no ? ` class="sw-amber"` : ""}>${says}</span></span>${
@@ -185,11 +184,10 @@ function roadWord(b, pid) {
 /* ---------------------------------------------------------- the document */
 
 async function readSheet(id) {
-  const [got, subjects, refs, cands, image, map, places] = await Promise.all([
+  const [got, subjects, refs, cands, image, places] = await Promise.all([
     api(`/api/specs/${id}`), api("/api/subjects"), api("/api/references"),
     api(`/api/specs/${id}/candidates`).catch(() => []),
     api(`/api/specs/${id}/scene-image`),
-    api(`/api/specs/${id}/slot-map`).catch(() => null),
     api(`/api/specs/${id}/locations`),
     loadCinemaStyles(), loadCameraRecipes()]);
   const takes = Array.isArray(cands) ? cands : [];
@@ -197,7 +195,6 @@ async function readSheet(id) {
   const { spec, locked, approved = [], blocked = [] } = got;   // approved boards too
   return {
     id, spec, locked, version: got.version, subjects, refs, takes, frozen, image, places,
-    slots: Object.fromEntries((map?.slots || []).map(s => [s.panel_id, s])),
     key: `${tabProduction}/${id}`,
     bible: got.bible_catalog, inferred: got.bible_inferred, library: got.library,
     cameras: got.cameras || {},

@@ -28,7 +28,7 @@ Hard boundary: no imports across the two; nothing from `data/` or
 | `composition.py` | Scene composition check — a cinematography supervisor before the spend. Validates suggested camera values against `store.CAMERA_FIELDS` so a proposal cannot name an axis the app does not have |
 | `openai_models.py` | Which image models the user's OpenAI key can use — OpenAI's own list, kept beside the keys |
 | `corrections.py` | Correction intake — a rejection becomes structure rather than prose, so the next take is told what was wrong in terms the prompt can carry |
-| `looks.py` | Board looks — presentation presets for arranged BOARD sheets. A look is a sheet-level property, never a movie parameter |
+| `looks.py` | What a board can show beside its pictures: colour swatches from the design languages its panels name, and material samples. Read fresh each time |
 | `palette_plate.py` | One palette, one reference image: renders a swatch group to a single plate of pure colour, since engines study these images and text on them would be studied too |
 | `revisions.py` | Revision identity — a spec id and its `_R<n>` siblings are one creative unit; resolves board ids, locked revisions and per-panel revision floors |
 | `scan.py` | Tell the app anything about a panel: re-reads the screenplay and proposes what that panel should say, as evidence the user accepts item by item |
@@ -41,7 +41,7 @@ Hard boundary: no imports across the two; nothing from `data/` or
 | `worlds.py` | Which design language and environments are one world (`data/worlds.json`). The read's two lists are never merged, so deleting that file undoes it. Matched once, then saved |
 | `look_tests.py` | Try the look: one cast member or one location drawn by the models the user picks, one folder each in `data/look_tests/`. Made in the background, three at once, through `generate.lookdev_inputs`. `fingerprint` is the one answer to whether the look has changed since. Work a restart lost reads as failed. Old samples are brought in once by `bring_in_samples` (rule 7) |
 | `scene_images.py` | The picture on a breakdown's scene card: one per breakdown in `data/scene_images/`, made in the background from the scene's own details through `generate.lookdev_inputs`. Starts by itself once, when a breakdown is created; never a take (rules 24 and 25) |
-| `insights.py` | Derived truth: `blocking()` (HOLD/GAP/**KEY**/SIZE/CITE + CARE advisories; a row may carry a `stage` hint naming the stage it blocks when `action` does not imply one — the KEY row's action is `settings`, which is no stage), `stage_summary()` (band + gate chain data incl. `scan_done`, `interview_answered`), `stage_rank()`/`frontier_rank()` (pipeline order — blockers sort by the door that resolves them, and the lead never names a stage beyond where the user is), slugline `locations()` map, `screenplay_digest()` (the same parse walked scene by scene — headings, cue lines, snapshots and counted observations — which is what the live read surface is made of, because the model's read is one opaque call), keyword derivation, citation re-check, friendly activity feed |
+| `insights.py` | Derived truth: `blocking()` (HOLD/GAP/**KEY**/CITE + CARE advisories; a row may carry a `stage` hint naming the stage it blocks when `action` does not imply one — the KEY row's action is `settings`, which is no stage), `stage_summary()` (band + gate chain data incl. `scan_done`, `interview_answered`), `stage_rank()`/`frontier_rank()` (pipeline order — blockers sort by the door that resolves them, and the lead never names a stage beyond where the user is), slugline `locations()` map, `screenplay_digest()` (the same parse walked scene by scene — headings, cue lines, snapshots and counted observations — which is what the live read surface is made of, because the model's read is one opaque call), keyword derivation, citation re-check, friendly activity feed |
 | `wizard.py` | Scene Scan (schema-forced JSON), re-run merge semantics (confirmed survives by name; new arrives PROPOSED), faction self-check, bible drafting (`_bible_instructions` — DIRECTOR'S ANSWERS ARE BINDING). Also reads the Bible against itself (`bible_self_check`) for two rules that cannot both hold in one frame — advisory, never edits, and told by name that designed contrast between different subjects is not a fault |
 | `autofill.py` | Breakdown research pass: `_screenplay_bytes()` prefers the stored extraction (text/plain, cache-friendly prefix); `_instructions` carries the evidence-class rules; JSON parse + spec normalization |
 | `generate.py` | Engines. `PROVIDERS` (gemini / openai / openai-chat / custom); **`engine_credentials()` + `capability()` (2026-08-18) — the single answer to "what does this install hold" and "can this role actually run", read by `/api/settings`, the header dots, `insights.blocking()`'s KEY row and the client's setup-vs-control-panel switch; it replaced four separate copies of that question**; prompt compilation (`render_context` via `bible.py` selective injection; raises when no rendering language — no template fallback); renders, repairs (region composite — outside-mask pixels carried over unchanged), re-render (full-size re-performance), style probes, lessons; `_render_ready()` compose-time transcode backstop; `_wrap_engine_error` classifies content-policy refusals |
@@ -52,9 +52,9 @@ Hard boundary: no imports across the two; nothing from `data/` or
 | `language_previews.py` | One small thumbnail per design language AND environment for the stage-02 cards (kinds `language` / `environment`): rendered from a BEST GUESS (the read's description + style anchors + period) before the Bible exists, and FROM THE BIBLE (that language's section) after. `state()` is the one rule for what is DUE: missing, or a guess once the Bible covers the language. A Bible edit marks it OUTDATED and never spends by itself. Renders through `generate.render_to` at 1K / 3:2 into `data/language_previews/` with a private temp file; never a reference, never attached to a panel |
 | `imaging.py` | Display-tier image derivatives (`VARIANTS`: `thumb`≤512 / `md`≤1600 WebP + `full`): one `variant_path` builder — lazy, mtime-guarded, never upscales, falls back to source. Display-only (never a render/size-gate input). `generate` & `store` resolve candidate/reference tiers through it and warm them at write/intake. See `docs/IMAGE_SERVING.md` |
 | `bible.py` | Art Direction Bible parsing: `##` design languages, `### Environments`, atmospheres; `render_context(haystack, languages, lessons, environments)` builds the per-panel prompt block; `sections_catalog()` feeds the sheet scope UI |
-| `assemble.py` | Stage 05's judgement: `_variant_rects` (aspect-first default: justified rows, aspect > scale > crop; grid; hero; allocation — packers imported from `sheet.py`, aliased under their old names), `slot_map()` (geometry + verdicts incl. TOO_SMALL — the no-upscale rule made visible; measures against `sheet_render.content_rect`, the single geometry authority), `assemble_board()` (a thin caller since SHEET_SYSTEM: builds an ephemeral `BOARD` sheet and renders it via `render_sheet(allow_letterbox=True)` — same gates, record shape, warnings and endpoint as always) |
-| `sheet.py` | The sheet grammar's model (SHEET_SYSTEM_PLAN, rulings R1–R8): `BLOCK_TYPES` (twelve, closed set, elastic flag per R1), `ARCHETYPES` seeds, the shared packers (`grid_rects`/`layout_rects`/`aspect_rects` — one layout implementation for boards and sheets), fractional geometry (block frac in content, slot frac in block; pixels always derived), `LADDERS` + `recommend()` (fixed floors 12 pt/24 px; elastic type renders `max(frac×W, floor)` and never drives the rung), `readiness()` (`TYPE_FLOOR`/`SLOT_PIXELS`, one list — stage-05 `TOO_SMALL` maps across at this boundary only, R5), caption bindings with sha256 staleness (never auto-adopt; rebind/author are the only two acts), idempotent `arrange_board()` (R3 variant→block mapping, cap-aware chunking, hero → `HERO`+`GRID`; R4 derived takes travel as a captioned trailing `STRIP`), `fill_candidates()` (the arrange room's tray), sheet CRUD on `_atomic_write_json`. Lookbook CRUD removed 2026-08-12 with the Lookbook surface rollback |
-| `sheet_render.py` | One renderer for preview and export (`render_sheet(sheet, scale, allow_letterbox=False)` — the composer preview is this at a smaller scale, so preview and output cannot drift): `STYLE_INK` (six styles; `INK` is the boards', ground `#131418` per R6), all type from `caption_frac × pixel width`, cover-crop with **no upscaling ever** (sheets raise `RenderShortfall`; only the assemble path letterboxes+flags, R2), slot crop/rotate applied inside a never-rotating frame, gated `export_sheet` (PNG/PDF; `export_lookbook` removed with the 2026-08-12 rollback) |
+| `assemble.py` | Stage 05: every approved scene's board, worked out from its approved takes on each read (`board`), and the files made from it (`assemble_board`). `fingerprint` is the one answer to whether a board has changed since its last export |
+| `sheet.py` | A board's layout: rows > columns > stacked pictures, all shares of 1, and the one file that remembers it. `sharp` is the no-enlarging rule. The same arithmetic is in `static/boards.js` for dragging; `tests/test_board_layout.py` runs both. Reads boards saved before 2026-12-30 (`_from_blocks`) |
+| `sheet_render.py` | Draws a board at export size from the numbers `static/boards.js` draws the page with. Archivo, from the app's own fonts. Never enlarges a picture |
 | `backup.py` | One-zip-per-production backup (never `settings.json`), zip-slip-guarded restore that always creates a NEW production, `days_since_backup` care data |
 | `mockflow.py` | The debug dry-run engine (Settings → Debug tools): scan/bible/breakdown text derived deterministically from the screenplay, renders drawn or reused from the library — everything stamped MOCK, no model calls, no cost. Owner-linked: exists only where `SCREENBOARD_DEBUG_TOOLS` is set (the provisioner sets it for OWNER_EMAILS studios); customers never see the tab, endpoints, or provider |
 | `connectors.py` | Provider connectors (CONNECTORS_PLAN, 2026-08-03): one credential unlocks a synced catalog of image models. OpenRouter (PKCE one-click; `or:` ids render via chat-completions image path) and fal.ai (`fal:` ids via the async queue; unsupported parameter families listed but not enableable — a stated gate). State in install-level `connectors.json` (gitignored — holds live keys); enabled records join `all_providers()`; injected HTTP for tests |
@@ -92,21 +92,13 @@ production), engine gating (`fillProviderSelect` / `providerOptions` —
 unconfigured omitted, failed-test keys disabled with reason, applied to
 every selector including modals), the deep-link router (2026-08-12:
 `VIEW_PATH`/`PATH_VIEW` translate stage paths — `/breakdowns/<spec>`,
-`/panels/<spec>[/<panel>]`, `/boards/<spec>[/arrange|/<board-id>]` — to
+`/panels/<spec>[/<panel>]`, `/boards/<spec>[/<export-id>]` — to
 internal views; `applyRoute` seeds the persisted selection state,
 `syncUrl` keeps the address honest on every selection change, popstate
 walks history; the server boots the stamped SPA for any non-API path and
-the auth gate carries `?next=` through /login), and the arrange room
-(`renderArrangeRoom`, rebuilt 2026-08-12 from the Reflow Lab prototype:
-tiles are the real takes ghosted via md-tier cover backgrounds; linked
-edge/corner resize, split-docking, claim arrows, bench/trash/+, grid +
-film-ratio snap, live SHORT hatch. The client edits only the
-rows→columns→cells STRUCTURE during a gesture and commits it whole via
-`PUT /api/sheets/{id}/arrangement`; `sheet.set_arrangement` maps
-structure to slot geometry server-side — the stored truth — and
-`derive_arrangement` infers a structure for pre-existing BOARD sheets
-by guillotine slicing. The Lookbook nav tool, shelf and sheet authoring
-were rolled back earlier the same day).
+the auth gate carries `?next=` through /login), and `static/boards.js`, the Boards page (`renderAssembly`): it draws
+each board live from `GET /api/boards`, and every change goes through
+`boEdit`, which is what makes it undoable and saves it whole.
 
 ### Data layout (per production)
 
@@ -168,22 +160,13 @@ deploy needed) — see `docs/WEBAPP_GUIDE.md`.
   breakdown (`store.add_panel`) — append-only, so nothing upstream of an
   approval changes; it lands as a 0%-allocation work order, the lock
   re-stamps and the add is journaled (same contract as `amend_panel_purpose`).
-- **Assemble**: slot map verdicts must all read OK → `assemble_board`
-  builds the ephemeral BOARD sheet, renders it through `render_sheet`
-  (letterbox+flag allowed on this path only), records `rects`/
-  `panels_used` → client lands on the structural board; identical-takes
-  re-assembly is disabled.
-- **Arrange / compose** (SHEET_SYSTEM, 2026-08-10): stage 05's
-  `POST /api/specs/{id}/arrange` idempotently mints the scene's `BOARD`
-  sheet from its slot map (variant read from the latest board record) →
-  the composer edits it through the sheet API — `/api/sheets` CRUD,
-  `/style`, `/size` (rungs or `"recommended"`), `/blocks`,
-  `/blocks/{b}/slots/{s}` (fill/frac/crop), `/blocks/{b}/caption` +
-  `/caption/resolve` (`rebind`|`author`), `/readiness`, `/render`
-  (preview PNG at a scale), `/export`; lookbooks under `/api/lookbooks`
-  (`/candidates` declared before `/{lb}` — route-capture order). Every
-  mutation saves and bumps `rev`; a RECOMMENDED size silently follows
-  block changes (that is what recommended means).
+- **Boards** (2026-12-30): `GET /api/boards` works out every board from the
+  approved takes; nothing is stored until the user changes one.
+  `PUT /api/boards/{id}` saves a whole change (rows, spacing, crops, style)
+  against the `rev` it was made to, 409 when another window saved first.
+  `POST /api/boards/{id}/arrange` proposes rows and saves nothing.
+  `POST /api/specs/{id}/assemble` draws the file and its record;
+  `/api/boards/{id}/exports/{board}` downloads or deletes it.
 - **Switch production**: `POST /api/projects/activate` → `set_project` →
   full page reload (every view re-reads).
 
