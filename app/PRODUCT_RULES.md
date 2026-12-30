@@ -25,7 +25,7 @@ the control is disabled, the unmet condition is stated beside it, and it
 links to where the condition is met. The server still refuses (423), so
 the page is never the only guard.
 
-Enforced by: `app/main.py::HTTPException(423`, `app/static/app.js::castGenBlock`
+Enforced by: `app/main.py::HTTPException(423`, `app/static/production_design.js::function pzStop`
 
 ## 3. Nothing is ever upscaled
 
@@ -41,7 +41,7 @@ Every picture, word, choice and assignment it produces has a visible way
 to be changed, redone or replaced. A generated thing with no way to
 change it is a bug.
 
-Enforced by: `app/static/app.js::Regenerate`, `app/static/app.js::data-f="heritage"`, `app/static/app.js::data-f="edit-tone"`
+Enforced by: `app/static/production_design.js::Render another`, `app/static/production_design.js::Edit heritage`, `app/static/production_design.js::function pzTimeWindow`
 
 ## 5. The raw screenplay never reaches a model
 
@@ -109,7 +109,7 @@ Enforced by: `app/world_build.py::def start(rerun`, `app/language_previews.py::d
 Each stage, tab, item page and modal has its own URL, and Back closes
 the top modal before it leaves the page.
 
-Enforced by: `app/static/app.js::function modalsFollowUrl`, `app/static/app.js::function pdRoutePath`
+Enforced by: `app/static/app.js::function modalsFollowUrl`, `app/static/production_design.js::function pdRoutePath`
 
 ## 13. The style anchors show the story, and nothing else
 
@@ -150,13 +150,13 @@ Enforced by: `app/story_refs.py::def block`, `app/autofill.py::story_refs.block(
 
 Every design language and environment is drawn from its own Bible
 section. A run adds the sections the Bible lacks, in the Bible's own
-shape, and never changes a line already written. A card still without
-one says NOT IN THE BIBLE on the card and offers Add to the Bible; it is
-never skipped in silence. A card the read found twice under two names
-says LOOKS LIKE the other and offers Merge, and nothing is paid to
+shape, and never changes a line already written. A world still without
+one says so on its page and offers to write it; it is never skipped in
+silence. A world the read found twice under two names says it looks like
+the other and offers Merge, and nothing is paid to
 describe one culture twice.
 
-Enforced by: `app/bible.py::def add_sections`, `app/wizard.py::def cover_bible`, `app/wizard.py::def merge_language`, `app/world_build.py::wizard.cover_bible(`, `app/language_previews.py::"covered": bool(b["kind"])`, `app/static/app.js::const pdGate = (prev, short = false) =>`
+Enforced by: `app/bible.py::def add_sections`, `app/wizard.py::def cover_bible`, `app/wizard.py::def merge_language`, `app/world_build.py::wizard.cover_bible(`, `app/language_previews.py::"covered": bool(b["kind"])`, `app/static/production_design.js::Add to the Art Bible`
 Tested by: `tests/test_world_fidelity.py`
 
 ## 17. A panel is an example of its main design language only
@@ -165,7 +165,7 @@ An approved panel stands as the picture on one design-language card:
 its first language's. A panel naming two cultures never shows on both
 cards as if they looked the same.
 
-Enforced by: `app/main.py::Its MAIN language only`
+Enforced by: `app/design.py::def _panels_by_language`
 Tested by: `tests/test_world_fidelity.py`
 
 ## 18. Altered humans are drawn altered
@@ -176,7 +176,7 @@ also carries what the screenplay changes about the body. Portraits,
 panels and the model test draw it. The character page shows it and the
 user can change or clear it.
 
-Enforced by: `app/casting.py::ALTERED HUMANS`, `app/casting.py::def altered`, `app/generate.py::ALTERED BODY`, `app/static/app.js::const castAltered = s =>`
+Enforced by: `app/casting.py::ALTERED HUMANS`, `app/casting.py::def altered`, `app/generate.py::ALTERED BODY`, `app/static/production_design.js::Edit altered body`
 Tested by: `tests/test_world_fidelity.py`
 
 ## 19. People wear their world's condition
@@ -198,7 +198,7 @@ and Previous picture puts it back. Swapping back keeps the other, so
 nothing is lost either way. The same holds for a take whose picture the user
 replaces with their own: an approved one first asks to withdraw the approval.
 
-Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/app.js::Previous picture`, `app/generate.py::def replace_picture`, `app/generate.py::def previous_picture`
+Enforced by: `app/language_previews.py::def _keep_previous`, `app/language_previews.py::def restore_previous`, `app/static/production_design.js::Previous picture`, `app/generate.py::def replace_picture`, `app/generate.py::def previous_picture`
 Tested by: `tests/test_world_fidelity.py`, `tests/test_replace_a_take.py`
 
 ## 21. Saved work is never quietly replaced
@@ -428,7 +428,7 @@ Every surface the guard changes:
 | Surface | Reads | Shows when suppressed |
 |---|---|---|
 | Band chip tooltip | `keys_suppressed` | "Your key is saved, but this dev session is hiding it" |
-| Run production design | `any_credential` | disabled, `NO AI MODEL · Connect one` |
+| Production Design | `keys_suppressed` | "AI keys are off on this server", in What's left and beside each button that would spend |
 | Band stage chip | `any_credential` | `NO AI MODEL` |
 | Settings page branch | `any_credential` or any `engines[*].suppressed` | the control panel, not the setup form |
 | A credential row | `engines[pid].suppressed` | `KEY SAVED — HIDDEN BY THIS DEV SESSION` |

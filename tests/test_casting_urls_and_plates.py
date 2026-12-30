@@ -206,30 +206,13 @@ class EveryPageAndModalHasAnAddress(unittest.TestCase):
         self.assertIn('modalOpened($("#lightbox"), "image",', JS)
         self.assertIn('modalClosed($("#lightbox"));', JS)
 
-    def test_production_design_tabs_and_items_are_paths(self):
-        self.assertIn('if (view === "wizard") _pdRoute = pdRouteFrom(segs.slice(1));', JS)
-        self.assertIn('if (activeView === "wizard") path += pdPathNow();', JS)
-        i = JS.index("const pdGo = (tab, item = null, { push = true } = {}) => {")
-        self.assertIn("syncUrl(push);", JS[i:i + 2400])
 
     def test_settings_tabs_are_paths(self):
         self.assertIn('if (view === "settings" && sel) uiSet("settingsTab", sel);', JS)
 
-    def test_the_palette_reopens_from_a_link_and_has_a_close(self):
-        self.assertIn('MODAL_OPENERS["color-palette"] = openPaletteModal;', JS)
-        i = JS.index('<div class="modal rs-modal" role="dialog" aria-modal="true">')
-        self.assertIn('<button class="sv-x" data-f="x" title="Close">&times;</button>', JS[i:i + 300])
 
     def test_a_modals_verbs_stay_in_view(self):
         self.assertIn(".modal > .modal-actions:last-child { position: sticky;", CSS)
-
-
-class TheRenderingStylesSayWhatTheyAre(unittest.TestCase):
-    def test_each_tile_carries_its_description(self):
-        i = JS.index('if (it.kind === "anchor") {')
-        seg = JS[i:i + 2400]
-        self.assertIn('<p class="pd-pick-desc">${esc(desc)}</p>', seg)
-        self.assertIn('<p class="pd-pick-sub mono">${esc(st.subtitle)}</p>', seg)
 
 
 class TheRenderingPlatesAreTheThreeScenes(unittest.TestCase):
@@ -270,17 +253,6 @@ class TheRenderingPlatesAreTheThreeScenes(unittest.TestCase):
         self.assertEqual({st["key"] for st, _, _ in first}, {rsp.ANCHOR})
         self.assertTrue(all(ref is not None for _, _, ref in rest))
         self.assertIn("Change ONLY the rendering medium", rsp.HOLD)
-
-
-class TheCharacterPageShowsHeritage(unittest.TestCase):
-    def test_the_row_states_value_basis_and_a_change_door(self):
-        i = JS.index("const castHeritage = s => {")
-        seg = JS[i:i + 1200]
-        self.assertIn('"FROM THE SCREENPLAY"', seg)
-        self.assertIn('"CAST FOR THE SETTING"', seg)
-        self.assertIn('"YOUR CHOICE"', seg)
-        self.assertIn('data-f="heritage"', seg)
-        self.assertIn('const json = { heritage: v.heritage };', JS)
 
 
 if __name__ == "__main__":

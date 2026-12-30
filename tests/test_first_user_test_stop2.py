@@ -183,13 +183,6 @@ class TheProductionSaysWhenItIsSet(unittest.TestCase):
         self.assertIn("the 1940s", body)
         self.assertIn("Technology from another era is forbidden", body)
 
-    def test_it_can_be_stated_by_hand(self):
-        """A production that predates the field must not have to pay for
-        another screenplay read to say when it is set."""
-        self.assertIn('data-f="edit-period"', self.JS)
-        # 2026-10-16: the card's Edit is the build's Time and Place dialog.
-        self.assertIn('title: "Time and place"', self.JS)
-
 
 class APanelGetsItsOwnFactionsPalette(unittest.TestCase):
     """D3.1 and the cap. The single most consequential of the three: the

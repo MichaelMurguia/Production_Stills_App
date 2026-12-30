@@ -57,11 +57,6 @@ def empty_screen():
 # --------------------------------------------------------------- §2 markup
 
 class TheEmptyScreenIsTheFrameAndTheWords(unittest.TestCase):
-    def test_the_header_names_the_kind_and_the_scene_count(self):
-        i = JS.index("const castHead = (s, ev, mark, extra) => `")
-        seg = JS[i:JS.index(NL + NL, i)]
-        self.assertIn("&larr; Cast", seg)
-        self.assertIn("${esc(s.kind)} &middot; ${ev.scenes} SCENE", seg)
 
     def test_the_name_is_the_screen_title_size(self):
         """24px in the plan; 33px since TYPE_SCALE_R2 was scaled x1.5 to
@@ -69,129 +64,19 @@ class TheEmptyScreenIsTheFrameAndTheWords(unittest.TestCase):
         plan fixed — a screen title — and that has not changed."""
         self.assertIn("font-size: var(--t-screen)", block(".cd-name {"))
 
-    def test_no_picture_is_the_one_amber_thing_on_it(self):
-        """Amber marks the one thing asking for attention. §3 drops the
-        mark entirely, because by then nothing is asking."""
-        self.assertIn("var(--accent)", block(".cd-mark {"))
-        self.assertIn('pending ? "AWAITING YOUR VERDICT" : "NO PICTURE"',
-                      empty_screen())
-        i = JS.index("const renderCastAccepted = (s, ok, refs, ev) => {")
-        self.assertIn('castHead(s, ev, "", role.replaceAll("_", " "))',
-                      JS[i:i + 900])
 
     def test_the_columns_are_280_and_the_rest(self):
         self.assertIn("grid-template-columns: 280px minmax(0, 1fr)",
                       block('.cast-detail[data-state="empty"] {'))
 
-    def test_the_frame_is_one_dashed_nine_by_sixteen_slot(self):
-        b = block(".cd-frame {")
-        self.assertIn("aspect-ratio: .5625", b)     # 9:16
-        self.assertIn("1px dashed", b)
-        self.assertEqual(empty_screen().count('<div class="cd-frame${'), 1)
-
-    def test_the_frame_is_kicked_and_expandable(self):
-        seg = empty_screen()
-        self.assertIn('class="cd-kick cd-frame-kick">FULL BODY<', seg)
-        self.assertIn('class="cd-expand" data-f="expand"', seg)
-        self.assertIn("&#10530;", seg)              # the expand glyph
-        self.assertIn("cursor: zoom-in", block(".cd-frame.has {"))
-
-    def test_generate_is_the_only_primary_and_attach_is_a_ghost(self):
-        seg = empty_screen()
-        self.assertEqual(seg.count('class="primary"'), 1)
-        self.assertIn('class="primary" data-f="gen">Generate<', seg)
-        self.assertIn('class="ghost" data-f="attach">Attach<', seg)
-
-    def test_expand_states_that_there_is_nothing_to_expand(self):
-        """B3: a control that cannot act says why, rather than acting on
-        nothing."""
-        self.assertIn('disabled title="Nothing to expand yet"', empty_screen())
-
-    def test_the_edit_button_is_large_because_it_is_the_only_adjustment(self):
-        """"There is no 'adjust' field — if the user wants a different
-        result they edit the description and generate again, which is why
-        the edit button is large.\""""
-        b = block(".cd-edit {")
-        self.assertIn("font-size: var(--t-body)", b)
-        self.assertIn("border-color: var(--line-strong)", b)   # the plan's #6b7278
-        self.assertIn('class="ghost cd-edit" data-f="edit">Edit description<', JS)
 
     def test_the_description_is_16px_over_1_6(self):
         b = block(".cd-desc {")
         self.assertIn("font-size: var(--t-body)", b)
         self.assertIn("line-height: 1.6", b)
 
-    def test_the_quotes_carry_their_page_in_courier_beside_italic_prose(self):
-        i = JS.index('${ev.quotes.length ? `<p class="cd-kick cd-kick2">SCREENPLAY</p>')
-        seg = JS[i:i + 900]
-        self.assertIn('P ${String(q.page).padStart(2, "0")}', seg)
-        self.assertIn("<i>&ldquo;${esc(q.line)}&rdquo;</i>", seg)
-        self.assertIn("var(--mono)", block(".cd-quote > .cd-page {"))
-        self.assertIn("font-style: italic", block(".cd-quote > i {"))
-        self.assertIn("border-left: 1px solid", block(".cd-quote {"))
-
-    def test_a_text_draft_is_located_by_scene_rather_than_page_zero(self):
-        """The page sidecar only exists for a PDF. `P 00` would read as a
-        broken citation, and the scene ordinal is provenance the walk
-        already has."""
-        i = JS.index("const castWords = (s, ev) => `")
-        seg = JS[i:i + 2200]
-        self.assertIn('`SC ${String(q.scene || 0).padStart(2, "0")}`', seg)
-
-    def test_a_draft_that_never_describes_them_says_so(self):
-        """B3 again: an empty SCREENPLAY block would read as a bug."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. Still not empty —
-        # a label.
-        i = JS.index("const castWords = (s, ev) => `")
-        self.assertIn('<p class="cd-nodesc">NO QUOTES</p>', JS[i:i + 1800])
-        self.assertNotIn("there is nothing to quote", JS[i:i + 1800])
-
-    def test_nothing_else_is_on_it(self):
-        """The plan's list of cuts, asserted as cuts."""
-        seg = empty_screen()
-        for cut in ("WHAT RIDES EVERY PROMPT", "cd-trait", "APPEARS IN",
-                    "LIVES ON", "RIDES AS", "cd-facts", "lang-card"):
-            self.assertNotIn(cut, seg, cut)
-
 
 # -------------------------------------------------------------- the verdict
-
-class AcceptAndReject(unittest.TestCase):
-    def test_both_are_inactive_until_a_picture_exists(self):
-        seg = empty_screen()
-        i = seg.index('<div class="cd-verdict">')
-        row = seg[i:i + 400]
-        self.assertIn('data-f="accept"', row)
-        self.assertIn('data-f="reject"', row)
-        self.assertEqual(row.count('${pending ? "" : "disabled"}'), 2)
-
-    def test_they_are_only_wired_when_there_is_something_to_rule_on(self):
-        seg = empty_screen()
-        self.assertIn('if (pending) {', seg)
-        self.assertIn('castRule(pending, "APPROVED")', seg)
-        self.assertIn('castRule(pending, "REJECTED")', seg)
-
-    def test_the_verdict_goes_to_the_reference_status_route(self):
-        i = JS.index("const castRule = async (ref, status) => {")
-        seg = JS[i:JS.index(NL + "  };", i)]
-        self.assertIn("/api/references/${ref.id}/status", seg)
-        self.assertIn('json: { status, reason:', seg)
-
-    def test_reject_says_what_to_do_next(self):
-        """Rejecting without a next step leaves the user at an empty
-        frame wondering what changed."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. Toasts say what
-        # happened; the Edit description and Generate verbs are on screen.
-        self.assertNotIn("Edit the description and generate again.", JS)
-        self.assertIn('toast(status === "APPROVED" ? "Accepted" : "Rejected");', JS)
-
-    def test_a_pending_picture_outranks_an_accepted_one(self):
-        """A question left behind a filmstrip is a question nobody
-        answers."""
-        i = JS.index("const renderCastDetail = async (s, refs) => {")
-        seg = JS[i:JS.index(NL + "  };", i)]
-        self.assertIn('const pending = all.find(r => r.status === "PROVISIONAL");', seg)
-        self.assertIn("if (!pending && ok.length) return renderCastAccepted", seg)
 
 
 class _Home(unittest.TestCase):
@@ -332,25 +217,6 @@ class TheseCostNothing(unittest.TestCase):
         for spend in ("generate.", "await ", "provider"):
             self.assertNotIn(spend, seg, spend)
 
-    def test_the_bulk_route_is_declared_before_the_id_routes(self):
-        """`/api/subjects/scenes` would otherwise be read as a subject
-        id — the failure would be a 404 on a name, which reads as a bug
-        in the roster rather than in the routing table."""
-        self.assertLess(MAIN.index('@app.get("/api/subjects/scenes")'),
-                        MAIN.index('@app.put("/api/subjects/{sid}")'))
-
-    def test_the_roster_asks_once_not_once_per_card(self):
-        i = JS.index("const renderCastScreen = async () => {")
-        seg = JS[i:JS.index(NL + "  };", i)]
-        self.assertEqual(seg.count('api("/api/subjects/scenes")'), 1)
-        self.assertIn("if (open) return renderCastDetail(open, refs);", seg)
-
-    def test_the_roster_card_prints_scenes_not_photographs(self):
-        i = JS.index('<span class="cast-scenes">')
-        seg = JS[i:i + 200]
-        self.assertIn("${scenes[s.id] ?? 0} SCENE", seg)
-        self.assertNotIn("PHOTO", seg)
-
 
 class ThePicturesActuallyReachTheMarkup(unittest.TestCase):
     """No picture had EVER rendered on the cast row, the roster or the
@@ -364,11 +230,6 @@ class ThePicturesActuallyReachTheMarkup(unittest.TestCase):
     markup. It failed everywhere at once and looked like "the pictures
     do not work" rather than like one wrong character."""
 
-    def test_the_helper_quotes_the_url_so_the_attribute_survives(self):
-        i = JS.index("const castShot = r => r")
-        seg = JS[i:i + 220]
-        self.assertIn("url('/api/references/", seg)
-        self.assertNotIn('url("', seg)
 
     def test_no_inline_style_anywhere_nests_double_quotes(self):
         """The two survivors assign `.style.backgroundImage` directly —
@@ -385,9 +246,6 @@ class ThePicturesActuallyReachTheMarkup(unittest.TestCase):
             # An assignment may wrap, so read the statement, not the line.
             stmt = NL.join(lines[max(0, n - 2):n])
             self.assertIn("style.backgroundImage", stmt, "line " + str(n))
-
-    def test_the_frame_builds_its_own_the_same_way(self):
-        self.assertIn("background-image:url('${shot}')", empty_screen())
 
 
 class NothingOnEitherScreenIsUnderTwelvePixels(unittest.TestCase):

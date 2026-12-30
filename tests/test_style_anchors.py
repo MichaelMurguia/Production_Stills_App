@@ -176,9 +176,6 @@ class SwatchSelectorWiring(unittest.TestCase):
     JS = (Path(__file__).resolve().parents[1] / "app/static/app.js") \
         .read_text(encoding="utf-8")
 
-    def test_swatches_leave_the_generic_groups(self):
-        self.assertIn('roleHead(r.role) !== "COLOR_PALETTE"', self.JS)
-        self.assertIn("const swatchRefs", self.JS)
 
     def test_the_server_honours_the_suppression(self):
         gen = (Path(__file__).resolve().parents[1] / "app/generate.py").read_text(encoding="utf-8")

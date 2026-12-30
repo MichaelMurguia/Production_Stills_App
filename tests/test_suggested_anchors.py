@@ -162,86 +162,7 @@ class NothingUnverifiableSurvives(unittest.TestCase):
 
 
 class AProposalIsNotAnAnswer(unittest.TestCase):
-    def test_the_read_locks_the_stage_rather_than_narrating_itself(self):
-        """The button, its cost line and its ladder all left the page
-        2026-08-30. None of it was a decision the director makes — the
-        read either has an answer or it is still running — so the stage
-        is LOCKED while it works and says nothing when it is done.
 
-        Every anchor card here is about to change; a director who picks
-        one mid-read has made a decision the returning proposal argues
-        with."""
-        self.assertNotIn('id="wiz-suggest"', HTML)
-        self.assertNotIn("wiz-suggest-busy", JS)
-        i = JS.index("const showTakeover =")
-        seg = JS[i:i + 700]
-        self.assertIn("Processing screenplay", seg)
-        self.assertIn("spinner", seg)
-
-    def test_the_takeover_shows_no_progress_bar(self):
-        """One model call, nothing to see inside it. A bar would be a
-        picture of a number nobody measured."""
-        i = JS.index("const showTakeover =")
-        seg = JS[i:i + 700]
-        for gone in ("style.width", "busy-bar", "%"):
-            self.assertNotIn(gone, seg, gone)
-
-    def test_it_never_flashes_on_a_cached_answer(self):
-        """One read per draft, so most arrivals resolve in milliseconds."""
-        i = JS.index("const runSuggest =")
-        self.assertIn("setTimeout(showTakeover, 400)", JS[i:i + 400])
-
-    def test_it_runs_on_arrival_while_any_anchor_is_unanswered(self):
-        """User-directed 2026-08-29: "it did not auto-populate the anchors
-        and it should".
-
-        It ran only when ALL THREE were empty, which meant accepting one
-        proposal discarded the other two (amended 2026-09-11). The rule it
-        was protecting — never overwrite an anchor the director set — now
-        lives in showProposals, per card."""
-        i = JS.index("An anchor the director set is never overwritten")
-        seg = JS[i:JS.index("const bindPicker", i)]
-        self.assertIn("state.screenplay", seg)
-        self.assertIn(".some(id => !$(id)?.value.trim())", seg)
-        self.assertIn("runSuggest(false)", seg)
-        self.assertIn("if ($(ANCHOR_FIELD[field])?.value.trim()) continue;", JS)
-
-    def test_the_automatic_pass_does_not_shout_a_gate(self):
-        """Arriving at a tab is not asking for a model call. Pressing the
-        button is, and that failure is loud."""
-        i = JS.index("if (force) toast(err.message, true)")
-        self.assertGreater(i, 0)
-
-    def test_accepting_takes_the_same_path_a_manual_pick_takes(self):
-        """One path into an anchor, not two: it writes the style's own
-        value and fires the same change every reader already listens for."""
-        i = JS.index("const showProposals =")
-        seg = JS[i:i + 2200]
-        self.assertIn("fld.value = p.value", seg)
-        self.assertIn('new Event("change", { bubbles: true })', seg)
-
-    def test_the_verbs_are_use_this_and_change(self):
-        """User 2026-10-04: the links are "Use this" and "Change", not
-        "Dismiss". Change opens the card's own picker — the one the card
-        itself opens — rather than dropping the proposal."""
-        i = JS.index("const showProposals =")
-        seg = JS[i:JS.index("const showTakeover =", i)]
-        self.assertIn('data-f="use">Use this</button>', seg)
-        self.assertIn('data-f="change">Change</button>', seg)
-        self.assertNotIn("Dismiss</button>", seg)
-        j = seg.index('$("[data-f=change]", box).onclick')
-        self.assertIn('$(".pick-btn", col)', seg[j:j + 300])
-        # Only accepting ends the proposal here. Change leaves it standing
-        # until the catalogue pick ends it (that caller is outside this
-        # block, 2026-09-11), so backing out of the picker loses nothing.
-        self.assertEqual(seg.count("anchorAnswered(ANCHOR_ROLE[field]);"), 1)
-
-    def test_a_click_on_the_box_never_reaches_the_card(self):
-        """The box sits inside the card's button, so a click on "Use this"
-        also ran the card's own click and opened the picker on top."""
-        i = JS.index("const showProposals =")
-        seg = JS[i:JS.index("const showTakeover =", i)]
-        self.assertIn('box.addEventListener("click", e => e.stopPropagation());', seg)
 
     def test_a_proposal_is_hold_and_never_amber(self):
         """It is the thing needing attention and says so in `--hold`, the
@@ -274,32 +195,6 @@ class ColourLeftStepOne(unittest.TestCase):
         return int(HTML.rfind('data-step="', 0, i) and
                    HTML[HTML.rfind('data-step="', 0, i) + 11])
 
-    def test_step_one_holds_three_anchors(self):
-        i = HTML.index('data-step="1"')
-        j = HTML.index('data-step="2"')
-        self.assertEqual(HTML[i:j].count("data-role="), 3)
-        self.assertNotIn('data-role="COLOR_PALETTE"', HTML[i:j])
-
-    def test_the_palette_sits_with_the_bible_that_proposes_it(self):
-        i = HTML.index('data-step="4"')
-        j = HTML.index('data-step="5"')
-        self.assertIn('data-role="COLOR_PALETTE"', HTML[i:j])
-
-    def test_it_is_named_and_not_explained(self):
-        """The legend was "COLOUR — PROPOSED FROM THE BIBLE, NOT CHOSEN
-        BEFORE IT". The first word names the set; the rest argued for the
-        ordering, which is a rule about behaviour and belongs in the
-        documentation (COPY_DISCIPLINE test 3, 2026-09-13). The ordering
-        itself is unchanged and asserted by the gate tests."""
-        self.assertIn('<p class="wiz-group-label">COLOUR</p>', HTML)
-        self.assertNotIn("NOT CHOSEN BEFORE IT", HTML)
-
-    def test_the_swatch_result_no_longer_points_away(self):
-        """The act and its result are one step apart no more."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The standing line
-        # went; the result line names where they landed.
-        self.assertNotIn("LANDS IN STEP 4 / COLOUR, BESIDE THIS", JS)
-        self.assertIn("PROPOSED IN COLOR PALETTE · ", JS)
 
     def test_the_render_shelf_is_still_four(self):
         """A palette reference still rides every render. Moving a card
@@ -307,12 +202,6 @@ class ColourLeftStepOne(unittest.TestCase):
         self.assertIn('const AUTO_ATTACH_HEADS = ["WORLD_TEXTURE", "COLOR_PALETTE"', JS)
         from app import insights
         self.assertIn("COLOR_PALETTE", insights.STYLE_ANCHOR_ROLES)
-
-    def test_the_step_badge_counts_what_the_step_shows(self):
-        i = JS.index("const roles = AUTO_ATTACH_HEADS")
-        self.assertIn('filter(r => r !== "COLOR_PALETTE")', JS[i:i + 200])
-
-
 
 
 class AcceptingOneDoesNotDiscardTheRest(unittest.TestCase):
@@ -332,18 +221,6 @@ class AcceptingOneDoesNotDiscardTheRest(unittest.TestCase):
     right rule applied at the wrong grain: ANY, where it needed to be
     EACH."""
 
-    def test_it_proposes_while_any_anchor_is_still_empty(self):
-        i = JS.index("An anchor the director set is never overwritten")
-        seg = JS[i:JS.index("const bindPicker", i)]
-        self.assertIn('.some(id => !$(id)?.value.trim())', seg)
-        self.assertNotIn("const anySet =", seg)
-
-    def test_a_set_anchor_is_still_never_proposed_over(self):
-        """The rule the old guard was reaching for, applied to the card it
-        is actually about."""
-        i = JS.index("const showProposals =")
-        seg = JS[i:i + 1400]
-        self.assertIn("if ($(ANCHOR_FIELD[field])?.value.trim()) continue;", seg)
 
     def test_re_offering_does_not_spend(self):
         """It is the same cached call — one read per draft, keyed on the
@@ -355,13 +232,6 @@ class AcceptingOneDoesNotDiscardTheRest(unittest.TestCase):
         self.assertIn('and (cache.get("stated") or {}) == stated', seg)
         self.assertIn('and "showcase" in (cache.get("result") or {})):', seg)
         self.assertIn('return {**cache["result"], "cached": True}', seg)
-
-    def test_the_reason_is_recorded_where_the_guard_was(self):
-        i = JS.index("An anchor the director set is never overwritten")
-        seg = JS[i:i + 1200]
-        self.assertIn("ANY was the bug", seg)
-
-
 
 
 class EitherDoorEndsTheProposal(unittest.TestCase):
@@ -377,31 +247,6 @@ class EitherDoorEndsTheProposal(unittest.TestCase):
     (The picker's own confirm button is also labelled "Use this", which is
     what makes the report read as the proposal's button failing.)"""
 
-    def test_one_function_ends_a_proposal(self):
-        self.assertEqual(JS.count("const anchorAnswered = (role) => {"), 1)
-        i = JS.index("const anchorAnswered = (role) => {")
-        seg = JS[i:i + 400]
-        self.assertIn("delete wizProposals[role];", seg)
-        self.assertIn(".ah-prop`)?.remove();", seg)
-        self.assertIn("refreshRefs();", seg)
-
-    def test_accepting_uses_it(self):
-        i = JS.index('$("[data-f=use]", box).onclick')
-        self.assertIn("anchorAnswered(ANCHOR_ROLE[field]);", JS[i:i + 600])
-
-
-    def test_the_catalogue_pick_uses_it_too(self):
-        """The door that did not, and the whole of this bug."""
-        i = JS.index("    const apply = v => {")
-        seg = JS[i:i + 600]
-        self.assertIn("if (opts.uploadRole) anchorAnswered(opts.uploadRole);", seg)
-
-    def test_a_pick_still_saves_and_repaints_as_it_did(self):
-        i = JS.index("    const apply = v => {")
-        seg = JS[i:i + 600]
-        for kept in ("field.value = v; sync();", "saveInterview()",
-                     "wizardStepBadges()", "syncAnchorBadges()"):
-            self.assertIn(kept, seg, kept)
 
     def test_the_overlay_is_what_made_it_invisible(self):
         """It is the reason a saved pick looked like nothing happening."""

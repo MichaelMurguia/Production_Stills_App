@@ -24,19 +24,19 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**3080 tests** across 178 files.
+**2681 tests** across 179 files.
 
 
-## Product app — 2806 tests in 156 files
+## Product app — 2407 tests in 157 files
 
 | File | Tests | What it holds |
 |---|---:|---|
 | `test_a_pass_does_not_outlive_its_key.py` | 9 | A stored test result must not outlive the credential it tested. |
-| `test_a_read_names_the_draft_it_read.py` | 16 | A read names the draft it read, and a stage does not retract itself. |
-| `test_a_subject_has_a_profile_and_two_doors.py` | 50 | A subject carries a profile, and two ways to get a picture. |
+| `test_a_read_names_the_draft_it_read.py` | 14 | A read names the draft it read, and a stage does not retract itself. |
+| `test_a_subject_has_a_profile_and_two_doors.py` | 23 | A subject carries a profile, and two ways to get a picture. |
 | `test_add_panel.py` | 5 | Add a panel from the panels workbench (user 2026-08-09). |
 | `test_all_imagery_is_generated_and_changeable.py` | 15 | The world build generates all imagery, right, and all of it can be changed. |
-| `test_anchor_consolidation.py` | 127 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
+| `test_anchor_consolidation.py` | 82 | One question per anchor (user 2026-08-16: "we now have duplicative entries and we should consolidate"). |
 | `test_anchors_stay_in_step.py` | 32 | Regression, user-hit 2026-08-22 and reproduced from the install. |
 | `test_app_api.py` | 28 | Functional pass over the app's API surface via TestClient: the cloud auth gate, the projects lifecycle, and healthz — all against a throwaway home so  |
 | `test_approval_snapshot.py` | 26 | One breakdown, per-panel gates — the foundation (user rulings 2026-08-16). |
@@ -46,18 +46,18 @@ temp home and external services are faked.
 | `test_backup_import.py` | 22 | Importing a backup INTO an existing production (2026-08-06). |
 | `test_backup_security.py` | 7 | Backup roundtrip + security invariants: no keys in backups, zip-slip refused, restore never overwrites, traversal ids 404, headers present, and the re |
 | `test_bible.py` | 5 | Bible section model: every non-system ## section is a design language, environments ride the level-3 container, and render_context injects in the docu |
-| `test_bible_editor.py` | 26 | The Art Direction Bible panel: one button, at the top, four verbs. |
-| `test_bible_reader.py` | 28 | The Bible is written as markdown and read as a document. |
+| `test_bible_editor.py` | 1 | The Art Direction Bible panel: one button, at the top, four verbs. |
+| `test_bible_reader.py` | 5 | The Bible is written as markdown and read as a document. |
 | `test_bible_selection.py` | 19 | R1 — selection, not truncation. |
-| `test_bible_self_check.py` | 23 | R2 — does the Art Direction Bible agree with itself? |
+| `test_bible_self_check.py` | 16 | R2 — does the Art Direction Bible agree with itself? |
 | `test_breakdown_page.py` | 17 | One open breakdown: what each save sends, and what is refused. |
 | `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 26 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
-| `test_canon_2026_08_07.py` | 20 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
-| `test_cast_is_a_row_and_a_screen.py` | 21 | Step 03 is a row on the stage, and the cast is a screen. |
-| `test_cast_screen.py` | 18 | The cast screen — a roster, and a detail that is a screen. |
-| `test_casting_urls_and_plates.py` | 25 | Five reports from one session (user, 2026-10-17). |
+| `test_canon_2026_08_07.py` | 13 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
+| `test_cast_is_a_row_and_a_screen.py` | 4 | Step 03 is a row on the stage, and the cast is a screen. |
+| `test_cast_screen.py` | 4 | The cast screen — a roster, and a detail that is a screen. |
+| `test_casting_urls_and_plates.py` | 21 | Five reports from one session (user, 2026-10-17). |
 | `test_cinematography_grammar.py` | 38 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
 | `test_citation_is_verified.py` | 16 | No route may file SCRIPT_EXPLICIT for a line the screenplay does not contain. |
 | `test_composition.py` | 13 | Scene composition check (2026-08-13). |
@@ -65,37 +65,38 @@ temp home and external services are faked.
 | `test_connectors.py` | 19 | Connector registry, state derivation, filters, enable rules (N1) — all against a temp install home; no network anywhere in this file. |
 | `test_consolidate_revisions.py` | 32 | Collapsing a revision chain into one breakdown (user ruling 2026-08-16, "Yes Collapse", asked for concretely 2026-08-16: "I still have 2 CANYON_GRM br |
 | `test_correction_intake.py` | 15 | Correction intake (2026-08-13): a rejection becomes structure. |
-| `test_credential_blocker.py` | 67 | A missing credential is a blocker (user ruling 2026-08-18). |
+| `test_credential_blocker.py` | 59 | A missing credential is a blocker (user ruling 2026-08-18). |
 | `test_credentials_stay_put.py` | 19 | A pasted API key must not leave the machine it was pasted on. |
 | `test_debug_tools.py` | 8 | Debug tools (user request 2026-08-03): the mock engine — the whole pipeline scan → bible → breakdown → panels → board on static content, zero model ca |
 | `test_deep_links.py` | 9 | Every stage and selection is a shareable URL (user 2026-08-12): /panels/SPEC-0001, /boards/SPEC-0001/BOARD-0002, /boards/SPEC-0001/arrange. |
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
-| `test_design_language_thumbnails.py` | 18 | Every design-language card gets a thumbnail — rendered by the pipeline. |
+| `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
+| `test_design_page.py` | 21 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
 | `test_design_tokens.py` | 82 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
 | `test_file_pickers.py` | 4 | Programmatic file pickers must be attached to the document. |
-| `test_first_pass_is_the_pipeline.py` | 16 | The first pass is the product's pipeline, under the real Bible. |
-| `test_first_user_test_stop1.py` | 28 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
-| `test_first_user_test_stop2.py` | 37 | Stop 2: the panel renders what the panel says. |
-| `test_first_user_test_stop4.py` | 10 | Stop 4: the app fills it in, and says so. |
+| `test_first_pass_is_the_pipeline.py` | 14 | The first pass is the product's pipeline, under the real Bible. |
+| `test_first_user_test_stop1.py` | 14 | Stop 1 of the first-user-test plan: nothing is lost, nothing refuses silently. |
+| `test_first_user_test_stop2.py` | 36 | Stop 2: the panel renders what the panel says. |
+| `test_first_user_test_stop4.py` | 5 | Stop 4: the app fills it in, and says so. |
 | `test_framing_selection.py` | 17 | A3 — the pass that read the scene names the shot. |
 | `test_generate_units.py` | 5 | Engine-facing unit rules: size legality (×16, ≤3840, no upscaling), the ChatGPT-pipeline preset clamp, and deterministic keyword derivation. |
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
 | `test_image_variants.py` | 22 | Display-tier image serving (app.imaging + candidate/reference resolvers). |
 | `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
-| `test_loc_cap.py` | 20 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
-| `test_location_acts.py` | 27 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |
+| `test_loc_cap.py` | 6 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |
+| `test_location_acts.py` | 15 | The location list reads in acts, chronologically (user 2026-08-16: "LOCATION list should be divided into 3 acts if they can be derived from the screen |
 | `test_locations.py` | 31 | The places a production is set in: Production Design owns the place, a breakdown owns what happens there. |
 | `test_lock_is_not_freeze.py` | 5 | A LOCK is not a FREEZE. |
 | `test_looks.py` | 19 | Board looks (2026-08-13): a look is a persisted sheet-level property that survives arrangement commits; dress is PURE DERIVATION resolved from canon a |
 | `test_medium_guard.py` | 4 | Regression (user-hit 2026-08-06): a bake-off sample rendered photo-real past an attached BOARD_RENDERING_STYLE anchor. |
-| `test_name_acts.py` | 16 | Naming the acts is its own small call (user 2026-08-16: "No Act Titles", reported on an analysis that predates the field). |
+| `test_name_acts.py` | 10 | Naming the acts is its own small call (user 2026-08-16: "No Act Titles", reported on an analysis that predates the field). |
 | `test_narrative.py` | 12 | F6 backend (narrative via OpenRouter/Claude): the narrative role runs on the stored Anthropic key or the OpenRouter connection — dispatch, gating, set |
 | `test_narrative_calls_use_the_studios_engine.py` | 3 | Every narrative call with no provider named uses the studio's engine. |
 | `test_no_control_bytes.py` | 2 | No control bytes in source. |
-| `test_no_on_page_explanations.py` | 15 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
+| `test_no_on_page_explanations.py` | 9 | RULED (user) 2026-10-07: no on-page explanations or instructions. |
 | `test_no_scroll_jump.py` | 1 | Redrawing the panels host must not throw the reader to the top (user 2026-08-16: "when I click on the frames in the strip the page jumps to the top. |
 | `test_not_a_valid_key.py` | 11 | A key the provider does not recognise reads "That is not a valid key." User-hit 2026-10-04, in the connect-a-key modal: the previous error |
 | `test_object_ref_detach.py` | 16 | A required object can be ruled NOT covered by a reference group (user 2026-08-16: "I have reference for 'airlock hatch behind Sal' and its green but t |
@@ -103,8 +104,8 @@ temp home and external services are faked.
 | `test_one_resolved_manifest.py` | 11 | One fact, one computation — the manifest, the count, and the arrange room's SHORT verdict. |
 | `test_openai_models.py` | 18 | One OpenAI key offers every image model OpenAI lists for it (rule 32). |
 | `test_p1_lifecycle.py` | 12 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
-| `test_palette_distinctness.py` | 25 | Four design languages must not share one palette. |
-| `test_palette_order.py` | 24 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
+| `test_palette_distinctness.py` | 18 | Four design languages must not share one palette. |
+| `test_palette_order.py` | 12 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
 | `test_panel_camera.py` | 14 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
 | `test_panel_details.py` | 8 | Panel details, as redesigned 2026-12-28: one list of what the panel must include, each object with what it rests on. |
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
@@ -115,10 +116,10 @@ temp home and external services are faked.
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
 | `test_prepare_and_render.py` | 13 | Scene Breakdowns and Panels as two sides of one panel (rule 31): the bar they share, the way from one to the other, and what a draft is offered. |
-| `test_probe_pair_and_limit.py` | 23 | C6 and C9 — two small rules, both about not being fooled. |
+| `test_probe_pair_and_limit.py` | 18 | C6 and C9 — two small rules, both about not being fooled. |
 | `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
-| `test_production_design_r4.py` | 23 | Production Design, round 4: an Overview with primary tabs and item pages. |
-| `test_production_design_ui.py` | 24 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
+| `test_production_design_r4.py` | 7 | Production Design, round 4: an Overview with primary tabs and item pages. |
+| `test_production_design_ui.py` | 11 | PRODUCTION_DESIGN_UI_PLAN_2026-08-28 — the standing contracts. |
 | `test_prompt_composition.py` | 7 | R1.5 — what a compiled prompt is actually made of. |
 | `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
 | `test_prompt_edit.py` | 3 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
@@ -150,33 +151,33 @@ temp home and external services are faked.
 | `test_sheet.py` | 70 | The sheet grammar (SHEET_SYSTEM_PLAN §12 + tech spec §7, amended by the Lookbook rollback 2026-08-12): the size ladder with the R1 elastic/fixed rulin |
 | `test_stage_one_needs_no_engine.py` | 28 | Uploading a screenplay costs nothing, so it does not wait for a key. |
 | `test_stamp_reports_what_was_sent.py` | 8 | A take's framing badge must describe the text that was SENT. |
-| `test_step_numbers.py` | 8 | Copy that names a wizard step names the right one. |
+| `test_step_numbers.py` | 3 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 25 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
 | `test_step_sequence_03.py` | 5 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
 | `test_storage_guard.py` | 14 | Disk space is a gate, not a 502 (user 2026-08-07). |
-| `test_story_anchor_examples.py` | 19 | Style anchor examples drawn from the story. |
+| `test_story_anchor_examples.py` | 17 | Style anchor examples drawn from the story. |
 | `test_story_references.py` | 13 | References: supporting documents beside the screenplay. |
-| `test_style_anchors.py` | 13 | The four-anchor ruling (2026-08-03): three movie parameters + one board parameter auto-attach, capped per role; board layout is assembly grammar. |
+| `test_style_anchors.py` | 12 | The four-anchor ruling (2026-08-03): three movie parameters + one board parameter auto-attach, capped per role; board layout is assembly grammar. |
 | `test_style_hedges.py` | 12 | C3 — a style's own hedges, reported to the author who wrote them. |
-| `test_style_libraries.py` | 39 | Three anchors, three documents, one parser. |
+| `test_style_libraries.py` | 37 | Three anchors, three documents, one parser. |
 | `test_style_plate_tooling.py` | 11 | The two scripts that stand between a folder of renders and the picker. |
 | `test_stylesheet_parses.py` | 4 | The stylesheet must actually parse. |
 | `test_subject_identity_match.py` | 16 | The SUBJECT IDENTITIES block missed the same way the workbench did. |
-| `test_suggested_anchors.py` | 37 | The screenplay proposes the look, and colour leaves step 01. |
+| `test_suggested_anchors.py` | 17 | The screenplay proposes the look, and colour leaves step 01. |
 | `test_suite_hygiene.py` | 3 | The suite checks itself for dead tests. |
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
 | `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
 | `test_tabs_never_lock.py` | 6 | Tabs never lock; an empty one is only empty (rule 22). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
-| `test_the_anchor_row_shows_what_was_chosen.py` | 42 | The anchor cards wear the look they were set to. |
-| `test_the_character_screen_asks_for_a_verdict.py` | 38 | A character's own screen, and the verdict it asks for. |
-| `test_the_findings_read_in_order.py` | 22 | The findings show what the read found, not just how much of it. |
+| `test_the_anchor_row_shows_what_was_chosen.py` | 20 | The anchor cards wear the look they were set to. |
+| `test_the_character_screen_asks_for_a_verdict.py` | 17 | A character's own screen, and the verdict it asks for. |
+| `test_the_findings_read_in_order.py` | 2 | The findings show what the read found, not just how much of it. |
 | `test_the_pdf_never_reaches_a_model.py` | 12 | The raw upload is for the user to read. |
-| `test_the_read_is_paced_and_the_logline_leads.py` | 26 | The read stops pretending to take a minute, and the logline leads. |
-| `test_the_release_review_findings.py` | 49 | Eight defects found reviewing the 2026.08.05.90 batch, and their fixes. |
+| `test_the_read_is_paced_and_the_logline_leads.py` | 21 | The read stops pretending to take a minute, and the logline leads. |
+| `test_the_release_review_findings.py` | 25 | Eight defects found reviewing the 2026.08.05.90 batch, and their fixes. |
 | `test_time_and_place.py` | 11 | Time and Place are stated before anything is rendered. |
 | `test_token_economy.py` | 12 | What a model call costs, and what happens when it runs out. |
-| `test_tone_type_and_rerun.py` | 14 | Tone and Type choose the board rendering style; Production Design re-runs. |
+| `test_tone_type_and_rerun.py` | 11 | Tone and Type choose the board rendering style; Production Design re-runs. |
 | `test_tutorial_does_not_poll.py` | 9 | An idle tab must not talk to the server. |
 | `test_tutorials.py` | 42 | The tutorial system: content, vocabulary, and the two places it can rot. |
 | `test_vocabulary.py` | 5 | One act, one name. |
@@ -184,7 +185,7 @@ temp home and external services are faked.
 | `test_withdraw_approval_ui.py` | 6 | An approved panel can go back to draft WITHOUT being rejected (user 2026-08-16: "I need to be able to put an approved panel back into draft without ha |
 | `test_wizard_merge.py` | 5 | Re-run merge semantics (Gap 5 rulings): confirmed work survives by name, fresh finds arrive PROPOSED, answered questions are never touched. |
 | `test_work_stays_in_its_production.py` | 7 | A request or a build stays in the production it started in. |
-| `test_world_build.py` | 26 | Process World Visualization: Production Design fills itself in. |
+| `test_world_build.py` | 27 | Process World Visualization: Production Design fills itself in. |
 | `test_world_fidelity.py` | 34 | The Beltminers re-run, 2026-10-21 — product rules 16 to 20. |
 | `test_worlds.py` | 7 | A world is a design language and its environments, linked and never merged. |
 

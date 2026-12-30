@@ -87,15 +87,7 @@ class TheRenderedSurfacesCarryNoProse(unittest.TestCase):
 
 
 class GatesAreALabelAndALink(unittest.TestCase):
-    def test_the_bible_gates(self):
-        for snippet in ('<span class="k">NEEDS THE BIBLE</span>',
-                        'NEEDS THE BIBLE &middot;',
-                        'why: "NEEDS THE BIBLE", act: "Open it"'):
-            self.assertIn(snippet, JS, snippet)
 
-    def test_the_ai_model_gates_link_to_settings(self):
-        self.assertIn('data-f="up-gate-go">Connect one ↗</button>', JS)
-        self.assertIn('data-f="analyze-gate-go">Connect one ↗</button>', JS)
 
     def test_cannot_lock_reasons_are_labels(self):
         js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
@@ -106,42 +98,11 @@ class GatesAreALabelAndALink(unittest.TestCase):
 
 
 class EmptyStatesAndToasts(unittest.TestCase):
-    def test_empty_states_are_labels(self):
-        for label in ("NO PANELS YET", "NO BREAKDOWNS YET", "NOTHING UNCAST",
-                      "NO ACTIVITY YET", "NO SCREENPLAY YET"):
-            self.assertIn(label, JS, label)
-        self.assertNotIn("Examples will appear here from your panels.", JS)
 
-    def test_toasts_say_what_happened(self):
-        self.assertIn('toast("Bible saved");', JS)
-        for advice in ("— Breakdowns are open", "— review below",
-                       "Review them under CARRIED REJECTIONS",
-                       "check the gallery in a minute"):
-            self.assertNotIn(advice, JS, advice)
 
     def test_an_error_toast_keeps_its_reason(self):
         self.assertIn("toast(`The read did not finish: ${err.message}`, true);", JS)
         self.assertIn("toast(`Not saved — ${err.message}`, true);", JS)
-
-
-class TheDesignPlanStepCarriesNoReadLineOrModel(unittest.TestCase):
-    """User 2026-10-07: get rid of "Io_EngineOutput_BedtimeRead.html —
-    uploaded … — read … — by gpt-5.6", and "Get rid of Model"."""
-
-    def test_the_read_line_is_the_mark_and_its_verb(self):
-        i = JS.index("const renderAnalyzeLock = () => {")
-        seg = JS[i:i + 1600]
-        # The READ badge went on the user's word (2026-09-28: "remove"), and
-        # Unlock & re-run became Rerun design review, whose dialog runs it.
-        self.assertNotIn('<span class="badge APPROVED">READ</span>', seg)
-        self.assertIn("Rerun design review", seg)
-        for gone in ("`uploaded ${", "`read ${", "`by ${"):
-            self.assertNotIn(gone, seg, gone)
-
-    def test_the_model_row_is_hidden_but_still_answers(self):
-        """Hidden, not removed: every narrative call reads #wiz-provider."""
-        self.assertIn('<div class="fgroup wiz-model hidden">', HTML)
-        self.assertIn('<select id="wiz-provider"', HTML)
 
 
 if __name__ == "__main__":

@@ -124,30 +124,6 @@ class TheAffordanceOnlyAppearsWhenItIsNeeded(unittest.TestCase):
         i = self.MAIN.index('@app.post("/api/wizard/acts")')
         self.assertIn("HTTPException(422", self.MAIN[i:i + 700])
 
-    def test_the_button_is_absent_once_the_acts_have_names(self):
-        i = self.JS.index("data-f=\"name-acts\"")
-        seg = self.JS[i - 400:i]
-        self.assertIn("acts.some(a => a.title)", seg)
-        self.assertIn("wizCov?.acts_derived", seg,
-                      "a screenplay that prints its own headings needs nothing")
-
-    def test_it_says_what_it_will_not_touch(self):
-        i = self.JS.index("data-f=\"name-acts\"")
-        seg = self.JS[i:i + 400]
-        self.assertIn("are not touched", seg)
-
-    def test_it_reports_while_it_runs(self):
-        i = self.JS.index("nameBtn.onclick")
-        seg = self.JS[i:i + 900]
-        self.assertIn("nameBtn.disabled = true", seg)
-        self.assertIn("Reading the screenplay…", seg)
-        self.assertIn("nameBtn.disabled = false", seg, "and comes back on failure")
-
-    def test_one_control_two_presentations(self):
-        """D3/R7: the control becomes `Rename the acts` once names exist."""
-        self.assertIn('acts.some(a => a.title) ? "Rename the acts" : "Name the acts"',
-                      self.JS)
-
 
 class ANameSurvivesAndCanBeDisagreedWith(unittest.TestCase):
     """Finishing the acts (user 2026-08-16). A reading is a claim, so it
@@ -172,33 +148,6 @@ class ANameSurvivesAndCanBeDisagreedWith(unittest.TestCase):
             {"acts": [{"n": 1, "title": "OLD"}]},
             {"acts": [{"n": 1, "title": "NEW"}]})
         self.assertEqual(merged["acts"][0]["title"], "NEW")
-
-    def test_the_heading_can_be_renamed(self):
-        self.assertIn("loc-act-name", self.JS)
-        i = self.JS.index('$$(".loc-act-name", secHost)')
-        seg = self.JS[i:i + 1000]
-        self.assertIn("askText(`Act ${n}`", seg)
-        self.assertIn("saveAnalysis(a)", seg)
-        self.assertIn("e.stopPropagation()", seg, "renaming is not expanding")
-        self.assertIn(".filter(x => x.title)", seg,
-                      "clearing a name returns it to an unnamed act")
-
-    def test_the_beat_is_printed_not_hidden_in_a_tooltip(self):
-        """D2 (2026-08-18): the turn is the evidence that makes an inferred
-        act name checkable, and it was a bare `title` on the group — the
-        evidence, hidden. A tooltip nobody knows exists is not
-        documentation.
-
-        It is still printed. It is no longer SHOUTED: a narrative sentence
-        uppercased into Courier violated Rule 2 and was the hardest thing
-        on the stage to read (user-caught 2026-09-14). Archivo now, in its
-        own case; the TURNS ON kicker stays Courier, because a label is
-        machine data even when the thing it labels is not."""
-        self.assertIn('class="loc-turn"><i>TURNS ON</i>', self.JS)
-        self.assertNotIn("loc-turn mono", self.JS)
-        b = self.CSS.split(chr(10) + ".loc-turn {")[1].split("}")[0]
-        self.assertIn("font-family: var(--sans)", b)
-        self.assertIn("text-transform: none", b)
 
 
 if __name__ == "__main__":

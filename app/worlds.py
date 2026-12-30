@@ -149,3 +149,25 @@ def link(environment: str, wid: str) -> list[dict]:
         d["worlds"].append(_new(name, "", [name]))
     store._atomic_write_json(paths.WORLDS, d)
     return listing()
+
+
+def _change(wid: str, **fields) -> None:
+    d = _load()
+    row = next((w for w in d["worlds"] if w["id"] == wid), None)
+    if row is None:
+        raise KeyError(wid)
+    row.update(fields)
+    store._atomic_write_json(paths.WORLDS, d)
+
+
+@store.writes
+def rename(wid: str, name: str) -> None:
+    """What the user calls it. The language keeps its own name, because
+    the Bible, the palette and the cast are filed under that."""
+    _change(wid, name=name)
+
+
+@store.writes
+def set_picture(wid: str, key: str) -> None:
+    """The user's main picture: a panel, a preview or a location."""
+    _change(wid, picture=key)

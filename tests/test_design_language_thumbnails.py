@@ -207,56 +207,22 @@ class TheRoutes(unittest.TestCase):
             s = self.client.get("/api/design-languages/previews").json()
             self.assertEqual(s["engine"], "openai")
             self.assertTrue(s["languages"][0]["due"])
-            r = self.client.post("/api/design-languages/previews/render",
-                                 json={"name": "Terran Concord"})
-            self.assertEqual(r.status_code, 200, r.text)
-            url = r.json()["url"]
+            url = lp.render("Terran Concord")["url"]
         img = self.client.get(url)
         self.assertEqual(img.status_code, 200)
         self.assertEqual(img.headers["content-type"], "image/png")
 
     def test_unknown_language_and_traversal_are_404(self):
-        r = self.client.post("/api/design-languages/previews/render", json={"name": "Nobody"})
-        self.assertEqual(r.status_code, 404)
+        with self.assertRaises(KeyError):
+            lp.render("Nobody")
         for bad in ("..%2Fsettings", ".hidden", "missing"):
             self.assertEqual(self.client.get(
                 f"/api/design-languages/previews/{bad}.png").status_code, 404, bad)
 
     def test_no_engine_is_a_stated_422(self):
         with mock.patch.object(lp, "engine", return_value=""):
-            r = self.client.post("/api/design-languages/previews/render",
-                                 json={"name": "Terran Concord"})
-        self.assertEqual(r.status_code, 422)
-        self.assertIn("Connect an image model", r.json()["detail"])
-
-
-class TheCards(unittest.TestCase):
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-
-    def test_one_queue_one_render_at_a_time(self):
-        i = self.JS.index("async function runLangPreviewQueue(")
-        body = self.JS[i:self.JS.index("async function renderWizard()", i)]
-        self.assertIn("if (langPreviews.running || !list?.engine) return;", body)
-        self.assertIn("!langPreviews.failed[l.slug]", body,
-                      "a failed render is not retried by itself")
-        self.assertIn("if (rendered) langPreviews.repaint?.(true);", body,
-                      "the closing re-read must not restart an idle queue")
-
-    def test_a_real_panel_wins_over_a_thumbnail(self):
-        i = self.JS.index("const pic = shot || prev?.url")
-        self.assertGreater(i, 0)
-
-    def test_what_it_spends_is_stated_where_it_spends(self):
-        """RULED 2026-10-07 (user): no on-page explanations or instructions. Rule 2: cost
-        statements on the page are removed — this line is named in the
-        ruling. The thumbnails still render through the one queue."""
-        self.assertNotIn('id="wiz-lang-cost"', self.JS)
-        self.assertNotIn("SMALL THUMBNAILS ON", self.JS)
-        self.assertNotIn("1 PER DESIGN LANGUAGE AND ENVIRONMENT", self.JS)
-        self.assertIn("runLangPreviewQueue(", self.JS)
-
-    def test_the_card_says_what_it_was_rendered_from(self):
-        self.assertIn('prev.basis === "bible" ? "FROM THE BIBLE" : "BEST GUESS"', self.JS)
+            with self.assertRaisesRegex(lp.PreviewError, "Connect an image model"):
+                lp.render("Terran Concord")
 
 
 class OneDispatch(unittest.TestCase):

@@ -155,13 +155,15 @@ class AContradictionIsAskedOnceBeforeAnyPicture(_Home):
 class EveryPictureCanBeChanged(unittest.TestCase):
     """The foundation (user 2026-10-16): the user can change everything."""
 
-    def test_a_subjects_language_is_chosen_on_its_page(self):
-        self.assertIn('<select data-f="lang">', JS)
-        self.assertIn("json: { design_language: langSel.value }", JS)
+    def test_a_subjects_world_is_chosen_on_its_page(self):
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn('data-i="p-world"', pd)
+        self.assertIn("json: { design_language: v }", pd)
 
-    def test_a_language_or_environment_picture_can_be_redone(self):
-        self.assertIn('data-f="regen">${o.pic ? "Regenerate" : "Generate"}</button>', JS)
-        self.assertIn('"/api/design-languages/previews/render", { method: "POST"', JS)
+    def test_a_worlds_picture_can_be_redone(self):
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn('"Render another picture"', pd)
+        self.assertIn("api(`/api/worlds/${x.id}/picture`", pd)
 
     def test_the_foundation_is_written_down(self):
         ds = (ROOT / "app/static/DESIGN_SYSTEM.md").read_text(encoding="utf-8")

@@ -265,9 +265,14 @@ def status(spec_id: str) -> dict:
         "stale": have and "made_from" in rec and _stale(spec, rec["made_from"]),
         "from_take": rec.get("from_take", "") if have else "",
         "engine": bool(generate.image_engine()),
-        "url": (f"/api/specs/{spec_id}/scene-image/file?v={img.stat().st_mtime_ns}"
-                if have else ""),
+        "url": url(spec_id),
     }
+
+
+def url(spec_id: str) -> str:
+    img = _image(spec_id)
+    return (f"/api/specs/{spec_id}/scene-image/file?v={img.stat().st_mtime_ns}"
+            if img.exists() else "")
 
 
 def file(spec_id: str, size: str = "full") -> Path:

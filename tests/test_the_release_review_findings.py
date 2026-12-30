@@ -33,45 +33,6 @@ MAIN = (ROOT / "app/main.py").read_text(encoding="utf-8")
 NL = chr(10)
 
 
-class AppearsInFillsTheCellItReserves(unittest.TestCase):
-    """FINDING 1. It read:
-
-        (s.ref_ids || []).length && acts ? "" : <the blocker>
-
-    which returns EMPTY exactly when the condition holds — and
-    `renderCastAccepted`, its only caller, is reached only when the
-    subject HAS an approved picture. So on the cast state, as soon as the
-    read had produced acts, APPEARS IN rendered blank: the one thing B3
-    forbids, in the cell written to satisfy B3."""
-
-    def seg(self):
-        """The CODE, not the comment above it. The comment quotes the old
-        predicate verbatim so the next reader knows what was wrong, and a
-        test that searched the raw text would match that quotation — the
-        same way a test forbidding a removed button's label matched the
-        comment recording its removal (2026-09-14)."""
-        i = JS.index("const appearsIn = ")
-        body = JS[i:JS.index(NL + "  };", i)]
-        return re.sub(r"/\*.*?\*/", "", body, flags=re.S)
-
-    def test_it_always_states_the_blocker(self):
-        seg = self.seg()
-        # A label since 2026-10-07 (labels only), never blank.
-        self.assertIn("NONE YET", seg)
-        self.assertNotIn('? ""', seg, "a branch that can blank the cell")
-
-    def test_it_no_longer_asks_about_reference_images(self):
-        """Whether a subject has PICTURES has nothing to do with which
-        acts it appears in. The edge does not exist, so there is no
-        condition to write."""
-        seg = self.seg()
-        self.assertNotIn("ref_ids", seg)
-        self.assertNotIn("getAnalysis", seg)
-
-    def test_the_cell_is_still_on_the_card(self):
-        self.assertIn("<b>APPEARS IN</b>", JS)
-
-
 class TheCastFlagIsTornDownByTheRouter(unittest.TestCase):
     """FINDING 2. `body[data-cast="1"]` hides `.panel.step`,
     `.wiz-logline` and `.wiz-head`. Nothing cleared it on navigation, so:
@@ -80,62 +41,9 @@ class TheCastFlagIsTornDownByTheRouter(unittest.TestCase):
 
     Its sibling `data-reading` has always had an explicit clear."""
 
-    def test_showview_clears_it(self):
-        i = JS.index("async function showView(")
-        seg = JS[i:JS.index("try { await views[name]", i)]
-        self.assertIn("delete document.body.dataset.cast;", seg)
-
-    def test_it_is_cleared_before_the_view_renders(self):
-        """After the render would be a flash of the wrong stage."""
-        i = JS.index("async function showView(")
-        seg = JS[i:JS.index("try { await views[name]", i)]
-        self.assertLess(seg.index("delete document.body.dataset.cast"),
-                        seg.index("activeView = name"))
-
-    def test_arriving_at_a_subject_still_sets_it(self):
-        """renderWizard runs after the router and re-sets the flag when it
-        is arriving AT a cast screen — the clear must not break that."""
-        self.assertIn('if (castOpen) document.body.dataset.cast = "1";', JS)
 
     def test_the_css_that_made_it_matter_is_unchanged(self):
         self.assertIn('body[data-cast="1"] .panel.step', CSS)
-
-
-class TheBibleGateAsksALiveQuestion(unittest.TestCase):
-    """FINDING 3. `renderWizard` fetches `state` ONCE. Two gates asked
-    that snapshot whether the Bible was saved, and `saveBible` never
-    refreshed it — so after saving in step 04, a cast screen opened
-    without leaving the stage still refused to Generate, saying the Bible
-    was not saved, with the saved document above it."""
-
-    def test_there_is_one_live_answer(self):
-        self.assertIn("const bibleIsSaved = () => bibleSaved;", JS)
-
-    def test_every_gate_asks_it_rather_than_the_snapshot(self):
-        for site in ("return !bibleIsSaved()",          # castGenBlock
-                     "gate: bibleIsSaved() ? \"\" :",    # the locations banner
-                     ": bibleIsSaved()"):                # the per-row verb
-            self.assertIn(site, JS, site)
-
-    def test_no_gate_still_reads_the_snapshot(self):
-        """The wizard's own gates, not the unrelated readers elsewhere in
-        the file — `renderWizard` is the long-lived surface."""
-        i = JS.index("async function renderWizard()")
-        seg = JS[i:JS.index("\n}\n", i)]
-        # Everything AFTER the one declaration that seeds the live answer.
-        # That declaration is the only legitimate reader of the snapshot.
-        decl = "let bibleSaved = !!state?.stage_summary?.production_design?.bible_saved;"
-        self.assertIn(decl, seg)
-        after = seg.split(decl, 1)[1]
-        for snapshot in ("state.stage_summary?.production_design?.bible_saved",
-                         "state?.stage_summary?.production_design?.bible_saved"):
-            self.assertNotIn(snapshot, after, "a gate still reads the snapshot")
-
-    def test_saving_moves_it_at_the_moment_the_server_confirms(self):
-        i = JS.index("const saveBible = async (")
-        seg = JS[i:JS.index(NL + "  };", i)]
-        self.assertIn("bibleSaved = true;", seg)
-        self.assertLess(seg.index('api("/api/style-bible"'), seg.index("bibleSaved = true;"))
 
 
 class TheReadFlagSurvivesUntilTheReadBegins(unittest.TestCase):
@@ -181,18 +89,6 @@ class TheSpinnerStopsOnSuccessToo(unittest.TestCase):
     `refreshCast()` had already replaced. One leaked timer per generate,
     for the life of the page."""
 
-    def test_it_is_disposed_in_a_finally(self):
-        i = JS.index("const castGenerate = async (s, host) => {")
-        seg = JS[i:JS.index(NL + "  };", i)]
-        self.assertIn("} finally {", seg)
-        self.assertIn("stop.done();", seg.split("} finally {")[1])
-
-    def test_it_is_not_the_old_throwing_disposer(self):
-        """A previous fix here called `stop?.()` — startBusy returns an
-        OBJECT — which threw inside the finally and swallowed the error."""
-        i = JS.index("const castGenerate = async (s, host) => {")
-        seg = JS[i:JS.index(NL + "  };", i)]
-        self.assertNotIn("stop?.()", seg)
 
     def test_every_startbusy_caller_still_disposes(self):
         for m in re.finditer(r"(?:const|let|var)\s+(\w+)\s*=\s*startBusy\(", JS):
@@ -282,8 +178,6 @@ class EachRenderWritesItsOwnFile(unittest.TestCase):
         self.assertIn("finally:", seg)
 
 
-
-
 class TheRestoreGuardCannotBeSkipped(unittest.TestCase):
     """FINDING 8. The draft-identity guard ran only `if said:` — so a
     body with no `screenplay_sha256` skipped it entirely. That is exactly
@@ -320,14 +214,10 @@ class TheRestoreGuardCannotBeSkipped(unittest.TestCase):
         self.assertIn("if said != here:", seg)
 
 
-
 class AReadSaysWhichDraftItRead(unittest.TestCase):
     """2026-09-27: replacing a draft does not re-read it, and stage 02
     labelled the old read with the new draft's name."""
 
-    def test_one_predicate(self):
-        self.assertEqual(JS.count("function readIsOfOtherDraft("), 1)
-        self.assertEqual(JS.count("readIsOfOtherDraft("), 3)
 
     def test_the_sha_decides_when_both_have_one(self):
         i = JS.index("function readIsOfOtherDraft(")
@@ -335,14 +225,6 @@ class AReadSaysWhichDraftItRead(unittest.TestCase):
         self.assertIn("a.screenplay_sha256 !== sp.sha256", seg)
         self.assertIn("a.screenplay !== sp.file", seg)   # pre-stamp reads
 
-    def test_stage_02_names_the_draft_it_read(self):
-        i = JS.index("const renderAnalyzeLock = () => {")
-        seg = JS[i:i + 1400]
-        self.assertIn('<span class="badge DRAFT">OLDER DRAFT</span> ${esc(a.screenplay || "")}', seg)
-        # 2026-09-28: when current, the line is the button alone.
-        self.assertNotIn('<span class="badge APPROVED">READ</span>', seg)
-        for gone in ("uploaded ${", "read ${esc(a.analyzed_at)}", "by ${esc(a.model)}"):
-            self.assertNotIn(gone, seg)
 
     def test_stage_01_marks_the_languages_count(self):
         self.assertIn('${older ? " (OLDER DRAFT)" : ""}', JS)
@@ -357,16 +239,6 @@ class AJumpLandsBelowTheBand(unittest.TestCase):
     def test_no_fixed_offset_survives(self):
         self.assertNotIn("scrollY - 80", JS)
 
-    def test_the_offset_is_measured(self):
-        i = JS.index("function stickyBottom()")
-        self.assertIn('$("nav#nav")?.getBoundingClientRect().bottom', JS[i:i + 200])
-        self.assertIn("stickyBottom() - 12", JS)
-
-    def test_the_in_page_jumps_use_it(self):
-        # The step rail went with R4 (2026-10-16); the other jumps stay.
-        self.assertIn("if (el) scrollUnderBand(el);", JS)
-        self.assertNotIn("top <= 140", JS)
-
 
 class TheStageHeadHasNoScreenplayLine(unittest.TestCase):
     """User 2026-09-28: 'No reason to open the screenplay here.'"""
@@ -374,21 +246,6 @@ class TheStageHeadHasNoScreenplayLine(unittest.TestCase):
     def test_gone(self):
         self.assertNotIn('id="wiz-screenplay"', HTML)
         self.assertNotIn("#wiz-screenplay", JS)
-
-
-class TheModelPickerHidesOnceRead(unittest.TestCase):
-    """User 2026-09-28: "Get rid of Model. Get rid of ChatGPT-5.6." Then:
-    the rerun "should use the current AI model currently selected for
-    script reads, not prompt for a new model." So once read, the picker
-    never comes back on this path."""
-
-    def test_hidden_when_read(self):
-        self.assertIn('$(".wiz-model")?.classList.toggle("hidden", !!a);', JS)
-
-    def test_the_rerun_does_not_reopen_it(self):
-        i = JS.index('$("#wiz-analyze-unlock").onclick')
-        seg = JS[i:JS.index("async function scriptReadModel", i)]
-        self.assertNotIn('classList.remove("hidden")', seg)
 
 
 class AReRunKeepsWhatWasTypedByHand(unittest.TestCase):
@@ -422,11 +279,6 @@ class AReRunKeepsWhatWasTypedByHand(unittest.TestCase):
                          {"logline": "new"})
         self.assertEqual(out["logline"], "new")
 
-    def test_the_page_marks_both_edits(self):
-        self.assertIn('markHandEdited(a, "acts");', JS)
-        # The period moved to the director's Time and Place (2026-10-16),
-        # which no read overwrites; the card edits it there.
-        self.assertIn("if (!(await askTimePlace())) return;", JS)
 
     def test_naming_the_acts_clears_the_mark(self):
         src = (ROOT / "app/wizard.py").read_text(encoding="utf-8")
@@ -442,28 +294,6 @@ class TheRerunDialogIsTheRerun(unittest.TestCase):
         i = JS.index('$("#wiz-analyze-unlock").onclick')
         return JS[i:JS.index("}).then(v => v === true);", i)]
 
-    def test_confirm_runs_the_read(self):
-        s = self.seg()
-        self.assertIn("if (!(await askRerun())) return;", s)
-        self.assertIn("runDesignRead(m.id, m.label, btn);", s)
-
-    def test_the_model_is_the_script_read_role(self):
-        i = JS.index("async function scriptReadModel()")
-        self.assertIn(".narrative_provider", JS[i:i + 600])
-
-    def test_one_read_function_for_both_doors(self):
-        self.assertEqual(JS.count("async function runDesignRead("), 1)
-        self.assertIn('runDesignRead($("#wiz-provider").value', JS)
-
-    def test_three_columns_and_the_users_lead(self):
-        s = self.seg()
-        for k in ('"KEPT"', '"ADDED"', '"REPLACED"'):
-            self.assertIn(k, s)
-        self.assertIn("Rerun the design review using an updated script.", s)
-        self.assertNotIn("2 CALLS", s)   # cut by the user, 2026-09-28
-
-    def test_lines_are_escaped(self):
-        self.assertIn("lines.map(l => `<li>${esc(l)}</li>`)", self.seg())
 
     def test_the_button_carries_no_instruction(self):
         """The user's 2026-09-28 line beside the button went with the

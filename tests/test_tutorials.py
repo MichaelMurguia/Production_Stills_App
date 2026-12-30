@@ -33,7 +33,7 @@ JS = (ROOT / "app/static/tutorial.js").read_text(encoding="utf-8")
 HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
 APPJS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 PANELS = (ROOT / "app/static/panels.js").read_text(encoding="utf-8")
-CLIENT = HTML + "\n" + APPJS + "\n" + PANELS
+CLIENT = "\n".join([HTML, APPJS, PANELS, (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")])
 
 
 

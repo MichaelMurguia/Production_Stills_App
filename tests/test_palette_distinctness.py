@@ -149,29 +149,12 @@ class TheBibleGivesEachLanguageItsOwnColour(unittest.TestCase):
         self.assertIn("six-slot recipe", WIZ,
                       "name the failure mode, not just the rule")
 
-    def test_the_progress_surface_reports_which_languages_lack_one(self):
-        """The diagnostic the user never had: a language with no colour of
-        its own is visible while the bible is being written."""
-        self.assertIn("NO COLOUR OF ITS OWN", JS)
-        self.assertIn("languages own a colour identity", JS)
-
-    def test_a_section_is_read_to_its_own_end(self):
-        """A fixed-width slice ran into the NEXT section, so a language
-        with no colour line borrowed its neighbour's and the count read 4
-        of 4 when it was 3."""
-        i = JS.index("this.identity[l] =")
-        seg = JS[max(0, i - 500):i + 120]
-        self.assertIn('md.indexOf("\\n## ", i + 3)', seg)
-
 
 class TheVerdictReachesTheScreen(unittest.TestCase):
 
     def test_the_route_returns_what_was_measured(self):
         self.assertIn('"collisions": swatch_collisions(parsed)', WIZ)
 
-    def test_the_strip_shows_it(self):
-        self.assertIn("sw-collide", JS)
-        self.assertIn("r.collisions || []", JS)
 
     def test_it_reports_rather_than_blocks(self):
         """Amber marks what blocks. This does not block — the proposals
@@ -180,21 +163,6 @@ class TheVerdictReachesTheScreen(unittest.TestCase):
         block = css.split(".sw-collide {")[1].split("/* A saved bible")[0]
         self.assertNotIn("--accent", block)
         self.assertIn("--bad-line", block)
-
-    def test_the_verdict_can_be_dismissed(self):
-        """It reports rather than blocks, so a verdict the user has read
-        and decided about must be closable — otherwise it is noise sitting
-        over the work it is about (user, 2026-08-22)."""
-        self.assertIn("sw-collide-x", JS)
-        self.assertIn('$("[data-f=collide]", strip)?.remove()', JS)
-        css = (ROOT / "app" / "static" / "styles.css").read_text(encoding="utf-8")
-        self.assertIn(".sw-collide-x", css)
-
-    def test_dismissing_leaves_the_proposals_alone(self):
-        """Only the block is removed — nothing about the swatches, their
-        approval state or the strip beneath it."""
-        i = JS.index('cx.onclick')
-        self.assertNotIn("api(", JS[i:i + 200])
 
 
 class ASwatchCanBeRenamedWhereItIsRepainted(unittest.TestCase):
@@ -266,28 +234,6 @@ class ASwatchCanBeRenamedWhereItIsRepainted(unittest.TestCase):
         i = JS.index("const swatchFields = ")
         seg = JS[i:i + 1100]
         self.assertLess(seg.index('name: "name"'), seg.index('name: "hex"'))
-
-    def test_adding_and_editing_state_a_swatch_the_same_way(self):
-        """They were two forms. The inline one could not state a value-key
-        pair at all, and it left an `input[type=color]` painted #8a4b2e in
-        the palette column — a filled rust square that read as a swatch
-        nobody had added (user-hit 2026-08-22: "I am still getting the odd
-        Oxide color swatch that shows up when there are no other color
-        swatches")."""
-        self.assertEqual(JS.count("const swatchFields = "), 1)
-        self.assertEqual(JS.count("fields: swatchFields("), 2)
-        for gone in ("sw-color", "sw-hex", "sw-name-in", "sw-hex-in"):
-            self.assertNotIn(gone, HTML, gone)
-            self.assertNotIn(gone, JS, gone)
-        # nothing coloured is left on the page that is not a swatch
-        i = HTML.index('<div class="swatch-add')
-        self.assertNotIn("<input", HTML[i:HTML.index("</div>", i)])
-
-    def test_a_hand_added_swatch_can_state_its_value_key_pair(self):
-        """What the shared form gains it: the endpoint always took
-        `pair_hex`, and only the editing half ever sent one."""
-        i = JS.index('title: "Add a palette swatch"')
-        self.assertIn("pair_hex:", JS[i:i + 1100])
 
 
 if __name__ == "__main__":

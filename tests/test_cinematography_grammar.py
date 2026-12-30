@@ -365,12 +365,9 @@ class APanelCanSetItsOwnGrammar(unittest.TestCase):
 
     JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
 
-    def test_the_picker_says_it_is_only_a_default(self):
-        JS = self.JS
-        i = JS.index('title: "Cinematography"')
-        seg = JS[i:i + 900]
-        self.assertIn("sets the production default", seg)
-        self.assertIn("changed", seg)
+    def test_the_picker_says_approved_panels_stay(self):
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn("New takes use it. Approved panels stay as they are.", pd)
 
 
 class TheGrammarOutranksTheBibleOnColour(unittest.TestCase):

@@ -164,32 +164,7 @@ class TheRouteIsTheBandNotASecondButton(unittest.TestCase):
 
 
 class TheLoglineLeads(unittest.TestCase):
-    def test_it_has_its_own_section_above_step_one(self):
-        i = HTML.index('id="tpl-wizard"')
-        seg = HTML[i:HTML.index("</template>", i)]
-        self.assertLess(seg.index('id="wiz-logline"'), seg.index('data-step="1"'))
 
-    def test_that_section_is_unnumbered_and_has_no_heading(self):
-        """A numbered step promises something is done to it here. Nothing
-        is."""
-        i = HTML.index('id="wiz-logline"')
-        seg = HTML[HTML.rindex("<div", 0, i):HTML.index("</div>", i) + 6]
-        self.assertNotIn("data-step", seg)
-        self.assertNotIn("<h2", seg)
-
-    def test_it_left_the_read_strip(self):
-        i = JS.index('host.innerHTML = `' + NL + '      <div class="read-strip">')
-        seg = JS[i:JS.index("read-tiles", i)]
-        self.assertNotIn("read-logline", seg)
-
-    def test_it_arrives_intact(self):
-        """Transliterated, not reinterpreted: the same markup, the same
-        classes, the same words."""
-        i = JS.index('const logHost = $("#wiz-logline");')
-        seg = JS[i:JS.index("host.innerHTML = `", i)]
-        self.assertIn('<div class="read-logline">', seg)
-        self.assertIn('<span class="read-log-kicker">LOGLINE</span>', seg)
-        self.assertIn("esc(analysis.logline)", seg)
 
     def test_it_keeps_its_amber_rule_and_its_measure(self):
         b = CSS.split(NL + ".read-logline {")[1].split("}")[0]
@@ -197,10 +172,6 @@ class TheLoglineLeads(unittest.TestCase):
         self.assertIn("max-width: 720px",
                       CSS.split(NL + ".read-logline p {")[1].split("}")[0])
 
-    def test_a_read_with_no_logline_shows_no_empty_box(self):
-        i = JS.index('const logHost = $("#wiz-logline");')
-        seg = JS[i:JS.index("host.innerHTML = `", i)]
-        self.assertIn('logHost.classList.toggle("hidden", !analysis.logline)', seg)
 
     def test_the_section_adds_no_second_frame_around_it(self):
         """`.read-logline` already carries the rule, the kicker and the
@@ -208,8 +179,6 @@ class TheLoglineLeads(unittest.TestCase):
         b = CSS.split(NL + ".wiz-logline {")[1].split("}")[0]
         self.assertIn("padding: 0", b)
         self.assertIn("border: 0", b)
-
-
 
 
 class TheModelPhaseIsMeasuredNotPaced(unittest.TestCase):

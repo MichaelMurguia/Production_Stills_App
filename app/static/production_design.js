@@ -1,0 +1,1092 @@
+/* Production Design (2026-12-29): the film's look, worlds, cast, locations
+   and Art Bible. The server says what is left (app/design.py); this draws
+   it. Opening the page never spends money, and drawing it again never
+   takes text out of a box someone is typing in. */
+
+const PZ_TABS = ["overview", "look", "worlds", "cast", "locations", "art-bible"];
+const PZ_LOOKS = [
+  { k: "texture", field: "texture", role: "WORLD_TEXTURE", h: "World texture", lib: () => TEXTURE_STYLES, q: "How worn is this world?" },
+  { k: "cinematography", field: "light", role: "CINEMATOGRAPHY_STYLE", h: "Cinematography", lib: () => CINEMA_STYLES, q: "How does the camera tell the story?" },
+  { k: "rendering", field: "medium", role: "BOARD_RENDERING_STYLE", h: "Board style", lib: () => RENDER_STYLES, q: "How are the boards drawn?" },
+];
+const PZ_STEPS = { read: "Reading what the script says", confirm: "Reading what the script says", anchors: "Choosing the look",
+  bible: "Writing the Art Bible", colour: "Mixing the palettes", languages: "Picturing the worlds", environments: "Picturing the worlds",
+  cast: "Casting the film", examples: "Drawing the look examples" };
+const PZ_STEP_ORDER = [...new Set(Object.values(PZ_STEPS))];
+
+const pz = { d: null, bible: null, a: null, refs: [], samples: [], settings: {}, tab: "overview", id: "", turn: 0,
+  filt: "all", act: 1, sort: "story", find: "", from: null, ed: "", busy: {}, fail: {}, timer: null, suggest: {}, conflicts: null,
+  q: [], run: 0, writing: "", kept: {}, stop: false, tryBusy: false };
+
+const pzPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const pzList = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+const pzSlug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const pzShort = c => {
+  const w = c.show.split(" ");
+  return c.kind === "CHARACTER" && w.length > 1 && w[0].toLowerCase() !== "the"
+    && pz.d.cast.filter(x => x.show.split(" ")[0] === w[0]).length === 1 && pz.d.cast.some(x => x.id === c.id)
+    ? w[0] : c.show;
+};
+/* Words the script read left in capitals, as a sentence. */
+const pzCase = t => t && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[.:]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t;
+const pzOops = err => toast(err.message, true);
+const pzWorld = id => pz.d.worlds.find(w => w.id === id);
+const pzCast = id => pz.d.cast.find(c => c.id === id);
+const pzPlace = id => pz.d.places.locations.find(l => l.id === id);
+const pzPlacePic = l => l.picture ? `/api/references/${l.picture}/image?size=md` : "";
+const pzImg = (src, alt = "") => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
+const pzB = (a, t, { v = "", c = "", off = false, label = "" } = {}) =>
+  `<button type="button" class="pz-b${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}${off ? " disabled" : ""}>${esc(t)}</button>`;
+const pzT = (a, t, { v = "", c = "", label = "" } = {}) =>
+  `<button type="button" class="pz-t${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}>${esc(t)}</button>`;
+const pzHead = (h, extra = "") => `<div class="pz-sh st"><h2>${esc(h)}</h2>${extra}</div>`;
+const PZ_ARROW = `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 7h15M10 1l6 6-6 6"/></svg>`;
+const PZ_BACK = `<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 7H2M8 1L2 7l6 6"/></svg>`;
+
+/* Why nothing can be made right now, said beside the button it stops. */
+function pzStop(kind = "image", { bible = true, words = true } = {}) {
+  const cap = pz.d.capability;
+  if (!cap[kind].usable) return cap.keys_suppressed ? { t: "AI keys are off on this server" }
+    : { t: kind === "image" ? "No image model is connected" : "No text model is connected", a: "settings", b: "Open Settings" };
+  if (bible && !pz.d.bible.saved) return { t: "The Art Bible comes first", a: "go", v: "art-bible", b: "Open it" };
+  if (!words) return { t: "It needs a description first" };
+  return null;
+}
+const pzWhy = s => s ? `<p class="pz-dim pz-why">${esc(s.t)}${s.b ? " " + pzT(s.a, s.b, { v: s.v || "" }) : ""}</p>` : "";
+
+/* ---- addresses: /production-design/<tab>[/<item>] ---- */
+
+function pdRouteFrom(segs) {
+  let [tab = "overview", id = "", b = ""] = segs;
+  if (tab === "anchors") return { tab: "look", id: "" };
+  if (tab === "bible") return { tab: "art-bible", id: "" };
+  if (tab === "world") return { tab: "worlds", id: b ? `~${id}~${b}` : "" };     // an old link: language/<n>-<name>
+  if (!PZ_TABS.includes(tab)) return { tab: "overview", id: "" };
+  if (tab === "worlds") id = id.split("-")[0];
+  return { tab, id };
+}
+function pdRoutePath(tab, id) {
+  if (!tab || tab === "overview") return "";
+  const w = tab === "worlds" && id ? pzWorld(id) : null;
+  return `/${tab}${id ? "/" + encodeURIComponent(w ? `${w.id}-${pzSlug(w.name)}` : id) : ""}`;
+}
+const pdPathNow = () => pdRoutePath(pz.tab, pz.id);
+
+/* A link from before worlds: the language or environment it named. */
+function pzOldWorld(id) {
+  const [, kind, rest] = id.split("~"), name = rest.replace(/^\d+-?/, "");
+  const is = n => name && pzSlug(n) === name;
+  const old = (kind === "language" ? pz.a?.design_worlds : pz.a?.environments)?.[parseInt(rest, 10)]?.name;
+  const w = pz.d.worlds.find(x => kind === "language" ? is(x.language) : x.air.some(e => is(e.name)))
+    || pz.d.worlds.find(x => old && (x.language === old || x.air.some(e => e.name === old)));
+  return w?.id || "";
+}
+
+function pdOpen(tab, id = "", { push = true, from = null } = {}) {
+  Object.assign(pz, { tab, id: id || "", ed: "", from });
+  syncUrl(push);
+  pzDraw();
+  window.scrollTo({ top: 0 });
+}
+
+/* From a breakdown or a panel, with a way back to where it was opened. */
+function openLocation(lid, from = null) {
+  _pdRoute = { tab: "locations", id: lid, from };
+  return showView("wizard");
+}
+
+/* ---- loading ---- */
+
+async function pzLoad() {
+  const [d, a, refs, bible] = await Promise.all([api("/api/design"), api("/api/wizard/analysis").catch(() => null),
+    api("/api/references").catch(() => []), api("/api/style-bible").catch(() => ({ text: "" }))]);
+  const read = a && Object.keys(a).length ? a : null;
+  Object.assign(pz, { d, a: read, refs: refs.filter(r => r.status !== "REJECTED"), bible });
+  if (read) wizACacheSet(read);
+  return d;
+}
+/* A read made in this browser that the studio has lost, for this same draft. */
+async function pzRestoreRead() {
+  const mine = wizACache();
+  if (pz.a || !mine?.screenplay_sha256 || mine.screenplay_sha256 !== pz.d.script.sha256) return false;
+  try { await api("/api/wizard/analysis", { method: "PUT", json: mine }); return true; }
+  catch (err) { toast(`This browser's read of the script was not saved: ${err.message}`, true); return false; }
+}
+async function pzRefresh({ band = true } = {}) {
+  const turn = pz.turn;
+  try { await pzLoad(); } catch (err) { return pzOops(err); }
+  if (band) updateBand();
+  if (turn === pz.turn && activeView === "wizard") pzDraw();
+}
+
+async function renderWizard() {
+  const turn = ++pz.turn, late = () => turn !== pz.turn || activeView !== "wizard";
+  clearTimeout(pz.timer);
+  if (_pdRoute) { const r = _pdRoute; _pdRoute = null; Object.assign(pz, { from: null, ed: "" }, r); }
+  else if (activeView !== "wizard" || !$("#pz")) Object.assign(pz, { tab: "overview", id: "", from: null, ed: "" });
+  if (castArriving) { Object.assign(pz, { tab: "cast", id: castArriving }); castArriving = null; }
+  await pzLoad();
+  if (late()) return;
+  if (await pzRestoreRead()) await pzLoad();
+  if (late()) return;
+  if (pz.id.startsWith("~")) pz.id = pzOldWorld(pz.id);
+  $("#main").innerHTML = `<section class="view pz" id="pz"></section>`;
+  const host = $("#pz");
+  host.addEventListener("click", pzClick);
+  host.addEventListener("change", pzChange);
+  host.addEventListener("input", pzInput);
+  host.addEventListener("keydown", pzKey);
+  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, colour: pzColourWindow },
+    Object.fromEntries(PZ_LOOKS.map(l => [`look-${l.k}`, () => pzPick(l.k)])));
+  syncUrl(false);
+  pzDraw();
+  // The look needs the style documents; the rest of the page does not wait.
+  await Promise.all([loadTextureStyles(), loadCinemaStyles(), loadRenderStyles().then(adoptHouseStyle), loadPlateShots(), loadProdPlates(),
+    api("/api/wizard/samples").then(s => { pz.samples = s; }).catch(() => {}),
+    api("/api/settings").then(s => { pz.settings = s; }).catch(() => {})]);
+  if (!late()) pzDraw({ soft: true });
+}
+
+/* ---- drawing ---- */
+
+/* What is typed into an open edit is kept until it is saved or cancelled,
+   so leaving the page, or drawing it again, never loses it. */
+const pzHere = () => `${pz.tab}/${pz.id}`;
+const pzEdited = () => { delete pz.kept[pzHere()]; pz.ed = ""; };
+
+/* `soft`: something finished in the background, so a box being typed in or
+   an open edit is left alone and only the bar moves. */
+function pzDraw({ soft = false } = {}) {
+  const host = $("#pz");
+  if (!host || !pz.d) return;
+  const on = document.activeElement, typing = host.contains(on) && on.matches("textarea,input,select");
+  if (soft && (pz.ed || typing)) {
+    const bar = $(".pz-bar", host);
+    if (bar) bar.outerHTML = pzBar();
+    return pzPoll();
+  }
+  const kept = pz.kept[pzHere()];
+  if (kept) pz.ed = kept.ed;
+  const key = host.contains(on) ? [on.dataset.a, on.dataset.v, on.dataset.i] : null;
+  const p = pz.d.phase;
+  host.innerHTML = p === "ready" ? pzBar() + (pz.from ? `<div class="pz-from">${pzFrom()}</div>` : "") + pzBody()
+    : { building: pzBuilding, first: pzFirst, noscript: pzNoScript }[p]();
+  if (kept) for (const [i, v] of Object.entries(kept.vals)) { const x = $(`[data-i="${i}"]`, host); if (x) x.value = v; }
+  if (key?.[0]) $$(`[data-a="${key[0]}"]`, host).find(x => x.dataset.v === key[1])?.focus({ preventScroll: true });
+  else if (key?.[2]) $(`[data-i="${key[2]}"]`, host)?.focus({ preventScroll: true });
+  const tabs = $(".pz-tabs", host), cur = tabs && $(".on", tabs);
+  if (cur) tabs.scrollLeft = cur.offsetLeft - (tabs.clientWidth - cur.offsetWidth) / 2;
+  pzPoll();
+}
+const pzFrom = () => `<button type="button" class="pz-b" data-a="back">${PZ_BACK}Back to ${esc(pz.from.label)}</button>`;
+
+function pzBar() {
+  const d = pz.d, n = d.missing.length, tab = (k, t, c = "") =>
+    `<button type="button" class="pz-tab${pz.tab === k ? " on" : ""}"${pz.tab === k ? ` aria-current="page"` : ""} data-a="go" data-v="${k}">${t}${c === "" ? "" : ` <i class="ct">${c}</i>`}</button>`;
+  return `<div class="pz-bar"><nav class="pz-tabs" aria-label="Production design">${tab("overview", "Overview")}${tab("look", "Look")}${
+    tab("worlds", "Worlds", d.worlds.length)}${tab("cast", "Cast", d.cast.length)}${tab("locations", "Locations", d.places.locations.length)}${
+    tab("art-bible", "Art Bible")}</nav><span class="pz-sp"></span>${pz.q.length
+    ? `<span class="pz-mk" role="status"><i class="pz-ring s"></i>${pz.stop ? "Finishing this one" : `Making ${pz.run - pz.q.length + 1} of ${pz.run}${pzT("stop", "Stop")}`}</span>`
+    : n && !pzStop() ? pzB("make", n === 1 ? "Make 1 missing picture" : `Make ${n} missing pictures`) : ""}</div>`;
+}
+function pzBody() {
+  const one = { worlds: pzWorld, cast: pzCast, locations: pzPlace }[pz.tab];
+  if (pz.id && one && !one(pz.id)) { pz.id = ""; syncUrl(false); }
+  return { overview: pzOverview, look: pzLook, worlds: pz.id ? pzOneWorld : pzWorlds, cast: pz.id ? pzPerson : pzCastTab,
+    locations: pz.id ? pzOnePlace : pzPlaces, "art-bible": pzBible }[pz.tab]();
+}
+
+/* A card's picture, or where that picture has got to. */
+const pzQueued = id => pz.q.findIndex(x => x.id === id);
+function pzPic(src, id, { cls = "", alt = "", empty = "No picture yet" } = {}) {
+  if (src) return `<span class="pz-pic${cls}">${pzImg(src, alt)}</span>`;
+  const at = id ? pzQueued(id) : -1;
+  return `<span class="pz-pic none${cls}"><span class="pz-em">${at === 0 ? `<i class="pz-ring"></i>Making the picture` : at > 0 ? "In line" : empty}</span></span>`;
+}
+const pzSw = s => `background:${/^#[0-9a-f]{6}$/i.test(s.hex) ? s.hex : "#000"}`;
+const pzRamp = w => rampOrder(w.swatches.filter(s => !s.proposed));
+const pzStrip = w => pzRamp(w).length ? `<span class="pz-strip">${pzRamp(w).map(s => `<i style="${pzSw(s)}"></i>`).join("")}</span>` : "";
+const pzWorldSub = w => [w.cast.length ? `${w.cast.length} in the cast` : "", w.locations ? pzPlural(w.locations, "location") : ""].filter(Boolean).join(", ");
+const pzWorldCard = (w, long) => `<button type="button" class="pz-c" data-a="world" data-v="${w.id}">${pzPic(w.picture?.url, w.id)}${
+  long ? `${pzStrip(w)}<b class="pz-tt">${esc(w.name)}</b><small>${esc(pzWorldSub(w))}</small><span class="pz-cl">${esc(w.description)}</span>`
+    : `<b>${esc(w.name)}</b><small>${esc(pzWorldSub(w))}</small>`}</button>`;
+const pzPersonCard = (c, role) => `<button type="button" class="pz-c face" data-a="person" data-v="${c.id}">${
+  pzPic((c.pictures[0] || c.waiting[0])?.url, c.id)}<b>${esc(c.show)}</b>${role && c.subtitle ? `<small>${esc(pzCase(c.subtitle))}</small>` : ""}<small>${
+  pzPlural(c.scenes, "scene")}</small>${!c.pictures.length && c.waiting.length ? `<small>Waiting for you</small>` : ""}</button>`;
+
+/* ---- Overview ---- */
+
+function pzLeft() {
+  const people = ids => ids.map(pzCast).filter(Boolean).sort((a, b) => b.scenes - a.scenes);
+  return pz.d.items.map(t => ({
+    model: () => t.off ? ["AI keys are off on this server", "Start it with .\\dev.bat --keys to use them", "Open Settings", "settings"]
+      : [t.needs === "image" ? "No image model is connected" : t.needs === "text" ? "No text model is connected" : "No AI model is connected",
+         "Nothing new can be made until one is", "Open Settings", "settings"],
+    build: () => ["The world isn’t finished", t.why || "It stopped part way. What it made is kept", "Finish it", "finish"],
+    choose: () => { const p = people(t.ids); return [`${pzList(p.map(pzShort))} ${p.length === 1 ? "has a picture" : "have pictures"} to choose from`,
+      "Nothing uses one until you choose", "Choose", "person", p[0]?.id]; },
+    cast: () => { const p = people(t.ids), s = p.length && pzShort(p[0]); return !p.length ? null
+      : [`${pzList(p.map(pzShort))} ${p.length === 1 ? "has" : "have"} no picture`, `${s} is in ${pzPlural(p[0].scenes, "scene")}`,
+         p.length === 1 ? `Give ${s} a face` : `Start with ${s}`, "person", p[0].id]; },
+    time: () => ["No time or place yet", "Every picture is drawn from it", "Set it", "time"],
+    questions: () => [`${pzPlural(t.n, "question")} the script leaves open`, "Optional", "Answer", "questions"],
+  })[t.k]?.()).filter(Boolean);
+}
+/* The start of someone's own words, ending on a whole one. */
+const pzHeadline = t => { const w = t.split(/[.;·,]/)[0].trim(); return w.length > 48 ? w.slice(0, 48).replace(/\s+\S*$/, "") : w[0].toUpperCase() + w.slice(1); };
+const pzLookNow = l => {
+  const words = String(pz.d.answers[l.field] || "").trim(), st = styleFor(l.lib(), words);
+  const ref = pz.refs.find(r => r.status === "APPROVED" && roleHead(r.role) === l.role);
+  return { words, st, ref, name: st?.name || (words ? pzHeadline(words) : ref ? "Your pictures" : "Not set"),
+    desc: st ? st.description || st.desc || "" : words, art: styleArt(st)?.src || (ref ? `/api/references/${ref.id}/image?size=md` : "") };
+};
+function pzOverview() {
+  const d = pz.d, s = d.story, left = pzLeft(), ready = !d.left && !pz.q.length, later = d.questions.filter(q => q.later && !q.answer).length;
+  const row = (k, v, a) => `<div><dt>${k}</dt><dd><span${v ? "" : ` class="pz-dim"`}>${esc(v || "Not set")}</span> ${pzT(a, "Edit", { label: `Edit ${k.toLowerCase()}` })}</dd></div>`;
+  const places = d.places.locations.slice().sort((a, b) => !!b.picture - !!a.picture || b.scenes - a.scenes).slice(0, 4);
+  const sec = (k, h, n, body) => `<section class="pz-s"><button type="button" class="pz-sh" data-a="go" data-v="${k}"><h2>${h}</h2>${
+    n === "" ? "" : `<span class="pz-dim">${n}</span>`}<span class="pz-sp"></span><span class="pz-t">Open</span></button>${body}</section>`;
+  const pals = d.worlds.filter(w => pzRamp(w).length).slice(0, 4);
+  return `<div class="pz-m"><section class="pz-lead"><div class="pz-story"><p class="pz-log">${esc(d.logline)}</p><dl>${
+    row("Time and place", s.stated ? [s.period, s.place].filter(Boolean).join(", ") : "", "time")}${row("Tone", [s.film_type, s.tone].filter(Boolean).join(". "), "time")}${
+    later ? `<div><dt>Questions</dt><dd><span>${later} for later</span> ${pzT("questions", "Answer")}</dd></div>` : ""}</dl></div>
+    <div class="pz-todo"><div class="pz-h"><h2>${ready ? "Ready for scenes" : "What’s left"}</h2><span class="pz-dim">${d.left || ""}</span><span class="pz-sp"></span>${
+      ready ? `<button type="button" class="pz-b main" data-a="scenes">Go to Scene Breakdowns ${PZ_ARROW}</button>` : ""}</div>${
+      left.map(([t, sub, b, a, v], i) => `<div class="pz-tr"><div><b>${esc(t)}</b><p>${esc(sub)}</p></div>${pzB(a, b, { v: v || "", c: i || ready ? "" : "main" })}</div>`).join("")}</div></section>
+    ${sec("look", "Look", "", `<div class="pz-look">${PZ_LOOKS.map(l => { const n = pzLookNow(l); return `<button type="button" class="pz-c" data-a="go" data-v="look">${
+      pzPic(n.art, "", { empty: "" })}<small>${l.h}</small><b>${esc(n.name)}</b></button>`; }).join("")}<button type="button" class="pz-c pz-pl" data-a="colour"><span class="pz-pals">${
+      pals.map(w => `<span class="pz-pr">${pzStrip(w)}<em>${esc(w.name)}</em></span>`).join("") || `<span class="pz-pic none"><span class="pz-em">No colours yet</span></span>`}</span><small>Colour</small><b>One palette per world</b></button></div>`)}
+    ${sec("worlds", "Worlds", d.worlds.length, `<div class="pz-g4">${d.worlds.map(w => pzWorldCard(w)).join("")}</div>`)}
+    ${sec("cast", "Cast", d.cast.length, `<div class="pz-g6">${d.cast.map(c => pzPersonCard(c)).join("")}</div>`)}
+    ${sec("locations", "Locations", d.places.locations.length, `<div class="pz-g4">${places.map(l => `<button type="button" class="pz-c" data-a="place" data-v="${l.id}">${
+      pzPic(pzPlacePic(l))}<b>${esc(l.name)}</b><small>${pzPlural(l.scenes, "scene")}${l.set_up ? "" : ", not set up yet"}</small></button>`).join("")}</div>`)}
+    <div class="pz-ac pz-end">${pzT("rerun", "Re-run production design")}${pzT("reread", "Read the script again")}${d.older_read ? `<span class="pz-dim">This was read from an older draft</span>` : ""}</div></div>`;
+}
+
+/* ---- Look ---- */
+
+const pzSub = (text, h2, h3) => {
+  const lines = String(text || "").split("\n"), out = [];
+  let a = "", b = "";
+  for (const l of lines) {
+    if (/^##\s/.test(l)) { a = l.slice(3).trim(); b = ""; }
+    else if (/^###\s/.test(l)) b = l.slice(4).trim();
+    else if (a === h2 && (!h3 || b.toLowerCase() === h3) && /^\s*[-*]\s/.test(l)) out.push(l.replace(/^\s*[-*]\s+/, "").replace(/\*\*/g, ""));
+  }
+  return out;
+};
+function pzLook() {
+  const t = pz.bible?.text, rule = (c, h, it) => `<div class="pz-rule"><h3 class="${c}">${h}</h3>${it.length
+    ? `<ul>${it.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="pz-dim">Nothing yet</p>`}</div>`;
+  const own = (k, h) => `<div class="pz-rule"><h3>${h}</h3><p class="${pz.d.answers[k] ? "pz-body" : "pz-dim"}">${esc(pz.d.answers[k] || "Nothing yet")}</p>${pzT("words", "Edit", { v: k, label: `Edit ${h.toLowerCase()}` })}</div>`;
+  return `<div class="pz-m"><div class="pz-g3 lk3">${PZ_LOOKS.map(l => { const n = pzLookNow(l), s = pz.suggest[l.k]; return `<section class="pz-c">${pzPic(n.art, "", { alt: n.name, empty: "Not set" })}<p class="pz-dim">${l.h}</p><h2>${esc(n.name)}</h2><p class="pz-body">${esc(n.desc)}</p>${
+      n.words || !s ? "" : `<p class="pz-body"><b>${esc(s.name)}</b> fits the script. ${esc(s.why || "")}</p>${pzB("suggested", `Use ${s.name}`, { v: l.k, c: "main" })}`}${pzB("pick", n.words ? "Change" : "Choose", { v: l.k, label: `${n.words ? "Change" : "Choose"} ${l.h.toLowerCase()}` })}</section>`; }).join("")}</div>
+    ${PZ_LOOKS.some(l => !pzLookNow(l).words && !pz.suggest[l.k]) && pz.d.has_read ? `<div class="pz-ac">${pzB("suggest", "Suggest a look from the script", { off: !!pzStop("narrative", { bible: false }) || pz.busy.suggest })}${pzWhy(pzStop("narrative", { bible: false }))}</div>` : ""}
+    <section class="pz-s">${pzHead("Rules for every picture", `<span class="pz-sp"></span>${pzT("go", "Edit in the Art Bible", { v: "art-bible" })}`)}<div class="pz-g3">${
+      rule("pz-yes", "Required", pzSub(t, "Rendering Language", "required"))}${rule("pz-no", "Avoid", pzSub(t, "Rendering Language", "avoid"))}${rule("", "Lighting", pzSub(t, "Lighting Language"))}${own("never", "Never")}${own("notes", "Standing notes")}</div></section>
+    <section class="pz-s">${pzHead("Try the look")}${pzTry()}</section></div>`;
+}
+const pzSampleUrl = (s, b) => `/api/wizard/samples/${encodeURIComponent(s.provider)}/image?${b ? "run=b&" : ""}t=${encodeURIComponent(s.created_at || "")}`;
+const pzEngines = () => pz.samples.filter(s => pz.d.capability.image.engines.includes(s.provider));
+function pzTry() {
+  const mine = pzEngines(), def = mine.find(s => s.provider === pz.settings.preferred_provider) || mine[0];
+  const shown = def?.has_image ? def : pz.samples.find(s => s.has_image);
+  const places = pz.d.places.locations.filter(l => l.scenes > 3), who = pz.d.cast.filter(c => c.kind === "CHARACTER" && c.pictures.length);
+  const opt = (v, n, sel) => `<option value="${esc(v)}"${sel === v ? " selected" : ""}>${esc(n)}</option>`;
+  const stop = pzStop() || (def ? null : { t: "No image model is connected", a: "settings", b: "Open Settings" }) || (who.length ? null : { t: "Nobody in the cast has a picture yet", a: "go", v: "cast", b: "Open the cast" });
+  const cards = pz.samples.filter(s => s.has_image || mine.includes(s));
+  return `<div class="pz-try"><span class="pz-pic${shown ? "" : " none"}">${shown ? `<button type="button" class="pz-zoom" data-a="zoom-sample" data-v="${esc(shown.provider)}" aria-label="View the sample larger">${pzImg(pzSampleUrl(shown), "Sample picture")}</button>` : `<span class="pz-em">No sample yet</span>`}${
+      pz.tryBusy ? `<span class="pz-em over"><i class="pz-ring"></i>Rendering</span>` : ""}</span>
+    <div><label>Place<select class="pz-sel" data-i="try-place">${places.map(l => opt(l.name, l.name, uiGet("pzTryPlace", ""))).join("")}</select></label>
+    <label>Who<select class="pz-sel" data-i="try-who">${who.map(c => opt(c.id, c.show, uiGet("pzTryWho", ""))).join("")}</select></label>
+    ${pzB("try", pz.tryBusy ? "Rendering" : "Render a sample", { v: def?.provider || "", off: pz.tryBusy || !!stop })}${pzWhy(stop)}
+    ${def ? `<p class="pz-dim">${esc(def.label)}, two pictures</p>` : ""}</div></div>
+    ${cards.length ? `<h3>Every model</h3><div class="pz-g4">${cards.map(s => `<div class="pz-c">${s.has_image ? `<button type="button" class="pz-pic pz-zoom" data-a="zoom-sample" data-v="${esc(s.provider)}" aria-label="View larger">${pzImg(pzSampleUrl(s))}</button>` : pzPic("", "", { empty: "No sample yet" })}
+      <b>${esc(s.label)}</b>${s.subject ? `<small>${esc(s.subject)}</small>` : ""}${def?.provider === s.provider ? `<small>In use for new pictures</small>` : mine.includes(s) ? pzT("default", "Use for new pictures", { v: s.provider, c: "l" }) : `<small>Not connected</small>`}${
+      mine.includes(s) && !stop ? pzT("try", s.has_image ? "Render again" : "Render a sample", { v: s.provider, c: "l" }) : ""}</div>`).join("")}</div>` : ""}`;
+}
+
+/* ---- Worlds ---- */
+
+const pzWorlds = () => `<div class="pz-m"><div class="pz-g3 big">${pz.d.worlds.map(w => `<div class="pz-wc">${pzWorldCard(w, true)}</div>`).join("")
+  }<button type="button" class="pz-add" data-a="add-world">Add a world</button></div></div>`;
+
+const pzCrumb = (all, tab, rows, noAt) => {
+  const i = rows.findIndex(x => x.id === pz.id), at = n => rows[(i + n + rows.length) % rows.length].id;
+  return `<div class="pz-cr">${pzT("go", all, { v: tab })}<span class="pz-sp"></span>${noAt ? "" : `<span class="pz-dim">${i + 1} of ${rows.length}</span>`}${
+    pzB("item", "Previous", { v: at(-1), c: "sm" })}${pzB("item", "Next", { v: at(1), c: "sm" })}</div>`;
+};
+const pzUl = (items, none) => items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="pz-dim">${none}</p>`;
+const pzEdBox = (i, h, v, rows = 4, ph = "") => `<label>${h}<textarea class="pz-ta" rows="${rows}" data-i="${i}" placeholder="${esc(ph)}">${esc(v)}</textarea></label>`;
+
+function pzOneWorld() {
+  const w = pzWorld(pz.id), cast = w.cast.map(pzCast).filter(Boolean), at = pzQueued(w.id), stop = pzStop();
+  const places = pz.d.places.locations.filter(l => l.world === w.id).sort((a, b) => b.scenes - a.scenes);
+  const words = pzStop("narrative"), fail = pz.fail[w.id], prop = w.swatches.filter(s => s.proposed).length;
+  const card = w.cards[0], pick = p => w.picture?.key === p.key;
+  const pic = w.picture && at < 0 ? `<button type="button" class="pz-pic pz-zoom" data-a="zoom-world" data-v="${w.id}" aria-label="View larger">${pzImg(w.picture.url, w.name)}</button>`
+    : `<span class="pz-pic none${fail ? " bad" : ""}"${fail ? ` role="alert"` : ""}><span class="pz-em">${at === 0 ? `<i class="pz-ring"></i>Making the picture` : at > 0 ? "In line"
+      : `<b>${fail ? "That didn’t render" : "No picture yet"}</b>${fail ? `<span>${esc(fail)}</span>` : ""}${pzB("draw", fail ? "Try again" : "Render a picture", { v: w.id, c: "main", off: !!stop })}${pzWhy(stop)}`}</span></span>`;
+  const facts = pz.ed === "world" ? pzWorldEdit(w) : "";
+  return `<div class="pz-m">${pzCrumb("All worlds", "worlds", pz.d.worlds)}
+    ${w.proposed.length ? `<div class="pz-lk wide"><span>Found in the script after the first read</span><span class="pz-ac">${pzB("confirm", "Keep it", { v: w.id })}${pzT("delete-world", "Remove it", { v: w.id })}</span></div>` : ""}
+    <section class="pz-hero">${pic}<div><h1 class="pz-big">${esc(w.name)}</h1>${pz.ed === "world" ? "" : `<p class="pz-body">${esc(w.description)}</p>${pzT("edit", "Edit", { v: "world" })}`}
+    ${w.same_as ? `<div class="pz-ac"><span class="pz-dim">Looks like ${esc(w.same_as)}</span>${pzT("merge", `Merge into ${w.same_as}`, { v: `${w.id}|${w.same_as}` })}${pzT("own", "Keep it separate", { v: w.id })}</div>` : ""}
+    ${!w.covered && pz.d.bible.saved && !w.same_as && w.picture ? pzT("cover", "Add to the Art Bible", { v: w.id }) : ""}
+    ${w.picture && at < 0 && !stop && w.covered ? pzT("draw", card?.state === "outdated" ? "Render it again, its rules have changed" : "Render another picture", { v: w.id }) : ""}
+    ${w.cards.some(c => c.previous) ? w.cards.filter(c => c.previous).map(c => pzT("previous", w.cards.length > 1 ? `Previous picture of ${c.name}` : "Previous picture", { v: `${c.kind}|${c.name}` })).join("") : ""}</div></section>
+    ${facts || `<div class="pz-g4 facts"><section><h3>How it’s built</h3>${pzUl(w.build, "Not written yet")}${w.build.length || w.covered ? "" : pzB("cover", pz.busy["cover" + w.id] ? "Writing" : "Write it from the script", { v: w.id, c: "sm", off: !!words || pz.busy["cover" + w.id] }) + pzWhy(words)}</section>
+    <section><h3>Colour and material</h3>${pzRamp(w).length ? `<ul class="pz-sws">${pzRamp(w).map(s => `<li><i style="${pzSw(s)}"></i>${esc(pzCase(s.name) || s.hex)}</li>`).join("")}</ul>` : `<p class="pz-dim">No colours yet</p>`}${
+      prop ? pzB("review", `Review ${pzPlural(prop, "suggested colour")}`, { v: w.id, c: "sm" }) : pzRamp(w).length ? "" : pzB("scan", pz.busy.scan ? "Reading" : "Suggest colours", { v: w.id, c: "sm", off: !!words || !w.language || pz.busy.scan }) + pzWhy(words)}${
+      w.materials.length ? pzUl(w.materials.slice(0, 6), "") : ""}</section>
+    <section><h3>Light and air</h3>${w.air.length ? w.air.map(e => `${w.air.length > 1 ? `<h4>${esc(e.name)}</h4>` : ""}<p>${esc(e.text)}</p>`).join("") : `<p class="pz-dim">Not written yet</p>${pzB("edit", "Add", { v: "world", c: "sm" })}`}</section>
+    <section><h3>Must exclude</h3>${pzUl(w.exclude, "Nothing yet")}${w.exclude.length ? "" : pzB("edit", "Add", { v: "world", c: "sm", label: "Add something to exclude" })}</section></div>`}
+    ${w.pictures.length ? `<section class="pz-s">${pzHead("Pictures")}<div class="pz-g4">${w.pictures.map(p => `<div class="pz-c"><span class="pz-pic">${pzImg(p.url, p.name)}</span><b>${esc(p.name)}</b>${
+      pick(p) ? `<small>Main picture</small>` : pzT("main-world", "Make this the main picture", { v: p.key, c: "l" })}</div>`).join("")}</div></section>` : ""}
+    ${cast.length ? `<section class="pz-s">${pzHead("Who belongs here")}<div class="pz-g6 g8">${cast.map(c => pzPersonCard(c)).join("")}</div></section>` : ""}
+    ${places.length ? `<section class="pz-s">${pzHead("Locations")}<ul class="pz-pls">${places.slice(0, 12).map(l => `<li>${pzT("place", l.name, { v: l.id })}<em>${pzPlural(l.scenes, "scene")}</em></li>`).join("")}</ul>${
+      places.length > 12 ? pzT("go", `All ${places.length} locations`, { v: "locations", c: "l" }) : ""}</section>` : ""}</div>`;
+}
+function pzWorldEdit(w) {
+  const others = pz.d.worlds.filter(x => x.id !== w.id), stop = pzStop("narrative"), on = pzRamp(w).length;
+  return `<div class="pz-edit"><div class="pz-g2">
+    <label>Name<input class="pz-in" data-i="w-name" value="${esc(w.name)}"></label>
+    <label>Words that point to it in the script<input class="pz-in" data-i="w-keys" value="${esc(w.keywords.join(", "))}">${w.language ? pzT("derive", "Find them in the script", { v: w.language }) : ""}</label>
+    ${pzEdBox("w-desc", "Description", w.description, 6)}
+    ${w.covered && w.language ? pzEdBox("w-build", "How it’s built, one per line", w.build.join("\n"), 6) : ""}
+    ${w.covered && w.language ? pzEdBox("w-no", "Must exclude, one per line", w.exclude.join("\n"), 6) : ""}
+    ${w.air.map((e, i) => pzEdBox(`w-air-${i}`, w.air.length > 1 ? `Light and air: ${esc(e.name)}` : "Light and air", e.text, 6)).join("") || pzEdBox("w-air-new", "Light and air", "", 6)}</div>
+    <div class="pz-ac">${pzB("save-world", "Save", { v: w.id, c: "main" })}${pzB("cancel", "Cancel")}</div>
+    <div class="pz-g2 pz-more"><section><h3>Colours</h3><div class="pz-ac">${pzT("add-colour", "Add a colour", { v: w.language })}${on ? pzT("colours", "Edit the colours", { v: w.id }) : ""}${
+      stop || !w.language ? "" : pzT("scan", "Suggest colours", { v: w.id }) + pzT("deep", "Look deeper", { v: w.id })}</div></section>
+    <section><h3>This world</h3><div class="pz-ac">${w.air.length ? pzT("add-air", "Add another place type", { v: w.id }) : ""}${
+      w.language && others.some(x => x.language) ? `<select class="pz-sel pz-pickw" data-i="merge-into" aria-label="Merge into another world"><option value="">Merge into</option>${others.filter(x => x.language).map(x => `<option value="${esc(x.language)}">${esc(x.name)}</option>`).join("")}</select>` : ""}${
+      w.air.filter(() => w.language || w.air.length > 1).map(e => `<select class="pz-sel pz-pickw" data-i="move-air" data-name="${esc(e.name)}" aria-label="Move ${esc(e.name)} to another world"><option value="">Move ${esc(e.name)} to</option>${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}<option value="*">A world of its own</option></select>`).join("")}${
+      pzT("delete-world", "Delete this world", { v: w.id })}</div></section></div></div>`;
+}
+
+/* ---- Cast ---- */
+
+function pzCastTab() {
+  const all = pz.d.cast, none = all.filter(c => !c.pictures.length), is = k => all.filter(c => c.kind === k);
+  const kinds = [["all", "Everyone", all], ["none", "No picture", none], ["CHARACTER", "People", is("CHARACTER")], ["VEHICLE", "Vehicles", is("VEHICLE")], ["PROP", "Props", is("PROP")]]
+    .filter(k => k[2].length || k[0] === pz.filt);
+  const rows = kinds.find(k => k[0] === pz.filt)?.[2] || all, un = pz.d.uncast;
+  const groups = [["CHARACTER", "People"], ["VEHICLE", "Vehicles"], ["PROP", "Props"]].map(([k, h]) => ({ k, h, it: un.filter(u => u.kind === k) })).filter(g => g.it.length);
+  return `<div class="pz-m"><div class="pz-chs" role="group" aria-label="Show">${kinds.map(([k, h, r]) =>
+      `<button type="button" class="pz-ch${pz.filt === k ? " on" : ""}" aria-pressed="${pz.filt === k}" data-a="filt" data-v="${k}">${h} <i class="ct">${r.length}</i></button>`).join("")}</div>
+    ${rows.length ? "" : `<p class="pz-body">${pz.filt === "none" && all.length ? "Everyone has a picture." : "Nobody in the cast yet."}</p>`}<div class="pz-g6">${rows.map(c => pzPersonCard(c, true)).join("")}</div>
+    ${groups.length ? `<section class="pz-s">${pzHead("In the script, not in the cast", `<span class="pz-dim">${un.length}</span>`)}<div class="pz-g3 un">${groups.map(g => `<div><div class="pz-h"><h3>${g.h}</h3><span class="pz-sp"></span>${
+      g.it.length > 1 ? pzT("cast-all", `Add all ${g.it.length}`, { v: g.k, label: `Add all ${g.it.length} ${g.h.toLowerCase()} to the cast` }) : ""}</div>${g.it.map(u => `<div class="pz-ur"><p>${esc(u.show)}</p>${pzT("cast", "Add", { v: u.name, label: `Add ${u.show} to the cast` })}</div>`).join("")}</div>`).join("")}</div></section>` : ""}
+    <div class="pz-ac">${pzT("cast-new", "Add someone the script missed")}</div></div>`;
+}
+
+const pzHasWords = c => !!(c.description.trim() || c.subtitle.trim() || c.traits.length);
+function pzPerson() {
+  const c = pzCast(pz.id), at = pzQueued(c.id), stop = pzStop("image", { words: pzHasWords(c) }), fail = pz.fail[c.id], n = pz.q.filter(x => x.id === c.id).length;
+  const top = pzCrumb("All cast", "cast", pz.d.cast);
+  if (c.waiting.length && at < 0) return `<div class="pz-m">${top}<section class="pz-s"><h1 class="pz-big">${c.waiting.length + c.pictures.length > 1 ? `Which one is ${esc(pzShort(c))}?` : `Is this ${esc(pzShort(c))}?`}</h1>
+    <div class="pz-g3 three">${c.waiting.map((r, i) => `<div class="pz-c face"><button type="button" class="pz-pic pz-zoom" data-a="zoom-ref" data-v="${r.id}" aria-label="View picture ${i + 1} larger">${pzImg(r.url, `Picture ${i + 1}`)}</button>${pzB("use-ref", "Use this one", { v: r.id, c: "main", label: `Use picture ${i + 1}` })}</div>`).join("")}${
+      c.pictures[0] ? `<div class="pz-c face"><span class="pz-pic">${pzImg(c.pictures[0].url, "The picture in use")}</span>${pzB("reject", "Keep the one in use", { v: c.id })}</div>` : ""}</div>
+    <div class="pz-ac">${pzB("render3", "Render three more", { v: c.id, off: !!stop })}${pzB("upload", "Upload a picture", { v: c.id })}${c.pictures[0] ? "" : pzT("reject", "None of these", { v: c.id })}</div>${pzWhy(stop)}</section></div>`;
+  const wait = `<span class="pz-pic face none" role="status"><span class="pz-em">${at === 0 ? `<i class="pz-ring"></i>Rendering${n > 1 ? `, ${n} to go` : ""}` : "In line"}</span></span>`;
+  const left = at >= 0 ? wait : fail ? `<span class="pz-pic face none bad" role="alert"><span class="pz-em"><b>That didn’t render</b><span>${esc(fail)}</span>${pzB("render3", "Try again", { v: c.id, c: "main", off: !!stop })}${pzB("upload", "Upload a picture", { v: c.id })}</span></span>`
+    : c.pictures.length ? `<button type="button" class="pz-pic face pz-zoom" data-a="zoom-ref" data-v="${c.pictures[0].id}" aria-label="View larger">${pzImg(c.pictures[0].url, c.show)}</button>${
+      c.pictures.length > 1 ? `<div class="pz-ths">${c.pictures.map((r, i) => `<button type="button" class="pz-th${i ? "" : " on"}" aria-pressed="${!i}" aria-label="Use picture ${i + 1}" data-a="main-ref" data-v="${r.id}">${pzImg(r.url)}</button>`).join("")}</div>` : ""}
+      <div class="pz-ac">${pzB("render1", "Render another", { v: c.id, off: !!stop })}${pzB("upload", "Upload", { v: c.id })}</div>${pzWhy(stop)}`
+    : `<span class="pz-pic face none"><span class="pz-em"><b>No picture yet</b>${pzB("render3", "Render three to choose from", { v: c.id, c: "main", off: !!stop })}${pzWhy(stop)}${pzB("upload", "Upload a picture", { v: c.id })}</span></span>`;
+  const q = pz.quotes?.id === c.id ? pz.quotes.rows : null;
+  if (!q) pzQuotes(c.id);
+  return `<div class="pz-m">${top}<section class="pz-per"><div>${left}${c.library && at < 0 ? `<div class="pz-lib">${pzImg(c.library.url)}<div><b>Already in your library</b>${pzT("use-lib", "Use this picture", { v: c.library.id })}</div></div>` : ""}</div>
+    <div class="pz-pi"><h1 class="pz-big">${esc(c.show)}</h1><p class="pz-dim">${esc(pzCase(c.subtitle))}</p><dl><div><dt>In the film</dt><dd>${pzPlural(c.scenes, "scene")}</dd></div>
+    <div><dt>World</dt><dd><select class="pz-sel" aria-label="World" data-i="p-world"><option value="">${c.world && !c.chosen_world ? "From the script" : "No world"}</option>${pz.d.worlds.filter(w => w.language).map(w => `<option value="${esc(w.language)}"${c.world === w.id ? " selected" : ""}>${esc(w.name)}</option>`).join("")}</select></dd></div>
+    ${c.kind === "CHARACTER" ? `<div><dt>Heritage</dt><dd><span${c.heritage ? "" : ` class="pz-dim"`} title="${esc(c.heritage_why)}">${esc(c.heritage || "Not set")}</span> ${pzT("heritage", "Edit", { v: c.id, label: "Edit heritage" })}</dd></div>${
+      c.altered ? `<div><dt>Altered body</dt><dd><span>${esc(c.altered)}</span> ${pzT("heritage", "Edit", { v: c.id, label: "Edit altered body" })}</dd></div>` : ""}` : ""}</dl>
+    <section><div class="pz-h"><h3>In every picture</h3><span class="pz-sp"></span>${pz.ed === "person" ? "" : pzT("edit", "Edit", { v: "person", label: "Edit what is in every picture" })}</div>${pz.ed === "person"
+      ? `${pzEdBox("p-desc", "Description", c.description || c.subtitle, 5, "What they look like")}${pzEdBox("p-traits", "Always true, one per line", c.traits.join("\n"), 5)}<div class="pz-ac">${pzB("save-person", "Save", { v: c.id, c: "main" })}${pzB("cancel", "Cancel")}</div>`
+      : `${c.description ? `<p class="pz-body">${esc(c.description)}</p>` : pzHasWords(c) ? "" : `<p class="pz-dim">Nothing yet</p>`}${c.traits.length ? `<ul>${c.traits.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}`}</section>
+    ${q?.length ? `<section><h3>In the script</h3>${q.map(x => `<blockquote><small>${x.page ? `Page ${x.page}` : `Scene ${x.scene || 0}`}</small>${esc(x.line)}</blockquote>`).join("")}</section>` : ""}
+    <div class="pz-ac">${pzT("uncast", "Take out of the cast", { v: c.id })}</div></div></section></div>`;
+}
+async function pzQuotes(id) {
+  pz.quotes = { id, rows: [] };
+  const r = await api(`/api/subjects/${id}/evidence`).catch(() => ({ quotes: [] }));
+  if (pz.quotes.id !== id) return;
+  pz.quotes.rows = r.quotes || [];
+  if (pz.id === id && pz.quotes.rows.length) pzDraw({ soft: true });
+}
+
+/* ---- Locations ---- */
+
+const pzWorldOpts = sel => `<option value="">Choose a world</option>${pz.d.worlds.map(w => `<option value="${w.id}"${sel === w.id ? " selected" : ""}>${esc(w.name)}</option>`).join("")}`;
+const pzActs = () => pz.d.places.acts.map(a => {
+  const said = (pz.a?.acts || []).find(x => Number(x.n) === a.n);
+  return { ...a, title: a.title || said?.title || "", own: !a.title };
+});
+function pzPlaceRows() {
+  const all = pz.d.places.locations, f = pz.find.trim().toLowerCase();
+  const rows = all.filter(l => f ? `${l.name} ${l.headings.map(h => h.name).join(" ")}`.toLowerCase().includes(f)
+    : pz.act === "none" ? !l.world : pz.act === "set" ? l.set_up : l.act === pz.act);
+  if (pz.sort === "most") rows.sort((a, b) => b.scenes - a.scenes);
+  return rows.map(l => `<div class="pz-row"><button type="button" class="pz-ln" data-a="place" data-v="${l.id}"><span class="pz-lp${l.picture ? "" : " none"}">${l.picture ? pzImg(pzPlacePic(l)) : ""}</span><span><b>${esc(l.name)}</b><small>${
+      l.headings.length > 1 ? `${l.headings.length} names in the script` : ""}</small></span></button><span class="pz-dim">${pzPlural(l.scenes, "scene")}</span>
+    <select class="pz-sel${l.world ? "" : " unset"}" aria-label="World for ${esc(l.name)}" data-i="l-world-${l.id}" data-lid="${l.id}">${pzWorldOpts(l.world)}</select>
+    <span class="pz-ui">${l.used_in.length > 1 ? `${l.used_in.length} breakdowns` : esc(l.used_in[0]?.name || "")}</span>${
+    pzT("place", l.set_up ? "Open" : "Set up", { v: l.id, c: l.set_up ? "pz-la" : "q pz-la", label: `${l.set_up ? "Open" : "Set up"} ${l.name}` })}</div>`).join("")
+    || `<p class="pz-body">${f ? "No location by that name." : "Nothing here yet."}</p>`;
+}
+function pzPlaces() {
+  const all = pz.d.places.locations, acts = pzActs(), none = all.filter(l => !l.world).length, f = pz.find.trim();
+  if (!pz.d.places.available) return `<div class="pz-m"><p class="pz-body">${esc(pz.d.places.reason || "The script has no scene headings to read.")}</p></div>`;
+  if (pz.act === "none" && !none) pz.act = 1;
+  const chip = (v, h, t, n) => `<button type="button" class="pz-ch${!f && pz.act === v ? " on" : ""}" aria-pressed="${!f && pz.act === v}" data-a="act" data-v="${v}">${h}${t ? ` <em>${esc(t === t.toUpperCase() ? t.toLowerCase().replace(/(^|\s)[a-z]/g, m => m.toUpperCase()) : t)}</em>` : ""} <i class="ct">${n}</i></button>`;
+  return `<div class="pz-m"><div class="pz-pt"><div class="pz-chs" role="group" aria-label="Show">${acts.map(a => chip(a.n, `Act ${a.roman}`, a.title, all.filter(l => l.act === a.n).length)).join("")}${
+      chip("set", "Set up", "", all.filter(l => l.set_up).length)}${none ? chip("none", "No world yet", "", none) : ""}</div><span class="pz-sp"></span>
+    <input class="pz-in" type="search" placeholder="Find a location" aria-label="Find a location" data-i="find" value="${esc(pz.find)}"><select class="pz-sel" aria-label="Order" data-i="sort"><option value="story">Story order</option><option value="most"${pz.sort === "most" ? " selected" : ""}>Most scenes</option></select></div>
+    <div class="pz-tb"><div class="pz-row hd"><span>Location</span><span>Scenes</span><span>World</span><span>Used in</span><span></span></div><div id="pz-rows">${pzPlaceRows()}</div></div>
+    ${acts.some(a => a.own) ? `<div class="pz-ac">${pzT("acts", acts.some(a => a.title) ? "Rename the acts" : "Name the acts")}</div>` : ""}</div>`;
+}
+const pzMain = l => l.pictures.find(p => p.main) || l.pictures.find(p => p.status === "APPROVED");
+function pzOnePlace() {
+  const l = pzPlace(pz.id), stop = pzStop("image"), read = pzStop("narrative", { bible: false }), wait = l.making.status === "generating" || pz.busy["l" + l.id];
+  const failed = l.making.status === "failed" ? l.making.reason : "", names = l.headings, taken = new Set(names.map(h => h.heading));
+  const list = (f, h, ph) => `<section><h3>${h}</h3><ul class="pz-ed">${l[f].map((x, i) => `<li><span>${esc(x)}</span><button type="button" class="pz-x" aria-label="Remove ${esc(x)}" data-a="l-drop" data-v="${f}|${i}">Remove</button></li>`).join("")}</ul><input class="pz-in" placeholder="Add something" aria-label="${ph}" data-i="l-${f}"></section>`;
+  const others = pz.d.places.locations.filter(x => x.id !== l.id).flatMap(x => x.headings).filter(h => !taken.has(h.heading));
+  const more = l.pictures.filter(p => p.status !== "REJECTED"), asked = pz.busy["d" + l.id];
+  const hero = wait && !l.picture ? `<span class="pz-pic none"><span class="pz-em" role="status"><i class="pz-ring"></i>Rendering</span></span>`
+    : l.picture ? `<button type="button" class="pz-pic pz-zoom" data-a="zoom-place" data-v="${pzMain(l)?.id || ""}" aria-label="View larger">${pzImg(pzPlacePic(l), l.name)}${wait ? `<span class="pz-em over"><i class="pz-ring"></i>Rendering</span>` : ""}</button>`
+    : `<span class="pz-pic none${failed ? " bad" : ""}"${failed ? ` role="alert"` : ""}><span class="pz-em"><b>${failed ? "That didn’t render" : more.length ? "Choose a picture below" : "No picture yet"}</b>${failed ? `<span>${esc(failed)}</span>` : ""}${
+      pzB("l-render", failed ? "Try again" : "Render a picture", { v: l.id, c: l.set_up && !more.length ? "main" : "", off: !!stop })}${pzWhy(stop)}${pzB("l-upload", "Upload a picture", { v: l.id })}</span></span>`;
+  return `<div class="pz-m">${pzCrumb("All locations", "locations", pz.d.places.locations, true)}
+    <section class="pz-hero">${hero}<div><h1 class="pz-big">${esc(l.name)}</h1><p class="pz-dim">${pzPlural(l.scenes, "scene")} in the film</p>
+    <label class="pz-lw">World<select class="pz-sel${l.world ? "" : " unset"}" data-i="l-world-${l.id}" data-lid="${l.id}">${pzWorldOpts(l.world)}</select></label>${
+    pz.ed === "place" ? `<textarea class="pz-ta" rows="6" aria-label="Description" data-i="l-desc" placeholder="What this place looks like">${esc(l.description)}</textarea><div class="pz-ac">${pzB("save-place", "Save", { v: l.id, c: "main" })}${pzB("cancel", "Cancel")}</div>`
+    : asked ? `<p class="pz-mk" role="status"><i class="pz-ring s"></i>Reading the script</p>`
+    : l.description ? `<p class="pz-body">${esc(l.description)}</p>${pzT("edit", "Edit", { v: "place" })}`
+    : `<p class="pz-body">Set it up once, and every breakdown here uses it.</p><div class="pz-ac">${pzB("l-draft", l.used_in.length ? "Start from the breakdown" : "Start from the script", { v: l.id, c: "main", off: !!read })}${pzB("edit", "Describe it myself", { v: "place" })}</div>${pzWhy(read)}`}</div></section>
+    <div class="pz-g3 facts">${list("include", "Must be included", "Add something that must be included")}${list("exclude", "Must exclude", "Add something to exclude")}
+    <section><h3>Names in the script</h3><ul class="pz-ed">${names.map(h => `<li><span>${esc(h.name)} <em class="pz-dim">${pzPlural(h.scenes, "scene")}</em></span>${names.length > 1 ? `<button type="button" class="pz-x" aria-label="${esc(h.name)} is a different place" data-a="l-split" data-v="${esc(h.heading)}">Remove</button>` : ""}</li>`).join("")}</ul>
+    <select class="pz-sel" aria-label="Add another name for this place" data-i="l-join"><option value="">Add another name</option>${others.map(h => `<option value="${esc(h.heading)}">${esc(h.name)}</option>`).join("")}</select></section></div>
+    ${more.length ? `<section class="pz-s">${pzHead("Pictures", `<span class="pz-sp"></span>${pzT("l-upload", "Upload", { v: l.id })}${stop || wait ? "" : pzT("l-render", "Render another", { v: l.id })}`)}${failed && l.picture ? `<p class="pz-body" role="alert">That didn’t render. ${esc(failed)}</p>` : ""}<div class="pz-g4">${more.map(p => `<div class="pz-c"><button type="button" class="pz-pic pz-zoom" data-a="zoom-place" data-v="${p.id}" aria-label="View ${esc(p.name)} larger">${pzImg(`/api/references/${p.id}/image?size=md`, p.name)}</button><b>${esc(p.name || "Picture")}</b>${
+      p.status === "PROVISIONAL" ? `<div class="pz-ac">${pzB("l-pic", "Use this picture", { v: `accept|${p.id}`, c: "main" })}${pzB("l-pic", "Reject", { v: `reject|${p.id}` })}</div>`
+      : pzMain(l)?.id === p.id ? `<small>Main picture</small>` : pzT("l-pic", "Make this the main picture", { v: `main|${p.id}`, c: "l" })}</div>`).join("")}</div></section>` : ""}
+    <section class="pz-s">${pzHead("Used in")}${l.used_in.length ? `<div class="pz-g3">${l.used_in.map(u => `<button type="button" class="pz-c" data-a="breakdown" data-v="${esc(u.spec_id)}">${pzPic(u.picture || "", "", { empty: "" })}<b>${esc(u.name)}</b><small>${pzPlural(u.scenes, "scene")} here, ${pzPlural(u.panels, "panel")}</small>${
+      u.only ? `<span class="pz-only">${esc(u.only)}</span>` : ""}</button>`).join("")}</div>` : `<p class="pz-body">No breakdown is set here yet.</p><button type="button" class="pz-b l" data-a="scenes">Go to Scene Breakdowns</button>`}</section></div>`;
+}
+
+/* ---- Art Bible ---- */
+
+const PZ_FILM_SECS = ["time and place", "overall visual identity", "rendering language", "lighting language", "composition rules", "character presentation", "production board presentation"];
+const PZ_SEC_GROUPS = ["The film", "Worlds", "Light and air", "Scenes", "Rules"];
+/* The document cut into the sections the page shows; each knows its own lines. */
+function pzSections(text) {
+  const lines = String(text || "").split("\n"), out = [], heads = [];
+  const langs = new Set((pz.d.worlds || []).map(w => w.language.toLowerCase()).filter(Boolean));
+  lines.forEach((l, i) => { const m = l.match(/^##\s+(.+)$/); if (m) heads.push({ i, t: m[1].trim() }); });
+  heads.forEach((h, k) => {
+    const end = heads[k + 1]?.i ?? lines.length;
+    if (h.t.toLowerCase() === "environments") {
+      const kids = [];
+      for (let i = h.i + 1; i < end; i++) { const m = lines[i].match(/^###\s+(.+)$/); if (m) kids.push({ i, t: m[1].trim() }); }
+      kids.forEach((c, j) => out.push({ key: `place-${pzSlug(c.t)}`, t: c.t, g: "Light and air", from: c.i + 1, to: kids[j + 1]?.i ?? end }));
+      return;
+    }
+    out.push({ key: pzSlug(h.t), t: h.t, from: h.i + 1, to: end, g: PZ_FILM_SECS.includes(h.t.toLowerCase()) ? "The film"
+      : langs.has(h.t.toLowerCase()) || /^core material|technology/i.test(h.t) ? "Worlds" : /scene/i.test(h.t) ? "Scenes" : "Rules" });
+  });
+  return { lines, secs: out };
+}
+const pzInline = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*([^*\s][^*]*)\*/g, "<i>$1</i>");
+function pzProse(lines) {
+  const out = [];
+  let para = [];
+  const flush = () => { if (para.length) out.push(`<p>${pzInline(para.join(" "))}</p>`); para = []; };
+  for (const raw of lines) {
+    const t = raw.trim(), h = t.match(/^#{3,}\s+(.+)$/), li = t.match(/^[-*]\s+(.+)$/);
+    if (!t || t === "---") flush();
+    else if (h) { flush(); out.push(`<h2>${esc(h[1])}</h2>`); }
+    else if (li) { flush(); out.push(`<p class="li">${pzInline(li[1])}</p>`); }
+    else { if (/^\*\*[^*]+:\*\*/.test(t)) flush(); para.push(t); }
+  }
+  flush();
+  return out.join("");
+}
+function pzBible() {
+  const text = pz.bible?.text || "", stop = pzStop("narrative", { bible: false });
+  if (pz.writing) return `<div class="pz-calm" role="status"><i class="pz-ring big"></i><h1>${pz.writing}</h1><p class="pz-dim">It is made from your script and your look. You can leave this page.</p></div>`;
+  if (!text.trim()) return `<div class="pz-calm"><h1>No Art Bible yet</h1>${pz.ed === "bible-all" ? pzBibleAll("") : `<p class="pz-log">Every picture is drawn from it. It is written from your script and your look.</p>${pzB("write-bible", "Write the Art Bible", { c: "main lg", off: !!stop })}${pzWhy(stop)}${pzT("edit", "Write it myself", { v: "bible-all" })}`}</div>`;
+  const m = pzSections(text), sec = m.secs.find(s => s.key === pz.id) || m.secs.find(s => s.g === "The film") || m.secs[0];
+  if (!sec || pz.ed === "bible-all") return `<div class="pz-m pz-bk"><span></span><article>${pzBibleAll(text)}</article></div>`;
+  const body = m.lines.slice(sec.from, sec.to), groups = PZ_SEC_GROUPS.filter(g => m.secs.some(s => s.g === g));
+  const w = sec.g === "Worlds" ? pz.d.worlds.find(x => x.language && x.language.toLowerCase() === sec.t.toLowerCase())
+    : sec.g === "Light and air" ? pz.d.worlds.find(x => x.air.some(e => e.name.toLowerCase() === sec.t.toLowerCase())) : null;
+  const anchors = PZ_LOOKS.map(l => ({ h: l.h, r: pz.refs.find(r => r.status === "APPROVED" && roleHead(r.role) === l.role) })).filter(x => x.r), c = pz.conflicts, clash = pz.bible.anchor_conflicts || [];
+  return `<div class="pz-m pz-bk"><aside aria-label="Sections">${groups.map(g => `<div><h3>${g}</h3>${m.secs.filter(s => s.g === g).map(s =>
+      `<button type="button" class="pz-bi${s === sec ? " on" : ""}"${s === sec ? ` aria-current="true"` : ""} data-a="section" data-v="${s.key}">${esc(s.t)}</button>`).join("")}</div>`).join("")}</aside>
+    <select class="pz-sel pz-bs" aria-label="Section" data-i="section">${m.secs.map(s => `<option value="${s.key}"${s === sec ? " selected" : ""}>${esc(s.t)}</option>`).join("")}</select>
+    <article><div class="pz-h"><h1>${esc(sec.t)}</h1><span class="pz-sp"></span>${pz.ed === "bible" ? "" : pzB("edit", "Edit", { v: "bible" })}</div>${pz.ed === "bible"
+      ? `<textarea class="pz-ta" rows="20" aria-label="Section text" data-i="b-text">${esc(body.join("\n").trim())}</textarea><div class="pz-ac">${pzB("save-section", "Save", { v: sec.key, c: "main" })}${pzB("cancel", "Cancel")}</div>`
+      : `<div class="pz-tx">${pzProse(body)}</div>${w ? pzT("world", `Open ${w.name}`, { v: w.id }) : ""}`}</article>
+    <div class="pz-bv"><p>Version ${pz.bible.rev || 1}</p>${pzT("download", "Download")}${clash.length ? `<p class="pz-warn">${esc(clash.join(". "))}</p>` : ""}
+    ${stop ? "" : pzT("check", pz.busy.check ? "Reading" : "Check for conflicts")}${c ? c.conflicts?.length ? `<div class="pz-conf"><b>${pzPlural(c.conflicts.length, "conflict")}</b>${c.conflicts.map(x => `<p>${esc(x.sections.join(" and "))}<br>${esc(x.why)}</p>${x.quotes.map(q => `<p class="pz-dim">“${esc(q)}”</p>`).join("")}`).join("")}</div>` : `<p>No conflicts</p>` : ""}
+    ${pzT("edit", "Edit it all as text", { v: "bible-all" })}${stop ? "" : pzT("rewrite", "Write it again")}
+    ${anchors.length ? `<h3>What wrote it</h3>${anchors.map(x => `<figure>${pzImg(`/api/references/${x.r.id}/image?size=thumb`)}<figcaption>${x.h}</figcaption></figure>`).join("")}` : ""}</div></div>`;
+}
+const pzBibleAll = text => `<textarea class="pz-ta" rows="26" aria-label="Art Bible text" data-i="b-all">${esc(text)}</textarea><div class="pz-ac">${pzB("save-bible", "Save", { c: "main" })}${pzB("cancel", "Cancel")}</div>`;
+
+/* ---- before there is a world ---- */
+
+const pzNoScript = () => `<div class="pz-calm"><h1>No world yet</h1><p class="pz-log">Upload a screenplay, and its look, worlds, cast and locations appear here.</p>${pzB("script", "Go to Screenplay", { c: "main lg" })}</div>`;
+function pzFirst() {
+  const d = pz.d, s = d.story, stop = pzStop("narrative", { bible: false }) || pzStop("image", { bible: false });
+  const people = d.uncast.length, n = d.has_read ? d.worlds.reduce((k, w) => k + Math.max(1, w.cards.length), 0) + people + 24 : 0;
+  return `<div class="pz-calm"><h1>Build the world</h1>${d.logline ? `<p class="pz-log">${esc(d.logline)}</p>` : ""}<div class="pz-form"><label>When is it set?<input class="pz-in" data-i="t1" value="${esc(s.period)}" placeholder="A century after the Fall"></label><label>Where?<input class="pz-in" data-i="t2" value="${esc(s.place)}" placeholder="Earth, and a station in orbit"></label></div>
+    <p>The look, the worlds, the cast and the Art Bible, made from your script. You can change anything after.</p>${pzB("build", pz.busy.build ? "Starting" : "Build the world", { c: "main lg", off: !!stop || pz.busy.build || !(s.period && s.place) })}${pzWhy(stop)}
+    <p class="pz-dim">${n ? `About ${Math.round(n / 5) * 5} pictures. ` : ""}${WORLD_CONSENT}.</p></div>`;
+}
+function pzBuilding() {
+  const now = (pz.d.build.steps || []).find(s => s.state === "now"), label = PZ_STEPS[now?.key] || (pz.busy.read ? PZ_STEP_ORDER[0] : "Starting"), at = PZ_STEP_ORDER.indexOf(label);
+  return `<div class="pz-calm mid" role="status"><i class="pz-ring big"></i><h1>Visualizing world</h1><p class="pz-log">${label}</p><p class="pz-dim">${at >= 0 ? `Step ${at + 1} of ${PZ_STEP_ORDER.length}. ` : ""}You can leave this page.</p></div>`;
+}
+
+/* While something is being made elsewhere, ask how it is going. */
+function pzPoll() {
+  clearTimeout(pz.timer);
+  const making = pz.d.phase === "building", place = pz.d.places.locations.some(l => l.making.status === "generating") || pz.d.worlds.some(w => w.rendering && pzQueued(w.id) < 0);
+  if (!making && !place) return;
+  const turn = pz.turn;
+  pz.timer = setTimeout(async () => {
+    if (turn !== pz.turn || activeView !== "wizard") return;
+    const was = pz.d.phase;
+    try {
+      const b = making ? await api("/api/world/status") : null;
+      if (b?.state === "running") pz.d.build = b; else await pzLoad();
+    } catch { return pzPoll(); }
+    if (turn !== pz.turn || activeView !== "wizard") return;
+    if (was !== pz.d.phase) updateBand();
+    pzDraw({ soft: was === pz.d.phase });
+  }, 3000);
+}
+
+/* ---- making pictures: one at a time, kept as they land ----
+   The line lives here, not in the page, so it goes on while another page is
+   open and drawing this one again never starts a second. */
+async function pzMake(items) {
+  if (!items.length) return;
+  items.forEach(x => { delete pz.fail[x.id]; });
+  const going = pz.q.length > 0;
+  pz.q.push(...items); pz.run += items.length;
+  pzDraw({ soft: true });
+  if (going) return;
+  pz.stop = false;
+  let bad = 0, made = 0;
+  while (pz.q.length) {
+    const x = pz.q[0];
+    try {
+      await (x.kind === "cast" ? api(`/api/subjects/${x.id}/generate`, { method: "POST", json: {} }) : api(`/api/worlds/${x.id}/picture`, { method: "POST", json: {} }));
+      made++;
+    } catch (err) { pz.fail[x.id] = err.message; bad++; pz.q = pz.q.filter((y, i) => !i || y.id !== x.id); }
+    pz.q.shift();
+    if (pz.stop) pz.q = [];
+    if (activeView === "wizard") await pzRefresh({ band: !pz.q.length });
+  }
+  pz.run = 0;
+  toast(pz.stop ? "Stopped. Finished pictures are kept" : bad ? `${pzPlural(bad, "picture")} didn’t render` : made === 1 ? "The picture is ready" : "Pictures are ready", !!bad && !pz.stop);
+  pz.stop = false;
+  if (activeView === "wizard") pzDraw({ soft: true }); else updateBand();
+}
+
+/* ---- windows ---- */
+
+function pzWindow(url, label, html, mount, { size = "", mayClose = null } = {}) {
+  return popUp({ url, label, bare: "pzw", mayClose, home: "#pz .pz-tab.on", mount: (box, close) => {
+    box.innerHTML = `<div class="pz pz-win${size ? " " + size : ""}">${html}</div>`;
+    $$("[data-shut]", box).forEach(b => b.onclick = () => { if (!mayClose || mayClose()) close(); });
+    mount(box, close);
+    (($("[data-first]", box)) || $("[data-shut]", box))?.focus({ preventScroll: true });
+  } });
+}
+const pzTop = (h, sub = "") => `<div class="pz-wt"><h2>${esc(h)}</h2>${sub ? `<span class="pz-dim" data-f="sub">${esc(sub)}</span>` : ""}<span class="pz-sp"></span><button type="button" class="pz-b" data-shut>Close</button></div>`;
+
+function pzMakeWindow() {
+  const m = pz.d.missing, stop = pzStop();
+  if (!m.length || stop) return toast(stop ? stop.t : "Every picture is made", !!stop);
+  const g = (k, h) => { const it = m.filter(x => x.kind === k); return it.length ? `<div class="pz-ck"><h3>${h}</h3>${it.map(x => `<label><input type="checkbox" checked value="${esc(x.id)}">${esc(x.name)}</label>`).join("")}</div>` : ""; };
+  return pzWindow("missing-pictures", "Make the missing pictures", `${pzTop("Make the missing pictures")}<div class="pz-wb">${g("cast", "Cast")}${g("world", "Worlds")}<p class="pz-dim">Pictures you already have stay as they are.</p></div>
+    <div class="pz-wf"><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="go"></button></div>`, (box, close) => {
+    const go = $("[data-f=go]", box), on = () => $$("input:checked", box).map(x => x.value);
+    const sync = () => { go.textContent = `Make ${pzPlural(on().length, "picture")}`; go.disabled = !on().length; };
+    box.onchange = sync; sync();
+    go.onclick = () => { const ids = on(); close(); pzMake(m.filter(x => ids.includes(x.id))); };
+  });
+}
+
+function pzQuestions(at = null) {
+  const qs = pz.d.questions;
+  if (!qs.length) return toast("The script leaves nothing open");
+  let i = at ?? Math.max(0, qs.findIndex(q => !q.answer && !q.later));
+  const said = qs.map(q => ({ ...q })), box0 = {};
+  const keep = async (k, change) => {
+    const a = await api("/api/wizard/analysis");
+    a.question_answers = { ...(a.question_answers || {}), [said[k].q]: { ...(a.question_answers?.[said[k].q] || {}), ...change } };
+    await api("/api/wizard/analysis", { method: "PUT", json: a });
+  };
+  return pzWindow("questions", "Questions the script leaves open", `${pzTop("Your call", " ")}<div class="pz-wb"><p class="pz-log" data-f="q"></p><textarea class="pz-ta" rows="4" data-first aria-label="Your answer" placeholder="Your answer"></textarea><div class="pz-dots"></div></div>
+    <div class="pz-wf"><button type="button" class="pz-b" data-f="back">Back</button><span class="pz-sp"></span><button type="button" class="pz-t" data-f="later">Decide later</button><button type="button" class="pz-b main" data-f="next"></button></div>`, (box, close) => {
+    const ta = $("textarea", box);
+    const draw = () => {
+      $("[data-f=sub]", box).textContent = `${i + 1} of ${qs.length}`;
+      $("[data-f=q]", box).textContent = said[i].q;
+      ta.value = said[i].answer;
+      $("[data-f=back]", box).disabled = !i;
+      $("[data-f=next]", box).textContent = i === qs.length - 1 ? "Done" : "Next";
+      $(".pz-dots", box).innerHTML = said.map((q, k) => `<button type="button" class="pz-dot${k === i ? " on" : q.answer ? " ok" : ""}" aria-label="Question ${k + 1}" data-k="${k}"></button>`).join("");
+      $$(".pz-dot", box).forEach(b => b.onclick = () => move(+b.dataset.k));
+      ta.focus({ preventScroll: true });
+    };
+    const save = async () => {
+      const v = ta.value.trim();
+      if (v === said[i].answer) return true;
+      try { await keep(i, { answer: v, deferred: false }); Object.assign(said[i], { answer: v, later: false }); box0.changed = true; return true; }
+      catch (err) { toast(`Not saved. ${err.message}`, true); return false; }
+    };
+    const move = async k => { if (!(await save())) return; if (k >= qs.length) return close(); i = k; draw(); };
+    $("[data-f=back]", box).onclick = () => move(i - 1);
+    $("[data-f=next]", box).onclick = () => move(i + 1);
+    $("[data-f=later]", box).onclick = async () => {
+      try { await keep(i, { deferred: true }); said[i].later = true; box0.changed = true; } catch (err) { return pzOops(err); }
+      if (i === qs.length - 1) close(); else { i++; draw(); }
+    };
+    // Closing any way keeps what was typed.
+    box0.last = save;
+    box.addEventListener("focusout", e => { if (e.target === ta) save(); });
+    draw();
+  }).then(() => { if (box0.changed) pzRefresh(); });
+}
+
+function pzTimeWindow() {
+  const s = pz.d.story, f = (k, h, v, ph, first) => `<label>${h}<input class="pz-in"${first ? " data-first" : ""} data-k="${k}" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
+  return pzWindow("time-and-place", "Time, place and tone", `${pzTop("Time, place and tone")}<div class="pz-wb pz-form one">${f("period", "When is it set?", s.period, "A century after the Fall", true)}${f("place", "Where?", s.place, "Earth, and a station in orbit")}${
+    f("film_type", "What kind of film is it?", s.film_type, "Grounded science fiction adventure")}${f("tone", "What is its tone?", s.tone, "Bleak and intimate")}</div><div class="pz-wf"><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="save">Save</button></div>`, (box, close) => {
+    const val = () => Object.fromEntries($$("input", box).map(x => [x.dataset.k, x.value.trim()])), save = $("[data-f=save]", box);
+    const sync = () => { const v = val(); save.disabled = !(v.period && v.place); };
+    box.oninput = sync; sync();
+    save.onclick = async () => {
+      save.disabled = true;
+      try { await api("/api/wizard/interview", { method: "PUT", json: val() }); close(); toast("Saved"); pzRefresh(); }
+      catch (err) { toast(`Not saved. ${err.message}`, true); save.disabled = false; }
+    };
+  });
+}
+
+/* Change one part of the look: the one in use large on the left. */
+async function pzPick(k) {
+  const l = PZ_LOOKS.find(x => x.k === k);
+  await Promise.all([loadTextureStyles(), loadCinemaStyles(), loadRenderStyles().then(adoptHouseStyle), loadPlateShots(), loadProdPlates()]);
+  const now = pzLookNow(l), lib = l.lib();
+  let cand = now.st || (now.words ? null : lib[0]), busy = false;
+  return pzWindow(`look-${k}`, l.h, `${pzTop(l.h, l.q)}<div class="pz-wb pz-pk"><div class="pz-pb"></div><div class="pz-os"></div></div><div class="pz-wf"><span class="pz-dim" data-f="say"></span><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="use"></button></div>`, (box, close) => {
+    const mine = () => pz.refs.filter(r => roleHead(r.role) === l.role);
+    const save = async (value, st, name) => {
+      try {
+        const r = await api("/api/wizard/interview", { method: "PUT", json: { [l.field]: value } });
+        if (k === "cinematography") await saveCineSetting({ key: st?.key || "" });
+        close(); toast(`${l.h}: ${name}`); await pzRefresh(); return r;
+      } catch (err) { toast(`Not saved. ${err.message}`, true); }
+    };
+    const draw = () => {
+      const art = cand ? styleArt(cand)?.src : now.art, same = cand ? now.st === cand : true, moment = PROD_PLATES?.moments?.[k];
+      $(".pz-pb", box).innerHTML = `${pzPic(art, "", { empty: "No picture yet" })}<h3 class="pz-big">${esc(cand?.name || "In your own words")}</h3><p class="pz-body">${esc(cand ? cand.description || cand.desc || "" : now.words)}</p>
+        <div class="pz-ac">${cand?.rich ? pzT("read", "Read its full rules") : ""}${pzStop("image", { bible: false }) || !moment ? "" : pzT("again", busy ? "Drawing" : "Draw these again from the story")}</div>
+        <label>Your own words<textarea class="pz-ta" rows="3" data-f="own" placeholder="Describe it">${esc(now.st ? "" : now.words)}</textarea></label><div class="pz-ac">${pzB("own", "Use these words")}</div>
+        <div class="pz-h"><h3>Your own pictures</h3><span class="pz-sp"></span>${pzT("add", "Add pictures")}</div>${mine().length ? `<div class="pz-ths">${mine().map(r => `<button type="button" class="pz-th" data-a="del" data-v="${r.id}" aria-label="Remove this picture">${pzImg(`/api/references/${r.id}/image?size=thumb`)}</button>`).join("")}</div>` : ""}`;
+      $(".pz-os", box).innerHTML = lib.map((o, i) => `<button type="button" class="pz-opt${o === cand ? " on" : ""}" aria-pressed="${o === cand}" data-o="${i}">${pzPic(styleArt(o)?.src, "", { empty: "" })}<b>${esc(o.name)}</b>${o === now.st ? "<small>In use</small>" : ""}</button>`).join("");
+      $("[data-f=say]", box).textContent = same ? "This is the look in use" : "New takes use it. Approved panels stay as they are.";
+      const use = $("[data-f=use]", box);
+      use.textContent = `Use ${cand?.name || "your words"}`; use.disabled = same && !!now.words;
+    };
+    box.onclick = async e => {
+      const o = e.target.closest("[data-o]"), b = e.target.closest("[data-a]");
+      if (o) { const top = $(".pz-os", box).scrollTop; cand = lib[+o.dataset.o]; draw(); $(".pz-os", box).scrollTop = top; return $(`[data-o="${o.dataset.o}"]`, box).focus({ preventScroll: true }); }
+      if (e.target.closest("[data-f=use]")) return cand && save(cand.value, cand, cand.name);
+      if (!b) return;
+      if (b.dataset.a === "read") return openGrammarReader(cand);
+      if (b.dataset.a === "own") { const v = $("[data-f=own]", box).value.trim(); return v ? save(v, null, "your own words") : toast("Write a few words first", true); }
+      if (b.dataset.a === "again" && !busy) {
+        if (!(await askConfirm("Draw these again", "Every example here is drawn again from your story. It uses your image model, one picture each.", "Draw them again"))) return;
+        busy = true; draw();
+        try { await api("/api/anchor-plates/render", { method: "POST", json: { library: k } }); await loadProdPlates(); } catch (err) { pzOops(err); }
+        busy = false; if (box.isConnected) draw();
+      }
+      if (b.dataset.a === "add") pzFiles(async files => { await pzAddAnchor(l.role, files); if (box.isConnected) draw(); });
+      if (b.dataset.a === "del" && await askConfirm("Delete this picture", "It leaves the reference library for good.", "Delete it", true)) {
+        try { await api(`/api/references/${b.dataset.v}`, { method: "DELETE" }); pz.refs = pz.refs.filter(r => r.id !== b.dataset.v); draw(); } catch (err) { pzOops(err); }
+      }
+    };
+    draw();
+  }, { size: "xl" }).then(() => pzRefresh({ band: false }));
+}
+function pzFiles(fn, many = true) {
+  const i = document.createElement("input");
+  Object.assign(i, { type: "file", accept: "image/*", multiple: many });
+  i.onchange = () => i.files.length && fn([...i.files]);
+  i.click();
+}
+async function pzAddAnchor(role, files) {
+  try {
+    for (const f of files) {
+      const fd = new FormData();
+      for (const [n, v] of [["file", f], ["role", role], ["controls", ""], ["does_not_control", ""], ["notes", "style anchor added in Production Design"]]) fd.append(n, v);
+      const r = await api("/api/references", { method: "POST", body: fd });
+      await api(`/api/references/${r.id}/status`, { method: "POST", json: { status: "APPROVED" } });
+    }
+    pz.refs = (await api("/api/references")).filter(r => r.status !== "REJECTED");
+    toast(`${pzPlural(files.length, "picture")} added`);
+  } catch (err) { pzOops(err); }
+}
+
+/* ---- colour ---- */
+
+const pzGroup = (name, sw) => ({ language: name, swatches: sw.map(s => ({ ...s, name: s.name || s.hex })) });
+async function pzReview(rows, name, approved) {
+  if (!rows.length) return;
+  await openSwatchViewer([pzGroup(name, rows)], { approved, refresh: () => {}, onChange: () => {}, onRescan: approved ? null : lang => pzScan([lang]) });
+  await pzRefresh({ band: false });
+}
+async function pzScan(languages = null, deep = false) {
+  const v = await modal({ title: deep ? "Look deeper for colours" : "Suggest colours", confirmLabel: deep ? "Look deeper" : "Suggest",
+    fields: [{ name: "note", label: "What is missing?", textarea: true, placeholder: "Optional", recall: uiGet("swatchBriefs", []) }] });
+  if (v === null) return null;
+  if (v.note.trim()) uiSet("swatchBriefs", [v.note.trim(), ...uiGet("swatchBriefs", []).filter(x => x !== v.note.trim())].slice(0, 3));
+  pz.busy.scan = true; pzDraw({ soft: true });
+  try {
+    const r = await api("/api/wizard/swatches", { method: "POST", json: { note: v.note, deep, ...(languages ? { languages } : {}) } });
+    const n = r.groups.reduce((t, g) => t + g.swatches.length, 0);
+    toast(n ? `${pzPlural(n, "colour")} to review` : "No new colours found");
+    if (r.collisions?.length) toast(r.collisions.map(c => c.text).join(" "), true);
+    return r;
+  } catch (err) { pzOops(err); return null; }
+  finally { pz.busy.scan = false; pzRefresh({ band: false }); }
+}
+async function pzAddColour(language = "") {
+  const v = await modal({ title: "Add a colour", fields: swatchFields(), confirmLabel: "Add it" });
+  if (v === null) return;
+  if (!HEXOK.test(v.hex)) return toast("A colour needs a full code, like #8A4B2E", true);
+  try {
+    await api("/api/references/swatch", { method: "POST", json: { hex: v.hex, pair_hex: v.pair, name: v.name || undefined, language: language || undefined, approve: true } });
+    toast("Colour added"); pzRefresh({ band: false });
+  } catch (err) { pzOops(err); }
+}
+function pzColourWindow() {
+  const stop = pzStop("narrative");
+  return pzWindow("colour", "Colour", `${pzTop("Colour", "One palette per world")}<div class="pz-wb"></div><div class="pz-wf"><button type="button" class="pz-t" data-c="add">Add a colour</button><button type="button" class="pz-t" data-c="pics">Add pictures</button><span class="pz-sp"></span>${
+    stop ? `<span class="pz-dim">${esc(stop.t)}</span>` : `<button type="button" class="pz-t" data-c="deep">Look deeper</button><button type="button" class="pz-b main" data-c="scan">Suggest colours</button>`}</div>`, box => {
+    const draw = () => {
+      const loose = pz.d.loose_swatches, plates = pz.refs.filter(r => roleHead(r.role) === "COLOR_PALETTE" && !swatchNotes(r.notes).hex);
+      const row = (name, sw, id) => { const ok = sw.filter(s => !s.proposed), prop = sw.length - ok.length; return `<div class="pz-tr"><div><b>${esc(name)}</b>${ok.length ? `<span class="pz-strip">${rampOrder(ok).map(s => `<i style="${pzSw(s)}"></i>`).join("")}</span>` : `<p class="pz-dim">No colours yet</p>`}</div>${
+        prop ? `<button type="button" class="pz-b" data-c="review" data-w="${id}">Review ${prop}</button>` : ok.length ? `<button type="button" class="pz-b" data-c="edit" data-w="${id}">Edit</button>` : ""}</div>`; };
+      const all = pz.d.worlds.flatMap(w => w.swatches).concat(loose).filter(s => s.proposed);
+      $(".pz-wb", box).innerHTML = `${all.length ? `<div class="pz-ac"><b>${pzPlural(all.length, "suggested colour")}</b><button type="button" class="pz-b" data-c="all">Review them</button></div>` : ""}${
+        pz.d.worlds.filter(w => w.language).map(w => row(w.name, w.swatches, w.id)).join("")}${loose.length ? row("Every world", loose, "") : ""}${
+        plates.length ? `<h3>Palette pictures</h3><div class="pz-ths">${plates.map(r => `<span class="pz-th on">${pzImg(`/api/references/${r.id}/image?size=thumb`)}</span>`).join("")}</div>` : ""}
+        <label>In your own words<textarea class="pz-ta" rows="3" data-c="words">${esc(pz.d.answers.palette)}</textarea></label>`;
+    };
+    box.onchange = async e => { if (e.target.dataset.c !== "words") return; try { await api("/api/wizard/interview", { method: "PUT", json: { palette: e.target.value.trim() } }); pz.d.answers.palette = e.target.value.trim(); toast("Saved"); } catch (err) { toast(`Not saved. ${err.message}`, true); } };
+    box.onclick = async e => {
+      const b = e.target.closest("button[data-c]");
+      if (!b) return;
+      const c = b.dataset.c, w = pzWorld(b.dataset.w), sw = w ? w.swatches : pz.d.loose_swatches, name = w ? w.language : "";
+      if (c === "add") await pzAddColour();
+      if (c === "pics") await new Promise(r => pzFiles(async f => { await pzAddAnchor("COLOR_PALETTE", f); r(); }));
+      if (c === "scan" || c === "deep") { b.disabled = true; await pzScan(null, c === "deep"); b.disabled = false; }
+      if (c === "review") await pzReview(sw.filter(s => s.proposed), name, false);
+      if (c === "edit") await pzReview(sw.filter(s => !s.proposed), name, true);
+      if (c === "all") await openSwatchViewer([...pz.d.worlds.map(x => [x.language, x.swatches]), ["Every world", pz.d.loose_swatches]].map(([n, x]) => pzGroup(n, x.filter(y => y.proposed))).filter(g => g.swatches.length), { approved: false, refresh: () => {}, onChange: () => {} });
+      await pzRefresh({ band: false });
+      if (box.isConnected) draw();
+    };
+    draw();
+  }, { size: "lg" });
+}
+
+/* ---- what the buttons do ---- */
+
+const pzVal = i => $(`#pz [data-i="${i}"]`)?.value.trim() ?? "";
+const pzLines = i => pzVal(i).split("\n").map(x => x.trim()).filter(Boolean);
+/* Do one thing, say so, and draw what the server now holds. */
+async function pzDo(fn, said = "", { save = false } = {}) {
+  try { await fn(); } catch (err) { return pzOops(err); }
+  if (save) pzEdited();
+  if (said) toast(said);
+  await pzRefresh();
+}
+async function pzBusy(key, fn, said) {
+  pz.busy[key] = true; pzDraw({ soft: true });
+  try { await fn(); if (said) toast(said); } catch (err) { pzOops(err); }
+  delete pz.busy[key];
+  await pzRefresh();
+}
+const pzVerdict = (id, status) => api(`/api/references/${id}/status`, { method: "POST", json: { status, reason: "CHOSEN IN PRODUCTION DESIGN" } });
+async function pzCastOne(u) {
+  return api("/api/subjects", { method: "POST", json: { name: u.name, kind: u.kind, subtitle: u.subtitle || "", traits: u.traits || [], description: u.description || "", source: "screenplay analysis" } });
+}
+async function pzSaveBible(text, said = "Saved to the Art Bible") {
+  if (!text.trim()) return toast("The Art Bible can’t be empty", true);
+  pz.conflicts = null;      // it was about the text before this
+  await pzDo(() => api("/api/style-bible", { method: "PUT", json: { text } }), said, { save: true });
+}
+
+/* Write the whole Bible from the look, the worlds and the answers. */
+async function pzWriteBible() {
+  const a = pz.a || {}, iv = pz.d.answers, named = k => (a[k] || []).filter(x => x.status !== "PROPOSED" && String(x.name || "").trim());
+  if (pz.writing) return;
+  pz.writing = "Writing the Art Bible"; pz.conflicts = null; pzEdited(); pzDraw();
+  try {
+    const qa = pz.d.questions.filter(q => q.answer).map(q => `Q: ${q.q} / A: ${q.answer}`);
+    const roles = [...PZ_LOOKS.map(l => l.role), "COLOR_PALETTE"];
+    const r = await api("/api/wizard/draft-bible", { method: "POST", json: { answers: { ...iv,
+      worlds: named("design_worlds").map(w => ({ name: w.name.trim(), notes: (w.description || "").trim(), keywords: w.keywords || [] })),
+      environments: named("environments").map(e => ({ name: e.name.trim(), notes: (e.notes || "").trim() })),
+      notes: [iv.notes, ...qa].filter(Boolean).join("\n"),
+      ref_ids: pz.refs.filter(x => roles.includes(roleHead(x.role)) && x.status === "APPROVED").map(x => x.id) } } });
+    await api("/api/style-bible", { method: "PUT", json: { text: r.markdown } });
+    pz.writing = "Mixing the palettes"; pzDraw({ soft: true });
+    let colour = "";
+    try { await api("/api/wizard/swatches", { method: "POST", json: { note: "", deep: false } }); } catch (err) { colour = err.message; }
+    toast(colour ? `The Art Bible is saved, but the colours failed: ${colour}` : "Art Bible saved", !!colour);
+  } catch (err) { pzOops(err); }
+  pz.writing = "";
+  await pzRefresh();
+}
+
+/* What a second read of the script keeps, adds and replaces. */
+const askRerun = () => new Promise(done => {
+  let yes = false;
+  const col = (h, lines) => `<section><h3>${h}</h3><ul>${lines.map(x => `<li>${x}</li>`).join("")}</ul></section>`;
+  pzWindow("read-again", "Read the script again", `${pzTop("Read the script again")}<div class="pz-wb"><div class="pz-g3 facts">${
+    col("Kept", ["Worlds you have", "Their words and locations", "Questions you answered", "Your cast", "Act names you typed"])}${
+    col("Added", ["New worlds, for you to keep or remove"])}${
+    col("Replaced", ["The logline", "Open questions", "Suggested worlds you never kept", "Act names you didn’t type"])}</div></div><div class="pz-wf"><span class="pz-sp"></span><button type="button" class="pz-b" data-shut>Cancel</button><button type="button" class="pz-b main" data-f="go">Read it again</button></div>`,
+    (box, close) => { $("[data-f=go]", box).onclick = () => { yes = true; close(); }; }, { size: "lg" }).then(() => done(yes));
+});
+
+const pzActions = {
+  go: v => pdOpen(v), item: v => pdOpen(pz.tab, v, { from: pz.from }), world: v => pdOpen("worlds", v), person: v => pdOpen("cast", v), place: v => pdOpen("locations", v), section: v => { pz.ed = ""; pdOpen("art-bible", v); },
+  back: () => pz.from.go(), settings: () => showView("settings"), script: () => showView("screenplay"), scenes: () => { uiSet("openSpec", ""); showView("specs"); },
+  breakdown: v => { uiSet("openSpec", v); showView("specs"); },
+  edit: v => { pz.ed = v; pzDraw(); $("#pz textarea, #pz .pz-edit input")?.focus({ preventScroll: true }); }, cancel: () => { pzEdited(); pzDraw(); },
+  make: pzMakeWindow, stop: () => { pz.stop = true; pzDraw({ soft: true }); }, time: pzTimeWindow, questions: () => pzQuestions(pz.d.questions.some(q => !q.answer && !q.later) ? null : pz.d.questions.findIndex(q => !q.answer)), colour: pzColourWindow, pick: pzPick,
+  filt: v => { pz.filt = v; pzDraw(); }, act: v => { pz.act = isNaN(+v) ? v : +v; pz.find = ""; pzDraw(); },
+
+  build: async () => {
+    const period = pzVal("t1"), place = pzVal("t2");
+    pz.busy.build = true;
+    try {
+      await api("/api/wizard/interview", { method: "PUT", json: { period, place } });
+      if (!pz.d.has_read) { pz.busy.read = true; pz.d.phase = "building"; pzDraw(); await api("/api/wizard/analyze", { method: "POST", json: {} }); }
+      await api("/api/world/build", { method: "POST" });
+    } catch (err) { pzOops(err); }
+    pz.busy.build = pz.busy.read = false;
+    await pzRefresh();
+  },
+  finish: () => !pz.d.story.stated ? pzTimeWindow() : pzDo(() => api("/api/world/build", { method: "POST" })),
+  rerun: async () => {
+    const stop = pzStop("narrative", { bible: false }) || pzStop("image", { bible: false });
+    if (stop) return toast(stop.t, true);
+    if (!pz.d.story.stated) return pzTimeWindow();
+    if (!(await askConfirm("Re-run production design", "It makes whatever is missing, and draws again the pictures your changes left out of date. Everything you changed stays. " + WORLD_CONSENT + ".", "Re-run it"))) return;
+    pzDo(() => api("/api/world/build", { method: "POST", json: { rerun: true } }));
+  },
+  reread: async () => {
+    const stop = pzStop("narrative", { bible: false });
+    if (stop) return toast(stop.t, true);
+    if (!(await askRerun())) return;
+    toast("Reading the script");
+    pzBusy("reread", () => api("/api/wizard/analyze", { method: "POST", json: {} }), "The script has been read again");
+  },
+
+  suggest: () => pzBusy("suggest", async () => { pz.suggest = (await api("/api/wizard/suggest-anchors", { method: "POST", json: { force: false } })).proposals || {}; }),
+  suggested: async v => { const l = PZ_LOOKS.find(x => x.k === v), s = pz.suggest[v]; await pzDo(async () => { await api("/api/wizard/interview", { method: "PUT", json: { [l.field]: s.value } });
+    if (v === "cinematography") await saveCineSetting({ key: styleFor(l.lib(), s.value)?.key || "" }); }, `${l.h}: ${s.name}`); },
+  words: async v => { const x = await askText(v === "never" ? "Never" : "Standing notes", v === "never" ? "What it must never look like" : "Anything every picture should know", { value: pz.d.answers[v], textarea: true, confirmLabel: "Save" });
+    if (x !== null) pzDo(() => api("/api/wizard/interview", { method: "PUT", json: { [v]: x.trim() } }), "Saved"); },
+  try: async v => {
+    const subject = pzVal("try-place"), character = pzVal("try-who");
+    pz.tryBusy = true; pzDraw();
+    try { await api(`/api/wizard/samples/${encodeURIComponent(v)}`, { method: "POST", json: { subject, character } }); toast("Sample ready"); } catch (err) { pzOops(err); }
+    pz.tryBusy = false;
+    pz.samples = await api("/api/wizard/samples").catch(() => pz.samples);
+    pzDraw({ soft: true });
+  },
+  default: async v => { try { await api("/api/settings", { method: "POST", json: { preferred_provider: v } }); pz.settings.preferred_provider = v; toast("Saved"); pzDraw(); } catch (err) { pzOops(err); } },
+  "zoom-sample": v => { const s = pz.samples.find(x => x.provider === v); openLightbox([false, true].filter(b => !b || s.has_image_b).map(b => ({ src: pzSampleUrl(s, b), caption: `${s.label}${s.subject ? `, ${s.subject}` : ""}` }))); },
+
+  "add-world": async () => {
+    const v = await modal({ title: "Add a world", confirmLabel: "Add it", fields: [{ name: "name", label: "Name" }, { name: "description", label: "What defines its look", textarea: true }] });
+    if (v === null) return;
+    try { const w = await api("/api/worlds", { method: "POST", json: v }); await pzLoad(); pdOpen("worlds", w.id); updateBand(); } catch (err) { pzOops(err); }
+  },
+  draw: v => pzMake([{ kind: "world", id: v, name: pzWorld(v).name }]),
+  "zoom-world": v => { const w = pzWorld(v), full = u => u.replace(/\?size=md$/, ""); openLightbox(w.pictures.map(p => ({ src: full(p.url), caption: `${w.name}, ${p.name}` })), Math.max(0, w.pictures.findIndex(p => p.key === w.picture.key))); },
+  "main-world": v => pzDo(() => api(`/api/worlds/${pz.id}/picture`, { method: "POST", json: { key: v } }), "Main picture changed"),
+  previous: v => { const [kind, name] = v.split("|"); pzDo(() => api("/api/design-languages/previews/restore", { method: "POST", json: { kind, name } }), "The previous picture is back"); },
+  cover: v => { const w = pzWorld(v); pzBusy("cover" + v, () => api("/api/bible/cover", { method: "POST", json: { kind: w.language ? "language" : "environment", name: w.language || w.air[0].name } }), "Added to the Art Bible"); },
+  confirm: v => pzDo(() => api(`/api/worlds/${v}`, { method: "PUT", json: { confirm: true } }), "Kept"),
+  own: v => pzDo(() => api(`/api/worlds/${v}`, { method: "PUT", json: { own: true } }), "It stays separate"),
+  merge: v => { const [id, into] = v.split("|"); pzMergeWorld(id, into); },
+  "save-world": v => {
+    const w = pzWorld(v), air = {};
+    w.air.forEach((e, i) => { const t = pzVal(`w-air-${i}`); if (t !== e.text) air[e.name] = t; });
+    if (!w.air.length && pzVal("w-air-new")) air[""] = pzVal("w-air-new");
+    const json = { name: pzVal("w-name"), description: pzVal("w-desc"), keywords: pzVal("w-keys").split(",").map(x => x.trim()).filter(Boolean), air };
+    if ($("#pz [data-i=w-build]")) Object.assign(json, { build: pzLines("w-build"), exclude: pzLines("w-no") });
+    let r = null;
+    pzDo(async () => { r = await api(`/api/worlds/${v}`, { method: "PUT", json }); toast(r.in_bible ? "Saved to the Art Bible" : "Saved"); }, "", { save: true });
+  },
+  derive: async v => { try { const r = await api(`/api/screenplay/keywords?name=${encodeURIComponent(v)}`); if (!r.available || !r.hits) return toast(`The script never mentions ${v}`, true); $("#pz [data-i=w-keys]").value = r.keywords.join(", "); } catch (err) { pzOops(err); } },
+  "add-air": async v => {
+    const x = await modal({ title: "Add a place type", confirmLabel: "Add it", fields: [{ name: "name", label: "Name", placeholder: "Forest" }, { name: "text", label: "Light and air", textarea: true }] });
+    if (x === null) return;
+    if (!x.name || !x.text) return toast("It needs a name and a few words", true);
+    pzDo(() => api(`/api/worlds/${v}`, { method: "PUT", json: { air: { [x.name]: x.text } } }), "Added");
+  },
+  "delete-world": async v => {
+    const w = pzWorld(v);
+    if (!(await askConfirm(`Delete ${w.name}?`, "It is left out of the world. Its words in the Art Bible and its pictures stay, and reading the script again can bring it back.", "Delete it", true))) return;
+    try { await api(`/api/worlds/${v}`, { method: "DELETE" }); pzEdited(); pz.id = ""; toast(`${w.name} deleted`); } catch (err) { return pzOops(err); }
+    syncUrl(false); pzRefresh();
+  },
+  "add-colour": v => pzAddColour(v),
+  colours: v => { const w = pzWorld(v); pzReview(w.swatches.filter(s => !s.proposed), w.language, true); },
+  review: v => { const w = pzWorld(v); pzReview(w.swatches.filter(s => s.proposed), w.language, false); },
+  scan: v => pzScan([pzWorld(v).language]), deep: v => pzScan([pzWorld(v).language], true),
+
+  cast: async v => { const u = pz.d.uncast.find(x => x.name === v); pzDo(() => pzCastOne(u), `${u.show} added to the cast`); },
+  "cast-all": v => pzDo(async () => { for (const u of pz.d.uncast.filter(x => x.kind === v)) await pzCastOne(u); }, "Added to the cast"),
+  "cast-new": () => pzWindow("add-to-cast", "Add to the cast", `${pzTop("Add to the cast")}<div class="pz-wb pz-form one"><label>Name<input class="pz-in" data-first data-f="name"></label><label>What is it?<select class="pz-sel" data-f="kind"><option value="CHARACTER">A person</option><option value="VEHICLE">A vehicle</option><option value="PROP">A prop</option></select></label></div><div class="pz-wf"><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="go" disabled>Add</button></div>`, (box, close) => {
+    const n = $("[data-f=name]", box), go = $("[data-f=go]", box);
+    n.oninput = () => { go.disabled = !n.value.trim(); };
+    n.onkeydown = e => { if (e.key === "Enter" && !go.disabled) go.click(); };
+    go.onclick = async () => { try { const m = await pzCastOne({ name: n.value.trim(), kind: $("[data-f=kind]", box).value }); await pzLoad(); close(); pdOpen("cast", m.id); updateBand(); } catch (err) { pzOops(err); } };
+  }),
+  uncast: async v => {
+    const c = pzCast(v);
+    if (!(await askConfirm(`Take ${c.show} out of the cast?`, "Their pictures stay in the reference library.", "Take them out", true))) return;
+    try { await api(`/api/subjects/${v}`, { method: "DELETE" }); pz.id = ""; toast(`${c.show} is out of the cast`); } catch (err) { return pzOops(err); }
+    syncUrl(false); pzRefresh();
+  },
+  render3: v => pzMake([1, 2, 3].map(() => ({ kind: "cast", id: v, name: pzCast(v).show }))),
+  render1: v => pzMake([{ kind: "cast", id: v, name: pzCast(v).show }]),
+  upload: v => pzFiles(files => pzDo(async () => { for (const f of files) { const fd = new FormData(); fd.append("file", f); const s = await api(`/api/subjects/${v}/reference`, { method: "POST", body: fd }); await api(`/api/subjects/${v}/main`, { method: "POST", json: { ref_id: s.ref_ids[s.ref_ids.length - 1] } }); }
+    for (const r of pzCast(v).waiting) await pzVerdict(r.id, "REJECTED"); delete pz.fail[v]; }, "Picture added")),
+  "use-ref": v => { const c = pzCast(pz.id); pzDo(async () => { await pzVerdict(v, "APPROVED"); await api(`/api/subjects/${c.id}/main`, { method: "POST", json: { ref_id: v } });
+    for (const r of c.waiting) if (r.id !== v) await pzVerdict(r.id, "REJECTED"); }, c.pictures.length ? "Main picture changed" : c.kind === "CHARACTER" ? `${pzShort(c)} has a face` : `${pzShort(c)} has a picture`); },
+  reject: v => pzDo(async () => { for (const r of pzCast(v).waiting) await pzVerdict(r.id, "REJECTED"); }, "Saved"),
+  "main-ref": v => pzDo(() => api(`/api/subjects/${pz.id}/main`, { method: "POST", json: { ref_id: v } }), "Main picture changed"),
+  "use-lib": v => pzDo(async () => { await api(`/api/subjects/${pz.id}/link`, { method: "POST", json: { ref_id: v } }); await api(`/api/subjects/${pz.id}/main`, { method: "POST", json: { ref_id: v } }); }, "Picture added"),
+  "zoom-ref": v => { const c = pzCast(pz.id), all = [...c.waiting, ...c.pictures]; openLightbox(all.map(r => ({ src: `/api/references/${r.id}/image`, caption: c.show })), all.findIndex(r => r.id === v)); },
+  "save-person": v => pzDo(() => api(`/api/subjects/${v}`, { method: "PUT", json: { description: pzVal("p-desc"), traits: pzLines("p-traits") } }), "Saved", { save: true }),
+  heritage: async v => {
+    const c = pzCast(v), x = await modal({ title: c.show, confirmLabel: "Save", fields: [{ name: "heritage", label: "Heritage", value: c.heritage, hint: '"Mexican-American", or "white, Irish descent"' },
+      { name: "altered", label: "Altered body", value: c.altered, hint: '"Cybernetic left arm". Empty for an ordinary person' }] });
+    if (x === null) return;
+    pzDo(() => api(`/api/subjects/${v}`, { method: "PUT", json: { heritage: x.heritage, ...(x.altered !== c.altered ? { altered: x.altered } : {}) } }), "Saved");
+  },
+
+  "l-render": v => pzDo(() => api(`/api/locations/${v}/picture`, { method: "POST" })),
+  "l-upload": v => pzFiles(files => pzDo(async () => { for (const f of files) { const fd = new FormData(); fd.append("file", f); await api(`/api/locations/${v}/upload`, { method: "POST", body: fd }); } }, "Picture added")),
+  "l-draft": v => pzBusy("d" + v, () => api(`/api/locations/${v}/draft`, { method: "POST", json: {} }), "Drafted. Change anything"),
+  "l-pic": v => { const [what, id] = v.split("|"); pzDo(() => api(`/api/locations/${pz.id}/pictures/${id}`, { method: "POST", json: { do: what } }), what === "reject" ? "Rejected" : "Main picture changed"); },
+  "l-drop": v => { const [f, i] = v.split("|"); pzSavePlace(pz.id, { [f]: pzPlace(pz.id)[f].filter((_, k) => k !== +i) }); },
+  "l-split": v => { const n = pzPlace(pz.id).headings.find(h => h.heading === v).name; pzDo(() => api(`/api/locations/${pz.id}/names`, { method: "POST", json: { remove: v } }), `${n} is its own location again`); },
+  "save-place": v => pzSavePlace(v, { description: pzVal("l-desc") }),
+  "zoom-place": v => { const l = pzPlace(pz.id), all = l.pictures.filter(p => p.status !== "REJECTED"); openLightbox(all.map(p => ({ src: `/api/references/${p.id}/image`, caption: [l.name, p.name].filter(Boolean).join(", ") })), Math.max(0, all.findIndex(p => p.id === v))); },
+  acts: () => pzActsWindow(),
+
+  "save-section": v => { const m = pzSections(pz.bible.text), s = m.secs.find(x => x.key === v); pzSaveBible([...m.lines.slice(0, s.from), "", ...pzVal("b-text").split("\n"), "", ...m.lines.slice(s.to)].join("\n").replace(/\n{3,}/g, "\n\n")); },
+  "save-bible": () => pzSaveBible(pzVal("b-all")),
+  "write-bible": pzWriteBible,
+  rewrite: async () => { if (await askConfirm("Write the Art Bible again?", "A new one is written from your look, your worlds and your cast. The text you have now is replaced and can’t be brought back, so download it first if you want to keep it.", "Write it again")) pzWriteBible(); },
+  check: () => pzBusy("check", async () => { pz.conflicts = await api("/api/bible/self-check", { method: "POST", json: {} }); }),
+  download: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([pz.bible.text], { type: "text/markdown" })); a.download = "Art Bible.md"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+};
+
+async function pzMergeWorld(id, into) {
+  const w = pzWorld(id);
+  if (!(await askConfirm(`Merge ${w.name} into ${into}?`, "Its cast, locations and words move across. Its pictures stay in the project.", "Merge them"))) return pzDraw();
+  try { const r = await api("/api/design-languages/merge", { method: "POST", json: { kind: "language", from: w.language, into } }); pzEdited(); toast(`Merged into ${r.kept}`); await pzLoad(); pz.id = pz.d.worlds.find(x => x.language === r.kept)?.id || ""; syncUrl(false); updateBand(); pzDraw(); }
+  catch (err) { pzOops(err); }
+}
+async function pzSavePlace(lid, fields) {
+  const l = pzPlace(lid), n = l.used_in.length, words = !("world" in fields);
+  await pzDo(() => api(`/api/locations/${lid}?base=${l.version}`, { method: "PUT", json: fields }), words ? n ? `Saved. ${pzPlural(n, "breakdown")} can use the changes` : "Saved" : "World changed", { save: "description" in fields });
+}
+async function pzJoin(lid, heading, confirm = false) {
+  const url = `/api/locations/${lid}/names`, l = pzPlace(lid), name = pz.d.places.locations.flatMap(x => x.headings).find(h => h.heading === heading)?.name || heading;
+  try { await api(url, { method: "POST", json: { add: heading, confirm } }); toast(`${name} is now part of ${l.name}`); }
+  catch (err) {
+    const ask = err.detail?.ask;
+    if (ask && !confirm) { if (await askConfirm(`Add ${name}?`, ask, "Add it")) return pzJoin(lid, heading, true); }
+    else pzOops(err);
+  }
+  pzRefresh();
+}
+function pzActsWindow() {
+  const acts = pzActs().filter(a => a.own), stop = pzStop("narrative", { bible: false });
+  return pzWindow("acts", "Name the acts", `${pzTop("Name the acts")}<div class="pz-wb pz-form one">${acts.map((a, i) => `<label>Act ${a.roman}<input class="pz-in"${i ? "" : " data-first"} data-n="${a.n}" value="${esc(a.title)}"></label>`).join("")}</div>
+    <div class="pz-wf">${stop ? `<span class="pz-dim">${esc(stop.t)}</span>` : `<button type="button" class="pz-t" data-f="read">Name them from the script</button>`}<span class="pz-sp"></span><button type="button" class="pz-b main" data-f="save">Save</button></div>`, (box, close) => {
+    const read = $("[data-f=read]", box);
+    if (read) read.onclick = async () => { read.disabled = true; read.textContent = "Reading the script"; try { await api("/api/wizard/acts", { method: "POST", json: {} }); close(); pzRefresh(); } catch (err) { pzOops(err); read.disabled = false; read.textContent = "Name them from the script"; } };
+    $("[data-f=save]", box).onclick = async () => {
+      try {
+        const a = await api("/api/wizard/analysis"), was = a.acts || [];
+        a.acts = $$("input", box).map(x => ({ n: +x.dataset.n, title: x.value.trim().toUpperCase(), turn: was.find(y => Number(y.n) === +x.dataset.n)?.turn || "" })).filter(x => x.title);
+        markHandEdited(a, "acts");
+        await api("/api/wizard/analysis", { method: "PUT", json: a });
+        close(); toast("Saved"); pzRefresh();
+      } catch (err) { toast(`Not saved. ${err.message}`, true); }
+    };
+  });
+}
+
+/* ---- one set of handlers for the whole page ---- */
+
+function pzClick(e) {
+  const b = e.target.closest("[data-a]");
+  if (b && !b.disabled) pzActions[b.dataset.a]?.(b.dataset.v);
+}
+async function pzChange(e) {
+  const t = e.target, i = t.dataset.i || "", v = t.value;
+  if (i === "try-place") return uiSet("pzTryPlace", v);
+  if (i === "try-who") return uiSet("pzTryWho", v);
+  if (i === "sort") { pz.sort = v; $("#pz-rows").innerHTML = pzPlaceRows(); return; }
+  if (i === "section") return pzActions.section(v);
+  if (i === "p-world") return pzDo(() => api(`/api/subjects/${pz.id}`, { method: "PUT", json: { design_language: v } }), "World changed");
+  if (i.startsWith("l-world-")) return pzSavePlace(t.dataset.lid, { world: v });
+  if (i === "l-join" && v) return pzJoin(pz.id, v);
+  if (i === "merge-into" && v) return pzMergeWorld(pz.id, v);
+  if (i === "move-air" && v) return pzDo(() => api("/api/worlds/link", { method: "PUT", json: { environment: t.dataset.name, world: v === "*" ? "" : v } }), "Moved");
+  if (i === "l-include" || i === "l-exclude") return pzAddLine(t);
+}
+/* Enter and leaving the box both add it; only the first of the two counts. */
+function pzAddLine(t) {
+  const f = t.dataset.i.slice(2), v = t.value.trim(), l = pzPlace(pz.id);
+  t.value = "";
+  if (v && !l[f].some(x => x.toLowerCase() === v.toLowerCase())) { l[f] = [...l[f], v]; pzSavePlace(l.id, { [f]: l[f] }); }
+}
+function pzInput(e) {
+  const i = e.target.dataset.i;
+  if (i && pz.ed && e.target.matches(".pz-ta,.pz-in") && !/^l-(in|ex)clude$/.test(i))
+    (pz.kept[pzHere()] ||= { ed: pz.ed, vals: {} }).vals[i] = e.target.value;
+  if (i === "find") {
+    pz.find = e.target.value;
+    $("#pz-rows").innerHTML = pzPlaceRows();
+    $$("#pz .pz-ch").forEach(b => { const on = !pz.find.trim() && b.dataset.v === String(pz.act); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  }
+  if (i === "t1" || i === "t2") { pz.d.story[i === "t1" ? "period" : "place"] = e.target.value; const b = $("#pz [data-a=build]"); b.disabled = !(pzVal("t1") && pzVal("t2")) || !!pzStop("narrative", { bible: false }) || !!pzStop("image", { bible: false }); }
+}
+function pzKey(e) {
+  const i = e.target.dataset?.i;
+  if (e.key === "Enter" && (i === "l-include" || i === "l-exclude")) { e.preventDefault(); const f = i; pzAddLine(e.target); setTimeout(() => $(`#pz [data-i="${f}"]`)?.focus({ preventScroll: true }), 400); }
+  if (e.key === "Escape" && pz.ed && !_modals.length) { e.preventDefault(); pzActions.cancel(); }
+}

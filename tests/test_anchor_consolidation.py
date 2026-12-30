@@ -47,65 +47,6 @@ def card(role: str) -> str:
                 if f'<div class="wiz-col"' in HTML[i + 10:] else len(HTML)]
 
 
-class TheInterviewIsGone(unittest.TestCase):
-    """The interview asked the same four questions the anchors ask, in
-    prose. Everything in it now lives where it acts: the per-axis words on
-    their anchor card, the camera on Cinematography, the never-list on
-    Board Rendering, the standing notes beside the Draft button — and
-    `touchstones`, the one input no anchor fenced, is retired."""
-
-    def test_every_anchor_carries_its_own_words(self):
-        for role, fid in ANCHORS.items():
-            seg = card(role)
-            self.assertIn('class="wiz-words', seg, f"{role} has no words half")
-            self.assertIn(f'id="{fid}"', seg, f"{role} lost {fid}")
-
-    def test_the_step_is_gone_rather_than_emptied(self):
-        self.assertNotIn('<div class="grid-form">', HTML,
-                         "the interview's form is not left standing empty")
-        self.assertNotIn("wiz-touchstones", HTML)
-        # The head's label was "FIVE STEPS -> ART DIRECTION BIBLE" until
-        # PRODUCTION_DESIGN_UI_PLAN §3.1 gave the row to the stage title
-        # and the rail. The rail states the five steps; a sentence saying
-        # there are five was the restatement.
-        self.assertIn("Production design", HTML)
-        # R4 (2026-10-16): the tabs replaced the rail; anchors still lead.
-        i = JS.index("const PD_TABS = [")
-        seg = JS[i:i + 300]
-        self.assertIn('["anchors", "Style anchors"]', seg)
-        self.assertNotIn("Interview", seg)
-
-    def test_the_camera_card_no_longer_sits_here_because_it_no_longer_exists(self):
-        """Retired by A4 (2026-08-25). Consolidation put it beside the
-        anchor it could contradict, which was the right diagnosis and the
-        weaker cure — a production-wide 24mm nobody chose still rode every
-        prompt as a directive. The anchor carries framings now, so there
-        is nothing left to place beside it."""
-        seg = card("CINEMATOGRAPHY_STYLE")
-        self.assertNotIn('id="cam-default"', seg)
-
-    def test_the_never_list_sits_on_the_section_it_feeds(self):
-        """wizard.py routes it to Rendering Language -> Avoid, which is
-        Board Rendering's section — it was a step away from it."""
-        self.assertIn('id="wiz-never"', card("BOARD_RENDERING_STYLE"))
-        self.assertIn("Avoid list", WIZ)
-
-    def test_the_standing_notes_sit_beside_the_act_they_modify(self):
-        i = HTML.index('id="wiz-notes"')
-        step = HTML.rindex('<div class="panel step"', 0, i)
-        self.assertIn('data-step="4"', HTML[step:step + 60],
-                      "notes live with the bible draft, not upstream of it")
-        self.assertIn('id="wiz-draft"', HTML[step:HTML.index("</div>", i)])
-
-    def test_notes_is_kept_because_it_is_load_bearing(self):
-        """User 2026-08-16: "if it is load bearing, why dont we keep it?"
-        Right — step 03's answered questions ride the same key, and a
-        standing rule with no box goes into an anchor field where it
-        corrupts that anchor's scope."""
-        i = JS.index("notes: [")
-        self.assertIn("qaLines", JS[i:i + 120])
-
-
 class TheValueStillReachesTheBible(unittest.TestCase):
     def test_the_server_persists_one_key_per_anchor(self):
         # One list since 2026-10-16, in store.py; main.py points at it.
@@ -138,58 +79,8 @@ class TheValueStillReachesTheBible(unittest.TestCase):
                       "words and photos describe one thing; ties go to the "
                       "person who typed")
 
-    def test_the_draft_payload_carries_all_four(self):
-        i = JS.index("const answers = {")
-        seg = JS[i:i + 900]
-        for k in ("texture:", "palette:", "light:", "medium:"):
-            self.assertIn(k, seg)
-
-
-class AnAnchorIsAnsweredByEither(unittest.TestCase):
-    def test_the_step_badge_counts_words_as_an_answer(self):
-        i = JS.index("const ANCHOR_WORDS =")
-        seg = JS[i:i + 600]
-        for role in ANCHORS:
-            self.assertIn(role, seg)
-        self.assertIn("?.value.trim()).length", seg)
-
-    def test_the_card_badge_never_reads_none_over_its_own_answer(self):
-        # Bounded by the next landmark, not a character count: the block
-        # grew when §3.2 put the state on the hero, and a fixed window
-        # stopped covering its own assertions. Fifth time; the window is
-        # never the right bound.
-        i = JS.index("const inWords =")
-        seg = JS[i:JS.index("const hero = ", i)]
-        self.assertIn('"IN WORDS"', seg)
-        # a palette counts GROUPS (2026-08-23); other anchors count refs
-        # The count reads "3 PICTURES" / "2 PALETTES" since §3.2 put it
-        # on the hero; a bare number over an image says nothing.
-        self.assertIn("PICTURES", seg)
-        self.assertIn("PALETTES", seg)
-        self.assertIn('`${nProp} PROPOSED`', seg,
-                      "a column full of proposed colour never reads NONE")
-
-    def test_the_badge_is_resynced_when_the_words_arrive(self):
-        """The interview loads after the cards render, so a badge read at
-        render time is read too early."""
-        self.assertIn("const syncAnchorBadges =", JS)
-        i = JS.index("const syncAnchorBadges =")
-        # The count reads "3 PICTURES" since §3.2 moved it onto the
-        # hero, so the guard reads the leading digit, not the whole
-        # string. Same rule: a card with pictures keeps its count.
-        self.assertIn(r"/^\d/.test", JS[i:i + 500],
-                      "a card with pictures keeps its count")
-        self.assertGreaterEqual(JS.count("syncAnchorBadges()"), 3,
-                                "called on load, on change, and on a pick")
-
 
 class OnePickerServesEveryKnownVocabulary(unittest.TestCase):
-    def test_there_is_one_picker_not_two(self):
-        self.assertEqual(JS.count("function openStylePicker("), 1)
-        self.assertNotIn("function openRenderStyleModal", JS)
-        self.assertEqual(JS.count("const bindPicker ="), 1)
-        self.assertEqual(JS.count("bindPicker(\""), 3,
-                         "one helper: texture, cinematography, rendering")
 
     def test_every_catalogue_states_what_it_is_not_and_shows_it(self):
         """Asserted against the DOCUMENTS now (2026-08-22). These two were
@@ -221,38 +112,6 @@ class OnePickerServesEveryKnownVocabulary(unittest.TestCase):
                 self.assertIn('"' + x["name"] + '"', plates,
                               f"{x['name']} lost its plate")
 
-    def test_the_definition_leads_and_names_what_it_is_not(self):
-        i = JS.index('title: "Rendering style"')
-        self.assertIn("not mood, not light, not cinematography", JS[i:i + 500])
-        j = JS.index('title: "Cinematography"')
-        seg = JS[j:j + 800]
-        self.assertIn("not the palette", seg)
-        self.assertIn("own hour", seg)
-        self.assertIn("not genre", seg, "the document's own framing")
-        self.assertIn("whatever lens gets the shot", seg,
-                      "a cinematographer picks any lens to get the shot")
-
-    def test_free_text_survived_the_catalogue(self):
-        """These were text boxes. A catalogue that cannot say "something
-        else" is a smaller field than the one it replaced."""
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index("\n}\n", i)]
-        self.assertIn('id="rs-own"', seg)
-        self.assertIn("own.value.trim() || picked", seg)
-
-    def test_a_typed_answer_puts_the_cards_out(self):
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index("\n}\n", i)]
-        self.assertIn('own.addEventListener("input"', seg)
-        self.assertIn("picked = \"\"; mark();", seg,
-                      "two answers must never be lit at once")
-
-    def test_the_upload_route_goes_to_the_anchor_it_belongs_to(self):
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index("\n}\n", i)]
-        self.assertIn('data-role="${uploadRole}"', seg)
-        self.assertIn('uploadRole: "BOARD_RENDERING_STYLE"', JS)
-        self.assertIn('uploadRole: "CINEMATOGRAPHY_STYLE"', JS)
 
     def test_selection_is_ink_not_amber(self):
         """§1.3 — a chosen style is STATE; amber stays with the one
@@ -276,15 +135,6 @@ class TheCardIsItsButton(unittest.TestCase):
     In that panel will be Add your own and a plus button for adding an
     image and text." """
 
-    def test_each_carded_anchor_shows_only_its_button(self):
-        for role in ("WORLD_TEXTURE", "CINEMATOGRAPHY_STYLE",
-                     "BOARD_RENDERING_STYLE"):
-            seg = card(role)
-            self.assertIn("pick-btn", seg, f"{role} has no button")
-            for offpage in ('data-f="addbtn"', 'data-f="list"'):
-                i = seg.index(offpage)
-                self.assertIn("wiz-offpage", seg[max(0, i - 160):i],
-                              f"{role}: {offpage} is still on the page")
 
     def test_what_is_hidden_stays_in_the_dom(self):
         """It is hidden, not deleted — the panel borrows these nodes with
@@ -293,55 +143,6 @@ class TheCardIsItsButton(unittest.TestCase):
         self.assertTrue(b and "display: none" in b.group(1))
         self.assertIn(".rs-extra > .wiz-offpage", CSS)
 
-    def test_the_never_list_travels_into_its_panel(self):
-        """The camera row travelled here too until A4 retired it."""
-        self.assertIn("const travels = (sel)", JS)
-        self.assertNotIn('travels("#cam-default")', JS)
-        self.assertIn('travels("#wiz-never-row")', JS)
-        i = JS.index("const travels = (sel)")
-        seg = JS[i:i + 500]
-        self.assertIn("onClose", seg, "and go home on the way out")
-        self.assertIn("dataset.home", JS)
-
-    def test_the_escape_hatch_is_one_control_below_the_grid(self):
-        """B7: it was drawn TWICE — a grid cell and a field inside the
-        modal — which `one-control-two-presentations` already forbids. A
-        set-member tile classifies by fill (§1.3), and an escape hatch is
-        not a member of the set it escapes."""
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertNotIn("rs-own-card", seg, "no longer a cell")
-        self.assertIn("rs-own-row", seg)
-        self.assertIn('id="rs-own"', seg)
-        self.assertIn('data-f="add-img"', seg, "the image and the words together")
-        self.assertIn("OR IN YOUR OWN WORDS", seg)
-        # it sits AFTER the grid closes
-        self.assertLess(seg.index("</div>"), seg.index("rs-own-row"))
-        b = re.search(r"\.rs-own-row \{([^}]*)\}", CSS).group(1)
-        self.assertIn("border-top", b, "after a hairline")
-
-    def test_the_plus_reaches_the_one_library(self):
-        """Not a second uploader — the card's own input, clicked from
-        where the user is."""
-        i = JS.index('$("[data-f=add-img]", ov).onclick')
-        self.assertIn('$("[data-f=addbtn]", col)?.click()', JS[i:i + 160])
-
-    def test_attached_pictures_show_in_the_panel(self):
-        i = JS.index("const showAttached =")
-        seg = JS[i:i + 420]
-        self.assertIn('[data-f=list] img', seg)
-        self.assertIn("rs-thumb", seg)
-
-    def test_one_renderer_draws_the_cell_and_the_card(self):
-        """B1: they were two drawings of one thing and were drifting. The
-        fix is not to reconcile them but to stop having two."""
-        self.assertEqual(JS.count("function styleCard(st,"), 1)
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("${styleCard(st)}", seg)
-        self.assertIn("styleCard(hit, { chosen: true })", JS)
-        body = JS[JS.index("function styleCard(st,"):]
-        self.assertIn("stylePlate(st.plate, st.shot, st.name)", body)
 
     def test_the_picture_leads_at_both_scales(self):
         j = JS.index("function styleCard(st,")
@@ -386,21 +187,6 @@ class TheProductionsOwnStyleIsCaptured(unittest.TestCase):
         self.assertIn('c.get("status") == "APPROVED"', seg)
         self.assertIn("size=thumb", seg, "a card is not a full 4K render")
 
-    def test_the_first_card_adopts_it_before_the_panel_opens(self):
-        self.assertIn("await loadRenderStyles(); await adoptHouseStyle();", JS,
-                      "the library loads before its house style is adopted")
-        self.assertIn("async function adoptHouseStyle", JS)
-        self.assertIn('out[0].key = "house"', JS,
-                      "style 1 of the rendering document is the house slot")
-        i = JS.index("async function adoptHouseStyle")
-        seg = JS[i:i + 900]
-        self.assertIn("/api/bible/house-style", seg)
-        self.assertIn("card._adopted", seg, "captured once, not per open")
-        self.assertIn("if (!h?.has_bible) return", seg,
-                      "a production with nothing drawn keeps the shipped text")
-        # all three libraries load through one path now (2026-08-22)
-        self.assertIn("if (styles === RENDER_STYLES) { await loadRenderStyles();"
-                      " await adoptHouseStyle(); }", JS)
 
     def test_a_card_can_carry_a_real_image_over_its_diagram(self):
         i = JS.index("function stylePlate(")
@@ -437,22 +223,6 @@ class TheChoiceIsVisibleWithoutReopening(unittest.TestCase):
         i = JS.index("const sync = () => {", b)
         return JS[i:JS.index(chr(10) + "    };", i)]
 
-    def test_the_chosen_style_renders_under_its_button(self):
-        seg = self.chosen()
-        self.assertIn("styleCard(hit,", seg, "the same component, B1")
-        self.assertIn("btn.after(box)", seg, "under the button, not above")
-
-    def test_it_clears_before_it_redraws(self):
-        seg = self.chosen()
-        self.assertIn('$(".rs-chosen", col)?.remove()', seg)
-        self.assertIn("if (!v) return", seg, "nothing chosen, nothing shown")
-
-    def test_clicking_it_reopens_the_panel(self):
-        """The thing you are looking at is the thing you would change."""
-        self.assertIn("box.onclick = () => btn.click()", self.chosen())
-
-    def test_a_typed_answer_shows_too(self):
-        self.assertIn('"In your own words"', self.chosen())
 
     def test_its_prose_speaks_archivo_inside_a_courier_label(self):
         """It sits inside the anchor's label, whose voice is Courier caps
@@ -509,21 +279,6 @@ class TheAnswerIsStillRecognisedTomorrow(unittest.TestCase):
     the bible on every open, so a bible that gained a line stopped
     matching what the field held — and the card lost its own answer."""
 
-    def test_the_house_card_matches_on_its_head_not_the_whole_string(self):
-        for i in (JS.index("const head = t =>"),
-                  JS.index("const head = t =>", JS.index("const head = t =>") + 5)):
-            seg = JS[i:i + 420]
-            self.assertIn('x.key === "house"', seg)
-            self.assertIn("startsWith(head(", seg)
-
-    def test_the_panel_lights_the_card_it_matched(self):
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn('st === hit ? " on" : ""', seg,
-                      "not an exact-value compare that the head match "
-                      "already knows is wrong")
-        self.assertIn("let picked = hit ? hit.value", seg,
-                      "and Use this keeps the matched card, not stale text")
 
     def test_the_capture_never_cuts_a_word_in_half(self):
         """The user saw a directive end "Board layo"."""
@@ -588,23 +343,6 @@ class TheGrammarsComeFromTheDocument(unittest.TestCase):
         for probe in ("rs-sub", "rs-q", "rs-principle"):
             self.assertIn(probe, rd, f"the reading view is missing {probe}")
 
-    def test_a_frame_opens_in_the_lightbox_without_choosing_the_style(self):
-        # inside the picker — another modal binds the same attribute
-        k = JS.index("function openStylePicker(")
-        i = JS.index('$$("[data-lb]", ov)', k)
-        seg = JS[i:i + 600]
-        self.assertIn("e.stopPropagation()", seg)
-        self.assertIn("openLightbox(", seg)
-        self.assertIn("set.indexOf(img)", seg, "arrows step between frames")
-
-    def test_the_prompt_opens_to_read_rather_than_riding_the_render(self):
-        """It runs to a page. The directive is the principle and the
-        mechanics; the prompt is reference."""
-        self.assertIn("function openGrammarReader(st) {", JS)
-        i = JS.index('$$(".rs-prompt-link", ov)')
-        self.assertIn("e.stopPropagation()", JS[i:i + 400])
-        self.assertGreater(i, JS.index("function openStylePicker("))
-        self.assertIn("openGrammarReader(st)", JS[i:i + 400])
 
     def test_the_subtitle_is_a_label_not_a_signal(self):
         """Eight amber subtitles on one surface is eight of nothing."""
@@ -657,14 +395,6 @@ class ACardHoldsButtonsSoItIsNotOne(unittest.TestCase):
     The frames made it visible; it was wrong from the day the rich card
     shipped."""
 
-    def test_the_card_is_a_div_with_the_keyboard_put_back(self):
-        i = JS.index("function openStylePicker(")
-        seg = JS[i:JS.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn('<div class="rs-card', seg)
-        self.assertNotIn('<button type="button" class="rs-card', seg)
-        self.assertIn('role="button" tabindex="0"', seg)
-        self.assertIn("c.onkeydown", seg)
-        self.assertIn('e.key === "Enter" || e.key === " "', seg)
 
     def test_its_own_buttons_are_still_buttons(self):
         i = JS.index("function styleCard(st,")
@@ -736,12 +466,6 @@ class TheStripReadsOnThePage(unittest.TestCase):
         self.assertIn("REFERENCE FRAMES — NOT YET IN THE LIBRARY", body)
         self.assertNotIn("rs-cell-empty", CSS)
 
-    def test_a_frame_opens_full_size_instead_of_reopening_the_panel(self):
-        seg = self.chosen()
-        self.assertIn("box.onclick = () => btn.click()", seg)
-        j = seg.index('$$("[data-lb]", box)')
-        self.assertIn("e.stopPropagation()", seg[j:j + 300])
-        self.assertIn("openLightbox(", seg[j:j + 400])
 
     def test_the_strip_is_three_across(self):
         b = re.search(r"\.rs-chosen \.rs-frames \{([^}]*)\}", CSS)
@@ -779,26 +503,6 @@ class TheLabelsAnswerWhatTheyDoToARender(unittest.TestCase):
     def test_the_old_filing_labels_are_gone(self):
         self.assertNotIn("EACH BECOMES A BIBLE SECTION", JS)
         self.assertNotIn("THE VISUAL RULES A PLACE INHERITS", JS)
-
-    def test_both_carry_a_help_card(self):
-        for k in ("langs", "envs"):
-            self.assertIn(f'data-help="{k}"', JS)
-            self.assertIn(f"  {k}:", JS)
-
-    def test_the_copy_states_the_effect_on_a_render(self):
-        i = JS.index("const WIZ_HELP = {")
-        seg = JS[i:JS.index(chr(10) + "};", i)]
-        self.assertIn("What it does to a render", seg)
-        self.assertEqual(seg.count("What it does to a render"), 2,
-                         "both answer the question, not one")
-        # and the facts match the code
-        self.assertIn("environments never", seg.lower(),
-                      "generate._style_context: environments never infer")
-        self.assertIn("override", seg, "a panel overrides its sheet")
-
-    def test_the_help_binder_is_shared_rather_than_copied_again(self):
-        self.assertIn("function bindHelpButtons(root, texts)", JS)
-        self.assertIn("bindHelpButtons(host, WIZ_HELP)", JS)
 
 
 class TheLocalLoopExists(unittest.TestCase):
@@ -1150,54 +854,6 @@ class CastingIsOneGestureIntoTheSubjectsScreen(unittest.TestCase):
         self.assertIn("castArriving = made.id", seg)
         self.assertIn('showView("wizard")', seg)
 
-    def test_the_stages_doors_cast_without_leaving_the_stage(self):
-        i = JS.index("const castInto = async (rec) => {")
-        seg = JS[i:JS.index(chr(10) + "  };", i)]
-        self.assertIn("castOne(rec)", seg)
-        self.assertIn("castOpen = made.id", seg)
-        self.assertNotIn("showView", seg)
-
-    def test_the_arriving_id_is_consumed_on_read(self):
-        """A reload after casting should open the roster, not a card the
-        user moved on from an hour ago."""
-        self.assertIn("let castOpen = castArriving;", JS)
-        self.assertIn("castArriving = null;", JS)
-
-    def test_it_carries_what_the_read_proposed(self):
-        """The modal showed the read's words in fields. The screen shows
-        them as the description and the traits; either way the card is
-        made FROM the recommendation, never from a name alone."""
-        i = JS.index("const castOne = r => api(")
-        seg = JS[i:i + 400]
-        for f in ("r.kind", "r.subtitle", "r.traits", "r.description"):
-            self.assertIn(f, seg, f)
-        self.assertIn("castInto(recFor(b.dataset.uncast, b.dataset.kind, subjects))", JS)
-
-    def test_the_upload_path_is_the_cards_own_not_a_second_one(self):
-        """Attach on the subject's screen goes to the tray the card
-        already uses — one upload path, as it was under the modal."""
-        self.assertIn("photoTrayModal(s, refreshCast)", JS)
-
-    def test_the_words_the_modal_owned_still_have_doors(self):
-        """The description and the traits ride every prompt this subject
-        appears in. The modal was the only place either could be edited;
-        retiring it without replacing them would have made the read's
-        guesses permanent."""
-        self.assertIn('await askText("The description"', JS)
-        self.assertIn('await askText("What rides every prompt"', JS)
-        self.assertIn('data-f="traits">Edit the traits<', JS)
-
-    def test_both_are_textareas_not_one_line_inputs(self):
-        """A description is a sentence or two and a trait list is one per
-        line. Both were unreadable in the single-line input `askText`
-        gave them."""
-        i = JS.index("const askText = async (title, label, opts = {}) => {")
-        self.assertIn("textarea: !!opts.textarea", JS[i:i + 600])
-        for fn in ("const castEditWords = async (s) => {",
-                   "const castEditTraits = async (s) => {"):
-            j = JS.index(fn)
-            self.assertIn("textarea: true", JS[j:JS.index(chr(10) + "  };", j)], fn)
-
 
 class OneTrayForBothWaysIn(unittest.TestCase):
     """"Finish casting modal" (user 2026-08-16). The card they
@@ -1267,61 +923,10 @@ class EveryDoorIntoCastingIsOneGesture(unittest.TestCase):
     them on 2026-09-10 — "you don't have to open the full cast" — and
     this plan does not cover the ribbon."""
 
-    def test_the_manual_row_casts_and_opens_the_screen(self):
-        """The stage's own manual row is gone (§3.4, 2026-08-31): it was a
-        SECOND uncast list with a SECOND add row, on a different surface
-        from the one the mock puts them on. The surviving row is the cast
-        screen's, and it goes through the same path the chips do."""
-        i = JS.index('$("#cast-add", host).onclick')
-        seg = JS[i:i + 500]
-        self.assertIn("castInto({ name", seg)
-        self.assertNotIn('api("/api/subjects", { method: "POST"', seg,
-                         "it does not write the card itself")
-        self.assertNotIn("wiz-subj-add", JS, "the duplicate door is gone")
 
     def test_the_stale_picker_selector_is_gone(self):
         self.assertNotIn("[data-f=up]", JS,
                          "the input it reached for no longer exists")
-
-    def test_the_uncast_chip_takes_the_same_path(self):
-        """The door most likely to be used. It is the cast screen's chip
-        now — the stage's copy of the same list retired with the block it
-        sat in."""
-        i = JS.index('$$("[data-uncast]", host).forEach')
-        # It hands over the READ's record, not a blank rebuilt from the
-        # chip's data attributes (2026-09-11) — that cast cards with
-        # nothing on them.
-        self.assertIn("castInto(recFor(b.dataset.uncast, b.dataset.kind, subjects))",
-                      JS[i:i + 300])
-
-    def test_one_gesture_means_the_screen_is_already_open(self):
-        """Casting and then hunting for the card is two gestures with a
-        search in the middle."""
-        i = JS.index("const castInto = async (rec) => {")
-        seg = JS[i:JS.index(chr(10) + "    };", i)]
-        self.assertIn("castOne(rec)", seg)
-        self.assertIn("castOpen = made.id", seg)
-        self.assertIn('document.body.dataset.cast = "1"', seg)
-
-    def test_every_door_reaches_one_component(self):
-        """One way to cast, whichever door you came in by (2026-08-16).
-
-        Six callers since the cast screen landed (§3.4, 2026-08-29): the
-        screen's uncast chips and its manual field are two more doors, and
-        both go through the same modal rather than writing a card
-        themselves. Its photograph button goes to the same chooser the
-        subject card already opens."""
-        # Every door on stage 02 — the ribbon's uncast tile, the
-        # roster's chip, the manual row — is `castInto`, and the
-        # Reference shelf's is `castSubject`. Both write through ONE
-        # shape: the read's record in, a card and its own screen out.
-        self.assertEqual(JS.count("const castInto = async (rec) => {"), 1)
-        self.assertEqual(JS.count("async function castSubject(rec) {"), 1)
-        self.assertEqual(JS.count("castInto("), 3, "the ribbon tile, the chip, the manual row")
-        self.assertEqual(JS.count("castSubject(rec)"), 2, "definition and the shelf")
-        self.assertIn("castOne(u)", JS, "bulk casting survived the move")
-        self.assertEqual(JS.count("photoTrayModal("), 3,
-                         "one definition, two callers")
 
 
 if __name__ == "__main__":

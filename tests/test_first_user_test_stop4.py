@@ -50,39 +50,16 @@ class TheLocationsAreOffered(unittest.TestCase):
     convenience for a field you already know how to fill; this is a field
     whose entire value is that the app knows the answers."""
 
-    def test_it_is_a_real_picker(self):
-        self.assertIn('<select id="wiz-sample-pick">', HTML)
 
     def test_the_datalist_is_gone(self):
         self.assertNotIn('list="wiz-sample-locs"', HTML)
         self.assertNotIn('<datalist id="wiz-sample-locs">', HTML)
-
-    def test_free_text_survives(self):
-        """A location the scan missed must still be reachable — the picker
-        is the default, not a cage."""
-        self.assertIn("Somewhere else — type it…", JS)
-        self.assertIn('locPick.value === OTHER', JS)
-
-    def test_an_unscanned_production_says_what_to_do(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. A gate inside an
-        # <option> is a label naming what it needs; no instruction.
-        self.assertIn("NEEDS THE DESIGN PLAN · STEP 2", JS)
-        self.assertNotIn("build the design plan in Step 2 to list your locations", JS)
-
-    def test_a_typed_location_is_remembered_as_typed(self):
-        """Reopening on a free-text choice must restore the text, not
-        silently snap back to the first scanned location."""
-        i = JS.index("if (saved && sampleLocs.includes(saved))")
-        seg = JS[i:i + 400]
-        self.assertIn("locPick.value = OTHER; locInput.value = saved", seg)
 
 
 class TheModelTestSaysWhatItIs(unittest.TestCase):
     """S2.5 — agreed on the call: "I would make that super clear like test
     your model"."""
 
-    def test_the_heading_is_the_agreed_words(self):
-        self.assertIn("<h2>Test your model", HTML)
 
     def test_the_old_label_is_gone(self):
         self.assertNotIn("<h2>Model Test:", HTML)

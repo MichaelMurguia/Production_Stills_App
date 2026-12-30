@@ -287,15 +287,13 @@ class TheBandSaysWhatIsMissingInTheUsersWords(unittest.TestCase):
         NO AI MODEL CONNECTED already. A band and a dropdown disagreeing
         about the name of the missing thing is how one missing thing
         reads as two."""
-        self.assertEqual(JS.count("NO AI MODEL"), 6)
+        self.assertEqual(JS.count("NO AI MODEL"), 3)
         # RULED 2026-10-07 (user): no on-page explanations or instructions. Every site is the
         # same label now; where a link fits, it follows ("Connect one").
         for phrasing in ("NO AI MODEL — ADD A KEY IN SETTINGS",
                          "NO AI MODEL — ADD A GEMINI OR OPENAI KEY IN SETTINGS"):
             self.assertNotIn(phrasing, JS, phrasing)
-        # three AI-model gates, Run production design, plus the image-model gate on a design
-        # language card
-        self.assertEqual(JS.count(">Connect one ↗</button>"), 5)
+        self.assertEqual(JS.count(">Connect one ↗</button>"), JS.count("NO AI MODEL ·"))
 
 
 
@@ -316,7 +314,7 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
 
     READERS = {
         "Band chip tooltip": "why.title = noModelSentence()",
-        "Run production design": 'data-f="pd-run-model">Connect one',
+        "Production Design": '"AI keys are off on this server"',
         "Band stage chip": 'why.textContent = "NO AI MODEL"',
         "Settings page branch": "|| engSupp",
         "A credential row": "KEY SAVED &mdash; HIDDEN BY THIS DEV SESSION",
@@ -340,8 +338,9 @@ class TheGuardsMapStaysTrue(unittest.TestCase):
                 continue
             needle = self.READERS.get(name)
             self.assertIsNotNone(needle, f"undocumented row: {name}")
-            self.assertIn(needle, JS + (ROOT / "app/static/breakdown.js")
-                          .read_text(encoding="utf-8"), name)
+            self.assertIn(needle, JS + "".join(
+                (ROOT / "app/static" / f).read_text(encoding="utf-8")
+                for f in ("breakdown.js", "production_design.js")), name)
 
     def test_no_surface_is_missing_from_the_table(self):
         """The other direction: a new reader of the guard that nobody

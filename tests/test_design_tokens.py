@@ -932,7 +932,7 @@ class TheFramingFieldAndTag(unittest.TestCase):
         data, and `max-width` on the container is not that."""
         js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
         i = js.index("const runLadder = {")
-        seg = js[i:js.index("const theBible = {", i)]
+        seg = js[i:js.index("const theRead = {", i)]
         for word in ("style.width", "busy-bar", "@keyframes", "requestAnimationFrame"):
             self.assertNotIn(word, seg, word)
 

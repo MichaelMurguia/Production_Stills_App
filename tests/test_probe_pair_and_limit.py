@@ -139,25 +139,6 @@ class TheProbeRendersTwice(unittest.TestCase):
         self.assertIn("def api_sample_image(provider: str, run: str = \"a\"):", MAIN)
         self.assertIn("generate.sample_image_path(provider, run)", MAIN)
 
-    def test_a_sample_from_before_the_rule_still_shows(self):
-        """One image and a sentence saying so, not a gap where a picture
-        should be."""
-        i = JS.index("wiz-pair")
-        seg = " ".join(JS[i:i + 1600].split())
-        self.assertIn("smp.has_image_b ?", seg)
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. One image and a
-        # label saying so.
-        self.assertIn("ONE RUN", seg)
-        self.assertNotIn("nothing here shows this engine's variance", seg)
-
-    def test_the_pair_says_what_the_difference_between_them_means(self):
-        i = JS.index("wiz-pair")
-        seg = " ".join(JS[i:i + 1600].split())
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The pair shows
-        # itself; the sentence explaining it went to nowhere — the
-        # regenerate tooltip still says why there are two.
-        self.assertNotIn("this engine's variance, not a decision it made", seg)
-        self.assertIn("one take cannot show run-to-run variance", JS)
 
     def test_neither_run_is_shown_as_the_answer(self):
         """Equal size, no hierarchy — making one larger would make it the
@@ -167,24 +148,6 @@ class TheProbeRendersTwice(unittest.TestCase):
 
     def test_a_single_run_does_not_sit_in_half_a_row(self):
         self.assertIn(".wiz-pair:has(> :only-child) { grid-template-columns: 1fr; }", CSS)
-
-    def test_the_button_says_it_renders_twice(self):
-        i = JS.index('data-f="regen"')
-        self.assertIn("twice from the same prompt", JS[i:i + 300])
-
-    def test_the_wait_is_stated_as_two_takes(self):
-        i = JS.index("Rendering ${subject")
-        self.assertIn("two runs", JS[i:i + 400])
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The busy label
-        # carries it; the hint line under it went.
-        self.assertNotIn("two takes of the same prompt", JS[i:i + 400])
-
-    def test_both_open_in_one_lightbox_in_order(self):
-        """The comparison has to survive the click that magnifies it."""
-        i = JS.index('$$("img.wiz-sample", col)')
-        seg = " ".join(JS[i:i + 500].split())
-        self.assertIn("RUN ${i + 1} OF ${imgs.length}", seg)
-        self.assertIn("openLightbox(shots, i)", seg)
 
 
 if __name__ == "__main__":

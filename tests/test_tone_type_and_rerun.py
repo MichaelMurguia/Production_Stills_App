@@ -153,18 +153,7 @@ class ProductionDesignReRuns(_Home):
 
 
 class ThePage(unittest.TestCase):
-    def test_the_button_is_in_the_title_row(self):
-        i = HTML.index('<h1 class="wiz-stage-title">Production design</h1>')
-        self.assertIn('<div class="pd-run" id="pd-run"></div>', HTML[i:i + 200])
 
-    def test_it_reads_run_then_re_run(self):
-        self.assertIn('ran ? "Re-run production design" : "Run production design"', JS)
-        self.assertIn('json: { rerun: ran }', JS)
-
-    def test_tone_and_type_can_be_changed(self):
-        self.assertIn('<span class="read-log-kicker">TONE AND TYPE</span>', JS)
-        i = JS.index('const toneBtn = $("[data-f=edit-tone]", host);')
-        self.assertIn("json: { film_type: v.film_type, tone: v.tone }", JS[i:i + 900])
 
     def test_they_are_not_asked_for_at_generate(self):
         i = JS.index("async function askTimePlace() {")

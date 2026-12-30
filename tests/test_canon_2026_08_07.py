@@ -73,26 +73,6 @@ class R3_GenerationLeavesTheVerdictBar(unittest.TestCase):
     def viewer(self) -> str:
         return between(JS, "const openSwatchViewer", "\n    renderSwatchStrip = r =>")
 
-    def test_rescan_is_in_the_header_not_the_footer(self):
-        head = between(self.viewer(), '<div class="sv-head">', "</div>")
-        self.assertIn('data-f="rescan"', head)
-        foot = between(self.viewer(), '<div class="sv-foot">', "</div>")
-        self.assertNotIn('data-f="rescan"', foot,
-                         "a generation act may not sit in the verdict row")
-
-    def test_deep_scan_stayed_beside_generate(self):
-        self.assertIn('data-f="sw-deep"', JS)
-        i = JS.index('data-f="sw-go"')
-        self.assertLess(abs(JS.index('data-f="sw-deep"') - i), 400,
-                        "Deep scan belongs beside Generate at step 5")
-
-    def test_the_brief_is_free_text_with_recall_not_chips(self):
-        i = JS.index('name: "note"')
-        block = JS[i:i + 500]
-        self.assertIn("textarea: true", block)
-        self.assertIn("recall:", block)
-        self.assertIn('uiSet("swatchBriefs"', JS)
-        self.assertIn(".slice(0, 3)", JS, "the last three, no more")
 
     def test_a_recalled_brief_fills_the_field(self):
         self.assertIn("[data-mfr]", JS)
@@ -100,16 +80,7 @@ class R3_GenerationLeavesTheVerdictBar(unittest.TestCase):
 
 
 class R4_DestructionWhereItsObjectReads(unittest.TestCase):
-    def test_the_ramp_row_has_no_delete(self):
-        body = between(JS, "const renderPaletteRows", "\n  const refreshRefs")
-        self.assertNotIn('data-f="del"', body)
-        self.assertNotIn("&times;", body)
 
-    def test_remove_group_is_in_the_viewer_footer(self):
-        viewer = between(JS, "const openSwatchViewer", "\n    renderSwatchStrip = r =>")
-        foot = between(viewer, '<div class="sv-foot">', "</div>")
-        self.assertIn('data-f="rm-group"', foot)
-        self.assertIn("Remove group", foot)
 
     def test_it_confirms_with_the_count(self):
         self.assertIn("Remove ${ids.length} reference", JS)
@@ -120,14 +91,7 @@ class R4_DestructionWhereItsObjectReads(unittest.TestCase):
 
 
 class R5_ABulkVerdictIsWithheld(unittest.TestCase):
-    def test_approve_all_is_disabled_while_anything_is_unopened(self):
-        i = JS.index('data-f="ap-all"${unopened(r)')
-        self.assertIn('" disabled" : ""', JS[i:i + 80])
 
-    def test_discard_the_rest_is_not_withheld(self):
-        i = JS.index('data-f="discard"')
-        self.assertNotIn("disabled", JS[i:i + 60],
-                         "rejecting unread proposals is legitimate and logged")
 
     def test_the_condition_stays_a_fact(self):
         b = between(CSS, ".sw-bar-note", "}")

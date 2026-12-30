@@ -65,14 +65,6 @@ def tabs() -> dict:
 class TheTabsAgreeWithThePanels(unittest.TestCase):
     """Two independent statements of where things live."""
 
-    def test_the_bible_tab_shows_the_bible_panel(self):
-        self.assertEqual(step_of('id="wiz-draft"'), tabs()["bible"])
-
-    def test_the_world_tab_shows_the_design_plan_panel(self):
-        self.assertEqual(step_of("<h2>Build Design Plan"), tabs()["world"])
-
-    def test_the_anchors_tab_shows_the_anchor_panel(self):
-        self.assertEqual(step_of('data-role="WORLD_TEXTURE"'), tabs()["style anchors"])
 
     def test_the_model_test_rides_with_the_anchors(self):
         """Not one of R4's six tabs; it tests the anchors and the Bible, so
@@ -92,16 +84,6 @@ class CopyPointsAtTheRightPlace(unittest.TestCase):
 
     def test_the_server_refusal_names_the_bible_tab(self):
         self.assertIn("Draft and save the Bible first (Bible tab).", WIZ)
-
-    def test_the_empty_bible_toast_points_nowhere(self):
-        # RULED 2026-10-07 (user): an error keeps its reason, drops advice.
-        self.assertIn('toast("The bible is empty", true)', JS)
-        self.assertNotRegex(JS, r"The bible is empty — ")
-
-    def test_the_swatch_result_names_where_they_landed(self):
-        self.assertNotRegex(JS, r"LANDS IN STEP (\d+) / COLOUR")
-        self.assertIn("PROPOSED IN COLOR PALETTE · ", JS)
-        self.assertIn('data-f="sw-goto">REVIEW THEM</button>', JS)
 
 
 if __name__ == "__main__":

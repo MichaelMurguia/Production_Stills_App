@@ -37,6 +37,7 @@ from app import (anchor_plates, autofill, bible, casting, generate,  # noqa: E40
                  language_previews as lp, paths, store, wizard, world_build)
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+PD = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
 MAIN = (ROOT / "app/main.py").read_text(encoding="utf-8")
 NL = chr(10)
 BIBLE = NL.join([
@@ -139,19 +140,12 @@ class EveryCardSaysWhereItStands(_Home):
         self.assertEqual(lp.uncovered("language"), ["Genetics"],
                          "a likely duplicate is offered a merge, never paid for twice")
 
-    def test_the_card_states_it_and_offers_the_fix(self):
-        i = JS.index("const pdGate = (prev, short = false) =>")
-        seg = JS[i:i + 300]
-        self.assertIn('"NOT IN THE BIBLE"', seg)
-        self.assertIn("LOOKS LIKE ${prev.same_as.toUpperCase()}", seg)
-        # The narrow language tile says it short; the sentence is its title
-        # and the item page's tag.
-        self.assertIn('"NEEDS BIBLE"', seg)
-        self.assertIn('kick: pdGate(prev, true)', JS)
-        self.assertIn('<span class="wv-tag">${esc(o.gate)}</span>', JS)
-        self.assertIn('data-f="cover">Add to the Bible</button>', JS)
-        self.assertIn('data-f="merge">Merge into ${esc(o.prev.same_as)}</button>', JS)
-        self.assertIn('"/api/bible/cover"', JS)
+    def test_the_world_page_states_it_and_offers_the_fix(self):
+        self.assertIn("Looks like ${esc(w.same_as)}", PD)
+        self.assertIn("`Merge into ${w.same_as}`", PD)
+        self.assertIn('"Add to the Art Bible"', PD)
+        self.assertIn('"Write it from the script"', PD)
+        self.assertIn('"/api/bible/cover"', PD)
 
 
 class TheMissingSectionsAreWritten(_Home):
@@ -285,10 +279,17 @@ class APanelShowsOnItsMainLanguageOnly(unittest.TestCase):
     """rule 17: one panel, one card."""
 
     def test_only_the_first_language_takes_the_panel(self):
-        i = MAIN.index("def api_design_language_examples")
-        seg = MAIN[i:i + 2600]
-        self.assertIn('key = langs[0].strip().upper() if langs else ""', seg)
-        self.assertNotIn("for name in langs:", seg)
+        from app import design
+        spec = {"design_languages": ["Order"], "panels": [
+            {"id": "P01", "title": "The wall", "design_languages": ["Rebels", "Order"]}, {"id": "P02"}]}
+        takes = [{"candidate_id": f"C{n}", "panel_id": p, "status": s, "created_at": str(n)}
+                 for n, (p, s) in enumerate([("P01", "APPROVED"), ("P02", "APPROVED"), ("P02", "REJECTED")])]
+        with mock.patch.object(store, "list_specs", return_value=[{"specification_id": "A"}]), \
+                mock.patch.object(store, "get_spec", return_value=spec), \
+                mock.patch.object(generate, "list_candidates", return_value=takes):
+            got = design._panels_by_language()
+        self.assertEqual({k: [x["key"] for x in v] for k, v in got.items()},
+                         {"rebels": ["panel:A/C0"], "order": ["panel:A/C1"]})
 
 
 # ------------------------------------------------------------- rule 18
@@ -363,10 +364,9 @@ class AlteredHumansAreCastAndDrawnAltered(_Home):
         self.assertIn("if todo or casting._uncast():", src)
 
     def test_the_character_page_shows_it_and_can_change_it(self):
-        i = JS.index("const castAltered = s =>")
-        self.assertIn('<span class="cd-kick">ALTERED</span>', JS[i:i + 700])
-        self.assertIn('name: "altered", label: "Altered body"', JS)
-        self.assertIn("json.altered = v.altered", JS)
+        self.assertIn("<dt>Altered body</dt>", PD)
+        self.assertIn('name: "altered", label: "Altered body"', PD)
+        self.assertIn("altered: x.altered", PD)
 
 
 # ------------------------------------------------------------- rule 19
@@ -439,9 +439,9 @@ class ARedrawKeepsWhatItReplaced(_Home):
         with self.assertRaises(lp.PreviewError):
             lp.restore_previous("GRM")
 
-    def test_the_card_offers_it(self):
-        self.assertIn('data-f="previous">Previous picture</button>', JS)
-        self.assertIn('"/api/design-languages/previews/restore"', JS)
+    def test_the_world_page_offers_it(self):
+        self.assertIn('"Previous picture"', PD)
+        self.assertIn('"/api/design-languages/previews/restore"', PD)
 
 
 def _portrait_prompt(sid):

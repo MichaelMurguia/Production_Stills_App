@@ -177,43 +177,7 @@ class ItDoesNotDragTheScreenplayAlong(unittest.TestCase):
 
 
 class TheReportIsReadableAndAdvisory(unittest.TestCase):
-    def test_the_act_sits_under_the_document_it_reads(self):
-        self.assertLess(HTML.index('id="style-bible"'), HTML.index('id="bible-check"'))
 
-    def test_it_only_appears_once_there_is_a_saved_document(self):
-        """An unsaved edit is not a document yet."""
-        i = JS.index('$("#bible-check")?.classList.toggle')
-        self.assertIn('"hidden", st !== "saved"', JS[i:i + 120])
-
-    def test_a_stale_report_never_outlives_the_text_it_read(self):
-        """An all-clear describing text no longer on screen is worse than
-        no report."""
-        i = JS.index('$("#style-bible").addEventListener("input"')
-        self.assertIn("renderBibleConflicts(null)", JS[i:i + 200])
-
-    def test_a_failed_read_is_never_shown_as_a_clean_read(self):
-        """"No conflicts" and "the read failed" look identical on screen,
-        and one of them means the document has not been checked."""
-        i = JS.index('$("#bible-check")?.addEventListener')
-        seg = " ".join(JS[i:i + 900].split())
-        self.assertIn("renderBibleConflicts(null); toast(", seg)
-
-    def test_a_clean_read_says_what_it_read_and_what_it_ignored(self):
-        i = JS.index("const renderBibleConflicts")
-        seg = " ".join(JS[i:i + 900].split())
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. A clean read is a
-        # label carrying the count it read.
-        self.assertIn("NO CONFLICTS · ${", seg)
-        self.assertIn("CHARACTERS READ", seg)
-        self.assertNotIn("Deliberate contrast between different subjects is not counted", seg)
-
-    def test_the_report_says_nothing_was_changed(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The head is the
-        # count; that the check never edits lives in the button's tooltip.
-        i = JS.index("const renderBibleConflicts")
-        self.assertNotIn("ADVISORY, NOTHING WAS CHANGED", JS[i:i + 1400])
-        self.assertIn("CONFLICT${", JS[i:i + 1400])
-        self.assertIn("it never edits the document", HTML)
 
     def test_it_is_not_painted_as_a_failure(self):
         """A contradiction the director meant is still the director's
@@ -222,14 +186,6 @@ class TheReportIsReadableAndAdvisory(unittest.TestCase):
             block = CSS.split(sel)[1].split("}")[0]
             self.assertNotIn("--accent", block, sel)
             self.assertNotIn("--bad", block, sel)
-
-    def test_the_section_names_are_courier_and_the_rules_are_prose(self):
-        """Rule 2 — the headings are the document's own machine-ish
-        identifiers; the quoted rules are its prose."""
-        i = JS.index("const renderBibleConflicts")
-        seg = JS[i:i + 1400]
-        self.assertIn('class="bc-secs mono"', seg)
-        self.assertIn('class="bc-q"', seg)
 
 
 if __name__ == "__main__":

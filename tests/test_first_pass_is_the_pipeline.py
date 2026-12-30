@@ -202,17 +202,5 @@ class TimeAndPlaceAreABibleSection(_Home):
         self.assertEqual(bible.time_place_section({"period": "", "place": ""}), "")
 
 
-class ThePageAsksForTheCharacter(unittest.TestCase):
-    JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-    HTML = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
-
-    def test_the_model_test_has_a_character_picker(self):
-        self.assertIn('<select id="wiz-sample-cast"></select>', self.HTML)
-        self.assertIn('json: { subject, character } }', self.JS)
-
-    def test_the_bible_shows_time_and_place_first(self):
-        self.assertIn('const BIBLE_LOOK = ["Time and Place",', self.JS)
-
-
 if __name__ == "__main__":
     unittest.main()

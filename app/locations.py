@@ -53,14 +53,15 @@ _INITIALS = {"POV", "UFO", "USA", "AI", "ID"}
 
 
 def display_name(heading: str) -> str:
-    """SHACK as a person writes it. GRM, GT40 and R&D stay as they are."""
+    """SHACK as a person writes it. GRM, GT40 and R&D stay as they are, and MCGUIRE is McGuire."""
     def word(n: int, w: str) -> str:
         bare = re.sub(r"[^A-Za-z]", "", w)
         if (w.upper() in _INITIALS or re.search(r"\d", w)
                 or bare and not re.search(r"[AEIOUY]", bare.upper())):
             return w.upper()
         w = w.lower()
-        return w if n and w in _SMALL else re.sub(r"[a-z]", lambda m: m[0].upper(), w, count=1)
+        w = w if n and w in _SMALL else re.sub(r"[a-z]", lambda m: m[0].upper(), w, count=1)
+        return re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), w)
     return " ".join(word(n, w) for n, w in enumerate(heading.split()))
 
 
@@ -301,9 +302,10 @@ def _words(v) -> list[str]:
 
 # ------------------------------------------------------------ Production Design
 
-def _picture_rows(ids: list[str]) -> list[dict]:
-    refs = {r["id"]: r for r in store.list_references()}
-    main = next(iter(_approved(ids)), "")
+def _picture_rows(ids: list[str], refs: dict[str, dict] | None = None) -> list[dict]:
+    if refs is None:
+        refs = {r["id"]: r for r in store.list_references()}
+    main = next((i for i in ids if refs.get(i, {}).get("status") == "APPROVED"), "")
     return [{"id": i, "status": refs[i]["status"], "main": i == main,
              "name": str(refs[i].get("notes") or "")[:80]}
             for i in ids if i in refs and refs[i]["status"] != "REJECTED"]
@@ -311,6 +313,8 @@ def _picture_rows(ids: list[str]) -> list[dict]:
 
 def listing() -> dict:
     """Every location, in story order, with everything the pages show."""
+    from . import scene_images
+    refs = {r["id"]: r for r in store.list_references()}
     cover = insights.locations()
     d, script = _load()
     recs, links, scene_links = _everything(d, script), _links(), scenes.links()
@@ -324,6 +328,7 @@ def listing() -> dict:
         for x in _set_in(spec, recs, d["joined"], mine, scene_links):
             used.setdefault(x["rec"]["id"], []).append({
                 "spec_id": sid, "name": spec.get("subject") or sid,
+                "picture": scene_images.url(sid),
                 "scenes": len(x["lines"]), "panels": len(spec.get("panels") or []),
                 "only": (mine.get("only") or {}).get(x["rec"]["id"], ""),
                 "changed": _as_used(x["rec"], mine)[2]})
@@ -331,7 +336,7 @@ def listing() -> dict:
     for r in recs:
         here = sorted((s for h in r["headings"] for s in script.get(h, [])),
                       key=lambda s: s["line"])
-        pics = _picture_rows(r["pictures"])
+        pics = _picture_rows(r["pictures"], refs)
         rows.append({
             **{k: r[k] for k in ("id", "name", "description", "include",
                                  "exclude", "version")},

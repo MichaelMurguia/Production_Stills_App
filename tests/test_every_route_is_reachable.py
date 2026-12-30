@@ -115,8 +115,7 @@ def has_caller(path: str) -> bool:
 
 # The backend of a screen whose own commit comes later on the same branch.
 BEING_BUILT = {p for _, p in routes()
-               if p.startswith(("/api/locations", "/api/worlds"))
-               or p == "/api/specs/{spec_id}/locations"}
+               if p == "/api/specs/{spec_id}/locations"}
 
 
 class EveryRouteIsReachable(unittest.TestCase):

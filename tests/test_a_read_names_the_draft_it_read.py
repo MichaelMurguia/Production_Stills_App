@@ -53,25 +53,14 @@ class AReadNamesItsDraft(unittest.TestCase):
 class RecoveryMustNameWhatIsHere(unittest.TestCase):
     """The client guard: it decides whether to upload at all."""
 
-    def seg(self):
-        i = JS.index("const localAnalysis = wizACache();")
-        return JS[i:JS.index("if (wizAnalysis) wizACacheSet(wizAnalysis);", i)]
-
     def test_it_restores_only_a_read_of_the_draft_that_is_here(self):
-        s = self.seg()
-        self.assertIn('const here = state.screenplay?.sha256 || "";', s)
-        self.assertIn('const said = localAnalysis?.screenplay_sha256 || "";', s)
-        self.assertIn("here && said === here", s)
-
-    def test_an_empty_project_receives_nothing(self):
-        """`here` is empty with no screenplay, so the guard is false —
-        which is the exact case that produced the bug."""
-        self.assertIn("!wizAnalysis && localAnalysis && here && said === here", self.seg())
-
-    def test_a_read_that_cannot_prove_what_it_read_stays_put(self):
-        """Not deleted — it stays in the cache. But it is not restored,
-        and the honest answer is to run the read."""
-        self.assertIn("is not restored", self.seg())
+        """No read here, a read that names its draft, and the same draft.
+        An empty project has no draft, so it receives nothing; a read that
+        cannot say what it read stays in the browser."""
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        i = pd.index("async function pzRestoreRead()")
+        self.assertIn("if (pz.a || !mine?.screenplay_sha256 || mine.screenplay_sha256 "
+                      "!== pz.d.script.sha256) return false;", pd[i:i + 400])
 
 
 class TheServerRefusesAForeignRead(unittest.TestCase):

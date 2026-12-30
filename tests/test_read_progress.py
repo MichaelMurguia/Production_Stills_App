@@ -309,18 +309,13 @@ class TheModelPhaseClaimsNothing(unittest.TestCase):
         # …and no other view re-mounts it
         self.assertEqual(self.js.count("theRead.mount()"), 1)
 
-    def test_the_design_plan_reports_through_its_own_ladder(self):
-        """Removing the panel from stage 02 must not leave that door
-        silent. It reported through a plain spinner until 2026-08-28, when
-        it gained the same run ladder the Bible draft has — phases, and a
-        row per thing the read produced."""
-        # Since 2026-09-28 the handler calls runDesignRead, which both
-        # Build Design Plan and the rerun dialog share.
-        i = self.js.index("async function runDesignRead(")
-        seg = self.js[i:i + 3000]
-        self.assertIn("runLadder.create(", seg)
-        self.assertIn("design language(s)", seg)
-        self.assertNotIn("theRead.", seg)
+    def test_a_second_read_says_it_is_reading_and_says_how_it_ended(self):
+        pd = (pathlib.Path(__file__).resolve().parents[1] / "app/static/production_design.js").read_text(encoding="utf-8")
+        i = pd.index("reread: async () =>")
+        seg = pd[i:i + 500]
+        self.assertIn("if (!(await askRerun())) return;", seg)
+        self.assertIn('toast("Reading the script")', seg)
+        self.assertIn('"The script has been read again"', seg)
 
     def test_the_finish_state_does_not_outstay_the_work(self):
         """"At the end of reading and processing, the read-is-in section

@@ -40,44 +40,6 @@ class AnAnswerIsNeverShownAsSavedUnlessItWas(unittest.TestCase):
     """B1.1 — 'if I reload the page I can tell you that stuff's going away.
     I don't know where.'"""
 
-    def test_the_save_is_awaited(self):
-        b = block("const saveAnalysis = ", "const renderAnalyzeLock")
-        self.assertIn("async a =>", b)
-        self.assertIn('await api("/api/wizard/analysis"', b)
-
-    def test_the_failure_is_stated_to_the_user(self):
-        b = block("const saveAnalysis = ", "const renderAnalyzeLock")
-        self.assertIn("toast(", b)
-        self.assertIn("Not saved", b)
-        self.assertNotIn(".catch(() => {})", b,
-                         "the swallow is the whole bug")
-
-    def test_a_failed_save_rolls_the_cache_back(self):
-        """The cache is read on the next load. Leaving a failed answer in it
-        would tell the same lie one refresh later, which is exactly how this
-        looked like data loss rather than a failed request."""
-        b = block("const saveAnalysis = ", "const renderAnalyzeLock")
-        self.assertIn("const prev = wizAnalysis;", b)
-        self.assertIn("wizACacheSet(prev", b)
-
-    def test_the_local_copy_is_still_set_first(self):
-        """Typing must not wait on a round trip. The fix is honesty about
-        the outcome, not a slower input."""
-        b = block("const saveAnalysis = ", "const renderAnalyzeLock")
-        self.assertLess(b.index("wizACacheSet(a)"), b.index("await api"))
-
-    def test_the_recovery_path_also_speaks(self):
-        """B1.2. The migration of a browser-only analysis up to the server is
-        the path that RECOVERS work; silent failure there strands the read in
-        one tab's localStorage."""
-        # The condition gained a draft guard 2026-08-31 (an emptied
-        # project kept its slug, so a browser put the old read back into
-        # it); the rule under test is unchanged — this write still speaks
-        # when it fails.
-        i = JS.index("if (!wizAnalysis && localAnalysis && here && said === here) {")
-        seg = JS[i:JS.index("if (wizAnalysis) wizACacheSet(wizAnalysis);", i)]
-        self.assertNotIn(".catch(() => {})", seg)
-        self.assertIn("could not be uploaded", seg)
 
     def test_no_write_path_swallows_its_failure(self):
         """B1.2 swept the file. The remaining `catch(() => {})` calls are all
@@ -152,75 +114,6 @@ class TheLauncherIntroducesTheRightProduct(unittest.TestCase):
         self.assertIn("exclusion", seg.lower())
         self.assertIn("detection name", seg.lower(),
                       "an unnamed false positive cannot be submitted to a vendor")
-
-
-class AnAnswerHasAWayToSaveIt(unittest.TestCase):
-    """The half the first attempt missed. Hardening the transport fixed a
-    save that was never being ATTEMPTED: Enter was the only commit, so
-    typing and clicking away discarded the answer with no request — which
-    is why there was no feedback either. Reported twice, once by Ada on the
-    call and once by the fix's own test."""
-
-    def edit(self) -> str:
-        return block("answerBtn.onclick = () => {", "if (defer) defer.onclick =")
-
-    def test_the_answer_button_becomes_the_save_button(self):
-        """User-corrected 2026-08-24: "The answer button should become save,
-        not spawn a new button." The second attempt added a Save BESIDE the
-        Answer button that opened the field — two controls for one act, with
-        the now-meaningless Answer still sitting there. One control, whose
-        label always names what pressing it does next."""
-        b = self.edit()
-        self.assertIn('answerBtn.textContent = "Save"', b)
-        self.assertIn('answerBtn.className = "primary"', b)
-        self.assertIn("answerBtn.onclick = commit;", b)
-
-    def test_no_second_button_is_created(self):
-        b = self.edit()
-        self.assertNotIn('document.createElement("button")', b,
-                         "the row's own buttons change role; none are spawned")
-
-    def test_decide_later_becomes_cancel_while_editing(self):
-        """The other button in the row would otherwise still offer to defer
-        a question the user is in the middle of answering."""
-        b = self.edit()
-        self.assertIn('defer.textContent = "Cancel"', b)
-
-    def test_discarding_restores_the_buttons_own_label(self):
-        b = self.edit()
-        self.assertIn("const wasLabel = answerBtn.textContent;", b)
-        self.assertIn("answerBtn.textContent = wasLabel;", b)
-
-    def test_clicking_away_saves_rather_than_discards(self):
-        """A surprise save is recoverable. A silent discard is the bug."""
-        b = self.edit()
-        self.assertIn("input.onblur", b)
-        self.assertIn("commit()", b)
-
-    def test_escape_discards_and_the_row_says_so(self):
-        b = self.edit()
-        self.assertIn('if (e.key === "Escape") return discard();', b)
-        self.assertIn("ENTER SAVES · ESC DISCARDS", b)
-
-    def test_the_three_paths_cannot_double_fire(self):
-        """The button, Enter and blur all commit; without a latch, clicking
-        Save also blurs and the answer saves twice."""
-        b = self.edit()
-        self.assertIn("let settled = false;", b)
-        self.assertIn("if (settled) return;", b)
-
-    def test_success_is_claimed_only_after_the_save_resolves(self):
-        """The old toast fired synchronously beside a fire-and-forget PUT,
-        so 'Answer saved' was printed whatever happened."""
-        b = self.edit()
-        self.assertIn("const ok = await patch(", b)
-        i = b.index("const ok = await patch(")
-        self.assertIn("if (ok && v) toast(", b[i:i + 240])
-
-    def test_patch_reports_the_outcome(self):
-        b = block("const patch = async updates", '$("[data-f=answer]", row)')
-        self.assertIn("const ok = await saveAnalysis(a);", b)
-        self.assertIn("return ok;", b)
 
 
 class StageFourIsCompleteWhenAPanelIsApproved(unittest.TestCase):

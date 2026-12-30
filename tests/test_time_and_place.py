@@ -114,10 +114,11 @@ class TheDialogComesFirst(unittest.TestCase):
     def test_every_door_that_starts_the_build_asks(self):
         i = JS.index('form.addEventListener("submit", async e => {')
         self.assertIn("if (!(await askTimePlace())) return;", JS[i:i + 600])
-        # The header's Run asks at the first run; a Re-run does not
-        # (2026-10-17 — they are on their card by then).
-        i = JS.index('const go = $("[data-f=world-go]", pdRun);')
-        self.assertIn("if (!ran && !(await askTimePlace())) return;", JS[i:i + 400])
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn("finish: () => !pz.d.story.stated ? pzTimeWindow()", pd)
+        i = pd.index("rerun: async () =>")
+        self.assertIn("if (!pz.d.story.stated) return pzTimeWindow();", pd[i:i + 400])
+        self.assertIn("off: !!stop || pz.busy.build || !(s.period && s.place)", pd)
 
     def test_both_are_required_and_prefilled(self):
         i = JS.index("async function askTimePlace() {")
@@ -133,8 +134,11 @@ class TheDialogComesFirst(unittest.TestCase):
         self.assertLess(i, JS.index("async function askTimePlace() {"))
         self.assertEqual(JS[JS.rfind(chr(10), 0, i) + 1:i], "", "module scope, not indented")
 
-    def test_the_card_is_edited_with_the_same_dialog(self):
-        self.assertIn('<span class="read-log-kicker">TIME AND PLACE</span>', JS)
+    def test_it_can_be_changed_on_the_overview(self):
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn('row("Time and place"', pd)
+        i = pd.index("function pzTimeWindow()")
+        self.assertIn("save.disabled = !(v.period && v.place)", pd[i:i + 1600])
 
 
 if __name__ == "__main__":

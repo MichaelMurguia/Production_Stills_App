@@ -284,31 +284,20 @@ class TheThreeSurfacesWireUp(unittest.TestCase):
 
     def test_the_look_never_dictates_the_lens(self):
         """User 2026-08-16: "a cinematographer will pick any lens to get
-        the shot." The catalogue is light behaviour only, and the picker
-        writes one field — its own."""
-        j = JS.index('title: "Cinematography"')
-        seg = JS[j:j + 900]
-        self.assertIn("whatever lens gets the shot", seg)
-        # The grammar SANCTIONS framings; it does not dictate one. A
-        # panel picks from that family or overrules it with its own
-        # camera, which is the same rule stated in optics rather than
-        # in a separate card (A4, 2026-08-25).
-        self.assertIn("overrules it with its own", seg)
-        # and the picker writes ONE field — its own
-        i = JS.index("const bindPicker =")
-        self.assertNotIn("cam-", JS[i:i + 1500],
-                         "the look never reaches into the camera row")
+        the shot." Choosing a look saves the look and nothing else."""
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        i = pd.index("async function pzPick(k)")
+        seg = pd[i:pd.index("function pzFiles(", i)]
+        self.assertIn("json: { [l.field]: value }", seg)
+        self.assertNotIn("camera", seg)
 
     def test_the_default_survives_as_a_silent_fallback(self):
         """A4.2 — the values still exist and still answer the breakdown's
         "— production default —". They are simply no longer presented as a
-        choice anyone made. The endpoint stays too: removing a control is
-        a separate decision from removing an endpoint, and a production
-        that set values before today keeps rendering with them."""
+        choice anyone made, and a production that set values before
+        keeps rendering with them."""
         from app import store
         self.assertTrue(store.camera_defaults())
-        self.assertIn('@app.get("/api/camera-defaults")',
-                      (ROOT / "app/main.py").read_text(encoding="utf-8"))
         self.assertNotIn("loadCameraDefault", JS)
 
 

@@ -304,6 +304,7 @@ def _interview_answered() -> int:
 def stage_summary(blockers: list[dict] | None = None) -> dict:
     """Per-stage status for the pipeline band and next-verb logic. Pure
     aggregation — every number is derivable by clicking around the app."""
+    from . import design
     app_state = store.load_app_state()
     refs = store.list_references()
     specs = store.list_specs()
@@ -348,6 +349,8 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
             "interview_answered": _interview_answered(),
             "style_anchors": anchors,
             "subjects": len(store.list_subjects()),
+            # What the page itself calls left, from the same rule.
+            **{k: v for k, v in design.todo().items() if k != "items"},
         },
         "breakdowns": {
             "locked": len(locked),

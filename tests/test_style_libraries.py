@@ -371,15 +371,6 @@ class ThePlatesAreTheUsersOwnRenders(unittest.TestCase):
         for st in style_docs.styles("rendering"):
             self.assertIn('"' + st["name"] + '"', plates)
 
-    def test_a_partly_photographed_library_still_apologises(self):
-        """The note is per-picker and reads "some card here is a diagram",
-        which is true while five of ten are. It keys off the cards, not off
-        the library having any frames at all — that earlier version had
-        cinematography apologising for diagrams it no longer showed."""
-        i = JS.index("PLATES ARE DIAGRAMS")
-        seg = JS[max(0, i - 400):i]
-        self.assertIn("styles.some(x => x.plate && !plateShots(plateKey(x)).length)",
-                      seg)
 
     def test_a_row_is_as_wide_as_it_has_frames(self):
         """User-hit 2026-08-22 once rendering became partly photographed:
@@ -406,19 +397,6 @@ class ThePlatesAreTheUsersOwnRenders(unittest.TestCase):
         self.assertIn("data-lb=", seg)
         # the drawn diagram gets none: an SVG at 68x56 has no full size
         self.assertNotIn('class="rs-plate"' + " data-lb", seg)
-
-    def test_the_diagram_apology_only_shows_over_a_diagram(self):
-        """It used to key off "has a plate", which stays true after a
-        library gains photographed frames — so cinematography and then
-        world texture kept apologising for diagrams they no longer
-        showed."""
-        # By `plateKey`, not `key`: rendering slot 0 is renamed to "house"
-        # and the manifest still files its photographs under the document
-        # key, so asking by key made that one style apologise forever.
-        self.assertIn("styles.some(x => x.plate && !plateShots(plateKey(x)).length)", JS)
-
-
-
 
 
 NL = chr(10)

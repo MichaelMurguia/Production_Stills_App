@@ -322,76 +322,59 @@ class Consent(unittest.TestCase):
 
     def test_the_button_names_the_cost_of_the_click(self):
         js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-        # Two upload forms, plus the stage's own button (2026-10-17: Run
-        # production design, then Re-run production design).
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
         self.assertEqual(js.count(">Process World Visualization</button>"), 2)
-        self.assertIn('const runLabel = ran ? "Re-run production design" : "Run production design";', js)
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. The consent line is
-        # the short label the user asked for; the explanation went.
         self.assertIn('const WORLD_CONSENT = "Can take up to an hour";', js)
-        self.assertNotIn("Reads the screenplay, writes the Art Direction Bible", js)
-        self.assertEqual(js.count("${WORLD_CONSENT}"), 3,
-                         "the line stands beside every button that starts it")
+        self.assertEqual(js.count("${WORLD_CONSENT}"), 2, "beside both upload buttons")
+        self.assertIn("${WORLD_CONSENT}", pd, "beside Build the world")
+        i = pd.index('askConfirm("Re-run production design"')
+        self.assertIn("WORLD_CONSENT", pd[i:i + 300], "and in the re-run's question")
 
 
 class TheScreen(unittest.TestCase):
     JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
-    CSS = (ROOT / "app/static/styles.css").read_text(encoding="utf-8")
+    PD = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+    CSS = (ROOT / "app/static/pd.css").read_text(encoding="utf-8")
 
     def test_production_design_shows_visualizing_world_while_it_runs(self):
-        i = self.JS.index("async function renderWizard() {")
-        head = self.JS[i:i + 900]
-        self.assertIn('if (ws && ws.state === "running")', head)
-        self.assertIn("paintWorldBuild(ws)", head)
-        self.assertIn('<h1 class="wp-title">Visualizing world</h1>', self.JS)
+        self.assertIn("building: pzBuilding", self.PD)
+        self.assertIn("<h1>Visualizing world</h1>", self.PD)
 
     def test_one_step_at_a_time(self):
         """User 2026-10-04: "Just show one process step at a time." The
-        running step, its own progress, and its place in the sequence;
-        no list of finished and waiting steps."""
-        i = self.JS.index("function paintWorldBuild(ws)")
-        body = self.JS[i:self.JS.index("async function pollWorldBuild()", i)]
-        self.assertNotIn("wp-steps", body)
-        self.assertIn('steps.findIndex(st => st.state === "now")', body)
-        self.assertIn("`STEP ${at + 1} OF ${steps.length}`", body)
+        running step and its place in the sequence; no list."""
+        i = self.PD.index("function pzBuilding()")
+        body = self.PD[i:self.PD.index("function pzPoll()", i)]
+        self.assertIn('.find(s => s.state === "now")', body)
+        self.assertIn("`Step ${at + 1} of ${PZ_STEP_ORDER.length}. `", body)
+        self.assertNotIn(".map(", body)
+
+    def test_every_step_the_server_runs_has_words(self):
+        for key, _ in wb.STEPS:
+            self.assertRegex(self.PD, rf"\b{key}: \"", key)
 
     def test_an_incomplete_build_is_offered_again_with_its_cause(self):
-        i = self.JS.index("async function renderWizard() {")
-        head = self.JS[i:i + 3200]
-        self.assertIn('ws.state === "incomplete" && ws.consented', head)
-        self.assertIn("Re-run production design", head)
-        self.assertIn('filter(st => st.state === "failed")', head)
+        """It waits to be asked: opening the page never spends."""
+        self.assertIn('["The world isn’t finished", t.why ||', self.PD)
+        self.assertIn('"Finish it", "finish"]', self.PD)
 
-    def test_an_environment_thumbnail_opens_larger(self):
+    def test_a_worlds_picture_opens_larger(self):
         """User 2026-10-04: "Environment thumbs should be clickable to see
-        a larger version." Since the card itself opens the environment
-        room (same day), the larger picture is in the room, and clicking
-        it opens the lightbox with the basis in the caption."""
-        i = self.JS.index("async function openEnvModal(env, idx, patchEnvs, ep = null)")
-        room = self.JS[i:i + 9000]
-        self.assertIn('<img class="envm-shot" data-f="env-zoom"', room)
-        self.assertIn('$("[data-f=env-zoom]", ov)?.addEventListener("click", () => openLightbox([{', room)
-        self.assertIn('"FROM THE BIBLE" : "BEST GUESS"} · THUMBNAIL', room)
-        self.assertIn(".envm-shot { width: 100%; display: block; cursor: zoom-in;", self.CSS)
+        a larger version." """
+        self.assertIn('data-a="zoom-world"', self.PD)
 
     def test_a_character_thumbnail_keeps_the_head(self):
         """User 2026-10-04: crop from the bottom so the head stays in the
         frame; size, aspect and composition unchanged."""
-        self.assertIn('.cast-tile[data-kind="CHARACTER"] .cast-tile-shot,\n'
-                      '.cast-card[data-kind="CHARACTER"] .cast-shot { background-position: center top; }',
-                      self.CSS)
-        self.assertIn('data-kind="${esc(x.kind || "CHARACTER")}" title="${esc(x.name)} — open this card"',
-                      self.JS)
+        self.assertIn(".face>.pz-pic img,.pz-pic.face img{object-position:50% 20%}", self.CSS)
 
-    def test_only_a_consented_build_resumes_on_arrival(self):
-        self.assertIn('ws.state === "interrupted" && ws.consented', self.JS)
+    def test_only_a_consented_build_is_offered_again(self):
+        src = (ROOT / "app/design.py").read_text(encoding="utf-8")
+        self.assertIn('("interrupted", "incomplete") and build.get("consented")', src)
 
     def test_the_ground_drifts_slowly_and_stops_for_reduced_motion(self):
-        b = self.CSS.split("\n.world-proc {")[1].split("}")[0]
-        self.assertIn("animation: world-hue 240s", b)
-        self.assertIn("@keyframes world-hue", self.CSS)
-        i = self.CSS.index("@keyframes world-hue")
-        self.assertIn(".world-proc { animation: none; }", self.CSS[i:i + 2500])
+        self.assertIn("animation:world-hue 240s", self.CSS)
+        self.assertIn("(prefers-reduced-motion:reduce) { .pz:has(> .pz-calm.mid) { animation:none; } }", self.CSS)
 
 
 if __name__ == "__main__":

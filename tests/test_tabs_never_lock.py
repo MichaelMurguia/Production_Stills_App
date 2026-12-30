@@ -47,10 +47,13 @@ class TabsNeverLock(unittest.TestCase):
         self.assertIn('showView("specs")', panels)
         self.assertIn('stageEmpty("NO BOARDS YET", "assembly")', fn("renderAssembly"))
 
-    def test_opening_production_design_without_a_model_starts_nothing(self):
-        body = fn("renderWizard")
-        self.assertIn("ws.consented && hasModel", body)
-        self.assertIn('data-f="pd-run-model">Connect one', body)
+    def test_opening_production_design_starts_nothing(self):
+        """Opening the page never spends, model or no model."""
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        i = pd.index("async function renderWizard() {")
+        body = pd[i:pd.index("/* ---- drawing ---- */", i)]
+        for spend in ('method: "POST"', "pzMake(", "world/build", "analyze", "suggest-anchors"):
+            self.assertNotIn(spend, body, spend)
 
     def test_leaving_settings_while_storage_is_measured(self):
         body = fn("renderStorage")

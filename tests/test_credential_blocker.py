@@ -230,69 +230,6 @@ class ThePaletteIsGatedOnTheBible(unittest.TestCase):
         i = self.JS.index("const paletteOrigin")
         return self.JS[i:i + 2400]
 
-    def test_the_condition_is_the_bible_and_nothing_else(self):
-        """An earlier attempt also unlocked once the column held any
-        colour — "you may add more by hand once you have added one by
-        hand" is not a rule, and the check was broken anyway: a swatch
-        thumb is a coloured block, not an <img>."""
-        b = self.body()
-        self.assertIn("const locked = !b.text.trim();", b)
-        self.assertNotIn("hasColour", b)
-
-    def test_the_control_is_really_disabled_not_merely_dimmed(self):
-        b = self.body()
-        self.assertIn('$$("input, button", add).forEach', b)
-        self.assertIn("el.disabled = locked", b)
-
-    def test_the_callout_carries_the_users_own_copy(self):
-        """Verbatim, 2026-08-22. Not a paraphrase — the user wrote this
-        sentence and the step is bold."""
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. Rule 1: a gate is a
-        # SHORT LABEL + the LINK that fixes it — "NEEDS THE BIBLE · Open it".
-        # The user's 2026-08-22 sentence is superseded by the user's ruling.
-        b = self.body()
-        self.assertIn('<span class="k">NEEDS THE BIBLE</span>', b)
-        self.assertIn(">Open it ↗</button>", b)
-        self.assertNotIn("Color swatches reference the Art Direction Bible", b)
-
-    def test_the_callout_carries_no_verb(self):
-        """Removed on instruction: a button that only scrolls is not worth
-        a primary's weight. The 2026-10-07 ruling brought back the LINK —
-        a text act, never a primary — because a gate names its fix."""
-        b = self.body()
-        self.assertNotIn("pal-go\"", b)
-        i = b.index("gate.innerHTML")
-        gate = b[i:i + 400]
-        self.assertIn('class="text-act" data-f="pal-gate-go"', gate)
-        self.assertNotIn("primary", gate)
-        self.assertIn('scrollIntoView', b[i:i + 700])
-
-    def test_everything_that_states_a_palette_is_locked_together(self):
-        """Three passes, one per control left behind — the hand-added
-        colour, then the words, then Add images. Each survivor read as the
-        gate not meaning it."""
-        b = self.body()
-        self.assertIn('$$("input, button", add).forEach', b)   # the adder
-        self.assertIn("words.disabled = locked", b)            # the words
-        self.assertIn("addImgs.disabled = locked", b)          # the images
-        self.assertIn('$("[data-f=files]", col)', b)           # and its input
-
-    def test_the_callout_precedes_what_it_disables(self):
-        """A gate under half its own controls explains them too late."""
-        self.assertIn("col.insertBefore(gate, addImgs || add);", self.body())
-
-    def test_the_gate_goes_when_the_bible_arrives(self):
-        b = self.body()
-        self.assertIn("if (!locked) { if (gate) gate.remove(); return; }", b)
-
-    def test_the_callout_is_visible_not_a_faint_line(self):
-        """The 9.5px --ink-faint `.up-gate` was technically compliant and
-        practically unreadable next to a live control."""
-        block = self.CSS.split(".pal-gate {")[1].split(".wiz-thumb-note")[0]
-        self.assertIn("var(--accent-line)", block)
-        self.assertIn("var(--accent-soft)", block)
-        self.assertIn("font-size: var(--t-body)", block)   # Courier floor
-        self.assertNotIn("up-gate", self.body())
 
     def test_the_gate_invents_no_colours(self):
         block = self.CSS.split(".pal-gate {")[1].split(".wiz-thumb-note")[0]
@@ -368,7 +305,6 @@ class AnAnchorCanBeWordsOrAPicture(Install):
         pd = insights.stage_summary()["production_design"]
         self.assertEqual(pd["style_anchors"], 0)
         self.assertEqual(pd["anchors_stated"], 1)
-
 
 
 class TheLeadNeverJumpsAheadOfTheWork(Install):

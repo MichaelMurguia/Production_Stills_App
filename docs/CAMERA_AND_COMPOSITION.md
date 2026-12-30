@@ -67,8 +67,7 @@ present field with an empty value clears it back to the production default.
 
 ## Endpoints (`main.py`)
 
-- `GET /api/camera-defaults` — the production default (baseline-merged).
-- `POST /api/camera-defaults` — replace it (422 on an invalid value).
+- The production default has no endpoint: `store.camera_defaults` answers when a panel says nothing.
 - `POST /api/specs/{spec}/panels/{pid}/camera` → `amend_panel_camera`.
 
 ## UI — three surfaces, one control (`app/static/app.js`)
@@ -78,7 +77,6 @@ same page. Vocabulary consts: `CAMERA_AXES`, `SHOT_SCALES` (`app.js`).
 
 | Surface | Prefix | Blank? | Persists |
 |---|---|---|---|
-| **Camera grammar card** — leads the Look Interview (`index.html` step 1, `#cam-default-row`) | `dcam` | no — always concrete (the production default) | POST `/api/camera-defaults` on change |
 | **Panel details** on Scene Breakdowns | `data-axis` | `Any`, for the view | saved with the panel (`openPanelDetails` in `breakdown.js`) |
 
 The lens select adds a **Custom…** option with a field for any length in mm.

@@ -12,9 +12,9 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
                                RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
 
-from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition,
+from . import (activity, assemble, autofill, backup, bible, camera_recipes, composition, design,
                scan, scene_images, scenes,
-               connectors, generate, insights, locations, looks, paths, sheet,
+               connectors, generate, insights, language_previews, locations, looks, paths, sheet,
                secrets_at_rest, sheet_render, store, tutorials, wizard,
                worlds)
 from . import validation
@@ -921,12 +921,61 @@ def api_worlds() -> list[dict]:
     return worlds.listing()
 
 
+@app.get("/api/design")
+def api_design() -> dict:
+    """Everything the Production Design page shows, and what is left."""
+    return design.page()
+
+
+def _design(fn, *args):
+    try:
+        return fn(*args)
+    except (KeyError, FileExistsError) as e:
+        raise _err(e)
+    except generate.OutOfCredits as e:
+        raise HTTPException(402, str(e))
+    except (ValueError, autofill.AutofillError, generate.GenerationError,
+            language_previews.PreviewError) as e:
+        raise HTTPException(422, str(e))
+
+
+# Before `{wid}`, so `link` is never taken for a world.
 @app.put("/api/worlds/link")
 def api_link_world(body: dict) -> list[dict]:
     try:
         return worlds.link(str(body.get("environment") or ""), str(body.get("world") or ""))
     except KeyError as e:
         raise _err(e)
+
+
+@app.post("/api/worlds")
+def api_add_world(body: dict) -> dict:
+    return _design(design.add_world, body.get("name"), body.get("description"))
+
+
+@app.put("/api/worlds/{wid}")
+def api_save_world(wid: str, body: dict) -> dict:
+    return _design(design.save_world, wid, body)
+
+
+@app.delete("/api/worlds/{wid}")
+def api_delete_world(wid: str) -> dict:
+    return _design(design.delete_world, wid)
+
+
+@app.post("/api/worlds/{wid}/picture")
+def api_world_picture(wid: str, body: dict = Body(default={})) -> dict:
+    """`{key}` makes a picture it has the main one, and spends nothing.
+    Without a key it renders one."""
+    key = str((body or {}).get("key") or "")
+    if key:
+        return _design(lambda: worlds.set_picture(wid, key) or {"ok": True})
+    return _design(design.render_world, wid, _narrative_provider(body or {}))
+
+
+@app.post("/api/subjects/{sid}/main")
+def api_subject_main_picture(sid: str, body: dict) -> dict:
+    return _design(design.main_portrait, sid, str(body.get("ref_id") or ""))
 
 
 @app.get("/api/locations")
@@ -2097,20 +2146,6 @@ def api_add_panel(spec_id: str, body: dict) -> dict:
         raise HTTPException(422, str(e))
 
 
-@app.get("/api/camera-defaults")
-def api_get_camera_defaults() -> dict:
-    """The production's default camera grammar (Art Direction Bible level)."""
-    return store.camera_defaults()
-
-
-@app.post("/api/camera-defaults")
-def api_save_camera_defaults(body: dict) -> dict:
-    try:
-        return store.save_camera_defaults(body or {})
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-
-
 @app.post("/api/specs/{spec_id}/panels/{panel_id}/camera")
 def api_amend_panel_camera(spec_id: str, panel_id: str, body: dict) -> dict:
     """Set a panel's camera between takes — journaled, lock re-stamped; refused
@@ -2750,23 +2785,6 @@ def api_language_previews() -> dict:
     return language_previews.status()
 
 
-@app.post("/api/design-languages/previews/render")
-def api_language_preview_render(body: dict = Body(default={})) -> dict:
-    """Render one card's thumbnail (`kind`: language | environment). One
-    small image call on the studio's image engine."""
-    from . import language_previews
-    try:
-        return language_previews.render(
-            str((body or {}).get("name", "")),
-            str((body or {}).get("kind", "") or "language"))
-    except KeyError:
-        raise HTTPException(404, "no such design language")
-    except language_previews.PreviewError as e:
-        raise HTTPException(422, str(e))
-    except generate.GenerationError as e:
-        raise HTTPException(422, str(e))
-
-
 @app.post("/api/design-languages/previews/restore")
 def api_language_preview_restore(body: dict = Body(default={})) -> dict:
     """Put a card's picture from before its last redraw back (2026-10-21:
@@ -2830,58 +2848,6 @@ def api_language_preview_image(slug: str):
     if not p.exists():
         raise HTTPException(404)
     return FileResponse(p, media_type="image/png")
-
-
-@app.get("/api/design-languages/examples")
-def api_design_language_examples() -> dict:
-    """`{LANGUAGE: image url}` — one approved panel per design language.
-
-    The card under DESIGN LANGUAGES says "Examples will appear here from
-    your panels", so its picture must come from a PANEL. It used to come
-    from a reference plate scoped to the language, which is an input
-    rather than an example and required a scoping vocabulary nothing on
-    that screen teaches (user, 2026-09-12: "I have no idea what these
-    blank spots are and neither will our users").
-
-    A panel's languages are its own, or its sheet's when it states none —
-    the same fallback `generate.build_panel_prompt` renders under, so the
-    example is literally a panel that was rendered in that language.
-    Newest approved wins; nothing is inferred and nothing is generated.
-    """
-    out: dict[str, str] = {}
-    for meta in store.list_specs():
-        sid = meta["specification_id"]
-        spec = store.get_spec(sid) or {}
-        by_panel = {str(p.get("id")): p for p in (spec.get("panels") or [])}
-        sheet = [str(x) for x in (spec.get("design_languages") or [])]
-        for cand in generate.list_candidates(sid):
-            if cand.get("status") != "APPROVED":
-                continue
-            panel = by_panel.get(str(cand.get("panel_id", ""))) or {}
-            langs = [str(x) for x in (panel.get("design_languages") or [])] or sheet
-            cid = str(cand.get("candidate_id", ""))
-            # Its MAIN language only (2026-10-21). A panel of GRM troops at
-            # a Resistance wall names both, and was then the picture on
-            # both cards, so two different cultures showed one image.
-            key = langs[0].strip().upper() if langs else ""
-            if key:
-                # Later files sort later, so the last write is newest.
-                out[key] = f"/api/specs/{sid}/candidates/{cid}/image"
-    return out
-
-
-@app.get("/api/subjects/scenes")
-def api_subject_scene_counts() -> dict:
-    """`{subject id: scenes}` for every cast subject, in one screenplay walk.
-
-    The roster prints `n SCENES` under every card (CAST_CHARACTER_SCREEN
-    §1). Per-card evidence calls would re-read and re-split the whole
-    draft once per card; this reads it once. Declared BEFORE the
-    `{sid}`-shaped routes so `scenes` is never taken for a subject id.
-    """
-    subs = store.list_subjects()
-    counts = insights.subject_scene_counts([s["name"] for s in subs])
-    return {s["id"]: counts.get(s["name"], 0) for s in subs}
 
 
 @app.post("/api/subjects")
@@ -3677,11 +3643,12 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    for own in ("script_viewer", "breakdown", "panels"):
+    for own in ("script_viewer", "breakdown", "panels", "production_design"):
         html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
-    html = html.replace('href="/sb.css"', f'href="/sb.css?v={v}"')
+    for own in ("sb", "pd"):
+        html = html.replace(f'href="/{own}.css"', f'href="/{own}.css?v={v}"')
     # The tab remembers what it booted with, so a long-lived SPA tab can
     # notice the studio moving on beneath it (stale-tab bar, 2026-08-05).
     html = html.replace(

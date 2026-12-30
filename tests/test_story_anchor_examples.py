@@ -261,17 +261,6 @@ class ThePage(unittest.TestCase):
         i = JS.index("function plateShots(key) {")
         self.assertIn("return own ? [own, ...shots] : shots;", JS[i:i + 600])
 
-    def test_the_picture_opens_full_screen_and_choosing_is_a_button(self):
-        i = JS.index("const shown = p.styles.map(st => ({ st, art: styleArt(st) }))")
-        seg = JS[i:i + 900]
-        self.assertIn("openLightbox(shown.map(", seg)
-        self.assertIn('$$("[data-use]", host).forEach(b => b.onclick = () => {', seg)
-        self.assertIn('data-use="${k}">Use this</button>', JS)
-
-    def test_each_picker_page_names_its_moment_and_can_draw_again(self):
-        self.assertIn('"DRAWN FROM THE STORY"', JS)
-        self.assertIn('api("/api/anchor-plates/render", { method: "POST", json: { library: lib } })', JS)
-
 
 if __name__ == "__main__":
     unittest.main()
