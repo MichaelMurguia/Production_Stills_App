@@ -304,14 +304,14 @@ class ThePageItself(unittest.TestCase):
         self.assertIn("pz.conflicts = null;", body[:300])
 
     def test_writing_the_bible_again_says_the_old_text_is_gone(self):
-        self.assertIn("The text you have now is replaced and can’t be brought back", PD)
+        self.assertIn("The text you have now is replaced, and you can’t get it back.", PD)
 
     def test_every_window_has_an_address_a_link_can_open(self):
         import re
         opened = set(re.findall(r'pzWindow\("([a-z-]+)"', PD))
         linked = PD[PD.index("Object.assign(MODAL_OPENERS"):]
         linked = linked[:linked.index("syncUrl(false)")]
-        for name in ("missing-pictures", "questions", "time-and-place", "colour"):
+        for name in ("missing-pictures", "questions", "time-and-place", "color"):
             self.assertIn(name, opened)
             self.assertIn(name, linked)
 

@@ -1303,7 +1303,7 @@ def swatch_collisions(groups: list[dict]) -> list[dict]:
             if d < HERO_MIN_DELTA:
                 out.append({"kind": "HERO", "a": l1, "b": l2,
                             "hex_a": h1, "hex_b": h2, "delta": round(d, 1),
-                            "text": f"{l1} and {l2} have the same hero colour "
+                            "text": f"{l1} and {l2} have the same main color "
                                     f"({h1} vs {h2}) — on a board they read as "
                                     "one faction"})
     # Set-level, not pairwise. Measured against the reporting production:
@@ -1322,7 +1322,7 @@ def swatch_collisions(groups: list[dict]) -> list[dict]:
             out.append({
                 "kind": "OVERLAP", "a": "", "b": "", "hex_a": "", "hex_b": "",
                 "delta": round(share * 100),
-                "text": f"{len(twinned)} of {len(flat)} colours repeat across "
+                "text": f"{len(twinned)} of {len(flat)} colors repeat across "
                         f"the {len(groups)} design languages — this is one "
                         "palette relabelled, not one palette per language"})
 
@@ -1336,7 +1336,7 @@ def swatch_collisions(groups: list[dict]) -> list[dict]:
                                 "b": g["language"], "hex_a": a["hex"],
                                 "hex_b": b["hex"], "delta": round(d, 1),
                                 "text": f"{g['language']}: {a['name']} and "
-                                        f"{b['name']} are the same colour "
+                                        f"{b['name']} are the same color "
                                         f"({a['hex']} vs {b['hex']})"})
     return out
 
@@ -1356,12 +1356,12 @@ def parse_swatch_proposals(text: str) -> list[dict]:
     start, end = t.find("["), t.rfind("]")
     if start < 0 or end <= start:
         raise autofill.AutofillError(
-            "The model did not return the swatch JSON shape. Try again.")
+            "The colors came back in a form that can’t be read. Try again.")
     try:
         raw = json.loads(t[start:end + 1])
     except ValueError as e:
         raise autofill.AutofillError(
-            "The model returned unreadable swatch JSON. Try again.") from e
+            "The colors came back in a form that can’t be read. Try again.") from e
     return normalize_swatch_groups(raw)
 
 
@@ -1402,7 +1402,7 @@ def normalize_swatch_groups(raw) -> list[dict]:
                           .strip()[:64], "swatches": swatches})
     if not groups:
         raise autofill.AutofillError(
-            "The model proposed no swatches the Bible could ground. Try again.")
+            "No colors came back that fit the Art Bible. Try again.")
     return groups
 
 
@@ -1456,7 +1456,7 @@ def set_hero(ref_id: str) -> dict:
         raise KeyError(ref_id)
     if store.role_head(ref.get("role", "")) != "COLOR_PALETTE":
         raise autofill.AutofillError(
-            f"{ref_id} is not a palette swatch — only a swatch can be a hero.")
+            f"{ref_id} is not a color, so it can’t be the main one.")
 
     language = parse_swatch_notes(ref.get("notes", ""))["language"]
     updates = {ref_id: _with_hero(ref.get("notes", ""), True)}
@@ -1472,6 +1472,56 @@ def set_hero(ref_id: str) -> dict:
             "cleared": [k for k in updates if k != ref_id]}
 
 
+def settle_swatches(body: dict) -> dict:
+    """Everything decided in Review colors, saved at once (2026-12-30):
+    `change` {id: {hex, pair_hex, name}}, `approve`, `leave_out` and
+    `waiting` as lists of ids, `main` the main color of each world and
+    `not_main` the ones that stop being it. Every id is checked before
+    anything is written. Returns the same shape holding what was there
+    before, so Undo sends it straight back."""
+    change = body.get("change") or {}
+    lists = {k: [str(x) for x in body.get(k) or []]
+             for k in ("approve", "leave_out", "waiting", "main", "not_main")}
+    refs = {r["id"]: r for r in store.list_references()}
+    ids = set(change).union(*lists.values())
+    for i in ids:
+        if i not in refs:
+            raise KeyError(i)
+        if store.role_head(refs[i].get("role", "")) != "COLOR_PALETTE":
+            raise autofill.AutofillError(f"{i} is not a color.")
+    for v in change.values():
+        if not _clean_hex(v.get("hex")):
+            raise autofill.AutofillError("A color code has # and six letters or numbers, like #8A4B2E.")
+
+    was = {i: (r["status"], parse_swatch_notes(r.get("notes", ""))) for i, r in refs.items()
+           if store.role_head(r.get("role", "")) == "COLOR_PALETTE"}
+    back = {"change": {i: {k: was[i][1].get(k) or "" for k in ("hex", "pair_hex", "name")}
+                       for i in change},
+            "approve": [], "leave_out": [], "waiting": [], "main": [], "not_main": []}
+    for i, v in change.items():
+        recolor_swatch(i, v.get("hex"), v.get("pair_hex"), v.get("name"))
+    slot = {"APPROVED": "approve", "REJECTED": "leave_out", "PROVISIONAL": "waiting"}
+    for status, key in slot.items():
+        for i in lists[key]:
+            if was[i][0] != status:
+                back[slot[was[i][0]]].append(i)
+                store.set_reference_status(i, status, "" if status != "REJECTED"
+                                           else "left out in Review colors")
+    for i in lists["main"]:
+        lang = was[i][1]["language"]
+        old = [k for k, (_s, n) in was.items() if n["hero"] and k != i and lang and n["language"] == lang]
+        if was[i][1]["hero"]:
+            continue
+        back["main"] += old
+        if not old:
+            back["not_main"].append(i)
+        set_hero(i)
+    if lists["not_main"]:
+        store.update_reference_notes({i: _with_hero(store.get_reference(i).get("notes", ""), False)
+                                      for i in lists["not_main"]})
+    return {"undo": back}
+
+
 def recolor_swatch(ref_id: str, hexv: str, pair: str | None = None,
                    name: str | None = None) -> dict:
     """Repaint an existing swatch (user 2026-08-06), and rename it while
@@ -1484,7 +1534,7 @@ def recolor_swatch(ref_id: str, hexv: str, pair: str | None = None,
     approval already recorded against it."""
     hexv = _clean_hex(hexv)
     if not hexv:
-        raise autofill.AutofillError("A swatch needs a full hex — like #8A4B2E.")
+        raise autofill.AutofillError("A color code has # and six letters or numbers, like #8A4B2E.")
     pair = _clean_hex(pair) or None
 
     ref = store.get_reference(ref_id)
@@ -1492,7 +1542,7 @@ def recolor_swatch(ref_id: str, hexv: str, pair: str | None = None,
         raise KeyError(ref_id)
     if store.role_head(ref.get("role", "")) != "COLOR_PALETTE":
         raise autofill.AutofillError(
-            f"{ref_id} is not a palette swatch — only a swatch has a color to edit.")
+            f"{ref_id} is not a color, so it has no code to change.")
 
     store.replace_reference_image(
         ref_id, render_swatch_png(hexv, pair),
@@ -1514,7 +1564,9 @@ def recolor_swatch(ref_id: str, hexv: str, pair: str | None = None,
             # leads with the name. Reading it off `source` means a
             # proposal that came back without a name cannot have its
             # language overwritten by a rename.
-            lead = 1 if str(ref.get("source") or "").startswith("swatch-proposal") else 0
+            # One added by hand inside a world leads with it too, and then
+            # its hex is third.
+            lead = 1 if hex_at > 1 or str(ref.get("source") or "").startswith("swatch-proposal") else 0
             clean = " ".join(str(name).split())[:48]
             if hex_at > lead:
                 parts[lead] = clean
@@ -1635,8 +1687,7 @@ def generate_swatches(provider: str = "gemini",
     bible_text = bible.load_text().strip()
     if not bible_text:
         raise autofill.AutofillError(
-            "No saved Art Direction Bible yet — swatches are grounded in it. "
-            "Draft and save the Bible first (Bible tab).")
+            "There’s no Art Bible yet, and colors come from it. Write it first.")
 
     if provider == "mock" and generate.mock_enabled():
         from . import mockflow

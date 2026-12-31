@@ -130,12 +130,9 @@
     }
     panel.querySelector('[data-a="new"]').onclick = () => open(blank());
     panel.querySelector('[data-a="reset-all"]').onclick = async () => {
-      if (!await askConfirm("Forget every tutorial?",
-        "This install will behave as though it has never seen any of them — "
-        + "first-run walkthroughs run again from the beginning. Content is "
-        + "untouched.", "Forget all")) return;
+      if (!await askConfirm({ title: "Show every tutorial again?", text: "Each one runs from the start, as if it had never been seen here. Nothing else changes.", yes: "Show them again", no: "Leave them" })) return;
       await api("/api/tutorials/state/reset", { method: "POST", json: {} });
-      toast("Seen-state cleared for this install.");
+      say("Every tutorial will run again");
       refresh();
     };
     HOST.append(panel);
@@ -145,7 +142,7 @@
     if (act === "edit") return open(JSON.parse(JSON.stringify(t)));
     if (act === "preview") {
       if ((t.errors || []).length) {
-        return toast("This tutorial does not validate — fix it before previewing.", true);
+        return problem("It can’t be previewed yet", (t.errors || []).join(" "));
       }
       return window.Tutorials.preview(t);
     }
@@ -160,19 +157,18 @@
     }
     if (act === "forget") {
       await api("/api/tutorials/state/reset", { method: "POST", json: { id: t.id } });
-      toast(`"${t.title}" will run again on this install.`);
+      say(`${t.title} will run again`);
       return refresh();
     }
     if (act === "del") {
       const shipped = t.source === "packaged";
-      if (!await askConfirm(`Delete ${t.id}?`,
-        shipped && DATA.can_ship
-          ? "This removes the shipped file from the repo. Studios keep their "
-            + "copy until the deletion is committed and pushed."
-          : "This studio stops showing it. Nothing else is affected.",
-        "Delete", true)) return;
+      if (!await askConfirm({ title: `Delete ${t.title || t.id}?`,
+        text: shipped && DATA.can_ship
+          ? "This removes the shipped file. Studios keep their copy until the deletion is pushed."
+          : "This studio stops showing it. Nothing else changes.",
+        yes: "Delete it", no: "Keep it" })) return;
       await api(`/api/tutorials/admin/${encodeURIComponent(t.id)}`, { method: "DELETE" });
-      toast("Deleted.");
+      say("Tutorial deleted");
       return refresh();
     }
   }
@@ -423,7 +419,7 @@
         <button class="ghost" data-a="addstep">+ Step</button>
 
         <div class="tut-adm-errors hidden"></div>
-        <div class="modal-actions tut-adm-foot">
+        <div class="tut-adm-foot">
           <button class="text-act" data-a="cancel">Cancel</button>
           <button class="ghost" data-a="preview">Preview it now</button>
           <button class="primary" data-a="save">Save</button>
@@ -449,8 +445,8 @@
     };
     panel.querySelector('[data-a="preview"]').onclick = () => {
       let doc2;
-      try { doc2 = collect(); } catch (err) { return toast(err.message, true); }
-      if (!doc2.steps.length) return toast("Nothing to preview — add a step.", true);
+      try { doc2 = collect(); } catch (err) { return oops(err, "It can’t be previewed yet"); }
+      if (!doc2.steps.length) return problem("Nothing to preview", "Add a step first.");
       window.Tutorials.preview(doc2);
     };
     panel.querySelector('[data-a="save"]').onclick = save;
@@ -633,16 +629,16 @@
     } catch (err) {
       return showErrors(String(err.message).split("; "));
     }
-    toast(DATA.can_ship
-      ? "Saved to the shipped copy — commit and push to send it to every studio."
-      : "Saved to this studio.");
+    say(DATA.can_ship
+      ? "Saved to the shipped copy. Commit and push to send it to every studio"
+      : "Saved to this studio");
     await window.Tutorials.reload();
     refresh();
   }
 
   function showErrors(lines) {
     const box = HOST.querySelector(".tut-adm-errors");
-    if (!box) return toast(lines[0], true);
+    if (!box) return problem("It wasn’t saved", lines.join(" "));
     box.classList.remove("hidden");
     // C13 (board turn 2a): every reason at once is right — keep it. Each
     // names the step it is about and clicking it scrolls there: a list of

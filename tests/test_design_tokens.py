@@ -315,7 +315,6 @@ class TokenContractTests(unittest.TestCase):
         self.assert_decls(".prop-head", [
             "color: var(--ink-faint)", "border: 1px solid var(--hold)",
             "font-family: var(--mono)"])
-        self.assert_decls(".sv-acts .ok-act", ["color: var(--ok)"])
 
     # -- production design v3 (PRODUCTION_DESIGN_V3_PLAN, 2026-08-06) ------
 
@@ -434,12 +433,6 @@ class TokenContractTests(unittest.TestCase):
         self.assertIn("repeating-linear-gradient", b)
         self.assertIn("5px", b, "fine gauge for a surface under 60px")
 
-
-    def test_review_all_gives_the_ramp_back_some_height(self):
-        """Multi-language read: the ramp is context, the rows are the work."""
-        self.assert_decls(".sv-many .sv-ramp", ["height: 56px"])
-        self.assert_decls(".sv-body", ["overflow-y: auto"])
-        self.assert_decls(".sv-many .sv-rows", ["overflow: visible"])
 
     def test_the_unopened_note_is_quiet_courier(self):
         """A stated condition, not an alarm — it is not amber and not --bad."""

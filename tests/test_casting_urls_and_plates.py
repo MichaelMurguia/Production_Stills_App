@@ -202,9 +202,10 @@ class EveryPageAndModalHasAnAddress(unittest.TestCase):
         i = JS.index('window.addEventListener("popstate", () => {')
         self.assertIn("if (modalsFollowUrl()) return;", JS[i:i + 200])
 
-    def test_the_lightbox_has_one_too(self):
-        self.assertIn('modalOpened($("#lightbox"), "image",', JS)
-        self.assertIn('modalClosed($("#lightbox"));', JS)
+    def test_the_picture_viewer_has_one_too(self):
+        pop = (ROOT / "app/static/popups.js").read_text(encoding="utf-8")
+        self.assertIn('modalOpened(el, "picture",', pop)
+        self.assertIn("modalClosed(el);", pop)
 
 
     def test_settings_tabs_are_paths(self):

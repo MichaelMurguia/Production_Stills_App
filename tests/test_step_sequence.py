@@ -45,20 +45,17 @@ class TheImageIsTheHero(unittest.TestCase):
             self.assertNotIn(brand, JS)
             self.assertNotIn(brand, CSS)
 
-    def test_the_lightbox_ends_at_full_size_without_waiting(self):
-        """User 2026-08-15: "I do not get the full sized image." It opened
-        at the md tier and only fetched the raw file if you zoomed — which
-        was the 2026-08-09 ruling against stalling on open. Both hold now:
-        md paints immediately, the full image loads behind it and swaps in
-        when decoded."""
-        i = JS.index("function lbShow")
-        seg = JS[i:JS.index("function lbStep")]
-        self.assertIn('img.src = lbSize(item.src, "md")', seg,
-                      "the fast tier still paints first")
+    def test_the_viewer_ends_at_full_size_without_waiting(self):
+        """User 2026-08-15: "I do not get the full sized image." The md size
+        paints at once; the full picture loads behind it and swaps in."""
+        pop = (ROOT / "app/static/popups.js").read_text(encoding="utf-8")
+        seg = pop[pop.index("const show = () => {"):pop.index("const step = d =>")]
+        self.assertIn('lbSize(big, "md")', seg)
+        self.assertIn("img.src = first;", seg, "the fast size still paints first")
         self.assertIn("new Image()", seg)
-        self.assertIn("lb.full !== full", seg,
-                      "a swap must not land on a take you stepped away from")
-        self.assertIn("lb.atFull = true", seg)
+        self.assertIn("if (mine !== turn) return;", seg,
+                      "a swap must not land on a picture you stepped away from")
+        self.assertIn("img.src = big;", seg)
 
     def test_a_tool_in_a_toolbar_is_a_button(self):
         """User ruling 2026-08-14. §1.4's ink+underline is right for a verb

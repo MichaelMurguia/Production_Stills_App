@@ -29,7 +29,7 @@ const pzShort = c => {
 };
 /* Words the script read left in capitals, as a sentence. */
 const pzCase = t => t && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[.:]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t;
-const pzOops = err => toast(err.message, true);
+const pzOops = (err, title) => oops(err, title || "Your change wasn’t saved");
 const pzWorld = id => pz.d.worlds.find(w => w.id === id);
 const pzCast = id => pz.d.cast.find(c => c.id === id);
 const pzPlace = id => pz.d.places.locations.find(l => l.id === id);
@@ -113,7 +113,7 @@ async function pzRestoreRead() {
   const mine = wizACache();
   if (pz.a || !mine?.screenplay_sha256 || mine.screenplay_sha256 !== pz.d.script.sha256) return false;
   try { await api("/api/wizard/analysis", { method: "PUT", json: mine }); return true; }
-  catch (err) { toast(`This browser's read of the script was not saved: ${err.message}`, true); return false; }
+  catch (err) { oops(err, "The read of the script wasn’t saved"); return false; }
 }
 async function pzRefresh({ band = true } = {}) {
   const turn = pz.turn;
@@ -145,7 +145,7 @@ async function renderWizard() {
     await pzBan([...pz.d.prohibited, add], "Added");
     $('#pz [data-i="never"]')?.focus({ preventScroll: true });
   });
-  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, colour: pzColourWindow, "choose-from-renders": pzRenders, "try-cast": tlCastWindow, "try-location": tlPlaceWindow },
+  Object.assign(MODAL_OPENERS, { "missing-pictures": pzMakeWindow, questions: () => pzQuestions(), "time-and-place": pzTimeWindow, color: pzColorWindow, "choose-from-renders": pzRenders, "try-cast": tlCastWindow, "try-location": tlPlaceWindow },
     Object.fromEntries(PZ_LOOKS.map(l => [`look-${l.k}`, () => pzPick(l.k)])));
   syncUrl(false);
   pzDraw();
@@ -266,8 +266,8 @@ function pzOverview() {
       open ? `<button type="button" class="pz-b main" data-a="scenes">Go to Scene Breakdowns ${PZ_ARROW}</button>` : ""}</div>${
       left.map(([t, sub, b, a, v], i) => `<div class="pz-tr"><div><b>${esc(t)}</b><p>${esc(sub)}</p></div>${pzB(a, b, { v: v || "", c: i || open ? "" : "main" })}</div>`).join("")}</div></section>
     ${sec("look", "Look", "", `<div class="pz-look">${PZ_LOOKS.map(l => { const n = pzLookNow(l); return `<button type="button" class="pz-c" data-a="go" data-v="look">${
-      pzPic(n.art, "", { empty: "" })}<small>${l.h}</small><b>${esc(n.name)}</b></button>`; }).join("")}<button type="button" class="pz-c pz-pl" data-a="colour"><span class="pz-pals">${
-      pals.map(w => `<span class="pz-pr">${pzStrip(w)}<em>${esc(w.name)}</em></span>`).join("") || `<span class="pz-pic none"><span class="pz-em">No colours yet</span></span>`}</span><small>Colour</small><b>One palette per world</b></button></div>`)}
+      pzPic(n.art, "", { empty: "" })}<small>${l.h}</small><b>${esc(n.name)}</b></button>`; }).join("")}<button type="button" class="pz-c pz-pl" data-a="color"><span class="pz-pals">${
+      pals.map(w => `<span class="pz-pr">${pzStrip(w)}<em>${esc(w.name)}</em></span>`).join("") || `<span class="pz-pic none"><span class="pz-em">No colors yet</span></span>`}</span><small>Color</small><b>One palette per world</b></button></div>`)}
     ${sec("worlds", "Worlds", d.worlds.length, `<div class="pz-g4">${d.worlds.map(w => pzWorldCard(w)).join("")}</div>`)}
     ${sec("cast", "Cast", d.cast.length, `<div class="pz-g6">${d.cast.map(c => pzPersonCard(c)).join("")}</div>`)}
     ${sec("locations", "Locations", d.places.locations.length, `<div class="pz-g4">${places.map(l => `<button type="button" class="pz-c" data-a="place" data-v="${l.id}">${
@@ -506,8 +506,8 @@ function pzOneWorld() {
     ${w.picture && at < 0 && !stop && w.covered ? pzT("draw", card?.state === "outdated" ? "Render it again, its rules have changed" : "Render another picture", { v: w.id }) : ""}
     ${w.cards.some(c => c.previous) ? w.cards.filter(c => c.previous).map(c => pzT("previous", w.cards.length > 1 ? `Previous picture of ${c.name}` : "Previous picture", { v: `${c.kind}|${c.name}` })).join("") : ""}</div></section>
     ${facts || `<div class="pz-g4 facts"><section><h3>How it’s built</h3>${pzUl(w.build, "Not written yet")}${w.build.length || w.covered ? "" : pzB("cover", pz.busy["cover" + w.id] ? "Writing" : "Write it from the script", { v: w.id, c: "sm", off: !!words || pz.busy["cover" + w.id] }) + pzWhy(words)}</section>
-    <section><h3>Colour and material</h3>${pzRamp(w).length ? `<ul class="pz-sws">${pzRamp(w).map(s => `<li><i style="${pzSw(s)}"></i>${esc(pzCase(s.name) || s.hex)}</li>`).join("")}</ul>` : `<p class="pz-dim">No colours yet</p>`}${
-      prop ? pzB("review", `Review ${pzPlural(prop, "suggested colour")}`, { v: w.id, c: "sm" }) : pzRamp(w).length ? "" : pzB("scan", pz.busy.scan ? "Reading" : "Suggest colours", { v: w.id, c: "sm", off: !!words || !w.language || pz.busy.scan }) + pzWhy(words)}${
+    <section><h3>Color and material</h3>${pzRamp(w).length ? `<ul class="pz-sws">${pzRamp(w).map(s => `<li><i style="${pzSw(s)}"></i>${esc(pzCase(s.name) || s.hex)}</li>`).join("")}</ul>` : `<p class="pz-dim">No colors yet</p>`}${
+      prop ? pzB("review", `Review ${pzPlural(prop, "suggested color")}`, { v: w.id, c: "sm" }) : pzRamp(w).length ? "" : pzB("scan", pz.busy.scan ? "Reading" : "Suggest colors", { v: w.id, c: "sm", off: !!words || !w.language || pz.busy.scan }) + pzWhy(words)}${
       w.materials.length ? pzUl(w.materials.slice(0, 6), "") : ""}</section>
     <section><h3>Light and air</h3>${w.air.length ? w.air.map(e => `${w.air.length > 1 ? `<h4>${esc(e.name)}</h4>` : ""}<p>${esc(e.text)}</p>`).join("") : `<p class="pz-dim">Not written yet</p>${pzB("edit", "Add", { v: "world", c: "sm" })}`}</section>
     <section><h3>Must exclude</h3>${pzUl(w.exclude, "Nothing yet")}${w.exclude.length ? "" : pzB("edit", "Add", { v: "world", c: "sm", label: "Add something to exclude" })}</section></div>`}
@@ -527,8 +527,8 @@ function pzWorldEdit(w) {
     ${w.covered && w.language ? pzEdBox("w-no", "Must exclude, one per line", w.exclude.join("\n"), 6) : ""}
     ${w.air.map((e, i) => pzEdBox(`w-air-${i}`, w.air.length > 1 ? `Light and air: ${esc(e.name)}` : "Light and air", e.text, 6)).join("") || pzEdBox("w-air-new", "Light and air", "", 6)}</div>
     <div class="pz-ac">${pzB("save-world", "Save", { v: w.id, c: "main" })}${pzB("cancel", "Cancel")}</div>
-    <div class="pz-g2 pz-more"><section><h3>Colours</h3><div class="pz-ac">${pzT("add-colour", "Add a colour", { v: w.language })}${on ? pzT("colours", "Edit the colours", { v: w.id }) : ""}${
-      stop || !w.language ? "" : pzT("scan", "Suggest colours", { v: w.id }) + pzT("deep", "Look deeper", { v: w.id })}</div></section>
+    <div class="pz-g2 pz-more"><section><h3>Colors</h3><div class="pz-ac">${pzT("add-color", "Add a color", { v: w.language })}${on ? pzT("colors", "Edit the colors", { v: w.id }) : ""}${
+      stop || !w.language ? "" : pzT("scan", "Suggest colors", { v: w.id }) + pzT("deep", "Look deeper", { v: w.id })}</div></section>
     <section><h3>This world</h3><div class="pz-ac">${w.air.length ? pzT("add-air", "Add another place type", { v: w.id }) : ""}${
       w.language && others.some(x => x.language) ? `<select class="pz-sel pz-pickw" data-i="merge-into" aria-label="Merge into another world"><option value="">Merge into</option>${others.filter(x => x.language).map(x => `<option value="${esc(x.language)}">${esc(x.name)}</option>`).join("")}</select>` : ""}${
       w.air.filter(() => w.language || w.air.length > 1).map(e => `<select class="pz-sel pz-pickw" data-i="move-air" data-name="${esc(e.name)}" aria-label="Move ${esc(e.name)} to another world"><option value="">Move ${esc(e.name)} to</option>${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}<option value="*">A world of its own</option></select>`).join("")}${
@@ -760,19 +760,23 @@ async function pzMake(items) {
   pzDraw({ soft: true });
   if (going) return;
   pz.stop = false;
-  let bad = 0, made = 0;
+  let bad = 0, made = 0, why = "";
+  const job = working("Making pictures", { stop: () => { pz.stop = true; }, shown: () => activeView === "wizard" });
   while (pz.q.length) {
     const x = pz.q[0];
+    job.title(`Making ${x.name || "a picture"}${pz.q.length > 1 ? `, ${pz.q.length - 1} more to go` : ""}`);
     try {
       await (x.kind === "cast" ? api(`/api/subjects/${x.id}/generate`, { method: "POST", json: {} }) : api(`/api/worlds/${x.id}/picture`, { method: "POST", json: {} }));
       made++;
-    } catch (err) { pz.fail[x.id] = err.message; bad++; pz.q = pz.q.filter((y, i) => !i || y.id !== x.id); }
+    } catch (err) { pz.fail[x.id] = why = err.message; bad++; pz.q = pz.q.filter((y, i) => !i || y.id !== x.id); }
     pz.q.shift();
     if (pz.stop) pz.q = [];
     if (activeView === "wizard") await pzRefresh({ band: !pz.q.length });
   }
   pz.run = 0;
-  toast(pz.stop ? "Stopped. Finished pictures are kept" : bad ? `${pzPlural(bad, "picture")} didn’t render` : made === 1 ? "The picture is ready" : "Pictures are ready", !!bad && !pz.stop);
+  job.done();
+  if (bad && !pz.stop) problem(bad === 1 ? "One picture wasn’t made" : `${bad} pictures weren’t made`, `${why}${made ? ` ${made === 1 ? "The other one is" : `The other ${made} are`} ready.` : ""}`, poFix(why).actions || []);
+  else say(pz.stop ? "Stopped. Finished pictures are kept" : made === 1 ? "The picture is ready" : "The pictures are ready");
   pz.stop = false;
   if (activeView === "wizard") pzDraw({ soft: true }); else updateBand();
 }
@@ -790,7 +794,8 @@ const pzTop = (h, sub = "") => `<div class="pz-wt"><h2>${esc(h)}</h2>${sub ? `<s
 
 function pzMakeWindow() {
   const m = pz.d.missing, stop = pzStop();
-  if (!m.length || stop) return toast(stop ? stop.t : "Every picture is made", !!stop);
+  if (stop) return problem("No pictures can be made yet", stop.t);
+  if (!m.length) return say("Every picture is made");
   const g = (k, h) => { const it = m.filter(x => x.kind === k); return it.length ? `<div class="pz-ck"><h3>${h}</h3>${it.map(x => `<label><input type="checkbox" checked value="${esc(x.id)}">${esc(x.name)}</label>`).join("")}</div>` : ""; };
   return pzWindow("missing-pictures", "Make the missing pictures", `${pzTop("Make the missing pictures")}<div class="pz-wb">${g("cast", "Cast")}${g("world", "Worlds")}<p class="pz-dim">Pictures you already have stay as they are.</p></div>
     <div class="pz-wf"><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="go"></button></div>`, (box, close) => {
@@ -803,7 +808,7 @@ function pzMakeWindow() {
 
 function pzQuestions(at = null) {
   const qs = pz.d.questions;
-  if (!qs.length) return toast("The script leaves nothing open");
+  if (!qs.length) return say("The script leaves nothing open");
   let i = at ?? Math.max(0, qs.findIndex(q => !q.answer && !q.later));
   const said = qs.map(q => ({ ...q })), box0 = {};
   const keep = async (k, change) => {
@@ -828,7 +833,7 @@ function pzQuestions(at = null) {
       const v = ta.value.trim();
       if (v === said[i].answer) return true;
       try { await keep(i, { answer: v, deferred: false }); Object.assign(said[i], { answer: v, later: false }); box0.changed = true; return true; }
-      catch (err) { toast(`Not saved. ${err.message}`, true); return false; }
+      catch (err) { oops(err, "Your change wasn’t saved"); return false; }
     };
     const move = async k => { if (!(await save())) return; if (k >= qs.length) return close(); i = k; draw(); };
     $("[data-f=back]", box).onclick = () => move(i - 1);
@@ -853,8 +858,8 @@ function pzTimeWindow() {
     box.oninput = sync; sync();
     save.onclick = async () => {
       save.disabled = true;
-      try { await api("/api/wizard/interview", { method: "PUT", json: val() }); close(); toast("Saved"); pzRefresh(); }
-      catch (err) { toast(`Not saved. ${err.message}`, true); save.disabled = false; }
+      try { await api("/api/wizard/interview", { method: "PUT", json: val() }); close(); pzRefresh(); }
+      catch (err) { oops(err, "Your change wasn’t saved"); save.disabled = false; }
     };
   });
 }
@@ -871,8 +876,8 @@ async function pzPick(k) {
       try {
         const r = await api("/api/wizard/interview", { method: "PUT", json: { [l.field]: value } });
         if (k === "cinematography") await saveCineSetting({ key: st?.key || "" });
-        close(); toast(`${l.h}: ${name}`); await pzRefresh(); return r;
-      } catch (err) { toast(`Not saved. ${err.message}`, true); }
+        close(); say(`${l.h}: ${name}`); await pzRefresh(); return r;
+      } catch (err) { oops(err, "Your change wasn’t saved"); }
     };
     const draw = () => {
       const art = cand ? styleArt(cand)?.src : now.art, same = cand ? now.st === cand : true, moment = PROD_PLATES?.moments?.[k];
@@ -890,17 +895,18 @@ async function pzPick(k) {
       if (o) { const top = $(".pz-os", box).scrollTop; cand = lib[+o.dataset.o]; draw(); $(".pz-os", box).scrollTop = top; return $(`[data-o="${o.dataset.o}"]`, box).focus({ preventScroll: true }); }
       if (e.target.closest("[data-f=use]")) return cand && save(cand.value, cand, cand.name);
       if (!b) return;
-      if (b.dataset.a === "read") return openGrammarReader(cand);
-      if (b.dataset.a === "own") { const v = $("[data-f=own]", box).value.trim(); return v ? save(v, null, "your own words") : toast("Write a few words first", true); }
+      if (b.dataset.a === "read") return readStyle(cand, cand === now.st ? null : () => save(cand.value, cand, cand.name));
+      if (b.dataset.a === "own") { const v = $("[data-f=own]", box).value.trim(); if (v) return save(v, null, "your own words"); $("[data-f=own]", box).focus(); return; }
       if (b.dataset.a === "again" && !busy) {
-        if (!(await askConfirm("Draw these again", "Every example here is drawn again from your story. It uses your image model, one picture each.", "Draw them again"))) return;
+        const n = lib.length + (k === "cinematography" ? 0 : 1); // and the one they are all compared with
+        if (!(await askConfirm({ title: "Draw these examples again?", text: `This makes ${pzPlural(n, "new picture")} and replaces the ones you have. Your account is charged for them.`, yes: `Draw ${pzPlural(n, "picture")}`, no: "Keep these" }))) return;
         busy = true; draw();
-        try { await api("/api/anchor-plates/render", { method: "POST", json: { library: k } }); await loadProdPlates(); } catch (err) { pzOops(err); }
+        try { await api("/api/anchor-plates/render", { method: "POST", json: { library: k } }); await loadProdPlates(); } catch (err) { pzOops(err, "The examples weren’t drawn"); }
         busy = false; if (box.isConnected) draw();
       }
       if (b.dataset.a === "add") pzFiles(async files => { await pzAddAnchor(l.role, files); if (box.isConnected) draw(); });
-      if (b.dataset.a === "del" && await askConfirm("Delete this picture", "It leaves the reference library for good.", "Delete it", true)) {
-        try { await api(`/api/references/${b.dataset.v}`, { method: "DELETE" }); pz.refs = pz.refs.filter(r => r.id !== b.dataset.v); draw(); } catch (err) { pzOops(err); }
+      if (b.dataset.a === "del" && await askConfirm({ title: "Delete this picture?", text: "New takes stop using it. Approved panels stay as they are. This can’t be undone.", yes: "Delete it", no: "Keep it", picture: `/api/references/${b.dataset.v}/image?size=md` })) {
+        try { await api(`/api/references/${b.dataset.v}`, { method: "DELETE" }); pz.refs = pz.refs.filter(r => r.id !== b.dataset.v); draw(); } catch (err) { pzOops(err, "The picture wasn’t deleted"); }
       }
     };
     draw();
@@ -921,8 +927,8 @@ async function pzAddAnchor(role, files) {
       await api(`/api/references/${r.id}/status`, { method: "POST", json: { status: "APPROVED" } });
     }
     pz.refs = (await api("/api/references")).filter(r => r.status !== "REJECTED");
-    toast(`${pzPlural(files.length, "picture")} added`);
-  } catch (err) { pzOops(err); }
+    say(`${pzPlural(files.length, "picture")} added`);
+  } catch (err) { pzOops(err, "The picture wasn’t added"); }
 }
 
 /* ---- a cast member's pictures ---- */
@@ -969,70 +975,225 @@ async function pzRenders() {
         if (back) await api(`/api/subjects/${c.id}/pictures/${back.dataset.back}`, { method: "POST", json: { do: "back" } });
         else await api(`/api/subjects/${c.id}/renders`, { method: "POST", json: { spec_id: take.spec_id, candidate_id: take.id, rect } });
         if (!c.pictures.length) for (const x of c.waiting) await pzVerdict(x.id, "REJECTED");
-        changed = true; close(); toast("Picture added");
+        changed = true; close(); say("Picture added");
       } catch (err) { b.disabled = false; pzOops(err); }
     };
     list();
   }, { size: "lg" }).then(() => { if (changed) { delete pz.fail[c.id]; pzRefresh(); } });
 }
 
-/* ---- colour ---- */
+/* ---- color ---- */
 
-const pzGroup = (name, sw) => ({ language: name, swatches: sw.map(s => ({ ...s, name: s.name || s.hex })) });
-async function pzReview(rows, name, approved) {
-  if (!rows.length) return;
-  await openSwatchViewer([pzGroup(name, rows)], { approved, refresh: () => {}, onChange: () => {}, onRescan: approved ? null : lang => pzScan([lang]) });
-  await pzRefresh({ band: false });
+// A color and its partner are one band, one above the other.
+const pzBand = s => s.pair_hex ? `background:linear-gradient(${s.hex} 50%, ${s.pair_hex} 50%)` : `background:${s.hex}`;
+const PZ_HEX_BAD = "A color code has # and six letters or numbers, like #8A4B2E.";
+// "8a4b2e", "#8A4" and "#8A4B2E" are all codes. Anything else is "".
+const pzHex = t => {
+  const x = String(t || "").trim().replace(/^#/, "");
+  return !/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(x) ? "" : `#${x.length === 3 ? [...x].map(c => c + c).join("") : x}`.toUpperCase();
+};
+// The same color, much lighter, or much darker when it is light already.
+const pzPartner = hex => {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), light = c[0] * .3 + c[1] * .59 + c[2] * .11 > 128;
+  return `#${c.map(v => Math.min(255, Math.round(light ? v * .5 : v * 1.6 + 24)).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+};
+
+/* One window to add a color or change one. `save` gets { name, hex, pair_hex }. */
+function pzColorForm({ title, yes, start = {}, save }) {
+  const picker = (k, label, v) => `<span class="po-hx"><input type="color" data-p="${k}" aria-label="Pick the ${label}" value="${pzHex(v) || "#000000"}"><input class="pz-in" data-c="${k}" aria-label="${sentence(label)} code" spellcheck="false" autocomplete="off" placeholder="#8A4B2E" value="${esc(v || "")}"></span>`;
+  const el = (box, k) => $(`[data-c="${k}"]`, box);
+  const read = box => {
+    const on = el(box, "on").checked;
+    return { name: el(box, "name").value.trim(), hex: pzHex(el(box, "hex").value), pair_hex: on ? pzHex(el(box, "pair").value) : "", on };
+  };
+  return poForm({ title, url: urlName(title), yes, bodyCls: "po-col", leave: start.hex ? "Close without saving?" : "Close without adding it?",
+    body: `<div class="po-sw" aria-hidden="true"></div><div><label>Name<input class="pz-in" data-first data-c="name" maxlength="48" placeholder="Oxide rust" value="${esc(start.name || "")}"></label>
+      <p class="lb">Color</p>${picker("hex", "color", start.hex)}<label class="ck"><input type="checkbox" data-c="on"${start.pair_hex ? " checked" : ""}>Add a light or dark partner</label><div data-c="two"${start.pair_hex ? "" : " hidden"}>${
+      picker("pair", "partner’s color", start.pair_hex)}</div><p class="dm0 bad" role="status" data-c="bad"></p></div>`,
+    state: box => {
+      const v = read(box);
+      return { off: !v.hex || v.on && !v.pair_hex, typed: v.name !== (start.name || "") || el(box, "hex").value.trim() !== (start.hex || "") || v.pair_hex !== (start.pair_hex || "") };
+    },
+    save: box => { const { name, hex, pair_hex } = read(box); return save({ name, hex, pair_hex }); },
+    mount: box => {
+      const draw = () => {
+        const v = read(box), typed = k => el(box, k).value.trim();
+        $(".po-sw", box).innerHTML = v.hex ? `<i style="background:${v.hex}"></i>${v.pair_hex ? `<i style="background:${v.pair_hex}"></i>` : ""}` : "<span>No color yet</span>";
+        el(box, "two").hidden = !v.on;
+        for (const k of ["hex", "pair"]) {
+          const wrong = !!typed(k) && !pzHex(typed(k)) && (k === "hex" || v.on);
+          if (v[k === "hex" ? "hex" : "pair_hex"]) $(`[data-p="${k}"]`, box).value = pzHex(typed(k)).toLowerCase();
+          el(box, k).setAttribute("aria-invalid", String(wrong));
+        }
+        el(box, "bad").textContent = $("[aria-invalid=true]", box) ? PZ_HEX_BAD : "";
+      };
+      // In front of the form's own listener, so its button reads the new state.
+      $(".po-col", box).addEventListener("input", e => {
+        const p = e.target.dataset.p;
+        if (p) el(box, p).value = e.target.value.toUpperCase();
+        if (e.target.dataset.c === "on" && e.target.checked && !el(box, "pair").value.trim()) { const h = pzHex(el(box, "hex").value); if (h) el(box, "pair").value = pzPartner(h); }
+        draw();
+      });
+      draw();
+    } });
 }
-async function pzScan(languages = null, deep = false) {
-  const v = await modal({ title: deep ? "Look deeper for colours" : "Suggest colours", confirmLabel: deep ? "Look deeper" : "Suggest",
-    fields: [{ name: "note", label: "What is missing?", textarea: true, placeholder: "Optional", recall: uiGet("swatchBriefs", []) }] });
-  if (v === null) return null;
-  if (v.note.trim()) uiSet("swatchBriefs", [v.note.trim(), ...uiGet("swatchBriefs", []).filter(x => x !== v.note.trim())].slice(0, 3));
+const pzAddColor = (language = "") => pzColorForm({ title: "Add a color", yes: "Add it", save: async v => {
+  await api("/api/references/swatch", { method: "POST", json: { ...v, name: v.name || undefined, language: language || undefined, approve: true } });
+  say("Color added"); await pzRefresh({ band: false });
+} });
+
+/* Ask the script for colors. It takes a while, so the window closes and the
+   result opens for review when it is ready. */
+function pzFindColors(world = null, deep = false) {
+  const used = uiGet("swatchBriefs", []);
+  return poForm({ title: world ? `Find colors for ${world.name}` : deep ? "Look deeper for colors" : "Find colors", url: "find-colors", yes: "Find colors",
+    note: "You review them before any are used.", leave: "Close without looking?",
+    body: `<label>What’s missing?<textarea class="pz-ta" data-first rows="3" placeholder="You can leave this empty"></textarea></label>${
+      used.length ? `<p class="po-rc">Used before ${used.map((u, i) => `<button type="button" class="pz-t" data-u="${i}">${esc(u)}</button>`).join("")}</p>` : ""}`,
+    state: box => ({ off: false, typed: !!$("textarea", box).value.trim() }),
+    save: box => { const note = $("textarea", box).value.trim(); setTimeout(() => pzFound(world, note, deep)); },
+    mount: (box, foot) => { box.addEventListener("click", e => {
+      const u = e.target.closest("[data-u]");
+      if (u) { const t = $("textarea", box); t.value = used[+u.dataset.u]; t.focus(); foot(); }
+    }); } });
+}
+async function pzFound(world, note, deep) {
+  if (note) uiSet("swatchBriefs", [note, ...uiGet("swatchBriefs", []).filter(x => x !== note)].slice(0, 3));
+  if (pz.busy.scan) return;
   pz.busy.scan = true; pzDraw({ soft: true });
-  try {
-    const r = await api("/api/wizard/swatches", { method: "POST", json: { note: v.note, deep, ...(languages ? { languages } : {}) } });
-    const n = r.groups.reduce((t, g) => t + g.swatches.length, 0);
-    toast(n ? `${pzPlural(n, "colour")} to review` : "No new colours found");
-    if (r.collisions?.length) toast(r.collisions.map(c => c.text).join(" "), true);
-    return r;
-  } catch (err) { pzOops(err); return null; }
-  finally { pz.busy.scan = false; pzRefresh({ band: false }); }
+  const job = working("Finding colors");
+  let r = null;
+  try { r = await api("/api/wizard/swatches", { method: "POST", json: { note, deep, ...(world ? { languages: [world.language] } : {}) } }); }
+  catch (err) { oops(err, "No colors were found", [{ t: "Try again", go: () => pzFound(world, note, deep) }]); }
+  job.done(); pz.busy.scan = false;
+  if (activeView === "wizard") await pzRefresh({ band: false });
+  if (!r) return;
+  if (r.collisions?.length) problem("Some colors are too close", r.collisions.map(c => c.text).join(" "));
+  const n = r.groups.reduce((t, g) => t + g.swatches.length, 0);
+  if (!n) return say("No new colors found");
+  // Never over something else the user has opened since.
+  if (activeView === "wizard" && !$(".modal-scrim, #lightbox")) return pzReview(world);
+  say(`${pzPlural(n, "color")} to review`);
 }
-async function pzAddColour(language = "") {
-  const v = await modal({ title: "Add a colour", fields: swatchFields(), confirmLabel: "Add it" });
-  if (v === null) return;
-  if (!HEXOK.test(v.hex)) return toast("A colour needs a full code, like #8A4B2E", true);
-  try {
-    await api("/api/references/swatch", { method: "POST", json: { hex: v.hex, pair_hex: v.pair, name: v.name || undefined, language: language || undefined, approve: true } });
-    toast("Colour added"); pzRefresh({ band: false });
-  } catch (err) { pzOops(err); }
+
+/* Look over a palette: the ones the app found, or (`done`) the ones in use.
+   Nothing is saved until the button at the bottom; that one press can be
+   undone. */
+function pzReview(world = null, done = false) {
+  // The line it came with, unless that only says its name again.
+  const said = s => { const t = String(s.cite || "").replace(/^[\s"“”\-–—]+|[\s"“”]+$/g, ""); return lowered(t) === lowered(s.name) ? "" : t; };
+  const pick = sw => rampOrder(sw.filter(s => !!s.proposed !== done)).map(s => ({ id: s.ref_id, name: s.name || "", hex: s.hex, pair_hex: s.pair_hex || "", cite: said(s), main: !!s.hero, was: s }));
+  const every = { name: "Every world", language: "", swatches: pz.d.loose_swatches };
+  const groups = (world ? [world] : done ? [every] : [...pz.d.worlds, every]).map(w => ({ name: w.name, language: w.language, sw: pick(w.swatches),
+    has: !done && w.swatches.some(s => !s.proposed && s.hero) })).filter(g => g.sw.length);
+  if (!groups.length) return;
+  const all = () => groups.flatMap(g => g.sw), left = g => g.sw.filter(s => !s.out), title = groups.length > 1 ? "Colors to review" : `Colors for ${groups[0].name === "Every world" ? "every world" : groups[0].name}`;
+  // A world's palette needs its main color; one it already has will do.
+  const open = g => g.language && left(g).length && !g.has && (!done || g.sw.some(s => s.was.hero)) && !left(g).some(s => s.main);
+  const moved = s => s.name !== (s.was.name || "") || s.hex !== s.was.hex || s.pair_hex !== (s.was.pair_hex || "");
+  const dirty = () => all().some(s => s.out || moved(s) || s.main !== !!s.was.hero);
+  let busy = false, bad = "", box, shut;
+  const settle = async (body, said) => {
+    busy = true; bad = ""; draw();
+    try {
+      const r = await api("/api/references/swatches/settle", { method: "POST", json: body });
+      shut();
+      say(said, { undo: async () => { await api("/api/references/swatches/settle", { method: "POST", json: r.undo }); if (activeView === "wizard") await pzRefresh({ band: false }); } });
+      await pzRefresh({ band: false });
+    } catch (err) { busy = false; bad = err.offline ? "The app isn’t answering. Your choices are still here." : err.message; draw(); }
+  };
+  const save = () => {
+    const kept = groups.flatMap(left), out = all().filter(s => s.out);
+    return settle({ change: Object.fromEntries(kept.filter(moved).map(s => [s.id, { hex: s.hex, pair_hex: s.pair_hex, name: s.name }])),
+      approve: done ? [] : kept.map(s => s.id), leave_out: out.map(s => s.id),
+      main: kept.filter(s => s.main && !s.was.hero).map(s => s.id), not_main: [...out, ...kept.filter(s => !s.main)].filter(s => s.was.hero).map(s => s.id) },
+    done ? "Colors saved" : `${pzPlural(kept.length, "color")} approved`);
+  };
+  const mayClose = how => {
+    if (busy) return false;
+    if (!dirty()) return true;
+    if (how !== "outside") askConfirm({ title: "Close without saving?", text: "The colors stay as they were.", yes: "Close it", no: "Keep editing" }).then(x => x && shut());
+    return false;
+  };
+  const draw = (focus = "") => {
+    const body = $(".pz-wb", box), top = body.scrollTop, kept = groups.flatMap(left).length, n = all().length - kept, wait = groups.find(open);
+    body.innerHTML = groups.map(g => `${groups.length > 1 ? `<h3 class="po-gh">${esc(g.name)}</h3>` : ""}<div class="po-bar" aria-hidden="true">${left(g).map(s => `<i style="flex:${s.main ? 2.4 : 1};${pzBand(s)}"></i>`).join("")}</div>
+      <ul class="po-cl">${g.sw.map(s => {
+        const called = s.name || s.hex, b = (f, t, l) => `<button type="button" class="pz-t" data-f="${f}" data-id="${esc(s.id)}" aria-label="${esc(l)}">${t}</button>`;
+        return `<li class="${s.out ? "off" : ""}"><i><i style="background:${s.hex}"></i>${s.pair_hex ? `<i style="background:${s.pair_hex}"></i>` : ""}</i><span><b>${esc(pzCase(called))}</b><small>${esc(s.hex)}${s.pair_hex ? ` and ${esc(s.pair_hex)}` : ""}</small>${
+          s.cite ? `<q>“${esc(s.cite)}”</q>` : ""}</span><span class="ac">${s.out ? "" : s.main ? "<em>Main color</em>" : g.language ? b("main", "Make main", `Make ${called} the main color`) : ""}${
+          s.out ? "" : b("edit", "Change", `Change ${called}`)}${b("out", s.out ? "Put back" : "Leave out", `${s.out ? "Put back" : "Leave out"} ${called}`)}</span></li>`; }).join("")}</ul>`).join("")
+      + (groups.some(g => g.language) ? `<p class="dm0 sp">The main color shows up most in sets, costumes and props.</p>` : "");
+    body.scrollTop = top;
+    const why = bad || (!kept ? done ? "Put one back, or press Remove colors." : "Put one back, or press Leave all out." : wait ? `Choose a main color${groups.length > 1 ? ` for ${wait.name}` : ""}.` : n ? `${n} left out` : "");
+    $(".pz-wf", box).innerHTML = `<button type="button" class="pz-t" data-f="none"${busy ? " disabled" : ""}>${done ? "Remove colors" : "Leave all out"}</button><p class="dm0${bad ? " red" : ""}" role="${bad ? "alert" : "status"}">${esc(why)}</p><span class="pz-sp"></span>${
+      poB(busy ? "Saving" : done ? "Save" : kept ? `Approve ${pzPlural(kept, "color")}` : "Approve", { cls: "main", at: `data-f="go"${busy || !kept || wait || done && !dirty() ? " disabled" : ""}` })}`;
+    if (focus) ($(focus, box) || $("[data-shut]", box)).focus({ preventScroll: true });
+  };
+  return pzWindow("review-colors", title, `${pzTop(title)}<div class="pz-wb"></div><div class="pz-wf"></div>`, (el, close) => {
+    box = el; shut = close;
+    draw();
+    box.addEventListener("click", async e => {
+      const b = e.target.closest("[data-f]");
+      if (!b || busy) return;
+      const f = b.dataset.f, g = groups.find(x => x.sw.some(s => s.id === b.dataset.id)), s = g?.sw.find(x => x.id === b.dataset.id);
+      if (f === "main") { g.sw.forEach(x => { x.main = x === s; }); draw(`[data-f=out][data-id="${CSS.escape(s.id)}"]`); }
+      if (f === "out") { s.out = !s.out; if (s.out) s.main = false; draw(`[data-f=out][data-id="${CSS.escape(s.id)}"]`); }
+      if (f === "edit") await pzColorForm({ title: "Change this color", yes: "Change it", start: s, save: v => { Object.assign(s, v); draw(`[data-f=edit][data-id="${CSS.escape(s.id)}"]`); } });
+      if (f === "go") save();
+      if (f === "none" && !done) settle({ leave_out: all().map(x => x.id) }, "Colors left out");
+      if (f === "none" && done) {
+        const n = all().length;
+        if (!(await askConfirm({ title: n === 1 ? "Remove this color?" : `Remove these ${n} colors?`, text: `New takes stop using ${n === 1 ? "it" : "them"}. This can’t be undone.`, yes: n === 1 ? "Remove it" : "Remove them", no: n === 1 ? "Keep it" : "Keep them" }))) return;
+        busy = true; draw();
+        try { for (const x of all()) await api(`/api/references/${x.id}`, { method: "DELETE" }); shut(); say(n === 1 ? "Color removed" : "Colors removed"); }
+        catch (err) { shut(); oops(err, "Some colors weren’t removed"); }
+        await pzRefresh({ band: false });
+      }
+    });
+  }, { mayClose });
 }
-function pzColourWindow() {
+
+/* A style, told by its pictures. The words it adds to a take are folded away. */
+function readStyle(st, use = null) {
+  const shots = plateShots(plateKey(st)).slice(0, 3), art = shots.length ? shots : [styleArt(st)?.src].filter(Boolean);
+  const pics = art.map(src => ({ src, name: st.name }));
+  return pzWindow(urlName(st.name), st.name, `${pzTop(st.name)}<div class="pz-wb">${art.length ? `<div class="po-3 n${art.length}">${art.map((src, i) => `<button type="button" data-i="${i}" aria-label="${esc(st.name)}, picture ${i + 1}, open it larger">${pzImg(src)}</button>`).join("")}</div>` : ""}
+    <p class="po-ld">${esc(st.description || st.desc || st.principle || "")}</p>${st.principle && (st.description || st.desc) ? `<p class="pz-body sp">${esc(st.principle)}</p>` : ""}${
+    st.prompt ? `<details class="po-de"><summary>The words sent with every take</summary><p>${esc(st.prompt)}</p></details>` : ""}</div>${
+    use ? `<div class="pz-wf"><span class="pz-sp"></span>${poB("Use this look", { cls: "main", at: "data-f=use" })}</div>` : ""}`, (box, close) => {
+    box.addEventListener("click", e => {
+      const b = e.target.closest("[data-i], [data-f=use]");
+      if (!b) return;
+      if (b.dataset.i) openLightbox(pics, +b.dataset.i); else { close(); use(); }
+    });
+  }, { size: "lg" });
+}
+function pzColorWindow() {
   const stop = pzStop("narrative");
-  return pzWindow("colour", "Colour", `${pzTop("Colour", "One palette per world")}<div class="pz-wb"></div><div class="pz-wf"><button type="button" class="pz-t" data-c="add">Add a colour</button><button type="button" class="pz-t" data-c="pics">Add pictures</button><span class="pz-sp"></span>${
-    stop ? `<span class="pz-dim">${esc(stop.t)}</span>` : `<button type="button" class="pz-t" data-c="deep">Look deeper</button><button type="button" class="pz-b main" data-c="scan">Suggest colours</button>`}</div>`, box => {
+  return pzWindow("color", "Color", `${pzTop("Color", "One palette per world")}<div class="pz-wb"></div><div class="pz-wf"><button type="button" class="pz-t" data-c="add">Add a color</button><button type="button" class="pz-t" data-c="pics">Add pictures</button><span class="pz-sp"></span>${
+    stop ? `<span class="pz-dim">${esc(stop.t)}</span>` : `<button type="button" class="pz-t" data-c="deep">Look deeper</button><button type="button" class="pz-b main" data-c="scan">Find colors</button>`}</div>`, (box, close) => {
     const draw = () => {
       const loose = pz.d.loose_swatches, plates = pz.refs.filter(r => roleHead(r.role) === "COLOR_PALETTE" && !swatchNotes(r.notes).hex);
-      const row = (name, sw, id) => { const ok = sw.filter(s => !s.proposed), prop = sw.length - ok.length; return `<div class="pz-tr"><div><b>${esc(name)}</b>${ok.length ? `<span class="pz-strip">${rampOrder(ok).map(s => `<i style="${pzSw(s)}"></i>`).join("")}</span>` : `<p class="pz-dim">No colours yet</p>`}</div>${
+      const row = (name, sw, id) => { const ok = sw.filter(s => !s.proposed), prop = sw.length - ok.length; return `<div class="pz-tr"><div><b>${esc(name)}</b>${ok.length ? `<span class="pz-strip">${rampOrder(ok).map(s => `<i style="${pzSw(s)}"></i>`).join("")}</span>` : `<p class="pz-dim">No colors yet</p>`}</div>${
         prop ? `<button type="button" class="pz-b" data-c="review" data-w="${id}">Review ${prop}</button>` : ok.length ? `<button type="button" class="pz-b" data-c="edit" data-w="${id}">Edit</button>` : ""}</div>`; };
       const all = pz.d.worlds.flatMap(w => w.swatches).concat(loose).filter(s => s.proposed);
-      $(".pz-wb", box).innerHTML = `${all.length ? `<div class="pz-ac"><b>${pzPlural(all.length, "suggested colour")}</b><button type="button" class="pz-b" data-c="all">Review them</button></div>` : ""}${
+      $(".pz-wb", box).innerHTML = `${all.length ? `<div class="pz-ac"><b>${pzPlural(all.length, "suggested color")}</b><button type="button" class="pz-b" data-c="all">Review them</button></div>` : ""}${
         pz.d.worlds.filter(w => w.language).map(w => row(w.name, w.swatches, w.id)).join("")}${loose.length ? row("Every world", loose, "") : ""}${
         plates.length ? `<h3>Palette pictures</h3><div class="pz-ths">${plates.map(r => `<span class="pz-th on">${pzImg(`/api/references/${r.id}/image?size=thumb`)}</span>`).join("")}</div>` : ""}
         <label>In your own words<textarea class="pz-ta" rows="3" data-c="words">${esc(pz.d.answers.palette)}</textarea></label>`;
     };
-    box.onchange = async e => { if (e.target.dataset.c !== "words") return; try { await api("/api/wizard/interview", { method: "PUT", json: { palette: e.target.value.trim() } }); pz.d.answers.palette = e.target.value.trim(); toast("Saved"); } catch (err) { toast(`Not saved. ${err.message}`, true); } };
+    box.onchange = async e => { if (e.target.dataset.c !== "words") return; try { await api("/api/wizard/interview", { method: "PUT", json: { palette: e.target.value.trim() } }); pz.d.answers.palette = e.target.value.trim(); } catch (err) { oops(err, "Your change wasn’t saved"); } };
     box.onclick = async e => {
       const b = e.target.closest("button[data-c]");
       if (!b) return;
-      const c = b.dataset.c, w = pzWorld(b.dataset.w), sw = w ? w.swatches : pz.d.loose_swatches, name = w ? w.language : "";
-      if (c === "add") await pzAddColour();
+      const c = b.dataset.c, w = pzWorld(b.dataset.w), sw = w ? w.swatches : pz.d.loose_swatches;
+      if (c === "add") await pzAddColor();
       if (c === "pics") await new Promise(r => pzFiles(async f => { await pzAddAnchor("COLOR_PALETTE", f); r(); }));
-      if (c === "scan" || c === "deep") { b.disabled = true; await pzScan(null, c === "deep"); b.disabled = false; }
-      if (c === "review") await pzReview(sw.filter(s => s.proposed), name, false);
-      if (c === "edit") await pzReview(sw.filter(s => !s.proposed), name, true);
-      if (c === "all") await openSwatchViewer([...pz.d.worlds.map(x => [x.language, x.swatches]), ["Every world", pz.d.loose_swatches]].map(([n, x]) => pzGroup(n, x.filter(y => y.proposed))).filter(g => g.swatches.length), { approved: false, refresh: () => {}, onChange: () => {} });
+      // One window at a time: the find closes this one and opens the review.
+      if (c === "scan" || c === "deep") { close(); return pzFindColors(null, c === "deep"); }
+      if (c === "review" || c === "edit") await pzReview(w || { name: "Every world", language: "", swatches: sw }, c === "edit");
+      if (c === "all") await pzReview();
       await pzRefresh({ band: false });
       if (box.isConnected) draw();
     };
@@ -1046,14 +1207,18 @@ const pzVal = i => $(`#pz [data-i="${i}"]`)?.value.trim() ?? "";
 const pzLines = i => pzVal(i).split("\n").map(x => x.trim()).filter(Boolean);
 /* Do one thing, say so, and draw what the server now holds. */
 async function pzDo(fn, said = "", { save = false } = {}) {
-  try { await fn(); } catch (err) { return pzOops(err); }
+  try { await fn(); } catch (err) {
+    // What was typed is still in its box; it is sent again once the app answers.
+    if (err.offline && save) whenBack("design", () => $("#pz") && pzDo(fn, said, { save }));
+    return pzOops(err);
+  }
   if (save) pzEdited();
-  if (said) toast(said);
+  if (said) say(said);
   await pzRefresh();
 }
 async function pzBusy(key, fn, said) {
   pz.busy[key] = true; pzDraw({ soft: true });
-  try { await fn(); if (said) toast(said); } catch (err) { pzOops(err); }
+  try { await fn(); if (said) say(said); } catch (err) { pzOops(err, "That didn’t work"); }
   delete pz.busy[key];
   await pzRefresh();
 }
@@ -1062,7 +1227,7 @@ async function pzCastOne(u) {
   return api("/api/subjects", { method: "POST", json: { name: u.name, kind: u.kind, subtitle: u.subtitle || "", traits: u.traits || [], description: u.description || "", source: "screenplay analysis" } });
 }
 async function pzSaveBible(text, said = "Saved to the Art Bible") {
-  if (!text.trim()) return toast("The Art Bible can’t be empty", true);
+  if (!text.trim()) return problem("The Art Bible wasn’t saved", "It can’t be empty.");
   pz.conflicts = null;      // it was about the text before this
   await pzDo(() => api("/api/style-bible", { method: "PUT", json: { text } }), said, { save: true });
 }
@@ -1082,9 +1247,9 @@ async function pzWriteBible() {
       ref_ids: pz.refs.filter(x => roles.includes(roleHead(x.role)) && x.status === "APPROVED").map(x => x.id) } } });
     await api("/api/style-bible", { method: "PUT", json: { text: r.markdown } });
     pz.writing = "Mixing the palettes"; pzDraw({ soft: true });
-    let colour = "";
-    try { await api("/api/wizard/swatches", { method: "POST", json: { note: "", deep: false } }); } catch (err) { colour = err.message; }
-    toast(colour ? `The Art Bible is saved, but the colours failed: ${colour}` : "Art Bible saved", !!colour);
+    let color = "";
+    try { await api("/api/wizard/swatches", { method: "POST", json: { note: "", deep: false } }); } catch (err) { color = err.message; }
+    if (color) problem("The colors weren’t updated", `${color} The Art Bible itself is saved.`); else say("Art Bible saved");
   } catch (err) { pzOops(err); }
   pz.writing = "";
   await pzRefresh();
@@ -1106,7 +1271,7 @@ const pzActions = {
   back: () => pz.from.go(), settings: () => openModels(), script: () => showView("screenplay"), scenes: () => { uiSet("openSpec", ""); showView("specs"); },
   breakdown: v => { uiSet("openSpec", v); showView("specs"); },
   edit: v => { pz.ed = v; pzDraw(); $("#pz textarea, #pz .pz-edit input")?.focus({ preventScroll: true }); }, cancel: () => { pzEdited(); pzDraw(); },
-  make: pzMakeWindow, stop: () => { pz.stop = true; pzDraw({ soft: true }); }, time: pzTimeWindow, questions: () => pzQuestions(pz.d.questions.some(q => !q.answer && !q.later) ? null : pz.d.questions.findIndex(q => !q.answer)), colour: pzColourWindow, pick: pzPick,
+  make: pzMakeWindow, stop: () => { pz.stop = true; pzDraw({ soft: true }); }, time: pzTimeWindow, questions: () => pzQuestions(pz.d.questions.some(q => !q.answer && !q.later) ? null : pz.d.questions.findIndex(q => !q.answer)), color: pzColorWindow, pick: pzPick,
   filt: v => { pz.filt = v; pzDraw(); }, act: v => { pz.act = isNaN(+v) ? v : +v; pz.find = ""; pzDraw(); },
 
   build: async () => {
@@ -1123,30 +1288,30 @@ const pzActions = {
   finish: () => !pz.d.story.stated ? pzTimeWindow() : pzDo(() => api("/api/world/build", { method: "POST" })),
   rerun: async () => {
     const stop = pzStop("narrative", { bible: false }) || pzStop("image", { bible: false });
-    if (stop) return toast(stop.t, true);
+    if (stop) return problem("This can’t start yet", stop.t);
     if (!pz.d.story.stated) return pzTimeWindow();
-    if (!(await askConfirm("Re-run production design", "It makes whatever is missing, and draws again the pictures your changes left out of date. Everything you changed stays. " + WORLD_CONSENT + ".", "Re-run it"))) return;
+    if (!(await askConfirm({ title: "Make what’s missing?", text: "It also redraws pictures your changes left out of date. Everything you changed stays. It can take up to an hour, and your account is charged for the pictures.", yes: "Start", no: "Not now" }))) return;
     pzDo(() => api("/api/world/build", { method: "POST", json: { rerun: true } }));
   },
   reread: async () => {
     const stop = pzStop("narrative", { bible: false });
-    if (stop) return toast(stop.t, true);
+    if (stop) return problem("This can’t start yet", stop.t);
     if (!(await askRerun())) return;
-    try { await startRead("The script has been read again"); toast("Reading the script"); } catch (err) { pzOops(err); }
+    try { await startRead("The script has been read again"); say("Reading the script"); } catch (err) { pzOops(err, "The script wasn’t read"); }
   },
 
   approve: async v => {
     let g;
-    try { g = await api("/api/design/approve", { method: "POST", json: { what: v } }); } catch (err) { return pzOops(err); }
-    toast(g.can_break_down ? "Approved. You can break down scenes now" : v === "look" ? "Look approved. The worlds are next" : "Worlds approved. The look is next");
+    try { g = await api("/api/design/approve", { method: "POST", json: { what: v } }); } catch (err) { return pzOops(err, "It wasn’t approved"); }
+    say(g.can_break_down ? "Approved. You can break down scenes now" : v === "look" ? "Look approved. The worlds are next" : "Worlds approved. The look is next");
     await pzRefresh();
     if (activeView === "wizard") pdOpen(g.can_break_down ? "overview" : v === "look" ? "worlds" : "look");
   },
   suggest: () => pzBusy("suggest", async () => { pz.suggest = (await api("/api/wizard/suggest-anchors", { method: "POST", json: { force: false } })).proposals || {}; }),
   suggested: async v => { const l = PZ_LOOKS.find(x => x.k === v), s = pz.suggest[v]; await pzDo(async () => { await api("/api/wizard/interview", { method: "PUT", json: { [l.field]: s.value } });
     if (v === "cinematography") await saveCineSetting({ key: styleFor(l.lib(), s.value)?.key || "" }); }, `${l.h}: ${s.name}`); },
-  words: async v => { const x = await askText(v === "never" ? "Never" : "Standing notes", v === "never" ? "What it must never look like" : "Anything every picture should know", { value: pz.d.answers[v], textarea: true, confirmLabel: "Save" });
-    if (x !== null) pzDo(() => api("/api/wizard/interview", { method: "PUT", json: { [v]: x.trim() } }), "Saved"); },
+  words: v => askText(v === "never" ? "Never" : "Standing notes", v === "never" ? "What it must never look like" : "Anything every picture should know", { url: `words-${v}`, value: pz.d.answers[v], textarea: true,
+    save: async x => { await api("/api/wizard/interview", { method: "PUT", json: { [v]: x } }); await pzRefresh(); } }),
   "tl-kind": v => { uiSet("tlKind", v); tlDraw(); },
   "tl-pick": () => tlNow().cast ? tlCastWindow() : tlPlaceWindow(),
   "tl-fold": () => { pz.tl.mo = !pz.tl.mo; tlDraw(); },
@@ -1164,12 +1329,12 @@ const pzActions = {
     const m = pz.tl.models.find(x => x.id === v);
     // The models chosen here stay as they are when the default changes.
     if (!uiGet("tlModels", null)) uiSet("tlModels", tlNow().on.map(x => x.id));
-    try { await api("/api/settings", { method: "POST", json: { preferred_provider: v } }); toast(`New pictures now use ${m.label}`); await pzLoad(); } catch (err) { return pzOops(err); }
+    try { await api("/api/settings", { method: "POST", json: { preferred_provider: v } }); say(`New pictures now use ${m.label}`); await pzLoad(); } catch (err) { return pzOops(err); }
     tlRefresh();
   },
   "tl-zoom": v => {
     const [id, n] = v.split("|"), t = tlTest(id), it = t.pictures.filter(p => p.status === "ready");
-    openLightbox(it.map(p => ({ src: tlSrc(p, ""), caption: `${t.name}, ${p.label}  ·  ${tlWhen(t.created_at)}${t.earlier_look ? ", made with an earlier look" : ""}` })), Math.max(0, it.findIndex(p => p.n === +n)));
+    openLightbox(it.map(p => ({ src: tlSrc(p, ""), name: `${t.name}, ${p.label}  ·  ${tlWhen(t.created_at)}${t.earlier_look ? ", made with an earlier look" : ""}` })), Math.max(0, it.findIndex(p => p.n === +n)));
   },
   "tl-open": v => { Object.assign(pz.tl, { open: v, ask: "" }); tlDraw(); tlShow("start"); },
   "tl-back": () => { pz.tl.open = ""; tlDraw(); tlShow("start"); },
@@ -1178,7 +1343,7 @@ const pzActions = {
   "tl-ask-row": v => { Object.assign(pz.tl, { ask: v, askAt: "row" }); tlDraw("[data-a=tl-del]"); },
   "tl-keep": v => { const row = pz.tl.askAt === "row"; pz.tl.ask = ""; tlDraw(`[data-a=${row ? "tl-ask-row" : "tl-ask"}][data-v="${v}"]`); },
   "tl-del": async v => {
-    try { await api(`/api/look-tests/${v}`, { method: "DELETE" }); toast("Test deleted"); } catch (err) { pzOops(err); }
+    try { await api(`/api/look-tests/${v}`, { method: "DELETE" }); say("Test deleted"); } catch (err) { pzOops(err, "The test wasn’t deleted"); }
     Object.assign(pz.tl, { ask: "", open: pz.tl.open === v ? "" : pz.tl.open });
     tlRefresh("[data-a=tl-pick]");
   },
@@ -1186,18 +1351,16 @@ const pzActions = {
     const t = tlTest(v), live = new Set(t.pictures.filter(p => p.live).map(p => p.provider));
     tlChose(t.kind, t.subject);
     if (live.size) uiSet("tlModels", [...live]);
-    tlDraw(); toast("Ready to render in the look you have now");
+    tlDraw(); say("Ready to render in the look you have now");
     $("#pz .tl").scrollIntoView({ block: "start" });
     $("#pz .tl [data-a=try]:not(:disabled)")?.focus({ preventScroll: true });
   },
 
-  "add-world": async () => {
-    const v = await modal({ title: "Add a world", confirmLabel: "Add it", fields: [{ name: "name", label: "Name" }, { name: "description", label: "What defines its look", textarea: true }] });
-    if (v === null) return;
-    try { const w = await api("/api/worlds", { method: "POST", json: v }); await pzLoad(); pdOpen("worlds", w.id); updateBand(); } catch (err) { pzOops(err); }
-  },
+  "add-world": () => askForm({ title: "Add a world", url: "add-a-world", yes: "Add it", leave: "Close without adding it?",
+    fields: [{ name: "name", label: "Name", need: "Give it a name." }, { name: "description", label: "What defines its look", textarea: true }],
+    save: async v => { const w = await api("/api/worlds", { method: "POST", json: v }); await pzLoad(); setTimeout(() => { pdOpen("worlds", w.id); updateBand(); }); } }),
   draw: v => pzMake([{ kind: "world", id: v, name: pzWorld(v).name }]),
-  "zoom-world": v => { const w = pzWorld(v), full = u => u.replace(/\?size=md$/, ""); openLightbox(w.pictures.map(p => ({ src: full(p.url), caption: `${w.name}, ${p.name}` })), Math.max(0, w.pictures.findIndex(p => p.key === w.picture.key))); },
+  "zoom-world": v => { const w = pzWorld(v), full = u => u.replace(/\?size=md$/, ""); openLightbox(w.pictures.map(p => ({ src: full(p.url), name: `${w.name}, ${p.name}` })), Math.max(0, w.pictures.findIndex(p => p.key === w.picture.key))); },
   "main-world": v => pzDo(() => api(`/api/worlds/${pz.id}/picture`, { method: "POST", json: { key: v } }), "Key image changed"),
   previous: v => { const [kind, name] = v.split("|"); pzDo(() => api("/api/design-languages/previews/restore", { method: "POST", json: { kind, name } }), "The previous picture is back"); },
   cover: v => { const w = pzWorld(v); pzBusy("cover" + v, () => api("/api/bible/cover", { method: "POST", json: { kind: w.language ? "language" : "environment", name: w.language || w.air[0].name } }), "Added to the Art Bible"); },
@@ -1211,25 +1374,22 @@ const pzActions = {
     const json = { name: pzVal("w-name"), description: pzVal("w-desc"), keywords: pzVal("w-keys").split(",").map(x => x.trim()).filter(Boolean), air };
     if ($("#pz [data-i=w-build]")) Object.assign(json, { build: pzLines("w-build"), exclude: pzLines("w-no") });
     let r = null;
-    pzDo(async () => { r = await api(`/api/worlds/${v}`, { method: "PUT", json }); toast(r.in_bible ? "Saved to the Art Bible" : "Saved"); }, "", { save: true });
+    pzDo(async () => { r = await api(`/api/worlds/${v}`, { method: "PUT", json }); say(r.in_bible ? "Saved to the Art Bible" : "Saved"); }, "", { save: true });
   },
-  derive: async v => { try { const r = await api(`/api/screenplay/keywords?name=${encodeURIComponent(v)}`); if (!r.available || !r.hits) return toast(`The script never mentions ${v}`, true); $("#pz [data-i=w-keys]").value = r.keywords.join(", "); } catch (err) { pzOops(err); } },
-  "add-air": async v => {
-    const x = await modal({ title: "Add a place type", confirmLabel: "Add it", fields: [{ name: "name", label: "Name", placeholder: "Forest" }, { name: "text", label: "Light and air", textarea: true }] });
-    if (x === null) return;
-    if (!x.name || !x.text) return toast("It needs a name and a few words", true);
-    pzDo(() => api(`/api/worlds/${v}`, { method: "PUT", json: { air: { [x.name]: x.text } } }), "Added");
-  },
+  derive: async v => { try { const r = await api(`/api/screenplay/keywords?name=${encodeURIComponent(v)}`); if (!r.available || !r.hits) return problem("No words were found", `The script never mentions ${v}.`); $("#pz [data-i=w-keys]").value = r.keywords.join(", "); } catch (err) { pzOops(err); } },
+  "add-air": v => askForm({ title: "Add a place type", url: "add-a-place-type", yes: "Add it", leave: "Close without adding it?",
+    fields: [{ name: "name", label: "Name", placeholder: "Forest", need: "Give it a name." },
+      { name: "text", label: "Light and air", textarea: true, placeholder: "Soft green light through the trees, mist near the ground", need: "Say how it looks." }],
+    save: async x => { await api(`/api/worlds/${v}`, { method: "PUT", json: { air: { [x.name]: x.text } } }); say(`${x.name} added`); await pzRefresh(); } }),
   "delete-world": async v => {
     const w = pzWorld(v);
-    if (!(await askConfirm(`Delete ${w.name}?`, "It is left out of the world. Its words in the Art Bible and its pictures stay, and reading the script again can bring it back.", "Delete it", true))) return;
-    try { await api(`/api/worlds/${v}`, { method: "DELETE" }); pzEdited(); pz.id = ""; toast(`${w.name} deleted`); } catch (err) { return pzOops(err); }
+    if (!(await askConfirm({ title: `Delete ${w.name}?`, text: "Its pictures and its words in the Art Bible stay. Reading the script again can bring it back.", yes: "Delete it", no: "Keep it" }))) return;
+    try { await api(`/api/worlds/${v}`, { method: "DELETE" }); pzEdited(); pz.id = ""; say(`${w.name} deleted`); } catch (err) { return pzOops(err, `${w.name} wasn’t deleted`); }
     syncUrl(false); pzRefresh();
   },
-  "add-colour": v => pzAddColour(v),
-  colours: v => { const w = pzWorld(v); pzReview(w.swatches.filter(s => !s.proposed), w.language, true); },
-  review: v => { const w = pzWorld(v); pzReview(w.swatches.filter(s => s.proposed), w.language, false); },
-  scan: v => pzScan([pzWorld(v).language]), deep: v => pzScan([pzWorld(v).language], true),
+  "add-color": v => pzAddColor(v),
+  colors: v => pzReview(pzWorld(v), true), review: v => pzReview(pzWorld(v)),
+  scan: v => pzFindColors(pzWorld(v)), deep: v => pzFindColors(pzWorld(v), true),
 
   cast: async v => { const u = pz.d.uncast.find(x => x.name === v); pzDo(() => pzCastOne(u), `${u.show} added to the cast`); },
   "cast-all": v => pzDo(async () => { for (const u of pz.d.uncast.filter(x => x.kind === v)) await pzCastOne(u); }, "Added to the cast"),
@@ -1241,8 +1401,8 @@ const pzActions = {
   }),
   uncast: async v => {
     const c = pzCast(v);
-    if (!(await askConfirm(`Take ${c.show} out of the cast?`, "Their pictures stay in the reference library.", "Take them out", true))) return;
-    try { await api(`/api/subjects/${v}`, { method: "DELETE" }); pz.id = ""; toast(`${c.show} is out of the cast`); } catch (err) { return pzOops(err); }
+    if (!(await askConfirm({ title: `Take ${c.show} out of the cast?`, text: "The pictures stay in Reference.", yes: "Take out", no: "Keep" }))) return;
+    try { await api(`/api/subjects/${v}`, { method: "DELETE" }); pz.id = ""; say(`${c.show} is out of the cast`); } catch (err) { return pzOops(err); }
     syncUrl(false); pzRefresh();
   },
   render3: v => pzMake([1, 2, 3].map(() => ({ kind: "cast", id: v, name: pzCast(v).show }))),
@@ -1262,13 +1422,13 @@ const pzActions = {
     for (const r of c.waiting) if (r.id !== v) await pzVerdict(r.id, "REJECTED"); }, c.kind === "CHARACTER" ? `${pzShort(c)} has a face` : `${pzShort(c)} has a picture`); },
   reject: v => pzDo(async () => { for (const r of pzCast(v).waiting) await pzVerdict(r.id, "REJECTED"); }, "Saved"),
   "use-lib": v => pzDo(async () => { await api(`/api/subjects/${pz.id}/link`, { method: "POST", json: { ref_id: v } }); await api(`/api/subjects/${pz.id}/main`, { method: "POST", json: { ref_id: v } }); }, "Picture added"),
-  "zoom-ref": v => { const c = pzCast(pz.id), all = [...c.waiting, ...c.pictures]; openLightbox(all.map(r => ({ src: `/api/references/${r.id}/image`, caption: c.show })), all.findIndex(r => r.id === v)); },
+  "zoom-ref": v => { const c = pzCast(pz.id), all = [...c.waiting, ...c.pictures]; openLightbox(all.map(r => ({ src: `/api/references/${r.id}/image`, name: c.show })), all.findIndex(r => r.id === v)); },
   "save-person": v => pzDo(() => api(`/api/subjects/${v}`, { method: "PUT", json: { description: pzVal("p-desc"), traits: pzLines("p-traits") } }), "Saved", { save: true }),
-  heritage: async v => {
-    const c = pzCast(v), x = await modal({ title: c.show, confirmLabel: "Save", fields: [{ name: "heritage", label: "Heritage", value: c.heritage, hint: '"Mexican-American", or "white, Irish descent"' },
-      { name: "altered", label: "Altered body", value: c.altered, hint: '"Cybernetic left arm". Empty for an ordinary person' }] });
-    if (x === null) return;
-    pzDo(() => api(`/api/subjects/${v}`, { method: "PUT", json: { heritage: x.heritage, ...(x.altered !== c.altered ? { altered: x.altered } : {}) } }), "Saved");
+  heritage: v => {
+    const c = pzCast(v);
+    return askForm({ title: c.show, url: "heritage", fields: [{ name: "heritage", label: "Heritage", value: c.heritage, hint: "“Mexican-American”, or “white, Irish descent”" },
+      { name: "altered", label: "Altered body", value: c.altered, hint: "“Cybernetic left arm”. Empty for an ordinary person" }],
+      save: async x => { await api(`/api/subjects/${v}`, { method: "PUT", json: { heritage: x.heritage, ...(x.altered !== c.altered ? { altered: x.altered } : {}) } }); await pzRefresh(); } });
   },
 
   "l-render": v => pzDo(() => api(`/api/locations/${v}/picture`, { method: "POST" })),
@@ -1276,27 +1436,30 @@ const pzActions = {
   "l-draft": v => pzBusy("d" + v, () => api(`/api/locations/${v}/draft`, { method: "POST", json: {} }), "Drafted. Change anything"),
   "l-pic": async v => { const [what, id] = v.split("|");
     if (what === "reject" && pzPlace(pz.id).pictures.find(p => p.id === id)?.status === "APPROVED"
-      && !(await askConfirm("Remove this picture?", "New takes here stop using it. Approved panels stay as they are.", "Remove it", true))) return;
+      && !(await askConfirm({ title: "Remove this picture?", text: "New takes here stop using it. Approved panels stay as they are.", yes: "Remove it", no: "Keep it", picture: `/api/references/${id}/image?size=md` }))) return;
     pzDo(() => api(`/api/locations/${pz.id}/pictures/${id}`, { method: "POST", json: { do: what } }), what === "reject" ? "Removed" : what === "accept" ? "Picture added" : "Key image changed"); },
   "l-drop": v => { const [f, i] = v.split("|"); pzSavePlace(pz.id, { [f]: pzPlace(pz.id)[f].filter((_, k) => k !== +i) }); },
   "l-split": v => { const n = pzPlace(pz.id).headings.find(h => h.heading === v).name; pzDo(() => api(`/api/locations/${pz.id}/names`, { method: "POST", json: { remove: v } }), `${n} is its own location again`); },
   "save-place": v => pzSavePlace(v, { description: pzVal("l-desc") }),
-  "zoom-place": v => { const l = pzPlace(pz.id), all = l.pictures.filter(p => p.status !== "REJECTED"); openLightbox(all.map(p => ({ src: `/api/references/${p.id}/image`, caption: [l.name, p.name].filter(Boolean).join(", ") })), Math.max(0, all.findIndex(p => p.id === v))); },
+  "zoom-place": v => { const l = pzPlace(pz.id), all = l.pictures.filter(p => p.status !== "REJECTED"); openLightbox(all.map(p => ({ src: `/api/references/${p.id}/image`, name: [l.name, p.name].filter(Boolean).join(", ") })), Math.max(0, all.findIndex(p => p.id === v))); },
   acts: () => pzActsWindow(),
 
   "save-section": v => { const m = pzSections(pz.bible.text), s = m.secs.find(x => x.key === v); pzSaveBible([...m.lines.slice(0, s.from), "", ...pzVal("b-text").split("\n"), "", ...m.lines.slice(s.to)].join("\n").replace(/\n{3,}/g, "\n\n")); },
   "save-bible": () => pzSaveBible(pzVal("b-all")),
   "never-drop": v => pzBan(pz.d.prohibited.filter((_, i) => i !== +v), "Removed"),
   "write-bible": pzWriteBible,
-  rewrite: async () => { if (await askConfirm("Write the Art Bible again?", "A new one is written from your look, your worlds and your cast. The text you have now is replaced and can’t be brought back, so download it first if you want to keep it.", "Write it again")) pzWriteBible(); },
+  rewrite: async () => {
+    const x = await askConfirm({ title: "Write the Art Bible again?", text: "It’s written from your look, your worlds and your cast. The text you have now is replaced, and you can’t get it back. Download it first to keep it.", yes: "Write it again", no: "Keep this one", extra: "Download it" });
+    if (x === "extra") pzActions.download(); else if (x) pzWriteBible();
+  },
   check: () => pzBusy("check", async () => { pz.conflicts = await api("/api/bible/self-check", { method: "POST", json: {} }); }),
   download: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([pz.bible.text], { type: "text/markdown" })); a.download = "Art Bible.md"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
 };
 
 async function pzMergeWorld(id, into) {
   const w = pzWorld(id);
-  if (!(await askConfirm(`Merge ${w.name} into ${into}?`, "Its cast, locations and words move across. Its pictures stay in the project.", "Merge them"))) return pzDraw();
-  try { const r = await api("/api/design-languages/merge", { method: "POST", json: { kind: "language", from: w.language, into } }); pzEdited(); toast(`Merged into ${r.kept}`); await pzLoad(); pz.id = pz.d.worlds.find(x => x.language === r.kept)?.id || ""; syncUrl(false); updateBand(); pzDraw(); }
+  if (!(await askConfirm({ title: `Merge ${w.name} into ${into}?`, text: "Its cast, locations and words move across. Its pictures are kept.", yes: "Merge them", no: "Keep both" }))) return pzDraw();
+  try { const r = await api("/api/design-languages/merge", { method: "POST", json: { kind: "language", from: w.language, into } }); pzEdited(); say(`Merged into ${r.kept}`); await pzLoad(); pz.id = pz.d.worlds.find(x => x.language === r.kept)?.id || ""; syncUrl(false); updateBand(); pzDraw(); }
   catch (err) { pzOops(err); }
 }
 async function pzSavePlace(lid, fields) {
@@ -1305,10 +1468,10 @@ async function pzSavePlace(lid, fields) {
 }
 async function pzJoin(lid, heading, confirm = false) {
   const url = `/api/locations/${lid}/names`, l = pzPlace(lid), name = pz.d.places.locations.flatMap(x => x.headings).find(h => h.heading === heading)?.name || heading;
-  try { await api(url, { method: "POST", json: { add: heading, confirm } }); toast(`${name} is now part of ${l.name}`); }
+  try { await api(url, { method: "POST", json: { add: heading, confirm } }); say(`${name} is now part of ${l.name}`); }
   catch (err) {
     const ask = err.detail?.ask;
-    if (ask && !confirm) { if (await askConfirm(`Add ${name}?`, ask, "Add it")) return pzJoin(lid, heading, true); }
+    if (ask && !confirm) { if (await askConfirm({ title: `Is ${name} part of ${l.name}?`, text: ask, yes: "Add it", no: "Leave it out" })) return pzJoin(lid, heading, true); }
     else pzOops(err);
   }
   pzRefresh();
@@ -1325,8 +1488,8 @@ function pzActsWindow() {
         a.acts = $$("input", box).map(x => ({ n: +x.dataset.n, title: x.value.trim().toUpperCase(), turn: was.find(y => Number(y.n) === +x.dataset.n)?.turn || "" })).filter(x => x.title);
         markHandEdited(a, "acts");
         await api("/api/wizard/analysis", { method: "PUT", json: a });
-        close(); toast("Saved"); pzRefresh();
-      } catch (err) { toast(`Not saved. ${err.message}`, true); }
+        close(); pzRefresh();
+      } catch (err) { oops(err, "Your change wasn’t saved"); }
     };
   });
 }

@@ -202,19 +202,8 @@ function rfOne(t) {
 
 /* ---- saying so, with a way back ---- */
 
-function rfSay(words, undo = null, bad = false) {
-  $("#rf-note")?.remove();
-  clearTimeout(rf.note);
-  const n = document.createElement("div");
-  n.id = "rf-note"; n.className = "pz";
-  n.innerHTML = `<div class="pz-note${bad ? " err" : ""}" role="status">${esc(words)}${undo ? ` <button type="button" class="pz-t">Undo</button>` : ""}</div>`;
-  document.body.append(n);
-  if (undo) $("button", n).onclick = async () => {
-    n.remove();
-    try { await undo(); await rfRefresh(); rfSay("Put back"); } catch (err) { rfSay(err.message, null, true); }
-  };
-  rf.note = setTimeout(() => n.remove(), undo ? 8000 : 4000);
-}
+// An undo reads the page again before it says so.
+const rfSay = (words, undo = null) => say(words, { undo: undo && (async () => { await undo(); if (activeView === "references") await rfRefresh(); }) });
 const rfPost = (path, json = {}) => api(`/api/references/${path}`, { method: "POST", json });
 const rfStatus = (id, status) => rfPost(`${id}/status`, { status });
 /* A change, the page as it now is, then the words. */
@@ -224,7 +213,7 @@ async function rfDo(act, words, undo = null) {
     await rfRefresh();
     rfSay(typeof words === "function" ? words(got) : words, undo && (() => undo(got)));
     return got;
-  } catch (err) { rfSay(err.message, null, true); throw err; }
+  } catch (err) { oops(err); throw err; }
 }
 const rfName = id => [...rf.d.decide, ...rf.d.removed].find(p => p.id === id)?.name
   || rf.d.things.find(t => t.pictures.some(p => p.id === id))?.name || "it";
@@ -255,7 +244,7 @@ function rfMatch(word) {
   t.match.on = on;
   rfMain();
   $(`#rf [data-a=match][data-v="${CSS.escape(word)}"]`)?.focus({ preventScroll: true });
-  rf.saving = rf.saving.then(() => rfPost("match", { thing: t.key, on })).catch(async err => { await rfRefresh(); rfSay(err.message, null, true); });
+  rf.saving = rf.saving.then(() => rfPost("match", { thing: t.key, on })).catch(async err => { await rfRefresh(); oops(err); });
 }
 
 const rfActions = {
@@ -312,7 +301,7 @@ function rfPicture(id, cut = false) {
     const text = ta.value.trim();
     p.note = text;
     try { await api(`/api/references/${p.id}`, { method: "PATCH", json: { notes: text } }); }
-    catch (err) { rfSay(`The note was not saved. ${err.message}`, null, true); }
+    catch (err) { oops(err, "The note wasn’t saved"); }
   };
   const turn = async by => {
     const a = list(), i = a.findIndex(p => p.id === rf.pic);
@@ -373,14 +362,14 @@ function rfPicture(id, cut = false) {
   return pzWindow("picture", "Picture", `<div class="pz-wt"><h2 data-f="name"></h2><span class="pz-dim" data-f="at"></span><span class="pz-sp"></span><button type="button" class="pz-b" data-f="close">Close</button></div>
     <div class="rf-wb"><div class="rf-big"></div><div class="rf-sd"></div></div>`, (b, close) => {
     box = b; shut = close;
-    box.addEventListener("click", e => { const x = e.target.closest("button[data-f]"); if (x && !x.disabled) Promise.resolve(acts[x.dataset.f]?.(x)).catch(err => rfSay(err.message, null, true)); });
+    box.addEventListener("click", e => { const x = e.target.closest("button[data-f]"); if (x && !x.disabled) Promise.resolve(acts[x.dataset.f]?.(x)).catch(err => oops(err)); });
     box.addEventListener("change", async e => {
       const f = e.target.dataset.f, key = e.target.value;
       if (f === "note") note();
       if (f === "shows") { shows = key; $("[data-f=save]", box).disabled = !key; $("[data-f=why]", box).textContent = key ? "" : "Say what it shows to save it."; }
       if (f !== "move") return;
       const p = now(), from = rf.at;
-      try { await rfPost(`${p.id}/move`, { thing: key }); } catch (err) { draw(); return rfSay(err.message, null, true); }
+      try { await rfPost(`${p.id}/move`, { thing: key }); } catch (err) { draw(); return oops(err); }
       await rfLoad();
       rf.at = key;
       draw(); rfDraw();
@@ -511,7 +500,7 @@ async function rfAdd({ key = "", kind = "", name = "", onDone = null } = {}) {
       fd.append("file", f.file);
       if (f.t === "new") { fd.append("name", f.nn.trim()); fd.append("kind", f.nk); } else fd.append("thing", f.t);
       try { last = await api("/api/references", { method: "POST", body: fd }); f.in = true; worked++; }
-      catch (err) { if (err.status === 422) f.bad = true; else { rfSay(`${f.name} was not added. ${err.message}`, null, true); break; } }
+      catch (err) { if (err.status === 422) f.bad = true; else { oops(err, `${f.name} wasn’t added`); break; } }
       done++;
       if (box.isConnected) foot();
     }

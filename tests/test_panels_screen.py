@@ -21,6 +21,10 @@ VIEWER = (ROOT / "app/static/script_viewer.js").read_text(encoding="utf-8")
 CSS = (ROOT / "app/static/sb.css").read_text(encoding="utf-8")
 
 
+POPUPS = (ROOT / "app/static/popups.js").read_text(encoding="utf-8")
+FIX = re.search(r"^(?:const|function) poFix\b.*?\n(?=\S)(?:\}\n)?", POPUPS, re.S | re.M)[0]
+
+
 def _const(name):
     """One top-level statement, by name, out of whichever file has it."""
     src = next(s for s in (APP, SHEET, VIEWER) if re.search(rf"^(?:const|function) {name}\b", s, re.M))
@@ -35,7 +39,9 @@ const matchMedia = () => ({ matches: false, addEventListener() {} });
 const NAME_STOPWORDS = new Set(["the", "and"]);
 let memory = {}, sent = [], toasts = [], answer = () => ({}), activeView = "elsewhere", _bandState = null;
 const uiGet = (k, d) => k in memory ? memory[k] : d, uiSet = (k, v) => { memory[k] = v; };
-const $ = () => null, $$ = () => [], toast = t => toasts.push(t), updateBand = () => {};
+const $ = () => null, $$ = () => [], updateBand = () => {};
+const say = t => toasts.push(t), problem = t => toasts.push(t), oops = e => { toasts.push(e.message); }, whenBack = () => {};
+const working = () => ({ title() {}, done() {} }), askConfirm = async () => true;
 const api = async (url, o = {}) => { sent.push([url, o]); return answer(url, o); };
 const providerUsable = (s, v) => !!s.engines?.[v]?.ok;
 const sendsPlates = (s, v) => s.engines?.[v]?.plates !== false;
@@ -60,7 +66,7 @@ const ref = (id, role, more = {}) => ({ id, role, status: "APPROVED", ...more })
 def run(body):
     pulled = "".join(_const(n) for n in ("esc", "ROLE_HEADS", "roleHead", "AUTO_ATTACH_HEADS", "ASPECT_FALLBACK", "sentence",
                                          "wordIn", "normName", "nameWords", "namesPhrase", "stateOfPanel", "ROAD_ARROW", "pictureQuery", "placePicture", "manyScenes"))
-    code = f"{STUBS}{pulled}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
+    code = f"{STUBS}{pulled}{FIX}{PANELS}{ROOM}\n(async () => {{{body}}})().then(x => {{ require('fs').writeSync(1, JSON.stringify(x)); process.exit(0); }});"
     got = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert got.returncode == 0, got.stderr[:1500]
     return json.loads(got.stdout.splitlines()[-1])
@@ -368,23 +374,23 @@ class WhatWentWrong(unittest.TestCase):
 
     def test_each_kind_has_its_own_words(self):
         refused = self.card("ENGINE REFUSED — CONTENT POLICY: Gemini declined. Provider said: blocked by its safety filter")
-        self.assertEqual(refused["title"], "This picture was refused")
+        self.assertEqual(refused["title"], "Take 5 wasn’t made")
         self.assertTrue(refused["panel"] and refused["model"])
         self.assertEqual(refused["raw"], "Reason given: “blocked by its safety filter”")
-        self.assertEqual(self.card("Gemini is out of credits. Add credits to that account, then run it again.")["title"],
-                         "Your account is out of credits")
+        self.assertEqual(self.card("Gemini is out of credits. Add credits to that account, then run it again.")["text"],
+                         "Your Gemini account is out of credit. Nothing was charged, and your 4 other takes are fine.")
         full = self.card("Not enough disk space for this take: 3.2 MB free, and a take needs room for about 40 MB. Nothing was generated.")
         self.assertEqual((full["title"], full["text"]),
-                         ("Not enough space", "3.2 MB free, and a take needs room for about 40 MB."))
+                         ("Take 5 wasn’t made", "There’s no room for it. 3.2 MB free, and a take needs room for about 40 MB."))
 
     def test_the_rest_is_plain_with_the_original_beside_it(self):
         got = self.card("generation failed: 503 UNAVAILABLE. {'error': {'code': 503}}")
-        self.assertEqual((got["title"], got["text"]), ("Take 5 didn’t render", "It’s busy right now."))
+        self.assertEqual((got["title"], got["text"]), ("Take 5 wasn’t made", "The model is too busy right now."))
         self.assertIn("503 UNAVAILABLE", got["raw"])
 
     def test_a_failed_edit_always_says_it_was_the_edit(self):
         for m in ("ENGINE REFUSED — x Provider said: y", "Gemini is out of credits. Add", "boom"):
-            self.assertEqual(self.card(m, 'engine: "gem", n: 5, edit: true')["title"], "Your edit didn’t go through")
+            self.assertEqual(self.card(m, 'engine: "gem", n: 5, edit: true')["title"], "Your edit wasn’t made")
 
     def test_a_chosen_model_with_a_bad_key_is_not_swapped_in_silence(self):
         got = run("""room({ takes: takes("CANDIDATE") }); memory.gen = { model: "gem" };
@@ -455,16 +461,17 @@ class NothingGoesWithoutAQuestion(unittest.TestCase):
     def test_deleting_and_joining_a_revision_ask_first(self):
         for name in ("delete", "purge", "revise", "note-delete"):
             body = self.act(name)
-            self.assertLess(body.index("askSure("), body.index("act("), name)
+            self.assertLess(body.index("askConfirm("), body.index("act("), name)
 
     def test_clearing_rejected_takes_stays_on_this_panel(self):
         body = self.act("purge")
         self.assertIn("canGo(pid)", body)
         self.assertNotIn("purge-rejected", PANELS)
 
-    def test_a_question_starts_on_cancel(self):
-        i = PANELS.index("async function askSure")
-        self.assertIn("focus", PANELS[i:i + 1400])
+    def test_a_question_starts_on_the_button_that_changes_nothing(self):
+        ask = POPUPS[POPUPS.index("function askConfirm("):]
+        ask = ask[:ask.index("\n}\n")]
+        self.assertRegex(ask, r"poB\(no, [^)]*data-first")
 
 
 class TheEditWindow(unittest.TestCase):

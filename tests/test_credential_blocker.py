@@ -229,7 +229,7 @@ class ThePaletteIsGatedOnTheBible(unittest.TestCase):
 
     def test_the_server_still_refuses_without_a_bible(self):
         """The gate is the courtesy; the refusal is the contract."""
-        self.assertIn("No saved Art Direction Bible yet",
+        self.assertIn("There’s no Art Bible yet",
                       (ROOT / "app/wizard.py").read_text(encoding="utf-8"))
 
 

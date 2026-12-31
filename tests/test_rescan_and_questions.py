@@ -141,8 +141,8 @@ class AnsweredQuestionsReachThePrompt(_IsolatedStyleContext):
         # went; the mode-aware copy survives in the answer MODAL, which
         # the ruling keeps.
         self.assertNotIn("EXPLORING IS HOW YOU DECIDE THEM", js)
-        self.assertIn("A design exploration is where these get decided", js)
-        self.assertIn("An answer becomes canon for this", js)
+        self.assertIn("Leave one empty to decide later.", js)
+        self.assertIn("Your answers are used in every panel of this scene.", js)
         self.assertIn('data-f="answer-qs"', js)
 
     def test_the_answer_verb_does_not_spend_amber(self):

@@ -91,7 +91,9 @@ feeding the lock popover and the stage checklist; optional steps never
 count), the judging room (rail/stage/side), the breakdown editor (panels +
 evidence ledger + live lock gate mirroring `validate_spec`), the
 Productions page and the menu under the name (`productions.js`, from
-`/api/projects/summary`),
+`/api/projects/summary`), every window, question and message (`popups.js`:
+`popUp`, `askConfirm`, `poForm`, `say`, `problem`, and the bar for when the
+server stops answering),
 persistent UI state (`uiGet/uiSet`, localStorage namespaced per
 production), engine gating (`fillProviderSelect` / `providerOptions` —
 unconfigured omitted, failed-test keys disabled with reason, applied to

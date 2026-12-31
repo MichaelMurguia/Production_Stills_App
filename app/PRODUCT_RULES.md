@@ -539,6 +539,24 @@ Tested by: `tests/test_models_page.py`
 Enforced by: `app/backup.py::def sent`, `app/backup.py::def put_back`, `app/backup.py::def _require_space`, `app/backup.py::def sweep`, `app/storage.py::def rejected`, `app/productions.py::def taken`, `app/productions.py::def shelf`, `app/static/productions.js::function prPicture`
 Tested by: `tests/test_productions_page.py`
 
+## 48. A pop-up says what will change
+
+- A question's title is the question, and its two buttons answer it. It starts
+  on the one that changes nothing. "This can't be undone" is said only when it
+  can't. Questions have no address; every other window does.
+- Closing a window that holds something typed asks first.
+- A problem stays until the user closes it, and says what didn't happen, why,
+  and what fixes it.
+- When the same thing was changed in two places, both versions are shown and
+  the user picks. Neither is dropped quietly.
+- When the app stops answering, one bar says so on every screen. What was
+  typed stays, and an unsaved change is sent once when the app is back.
+- A color review saves nothing until its button is pressed, and one Undo puts
+  all of it back.
+
+Enforced by: `app/static/popups.js::function askConfirm`, `app/static/popups.js::function problem`, `app/static/popups.js::async function askWhich`, `app/static/popups.js::function offlineShow`, `app/wizard.py::def settle_swatches`
+Tested by: `tests/test_popups.py`
+
 ## The dev key-guard
 
 A development server started with `SCREENBOARD_NO_KEYS=1` hides every

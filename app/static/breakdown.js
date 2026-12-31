@@ -285,14 +285,26 @@ function putSheet(b, make) {
   });
 }
 
-async function saveScene(b, extra = {}) {
+const fieldWords = (f, v) => Array.isArray(v) ? v.join("\n") : String(v ?? "").replace(/_/g, " ");
+const FIELD_NAMES = { scene: "scene", render_intent: "render intent", int_ext: "inside or outside", weak: "weak inference budget", forbidden: "forbidden elements", mode: "kind of breakdown" };
+const fieldName = f => FIELD_NAMES[f] || f.replace(/_/g, " ");
+/* `extra` is what else to save, or a function of the sheet it is saved over. */
+async function saveScene(b, extra = {}, tries = 0) {
   // Something typed here may also have been changed on Panels since.
-  const clash = Object.entries(editsOf(b))
-    .filter(([f, e]) => !sameThing(e.was, savedField(b, f))).map(([f]) => f.replace(/_/g, " "));
-  if (clash.length && !(await askConfirm("Changed somewhere else too",
-    `Since you typed here, this was changed elsewhere: ${clash.join(", ")}. Saving keeps what you typed.`,
-    "Save mine"))) return false;
-  await putSheet(b, () => ({ ...withSceneFields(b), ...extra }));
+  const clash = Object.entries(editsOf(b)).filter(([f, e]) => !sameThing(e.was, savedField(b, f)));
+  if (clash.length) {
+    const keep = await askWhich(clash.map(([f, e]) => ({ name: fieldName(f), mine: fieldWords(f, e.now), theirs: fieldWords(f, savedField(b, f)) })));
+    if (!keep) return false;
+    for (const [f, e] of clash)
+      if (keep[fieldName(f)] === "theirs") delete sceneEdits[b.key][f]; else e.was = savedField(b, f);
+  }
+  try { await putSheet(b, () => ({ ...withSceneFields(b), ...(typeof extra === "function" ? extra(b.spec) : extra) })); }
+  catch (err) {
+    // Saved somewhere else since: read that, and only ask when both changed the same thing.
+    if (err.status !== 409 || tries > 2) throw err;
+    await rereadSheet(b);
+    return saveScene(b, extra, tries + 1);
+  }
   delete sceneEdits[b.key];
   return true;
 }
@@ -422,7 +434,7 @@ async function openSpecEditor(specId, { move = false, arrive = false } = {}) {
   let b;
   try { b = await readSheet(specId); }
   catch (err) {
-    toast(err.message, true);
+    oops(err, "The breakdown didn’t open");
     closeBreakdown();
     return;
   }
@@ -470,8 +482,8 @@ function toCard(pid) {
 
 // Read it again after a save, and redraw it if it is still the one open.
 async function rereadSheet(b) {
-  const { saving, asking } = b;
-  Object.assign(b, await readSheet(b.id), { saving, asking });
+  const { saving } = b;
+  Object.assign(b, await readSheet(b.id), { saving });
   for (const p of panelsOf(b))
     MODAL_OPENERS[`panel-${p.id}`] = () => openPanelDetails(b, p.id);
   drawSheet(b);
@@ -633,23 +645,14 @@ function panelCardHtml(b, p) {
         <span class="pb-f"><span class="k">${shot}</span><span class="pb-m">${esc(objects)}</span></span>
       </span>`;
   const fixed = isFrozen(b, p.id), held = b.carried.has(p.id);
-  const ask = b.asking !== p.id ? "" : fixed || held ? `
-      <div class="pask" role="alert"><span class="pb-t">${esc(p.id)} is frozen</span>
-        <span class="pa-d">${fixed
-          ? "Its take is approved. Withdraw that approval in Render panels to delete it."
-          : "It is carried from the locked revision."}</span>
-        <span class="pa-b"><button type="button" class="ghost" data-keep>OK</button></span></div>` : `
-      <div class="pask" role="alert"><span class="pb-t">Delete ${esc(p.id)}?</span>
-        <span class="pa-d">${title}</span>
-        <span class="pa-b"><button type="button" class="danger" data-delete="${esc(p.id)}">Delete</button>
-          <button type="button" class="ghost" data-keep>Keep it</button></span></div>`;
+  const why = fixed ? "Its take is approved. Withdraw that approval first" : held ? "It is carried from the locked revision" : "";
   const road = roadWord(b, p.id);
   return `<div class="pwrap${markOf(b.id) === p.id ? " sel" : ""}">
     <button type="button" class="pcard${take ? "" : " blank"}" data-panel="${esc(p.id)}"
       aria-label="Panel details, ${esc(p.id)}, ${title}">${face}</button>
     <button type="button" class="ptrash" data-trash="${esc(p.id)}"
-      aria-label="Delete panel ${esc(p.id)}" title="Delete panel">${TRASH}</button>${road ? `
-    <button type="button" class="pgo" data-road="${esc(p.id)}" aria-label="${road}, ${esc(p.id)}">${road}${ROAD_ARROW("right")}</button>` : ""}${ask}</div>`;
+      aria-label="Delete panel ${esc(p.id)}${why ? `. ${why}` : ""}" title="${why || "Delete panel"}"${why ? ` aria-disabled="true"` : ""}>${TRASH}</button>${road ? `
+    <button type="button" class="pgo" data-road="${esc(p.id)}" aria-label="${road}, ${esc(p.id)}">${road}${ROAD_ARROW("right")}</button>` : ""}</div>`;
 }
 
 function drawSheet(b) {
@@ -694,12 +697,7 @@ function drawSheet(b) {
   panel.onclick = e => {
     const hit = k => e.target.closest(`[data-${k}]`);
     const act = hit("f")?.dataset.f;
-    if (hit("trash")) { b.asking = hit("trash").dataset.trash; drawSheet(b);
-      $(".pask button", $("#spec-editor"))?.focus(); }
-    else if (hit("keep")) { const pid = b.asking; b.asking = ""; drawSheet(b);
-      $(`[data-trash="${pid}"]`)?.focus(); }
-    else if (hit("delete")) deletePanel(b, hit("delete").dataset.delete)
-      .catch(err => toast(err.message, true));
+    if (hit("trash")) { if (hit("trash").getAttribute("aria-disabled") !== "true") askDelete(b, hit("trash").dataset.trash); }
     else if (hit("road")) toRender(b.id, hit("road").dataset.road);
     else if (hit("panel")) openPanelDetails(b, hit("panel").dataset.panel);
     else if (act === "scene") openSceneDetails(b);
@@ -715,68 +713,34 @@ function drawSheet(b) {
   };
 }
 
-async function deletePanel(b, pid) {
-  await putSheet(b, () => withoutPanel(b, pid));
-  b.asking = "";
-  delete MODAL_OPENERS[`panel-${pid}`];
-  await rereadSheet(b);
+async function askDelete(b, pid) {
+  const p = panelsOf(b).find(x => x.id === pid), take = takeOf(b, pid);
+  if (!(await askConfirm({ title: `Delete ${pid}?`, text: `${p?.title ? `${p.title}. ` : ""}Its description and its objects are deleted too. This can’t be undone.`, yes: "Delete it", no: "Keep it",
+    picture: take ? `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image${pictureQuery(take, "md")}` : "" }))) return false;
+  try {
+    await putSheet(b, () => withoutPanel(b, pid));
+    delete MODAL_OPENERS[`panel-${pid}`];
+    await rereadSheet(b);
+    return true;
+  } catch (err) {
+    if (err.status === 409) await rereadSheet(b).catch(() => {});
+    oops(err, `${pid} wasn’t deleted`, [{ t: "Try again", go: () => askDelete(b, pid) }]);
+    return false;
+  }
 }
 
 async function unlockSheet(b) {
-  if (!(await askConfirm(`Unlock ${b.id} for editing`,
-    "This VOIDS its approval (journaled in the approval log) and returns it to DRAFT — it disappears from Panels until you approve it again, and re-approving mints a new spec hash. Unapproved candidates keep the hash they were generated against.\n\nRefused automatically if any APPROVED candidate or board depends on this breakdown — approved canon can never change out from under what it was approved against.",
-    "Unlock & edit", true))) return false;
+  if (!(await askConfirm({ title: "Unlock this breakdown?", text: "You can change it again. It leaves Panels until you approve it once more. Takes you’ve made are kept.", yes: "Unlock it", no: "Keep it locked" }))) return false;
   try {
     await api(`/api/specs/${b.id}/unlock`, { method: "POST" });
-    toast(`${b.id} unlocked`);
+    say("Breakdown unlocked");
     updateBand();
     await rereadSheet(b);
     return true;
-  } catch (err) { toast(err.message, true); return false; }
+  } catch (err) { oops(err, "It wasn’t unlocked"); return false; }
 }
 
 /* ----------------------------------------------------------- the pop-ups */
-
-/* The shell both pop-ups share: a top bar with Close, then `draw` fills
-   the rest. mayClose() answers for Close, Escape, a click outside and the
-   browser's Back alike. `bare` leaves the whole window to `mount`, its top
-   bar too; `home` is where the keyboard goes when nothing had it before. */
-function popUp({ url, label, mayClose = null, mount, bare = false, home = "" }) {
-  const back = document.activeElement;
-  const card = back?.dataset.panel ? `[data-panel="${back.dataset.panel}"]`
-    : back?.dataset.f ? `#spec-editor [data-f="${back.dataset.f}"]` : home;
-  return modal({ custom: bare ? "<div></div>" : `
-      <div class="pop-top"><span class="k">${esc(label.toUpperCase())}</span>
-        <button type="button" class="ghost pop-x" data-pop-close>Close</button></div>
-      <div class="pop-fill"></div>`,
-    mayClose,
-    mount: (ov, done) => {
-      ov.dataset.url = url;
-      ov.classList.add("sb");
-      const box = $(".modal", ov);
-      // `bare` names the styles the window uses: Panel details' own, or another's.
-      const own = bare === true ? "pn" : bare;
-      if (bare) ov.classList.add(own);
-      box.classList.add(bare ? `${own}-box` : "pop");
-      box.setAttribute("aria-label", label);
-      const close = () => { if (!mayClose || mayClose()) done(null); };
-      if (!bare) $("[data-pop-close]", box).onclick = close;
-      box.addEventListener("keydown", e => {
-        if (e.key !== "Tab") return;
-        const all = $$("button, input, select, textarea", box)
-          .filter(x => !x.disabled && x.offsetParent && x.tabIndex >= 0);
-        const end = all[e.shiftKey ? 0 : all.length - 1];
-        if (document.activeElement === end || document.activeElement === box) {
-          e.preventDefault();
-          (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
-        }
-      });
-      mount(bare ? box : $(".pop-fill", box), () => done(null));
-    } }).then(() => {
-    // The page behind may have been drawn again since.
-    (back?.isConnected && back !== document.body ? back : (card && $(card)) || (home && $(home)))?.focus?.({ preventScroll: true });
-  });
-}
 
 /* `approve`: opened to approve the breakdown, so it opens at that step and
    closes once it is done. */
@@ -859,7 +823,7 @@ function openSceneDetails(b, { approve = false } = {}) {
         ${step("01", "identity", "IDENTITY", { body: `
           <div class="grid-form">
             <label class="k">Subject <input type="text" data-f="subject" value="${val("subject")}" ${off}></label>
-            <label class="k">Mode ${pick("mode", [["CANON_EXTRACTION", "CANON_EXTRACTION"], ["DESIGN_EXPLORATION", "DESIGN_EXPLORATION"]])}</label>
+            <label class="k">Mode ${pick("mode", [["CANON_EXTRACTION", "From the script"], ["DESIGN_EXPLORATION", "Design exploration"]])}</label>
             <label class="k" title="${esc(boardTypeTitle("What kind of board this is."))}">Board type ${
               pick("board_type", BOARD_TYPES.map(t => [t.value, t.label]))}</label>
             <label class="k">Canvas <input type="text" data-f="canvas" value="${val("canvas")}" ${off}></label></div>
@@ -912,7 +876,7 @@ function openSceneDetails(b, { approve = false } = {}) {
     box.oninput = box.onchange = e => {
       const t = e.target, many = t.dataset.many;
       if (t.dataset.f === "location") {
-        if (e.type === "change") setPlace(t.value).catch(err => { toast(err.message, true); draw(); });
+        if (e.type === "change") setPlace(t.value).catch(err => { oops(err, "The location wasn’t changed"); draw(); });
         return;
       }
       if (many) editField(b, many, $$(`[data-many="${many}"]:checked`, box).map(x => x.value));
@@ -927,7 +891,7 @@ function openSceneDetails(b, { approve = false } = {}) {
     };
 
     const acts = {
-      save: async () => { if (await saveScene(b)) toast(`${b.id} saved.`); },
+      save: async () => { if (await saveScene(b)) say("Breakdown saved"); },
       validate: async () => {
         if (!(await saveScene(b))) return;
         const r = await api(`/api/specs/${b.id}/validate`, { method: "POST" });
@@ -938,34 +902,35 @@ function openSceneDetails(b, { approve = false } = {}) {
           esc(r.audit_decision)}${items.length ? `<ul>${items.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}</div>`;
       },
       approve: async () => {
-        if (!(await askConfirm(`Approve & lock ${b.id}`,
-          "Locking mints the spec hash every candidate is judged against.", "Approve & lock"))) return;
+        if (!(await askConfirm({ title: "Approve this breakdown?", text: "It’s locked, and its panels open on Panels. You can unlock it later.", yes: "Approve it", no: "Not yet" }))) return;
         if (!(await saveScene(b))) return;
         await api(`/api/specs/${b.id}/approve`, { method: "POST" });
         uiSet("boardSpec", b.id);
         updateBand();
-        toast(`${b.id} approved and locked`);
+        say("Breakdown approved");
       },
       unlock: () => unlockSheet(b),
       "answer-qs": async () => {
-        // A question is a decision: its answer rides every panel's prompt.
+        // A question is a decision: its answer goes with every panel.
         const { all, said } = answersOf(b);
-        const vals = await modal({ title: "Answer the design questions",
-          body: b.spec.mode === "DESIGN_EXPLORATION"
-            ? "A design exploration is where these get decided, so none is required. Anything you answer becomes canon for this board and rides every panel's prompt; anything left blank stays open."
-            : "The screenplay does not answer these. An answer becomes canon for this board and rides every panel's prompt. Left blank, the question stays open and the render is told not to invent one.",
-          fields: all.map((x, n) => ({ name: `q${n}`, label: x, value: said[x] || "",
-            textarea: true, placeholder: "leave blank to keep it open" })),
-          confirmLabel: "Save answers" });
-        if (vals === null) return;
-        const answers = {};
-        all.forEach((x, n) => { if ((vals[`q${n}`] || "").trim()) answers[x] = vals[`q${n}`].trim(); });
-        await saveScene(b, { question_answers: answers });
+        await askForm({ title: "What the script doesn’t say", url: "what-the-script-doesnt-say", leave: "Close without saving?",
+          lead: "Your answers are used in every panel of this scene. Leave one empty to decide later.",
+          fields: all.map((x, n) => ({ name: `q${n}`, label: x, value: said[x] || "", textarea: true, rows: 2 })),
+          save: async v => {
+            const mine = all.map((x, n) => [x, v[`q${n}`]]).filter(([x, a]) => a !== String(said[x] || "").trim());
+            // Only the ones changed here, so an answer given elsewhere stays.
+            const done = await saveScene(b, spec => {
+              const now = { ...(spec.question_answers || {}) };
+              for (const [x, a] of mine) if (a) now[x] = a; else delete now[x];
+              return { question_answers: now };
+            });
+            if (!done) throw new Error("Nothing was saved yet.");
+          } });
       },
     };
     let busy = false;
     box.onclick = async e => {
-      const act = acts[e.target.closest("button")?.dataset.f];
+      const name = e.target.closest("button")?.dataset.f, act = acts[name];
       const tick = e.target.closest("[data-confirm], [data-unconfirm]");
       const to = e.target.closest("[data-to-panel]");
       if (to) { close(); openPanelDetails(b, to.dataset.toPanel); return; }
@@ -984,13 +949,8 @@ function openSceneDetails(b, { approve = false } = {}) {
         draw();
         if (typeof report === "string") $("[data-f=report]", box).innerHTML = report;
       } catch (err) {
-        if (err.status !== 409) toast(err.message, true);
-        // What was typed stays; the newer sheet is read under it.
-        else {
-          await rereadSheet(b).catch(() => {});
-          draw();
-          toast("This breakdown was changed somewhere else, so nothing was saved. What you typed is still here. Save again to keep it.", true);
-        }
+        oops(err, "Your change wasn’t saved", err.offline ? [] : [{ t: "Try again", go: () => box.isConnected && $(`[data-f="${name}"]`, box)?.click() }]);
+        if (err.offline && name === "save") whenBack(`scene-${b.id}`, async () => { if (Object.keys(editsOf(b)).length) await saveScene(b); });
       } finally { busy = false; }
     };
     draw();
@@ -1086,7 +1046,7 @@ const allPlaces = { list: null, of: "", async read() {
   try {
     const got = (await api("/api/locations")).locations;
     if (tabProduction === of) Object.assign(this, { of, list: got.sort((a, c) => a.name.localeCompare(c.name)) });
-  } catch (err) { toast(err.message, true); }
+  } catch (err) { oops(err, "The locations didn’t load"); }
   return this.list || [];
 } };
 let placeCameFrom = null;       // where the page stood when a location was opened from it
@@ -1125,7 +1085,7 @@ async function placeHere(b, lid, change, said) {
   // The scene image is made from the place too.
   b.image = await api(`/api/specs/${b.id}/scene-image`).catch(() => b.image);
   drawSheet(b);
-  toast(said);
+  say(said);
 }
 
 function leaveForPlace(b, lid) {
@@ -1142,7 +1102,7 @@ const placeActs = {
   "place-change": (b, l) => changePlaceHere(b, l.id),
   "place-swap": (b, l) => useAnotherPlace(b, l.id),
   "place-accept": (b, l) => placeHere(b, l.id, { accept: true },
-    "New takes use the changes. Approved panels stay as they are").catch(err => toast(err.message, true)),
+    "New takes use the changes. Approved panels stay as they are").catch(err => oops(err, "The changes weren’t used")),
 };
 
 // A window in the strip's own style. Drawing it again keeps its one address.
@@ -1227,7 +1187,7 @@ function useAnotherPlace(b, lid) {
       if (!to || list.dataset.busy) return;
       list.dataset.busy = 1;
       try { await placeHere(b, lid, { swap: to }, `This breakdown now uses ${all.find(x => x.id === to).name}`); close(); }
-      catch (err) { toast(err.message, true); }
+      catch (err) { oops(err, "The location wasn’t changed"); }
       finally { delete list.dataset.busy; }
     };
     allPlaces.read().then(got => { all = got; if (box.isConnected) draw(); });
@@ -1291,14 +1251,134 @@ const axisWord = (key, v) => {
   return axis.opts.find(([o]) => o === v)?.[1].split(" — ")[0] || String(v).replace(/_/g, " ").toLowerCase();
 };
 
+/* Say what should be different, and pick from what the scene and those words
+   suggest. Nothing changes until Use. `apply` gets { brief, finds }. */
+function panelNotes({ b, pid, has, brief, apply }) {
+  let notes = "", phase = "ask", found = [], wording = "", stop = null, tick = 0, t0 = 0, bad = "", box, shut;
+  const off = new Set();
+  const mayClose = how => {
+    if (phase === "wait" || phase === "ask" && !notes.trim()) { stop?.abort(); return true; }
+    if (how !== "outside") askConfirm({ title: "Close without changing it?", text: "Your notes aren’t kept.", yes: "Close it", no: "Keep editing" }).then(x => x && shut());
+    return false;
+  };
+  const body = () => {
+    if (phase === "wait") return `<div class="pz-wb"><div class="po-wk" role="status"><span class="pz-ring"></span><div><b>Reading the scene with your notes</b><p aria-live="off"><span data-x="clock">0:00</span>. No pictures are made.</p></div>${poB("Stop", { at: "data-x=stop data-first" })}</div></div>`;
+    if (phase === "pick") return `<div class="pz-wb"><p class="dm0 fst">Nothing changes until you press Use.</p>${
+      wording ? `<label class="po-f"><input type="checkbox" data-n="d" data-first${off.has("d") ? "" : " checked"}><span><small>New description</small><b>${esc(wording)}</b>${brief ? `<s>${esc(brief)}</s>` : ""}</span></label>` : ""}${
+      found.map((f, i) => `<label class="po-f"><input type="checkbox" data-n="${i}"${i || wording ? "" : " data-first"}${off.has(String(i)) ? "" : " checked"}><span><small>${f.from === "screenplay" ? "From the script" : "From your notes"}</small><b>${esc(sentence(f.object))}</b>${
+        f.detail && lowered(f.detail) !== lowered(f.object) ? `<span>${esc(f.detail)}</span>` : ""}${f.quote ? `<q>“${esc(f.quote)}”</q>` : ""}</span></label>`).join("")}</div>
+      <div class="pz-wf"><button type="button" class="pz-t" data-x="back">Change my notes</button><p class="dm0" data-x="why"></p><span class="pz-sp"></span>${poB("Use changes", { cls: "main", at: "data-x=use" })}</div>`;
+    return `<div class="pz-wb"><label>What should be different?<textarea class="pz-ta" data-first rows="4" placeholder="He keeps one hand on the wheel, and the flick is fast">${esc(notes)}</textarea></label>${
+      phase === "none" ? `<div class="po-no" role="status"><b>Nothing to change</b><p>The panel already says this. Add more detail, or change the panel by hand.</p></div>` : ""}</div>
+      <div class="pz-wf"><p class="dm0${bad ? " red" : ""}" data-x="why"${bad ? ` role="alert"` : ""}></p><span class="pz-sp"></span>${poB("Find changes", { cls: "main", type: "submit" })}</div>`;
+  };
+  const foot = () => {
+    const why = $("[data-x=why]", box), n = found.length + (wording ? 1 : 0) - off.size;
+    if (phase === "pick") { const u = $("[data-x=use]", box); u.disabled = !n; u.textContent = n ? `Use ${n} ${n === 1 ? "change" : "changes"}` : "Use changes"; why.textContent = n ? "" : "Pick at least one."; }
+    else if (why) { $("[type=submit]", box).disabled = !notes.trim(); why.textContent = bad || (notes.trim() ? "" : "Write what to change first."); }
+  };
+  const draw = () => { $("[data-x=fill]", box).innerHTML = body(); foot(); $("[data-first]", box)?.focus({ preventScroll: true }); };
+  const find = async () => {
+    phase = "wait"; bad = ""; stop = new AbortController(); t0 = Date.now(); draw();
+    tick = setInterval(() => { const c = $("[data-x=clock]", box); if (c) c.textContent = poClock(Date.now() - t0); }, 1000);
+    try {
+      const r = await api(`/api/specs/${b.id}/panels/${pid}/scan`, { method: "POST", json: { ask: notes.trim() }, signal: stop.signal });
+      // What the panel has already isn't a change. Neither is the same thing twice.
+      const on = new Set(has().map(lowered));
+      found = r.finds.filter(f => f.object && !on.has(lowered(f.object)) && on.add(lowered(f.object)));
+      wording = r.brief && lowered(r.brief) !== lowered(brief) ? r.brief.trim() : "";
+      off.clear();
+      phase = found.length || wording ? "pick" : "none";
+    } catch (err) {
+      phase = "ask";
+      if (err.name !== "AbortError") bad = err.offline ? "The app isn’t answering. Your notes are still here." : err.message;
+    } finally { clearInterval(tick); stop = null; }
+    if (box.isConnected) draw();
+  };
+  return popUp({ url: "change-this-panel-with-notes", label: "Change this panel with notes", bare: "pzw", mayClose, mount: (host, close) => {
+    box = host; shut = close;
+    box.innerHTML = `<form class="pz pz-win" novalidate><div class="pz-wt"><h2>Change this panel with notes</h2><span class="pz-sp"></span>${poB("Cancel", { at: "data-shut" })}</div><div class="po-fill" data-x="fill"></div></form>`;
+    $("[data-shut]", box).onclick = () => { if (mayClose("button")) close(); };
+    const form = $("form", box);
+    form.onsubmit = e => { e.preventDefault(); if (phase !== "wait" && phase !== "pick" && notes.trim()) find(); };
+    form.oninput = e => {
+      if (e.target.dataset.n) { if (e.target.checked) off.delete(e.target.dataset.n); else off.add(e.target.dataset.n); }
+      else { notes = e.target.value; bad = ""; }
+      foot();
+    };
+    form.addEventListener("click", e => {
+      const x = e.target.closest("button")?.dataset.x;
+      if (x === "stop") stop?.abort();
+      if (x === "back") { phase = "ask"; draw(); }
+      if (x === "use") { close(); apply({ brief: wording && !off.has("d") ? wording : "", finds: found.filter((f, i) => !off.has(String(i))) }); }
+    });
+    draw();
+  } });
+}
+
 function openPanelDetails(b, panelId) {
   const isNew = !panelId;
-  const pid = panelId || nextPanelId(b);
+  let pid = panelId || nextPanelId(b);
   if (!isNew && !panelsOf(b).some(p => p.id === pid)) return;
   if (!isNew) markPanel(b.id, pid);
   let fixed, held, ro, canCite, take, d, p, cam, first, box, quit;
-  let ask, open, turn = 0, busy = false, withdrawing, bandSays;
+  let bad, base, rowsAt, stale, open, turn = 0, busy = false, withdrawing, bandSays;
   let hand, auto, custom;             // the camera each side of the switch had
+
+  // The parts of a panel, as they are named when something has to be said
+  // about them. Compared in the form they are saved in.
+  const PARTS = [["title", ["title"]], ["description", ["purpose"]], ["objects", ["required_objects"]], ["things to leave out", ["forbidden_objects"]],
+    ["camera", ["cinematography", "camera_recipe", "camera_override", ...PANEL_AXES]], ["time of day", ["time_of_day"]], ["location", ["location_id"]],
+    ["design languages", ["design_languages", "environment"]], ["size on the board", []]];
+  const part = x => Object.fromEntries(PARTS.map(([name, keys]) => [name, !x ? "" : saysSame({ ...Object.fromEntries(keys.map(k => [k, x.panel[k] || ""])),
+    ...(name === "objects" ? { rows: x.rows.map(r => r.row) } : {}), ...(name === "size on the board" ? { share: String(x.share) } : {}) })]));
+  const partWords = (name, x) => !x ? "This panel was deleted" : name === "objects" ? x.panel.required_objects.map(sentence).join("\n")
+    : name === "things to leave out" ? x.panel.forbidden_objects.map(sentence).join("\n") : name === "size on the board" ? `${x.share || 0}%`
+    : name === "location" ? (allPlaces.list || []).find(l => l.id === x.panel.location_id)?.name || "Same as scene"
+    : name === "camera" ? [x.panel.cinematography, x.panel.camera_recipe, ...PANEL_AXES.map(k => x.panel[k] && axisWord(k, x.panel[k]))].filter(Boolean).map(v => sentence(String(v).replace(/_/g, " ").toLowerCase())).join("\n")
+    : PARTS.find(([n]) => n === name)[1].flatMap(k => x.panel[k] || []).join("\n");
+  const inSheet = () => {
+    const saved = panelsOf(b).find(x => x.id === pid);
+    if (!saved) return null;
+    const panel = { required_objects: [], forbidden_objects: [], ...copyOf(saved) };
+    return { panel, share: shareOf(b, pid), rows: rowsFor(b.spec, pid).map((row, from) => ({ row: copyOf(row), from })) };
+  };
+  /* Saved somewhere else since this window opened. What only one of the two
+     changed is kept from that one; the rest is asked. False: not decided. */
+  const joinNewer = async () => {
+    const old = d.rows.map(x => x.from >= 0 ? rowsAt[x.from] : null);
+    await rereadSheet(b);
+    // Until this is settled, no save may go over the newer one.
+    stale = true;
+    const newer = inSheet();
+    if (isNew) {
+      if (newer) { pid = nextPanelId(b); p.id = pid; }
+      stale = false;
+      return true;
+    }
+    const mine = part(d), theirs = part(newer), both = [];
+    const take = name => {
+      if (!newer) return;
+      for (const k of PARTS.find(([n]) => n === name)[1]) if (newer.panel[k] === undefined) delete p[k]; else p[k] = newer.panel[k];
+      if (name === "objects") d.rows = newer.rows;
+      if (name === "size on the board") d.share = newer.share;
+    };
+    for (const [name] of PARTS) {
+      if (mine[name] === theirs[name] || newer && theirs[name] === base[name]) continue;
+      if (newer && mine[name] === base[name]) take(name); else if (mine[name] !== base[name]) both.push(name);
+    }
+    if (both.length) {
+      const keep = await askWhich(both.map(name => ({ name, mine: partWords(name, d), theirs: partWords(name, newer) })));
+      if (!keep) return false;
+      both.filter(n => keep[n] === "theirs").forEach(take);
+      if (!newer && both.every(n => keep[n] === "theirs")) { quit(); return false; }
+    }
+    // The evidence kept here finds its row again in the newer sheet.
+    const now = rowsFor(b.spec, pid);
+    d.rows.forEach((x, i) => { if (old[i] && x.from >= 0 && d.rows !== newer?.rows) x.from = now.findIndex(r => sameThing(r, old[i])); });
+    base = theirs; rowsAt = now.map(copyOf); stale = false;
+    return true;
+  };
 
   const load = () => {
     const saved = panelsOf(b).find(x => x.id === pid);
@@ -1314,13 +1394,14 @@ function openPanelDetails(b, panelId) {
       share: shareOf(b, pid),
       rows: rowsFor(b.spec, pid).map((row, from) => ({ row: copyOf(row), from })),
     };
+    rowsAt = d.rows.map(x => copyOf(x.row));
     p = d.panel;
     p.required_objects ||= [];
     p.forbidden_objects ||= [];
     if (!p.design_languages?.length) delete p.design_languages;
     if (!p.environment) delete p.environment;
     cam = b.cameras[pid] || {};
-    ask = null; open = ""; hand = auto = null; custom = false; withdrawing = false; bandSays = "";
+    bad = ""; stale = false; base = part(saved ? d : null); open = ""; hand = auto = null; custom = false; withdrawing = false; bandSays = "";
   };
   load();
   const at = f => $(`[data-f=${f}]`, box);
@@ -1346,27 +1427,29 @@ function openPanelDetails(b, panelId) {
     if (road) $("span", road).textContent = changed || isNew ? "Save and render" : roadWord(b, pid);
   };
 
-  /* ---- the bottom bar: Delete, Save and the way to Render, or a question ---- */
+  /* ---- the bottom bar: Delete, Save and the way to Render ---- */
   const drawFoot = () => {
-    const verb = (f, [label, , cls = ""]) =>
-      `<button type="button" class="pn-btn ${cls}" data-f="${f}">${esc(label)}</button>`;
-    at("foot").innerHTML = ask
-      ? `<span class="pn-ask" role="alert">${esc(ask.text)}</span><span class="pn-sp"></span>${
-          verb("no", ask.no)}${verb("yes", ask.yes)}`
-      : `${isNew || ro ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete">Delete panel</button>`}
+    at("foot").innerHTML = `${isNew || ro ? "" : `<button type="button" class="pn-txt pn-red" data-f="delete">Delete panel</button>`}
+        ${bad ? `<span class="pn-ask" role="alert">${esc(bad)}</span>` : ""}
         <span class="pn-sp"></span>${ro ? "" : `<button type="button" class="pn-btn" data-f="save">Save</button>`}${b.locked
           ? `<button type="button" class="pn-btn pn-main pn-road" data-f="road"><span></span>${ROAD_ARROW("right")}</button>`
           : `<span class="pn-gate">Approve the breakdown to render this panel</span>
              <button type="button" class="pn-btn pn-main" data-f="approve">Approve breakdown</button>`}`;
     mark();
   };
-  const question = (q, focus) => { ask = q; drawFoot(); if (focus) at(focus)?.focus(); };
-  const unsaved = then => question({ text: "You have unsaved changes.",
-    no: ["Discard changes", () => { quit(); then?.(); }],
-    yes: ["Save", () => save(then), "pn-main"] }, "yes");
+  let asked = false;
+  const unsaved = async then => {
+    if (asked) return;
+    asked = true;
+    read();
+    const now = part(d), names = PARTS.map(([n]) => n).filter(n => now[n] !== base[n] || n === "things to leave out" && at("exclude").value.trim());
+    const x = await askConfirm({ title: "Save your changes?", text: names.length ? `You changed ${andList(names.map(n => `the ${n}`))}.` : "", yes: "Save", no: "Keep editing", extra: "Don’t save" });
+    asked = false;
+    if (x === "extra") { quit(); then?.(); } else if (x) save(then);
+  };
   const leave = then => { if (dirty()) { unsaved(then); return; } quit(); then?.(); };
 
-  const save = async then => {
+  const save = async (then, tries = 0) => {
     addExclusions();
     read();
     if (busy) return;
@@ -1374,22 +1457,22 @@ function openPanelDetails(b, panelId) {
     if (p.design_languages && !p.design_languages.length) delete p.design_languages;
     if (!p.environment) delete p.environment;
     try {
+      if (stale && !(await joinNewer())) { if (box.isConnected) draw(true); return; }
       await putSheet(b, () => withPanel(b, d));
       markPanel(b.id, pid);
       await rereadSheet(b);
       quit();
       then?.();
     } catch (err) {
-      question(err.status === 409
-        ? { text: "This breakdown was changed somewhere else, so nothing was saved.",
-            no: ["Cancel", () => question(null, "save")],
-            yes: ["Show the newer one", async () => {
-              await rereadSheet(b);
-              quit();
-              openPanelDetails(b, isNew ? null : pid);
-            }] }
-        : { text: err.message, no: ["Discard changes", () => quit()],
-            yes: ["Save", () => save(then), "pn-main"] }, "yes");
+      busy = false;
+      if (err.status === 409 && tries < 3) {
+        stale = true;
+        return save(then, tries + 1);
+      }
+      bad = err.offline ? "The app isn’t answering. What you typed is still here." : err.message;
+      drawFoot();
+      $("[data-f=save]", box)?.focus();
+      if (err.offline) { oops(err); whenBack(`panel-${b.id}-${pid}`, () => box.isConnected && dirty() && save(then)); }
     } finally { busy = false; }
   };
 
@@ -1404,8 +1487,8 @@ function openPanelDetails(b, panelId) {
       : `Withdraw the approval of ${takeName(b, take)}? It goes back to review, and you can edit this panel.`);
     at("band").innerHTML = !ro ? "" : `<div class="pn-band"><p role="status">${esc(says)}</p>${
       !fixed ? `<button type="button" class="pn-btn" data-f="revise">Add to revision</button>`
-      : `${withdrawing ? `<button type="button" class="pn-btn" data-f="stay">Cancel</button>` : ""}
-        <button type="button" class="pn-btn" data-f="withdraw">Withdraw approval</button>`}</div>`;
+      : `${withdrawing ? `<button type="button" class="pn-btn" data-f="stay">Keep it approved</button>` : ""}
+        <button type="button" class="pn-btn" data-f="withdraw">${withdrawing ? "Withdraw it" : "Withdraw approval"}</button>`}</div>`;
   };
   // Read again and drawn again, in the same window.
   const refresh = async (says = "") => {
@@ -1429,9 +1512,7 @@ function openPanelDetails(b, panelId) {
     finally { busy = false; }
   };
   const revise = async () => {
-    if (!(await askConfirm(`Add ${pid} to this revision`,
-      "You can edit this panel from now on, and the board will ask for a new take for its slot. This can’t be undone.",
-      "Add to revision"))) return;
+    if (!(await askConfirm({ title: `Change ${pid} in this revision?`, text: "You can edit it from now on, and the board will need a new take for it. This can’t be undone.", yes: "Change it", no: "Leave it as it is" }))) return;
     try {
       await api(`/api/specs/${b.id}/revision-scope`, { method: "POST", json: { panel_id: pid } });
       await refresh();
@@ -1448,7 +1529,7 @@ function openPanelDetails(b, panelId) {
     read();
     let got;
     try { got = await api("/api/panel-camera", { method: "POST", json: p }); }
-    catch (err) { toast(err.message, true); return; }
+    catch (err) { oops(err, "The camera didn’t load"); return; }
     if (mine !== turn || !box.isConnected || own()) return;
     cam = got;
     drawCamera();
@@ -1604,7 +1685,7 @@ function openPanelDetails(b, panelId) {
     if (k && document.activeElement?.dataset?.k !== k)
       $(`[data-k="${k}"]`, box)?.focus({ preventScroll: true });
   };
-  const changed = () => { if (ask) question(null); else mark(); };
+  const changed = () => { if (bad) { bad = ""; drawFoot(); } else mark(); };
 
   /* ---- the two lists that open under a field ---- */
   const closeLists = () => {
@@ -1698,7 +1779,8 @@ function openPanelDetails(b, panelId) {
             rest.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>`}</div>`;
   });
 
-  const draw = () => {
+  // `keep`: what was typed is still not saved, so it still counts as changed.
+  const draw = (keep = false) => {
     const word = take && (TAKE_WORDS[take.status] || sentence(String(take.status).toLowerCase()));
     const tone = !take ? "" : take.status === "APPROVED" ? "pn-ok" : take.status === "REJECTED" ? "pn-no" : "pn-rev";
     const share = ro || b.settled ? (d.share === "" ? "" : `<span>${esc(d.share)}% of the board</span>`)
@@ -1717,7 +1799,7 @@ function openPanelDetails(b, panelId) {
         <section class="pn-cam" aria-label="Camera" data-f="camera"></section>
       </div><div class="pn-r">
         <section class="pn-sec pn-s1" aria-label="Description"><div class="pn-head"><h2 class="pn-h">Description</h2><span class="pn-sp"></span>${
-          ro || isNew ? "" : `<button type="button" class="pn-txt" data-f="tell">Refine from notes</button>`}</div>${ro
+          ro || isNew ? "" : `<button type="button" class="pn-txt" data-f="tell">Change with notes</button>`}</div>${ro
           ? `<p>${esc(p.purpose || "")}</p>`
           : `<textarea class="pn-area" data-f="purpose" rows="3" aria-label="Description" placeholder="Describe what the panel shows">${esc(p.purpose || "")}</textarea>`}</section>
         <section class="pn-sec pn-loc" aria-label="Location" data-f="place" hidden></section>
@@ -1731,7 +1813,7 @@ function openPanelDetails(b, panelId) {
       </div></div>
       <div class="pn-foot" data-f="foot"></div>`;
     drawBand(); drawPlace(); drawCamera(); drawObjects(); drawExcluded(); drawLanguages();
-    if (!ro) first = now();
+    if (!ro && !keep) first = now();
     drawFoot();
     if (isNew) askCamera();
   };
@@ -1755,13 +1837,7 @@ function openPanelDetails(b, panelId) {
   const acts = {
     close: () => leave(),
     save: () => { if (dirty()) save(); },
-    no: () => ask.no[1](), yes: () => ask.yes[1](),
-    delete: () => question({ text: `Delete panel ${pid}?`, no: ["Cancel", () => question(null, "delete")],
-      yes: ["Delete panel", async () => {
-        try { await deletePanel(b, pid); quit(); }
-        catch (err) { question({ text: err.message, no: ["Cancel", () => question(null, "delete")],
-          yes: ["Try again", () => acts.delete()] }, "no"); }
-      }, "pn-txt-red"] }, "no"),
+    delete: async () => { if (await askDelete(b, pid)) quit(); },
     withdraw, revise,
     stay: () => { withdrawing = false; bandSays = ""; drawBand(); at("withdraw").focus(); },
     // Never on without the change: a save that fails keeps the window open.
@@ -1771,13 +1847,27 @@ function openPanelDetails(b, panelId) {
       else if (!isNew) { quit(); go(); }
     },
     approve: () => leave(async () => { await windowsClosed(); openSceneDetails(b, { approve: true }); }),
-    look: () => openLightbox([{ caption: `${takeName(b, take)} — ${pid} ${take.width}×${take.height}`,
+    look: () => openLightbox([{ name: `${takeName(b, take)}, ${p.title || pid}`,
       src: `/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image${pictureQuery(take)}` }], 0),
-    tell: () => scanScreenplayDialog({ specId: b.id, panelId: pid,
-      brief: at("purpose").value,
-      acceptBrief: text => { at("purpose").value = text; changed(); askCamera(); },
-      has: () => p.required_objects,
-      accept: (o, quote, inScript) => addObject(o, inScript ? quote : "") }),
+    tell: () => {
+      read();
+      return panelNotes({ b, pid, has: () => p.required_objects, brief: at("purpose").value.trim(), apply: ({ brief, finds }) => {
+        read();
+        const was = copyOf(d);
+        if (brief) { at("purpose").value = brief; p.purpose = brief; }
+        for (const x of finds) addObject(x.object, x.from === "screenplay" ? x.quote : "");
+        changed(); askCamera();
+        const n = finds.length + (brief ? 1 : 0);
+        say(`${n} ${n === 1 ? "change" : "changes"} added. Press Save to keep ${n === 1 ? "it" : "them"}`, { undo: () => {
+          if (!box.isConnected) throw new Error("This panel is closed. Open it to change it.");
+          read();
+          // Only what was added comes out. Anything typed since stays.
+          if (brief && p.purpose === brief) { p.purpose = was.panel.purpose; at("purpose").value = was.panel.purpose; }
+          for (const x of finds) { const key = lowered(x.object); p.required_objects = p.required_objects.filter(o => lowered(o) !== key); d.rows = d.rows.filter(r => r.from >= 0 || lowered(r.row.object) !== key); }
+          drawObjects(); changed(); askCamera();
+        } });
+      } });
+    },
     own: () => { p.design_languages = [...fieldNow(b, "design_languages")]; drawLanguages(); changed(); },
     "open-place": () => {
       const lid = p.location_id || (b.places.panels[pid]?.same || b.places.locations.find(l => l.from))?.id;
@@ -1788,15 +1878,14 @@ function openPanelDetails(b, panelId) {
 
   return popUp({ url: isNew ? "new-panel" : `panel-${pid}`, label: "Panel details", bare: true,
     home: isNew ? `#spec-editor [data-f="add-panel"]` : `[data-panel="${pid}"]`,
-    mayClose: () => {
+    mayClose: how => {
+      if (busy) return false;
       // Escape puts away what is open before it closes the window.
-      if (window.event?.type === "keydown") {
-        if (closeLists()) return false;
-        if (ask) { question(null, "save"); return false; }
-        if (withdrawing) { acts.stay(); return false; }
-      }
+      if (how === "key" && closeLists()) return false;
+      if (how === "key" && withdrawing) { acts.stay(); return false; }
       if (!dirty()) return true;
-      unsaved();
+      // A stray click outside never costs what was typed.
+      if (how !== "outside") unsaved();
       return false;
     },
     mount: (host, close) => {

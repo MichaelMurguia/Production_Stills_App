@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 JS = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+PD = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
 
 
 def luma(hexv: str) -> float:
@@ -77,24 +78,21 @@ class SourceImplementsTheRule(unittest.TestCase):
         self.assertLess(body.index("lumaOf"), body.index("a.hex <"),
                         "the hex tiebreak must come last")
 
-    def test_the_hero_band_is_double_width(self):
-        self.assertIn("flex:${sw.hero ? 2 : 1}", JS)
+    def test_the_main_color_band_is_wider(self):
+        self.assertIn("flex:${s.main ? 2.4 : 1}", PD)
 
     def test_a_pair_is_one_band_split_top_and_bottom(self):
         """A pair is ONE swatch, so it gets one band's width."""
-        m = re.search(r"const bandStyle = .*?;\n", JS, re.S)
+        m = re.search(r"const pzBand = .*?;\n", PD, re.S)
         self.assertIn("linear-gradient", m.group(0))
         self.assertIn("50%", m.group(0))
 
-    def test_the_app_never_promotes_a_hero_by_itself(self):
-        """A rejected hero leaves the group OPEN — the user chooses."""
-        self.assertNotIn("autoPromote", JS)
-        self.assertIn("the app never guesses one after the fact", JS)
+    def test_the_app_never_picks_a_main_color_by_itself(self):
+        """Leaving the main one out leaves the world without one, and the
+        button stays off until the user chooses."""
+        self.assertNotIn("autoPromote", PD)
+        self.assertIn("Choose a main color", PD)
 
-
-    def test_a_group_with_no_hero_reads_open(self):
-        self.assertIn('"OPEN"', JS)
-        self.assertIn("HERO ${esc(hero.hex)}", JS)
 
     def column_fn(self) -> str:
         """The whole renderPaletteRows body — bounded by the next top-level

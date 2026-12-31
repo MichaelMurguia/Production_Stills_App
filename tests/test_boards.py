@@ -438,7 +438,7 @@ class ThePage(unittest.TestCase):
         self.assertIn("updateBand()", made)
 
     def test_a_crop_is_not_called_saved_before_it_is(self):
-        self.assertIn('Promise.resolve(bo.saving).then(() => bo.bad || toast("Crop saved"))', PAGE)
+        self.assertIn('Promise.resolve(bo.saving).then(() => bo.bad || say("Crop saved"))', PAGE)
 
 
 if __name__ == "__main__":

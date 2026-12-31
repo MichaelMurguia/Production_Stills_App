@@ -1145,13 +1145,15 @@ async def api_add_swatch(body: dict) -> dict:
 
     hexv = wizard._clean_hex(body.get("hex"))
     if not hexv:
-        raise HTTPException(422, "hex must look like #8A4B2E")
+        raise HTTPException(422, "A color code has # and six letters or numbers, like #8A4B2E.")
     pair = wizard._clean_hex(body.get("pair_hex")) or None
-    name = str(body.get("name") or f"SWATCH {hexv}").strip()[:48].upper()
+    name = str(body.get("name") or f"COLOR {hexv[1:]}").strip()[:48].upper()
+    # The world it was added from. Without it the color joins every world.
+    language = str(body.get("language") or "").replace(" · ", " ").strip()[:64]
     # A label, not a paragraph — same rule the proposals follow.
     cite = wizard.short_cite(body.get("cite"))
     notes = " · ".join(x for x in
-                       [name, hexv + (f" / {pair}" if pair else ""), cite] if x)
+                       [language, name, hexv + (f" / {pair}" if pair else ""), cite] if x)
     try:
         ref = store.add_reference(f"{name.lower().replace(' ', '-')}.png",
                                   wizard.render_swatch_png(hexv, pair),
@@ -1164,37 +1166,17 @@ async def api_add_swatch(body: dict) -> dict:
     return ref
 
 
-@app.post("/api/references/{ref_id}/swatch")
-async def api_recolor_swatch(ref_id: str, body: dict) -> dict:
-    """Repaint an existing swatch in place (user 2026-08-06). The reference
-    keeps its id, name and review state — only its pixels change."""
+@app.post("/api/references/swatches/settle")
+async def api_settle_swatches(body: dict) -> dict:
+    """Save a whole color review in one go, and hand back what undoes it."""
     from . import wizard
 
     try:
-        return await run_in_threadpool(
-            wizard.recolor_swatch, ref_id, body.get("hex"),
-            body.get("pair_hex"), body.get("name"))
-    except KeyError:
-        raise HTTPException(404, f"unknown reference: {ref_id}")
+        return await run_in_threadpool(wizard.settle_swatches, body)
+    except KeyError as e:
+        raise HTTPException(404, f"That color isn’t here any more: {e.args[0]}")
     except autofill.AutofillError as e:
         raise HTTPException(422, str(e))
-    except ValueError as e:
-        raise _err(e)
-
-
-@app.post("/api/references/{ref_id}/hero")
-async def api_set_swatch_hero(ref_id: str) -> dict:
-    """Name this swatch the hero of its design language — the colour
-    splashed through that faction's sets. Single-valued: setting it clears
-    the previous hero in the same language (PALETTE_GROUPS_PLAN §4)."""
-    from . import wizard
-
-    try:
-        return await run_in_threadpool(wizard.set_hero, ref_id)
-    except KeyError:
-        raise HTTPException(404, f"unknown reference: {ref_id}")
-    except autofill.AutofillError as e:
-        raise HTTPException(400, str(e))
 
 
 @app.post("/api/wizard/swatches")
@@ -3427,11 +3409,12 @@ def _stamped_index() -> HTMLResponse:
     ver = paths.ROOT / "VERSION"
     v = ver.read_text(encoding="utf-8").strip() if ver.exists() else "dev"
     html = html.replace('src="/app.js"', f'src="/app.js?v={v}"')
-    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design", "boards", "screenplay"):
+    for own in ("tips", "script_viewer", "breakdown", "panels", "production_design", "boards", "screenplay",
+                "reference", "models", "productions", "popups"):
         html = html.replace(f'src="/{own}.js"', f'src="/{own}.js?v={v}"')
     html = html.replace('src="/tutorial.js"', f'src="/tutorial.js?v={v}"')
     html = html.replace('href="/styles.css"', f'href="/styles.css?v={v}"')
-    for own in ("sb", "pd", "boards", "screenplay"):
+    for own in ("sb", "pd", "boards", "screenplay", "reference", "models", "productions", "popups"):
         html = html.replace(f'href="/{own}.css"', f'href="/{own}.css?v={v}"')
     # The tab remembers what it booted with, so a long-lived SPA tab can
     # notice the studio moving on beneath it (stale-tab bar, 2026-08-05).

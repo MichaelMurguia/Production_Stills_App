@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2619 tests** across 186 files.
+**2620 tests** across 187 files.
 
 
-## Product app — 2345 tests in 164 files
+## Product app — 2346 tests in 165 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -52,15 +52,15 @@ temp home and external services are faked.
 | `test_board_layout.py` | 5 | The board's layout is worked out twice: app/sheet.py draws the file and app/static/boards.js answers a drag. |
 | `test_boards.py` | 38 | Stage 05: a board is always the scene's approved pictures as they are now, arranged how the user left them, and an export is a file of exactly that. |
 | `test_breakdown_lifecycle.py` | 14 | A breakdown from its first save to its deletion: nothing is lost, nothing is left for the next one, and no order of steps ends where the user cannot g |
-| `test_breakdown_page.py` | 27 | One open breakdown: what each save sends, and what is refused. |
+| `test_breakdown_page.py` | 28 | One open breakdown: what each save sends, and what is refused. |
 | `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 26 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
-| `test_canon_2026_08_07.py` | 10 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
+| `test_canon_2026_08_07.py` | 6 | NON_CANON_REVIEW_2026-08-07 — the seven rulings, held. |
 | `test_cast_is_a_row_and_a_screen.py` | 4 | Step 03 is a row on the stage, and the cast is a screen. |
 | `test_cast_screen.py` | 4 | The cast screen — a roster, and a detail that is a screen. |
 | `test_casting_urls_and_plates.py` | 21 | Five reports from one session (user, 2026-10-17). |
-| `test_cinematography_grammar.py` | 38 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
+| `test_cinematography_grammar.py` | 37 | The cinematography grammar that rides a render — and the ability to take it back (user 2026-08-16: "the doc provides a prompt — shouldn't we apply the |
 | `test_citation_is_verified.py` | 16 | No route may file SCRIPT_EXPLICIT for a line the screenplay does not contain. |
 | `test_composition.py` | 13 | Scene composition check (2026-08-13). |
 | `test_concurrent_generation.py` | 1 | Two panels rendered simultaneously must be two separate prompts. |
@@ -74,7 +74,7 @@ temp home and external services are faked.
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
 | `test_design_page.py` | 27 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
-| `test_design_tokens.py` | 52 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 51 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
@@ -109,8 +109,8 @@ temp home and external services are faked.
 | `test_openai_models.py` | 18 | One OpenAI key offers every image model OpenAI lists for it (rule 32). |
 | `test_opening_a_breakdown_is_quick.py` | 5 | Opening one breakdown read the same three style documents about 900 times, and the Screenplay page opened every breakdown to add up one number (found  |
 | `test_p1_lifecycle.py` | 9 | P1 coverage from docs/TEST_MATRIX.md: the sheet lock/hash contract, the candidate lifecycle, and the assemble endpoint — the behaviors that guard cano |
-| `test_palette_distinctness.py` | 18 | Four design languages must not share one palette. |
-| `test_palette_order.py` | 11 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
+| `test_palette_distinctness.py` | 17 | Four design languages must not share one palette. |
+| `test_palette_order.py` | 10 | Band order in a palette ramp (PALETTE_GROUPS_PLAN §1, §5). |
 | `test_panel_camera.py` | 14 | Classical Adventure asked for 28–35mm while the panel said 18mm, and the prompt sent both (user, 2026-12-28). |
 | `test_panel_details.py` | 8 | Panel details, as redesigned 2026-12-28: one list of what the panel must include, each object with what it rests on. |
 | `test_panel_framing.py` | 21 | A2 — the framing a panel renders at, chosen before the spend. |
@@ -121,6 +121,7 @@ temp home and external services are faked.
 | `test_paths_projects.py` | 5 | Multi-project home: switching repoints every mutable path, the legacy root layout is always project '', and the active pointer persists. |
 | `test_period_survives.py` | 11 | The period a director states must survive a re-scan. |
 | `test_pipeline.py` | 5 | The scripts layer end to end: validate, compile, audit. |
+| `test_popups.py` | 13 | The shared pop-ups (rule 48): questions, messages, the color windows and the bar that shows when the app stops answering. |
 | `test_prepare_and_render.py` | 13 | Scene Breakdowns and Panels as two sides of one panel (rule 31): the bar they share, the way from one to the other, and what a draft is offered. |
 | `test_product_rules_ship.py` | 5 | The product's rules ship with the product. |
 | `test_production_design_keeps.py` | 20 | What the user did in Production Design survives a save, a re-read, a re-run and a merge, and the right picture is the one that is sent. |
@@ -146,7 +147,7 @@ temp home and external services are faked.
 | `test_saved_prompt_follows_art_direction.py` | 12 | Regression, user-hit 2026-08-22 and reproduced end to end. |
 | `test_saved_work_is_protected.py` | 26 | Saved work is never quietly replaced (app/PRODUCT_RULES.md, rule 21). |
 | `test_sb_styles.py` | 7 | sb.css: the styles of the redrawn screens (2026-12-27). |
-| `test_scan_screenplay.py` | 27 | Tell the app anything about a panel; it re-reads the screenplay. |
+| `test_scan_screenplay.py` | 25 | Tell the app anything about a panel; it re-reads the screenplay. |
 | `test_scene_anchor.py` | 14 | Scene anchor regression (user-hit 2026-08-06): a breakdown run for "INT_BRIEFING_ROOM_DAY_V01" drafted the crash site. |
 | `test_scene_images.py` | 22 | The scene card's picture: when it is made, what it is made from, and what can never happen to it (rule 24, rule 25). |
 | `test_scene_library.py` | 12 | Panel details offered the whole library: a character from another film half and a base the scene never visits (user, 2026-12-28). |
@@ -159,7 +160,7 @@ temp home and external services are faked.
 | `test_stamp_reports_what_was_sent.py` | 8 | A take's framing badge must describe the text that was SENT. |
 | `test_step_numbers.py` | 3 | Copy that names a wizard step names the right one. |
 | `test_step_sequence.py` | 25 | The step sequence — STEP_SEQUENCE_SPEC_2026-08-14, mock hier-4a. |
-| `test_step_sequence_03.py` | 5 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
+| `test_step_sequence_03.py` | 4 | Stage 03 in the step vocabulary — STEP_SEQUENCE_SPEC Part 3, mock hier-5a. |
 | `test_storage_guard.py` | 9 | Disk space is a gate, not a 502 (user 2026-08-07). |
 | `test_story_anchor_examples.py` | 17 | Style anchor examples drawn from the story. |
 | `test_story_references.py` | 13 | References: supporting documents beside the screenplay. |
@@ -172,7 +173,7 @@ temp home and external services are faked.
 | `test_suggested_anchors.py` | 17 | The screenplay proposes the look, and colour leaves step 01. |
 | `test_suite_hygiene.py` | 3 | The suite checks itself for dead tests. |
 | `test_swatch_edit.py` | 31 | Swatch labels, hero colours and recolour (user 2026-08-06). |
-| `test_swatches.py` | 13 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
+| `test_swatches.py` | 11 | Color swatches (NON-CANON widget, user-directed 2026-08-05): the swatch reference endpoint renders pure solid pixels with the facts in the notes; prop |
 | `test_tabs_never_lock.py` | 5 | Tabs never lock; an empty one is only empty (rule 22). |
 | `test_text_overrides_publish.py` | 17 | An admin's text edit reaches every studio at the next redeploy. |
 | `test_the_anchor_row_shows_what_was_chosen.py` | 18 | The anchor cards wear the look they were set to. |

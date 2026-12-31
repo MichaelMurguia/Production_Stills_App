@@ -4,54 +4,6 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 
 
-let toastTimer = null;
-function toast(msg, isError = false) {
-  const el = $("#toast");
-  el.textContent = msg;
-  el.className = "toast" + (isError ? " error" : "");
-  // Out of room, wherever it is said, links to what can be deleted.
-  if (/Settings, Productions, Storage/.test(msg)) {
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "text-act", textContent: "Open Storage" });
-    b.onclick = () => { el.classList.add("hidden"); openProductions(["storage", ""]); };
-    el.append(" ", b);
-  }
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add("hidden"), 4200);
-}
-
-function startBusy(host, label, hint = "", onCancel = null) {
-  const el = document.createElement("div");
-  el.className = "busy wrap";
-  el.innerHTML = `
-    <div class="spinner"></div>
-    <span class="busy-label">${esc(label)}</span>
-    ${hint ? `<span class="busy-hint">${esc(hint)}</span>` : ""}
-    <span class="busy-prog mono"></span>
-    <span class="elapsed">0:00</span>
-    ${onCancel ? '<button class="ghost busy-cancel" title="Cancel — stops waiting for the result">Cancel</button>' : ""}
-    <div class="busy-bar"></div>`;
-  host.innerHTML = "";
-  host.append(el);
-  if (onCancel) $(".busy-cancel", el).onclick = onCancel;
-  const t0 = Date.now();
-  const tick = () => {
-    const s = Math.floor((Date.now() - t0) / 1000);
-    $(".elapsed", el).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  };
-  const timer = setInterval(tick, 1000);
-  return {
-    label(msg) { $(".busy-label", el).textContent = msg; },
-    // NON_CANON_REVIEW R1: the phase is a sentence, the progress is
-    // Courier beneath it — never one sentence carrying both.
-    progress(msg) {
-      const p = $(".busy-prog", el);
-      p.textContent = msg || "";
-      p.classList.toggle("hidden", !msg);
-    },
-    done() { clearInterval(timer); el.remove(); },
-  };
-}
-
 /* The production this tab is showing: the first one the server names. It
    goes back with every call, and the server refuses a call about a
    production that is no longer the open one (main.PinProduction). It never
@@ -66,20 +18,29 @@ async function api(path, opts = {}) {
     delete opts.json;
   }
   opts.headers = { ...(opts.headers || {}), ...tabStamp() };
-  const res = await fetch(path, opts);
+  let res;
+  try { res = await fetch(path, opts); }
+  catch (err) {
+    // Nothing answered. The bar at the top says so if that lasts (popups.js).
+    if (err.name !== "AbortError") { err.offline = true; err.message = "The connection was cut. Try again."; offlineCheck(); }
+    throw err;
+  }
   tabProduction ||= res.headers.get("X-Production") || "";
-  if (res.ok) opts.onHeaders?.(res.headers);
+  if (res.ok) { opts.onHeaders?.(res.headers); offline.misses = 0; }
   let data = null;
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok) {
     const said = data && data.detail;
-    const err = new Error((typeof said === "string" && said) || said?.ask || `${res.status} ${res.statusText}`);
+    const err = new Error((typeof said === "string" && said) || said?.ask || "The app couldn’t finish that. Try again.");
+    if (typeof said !== "string" && !said?.ask) err.raw = `${res.status} ${res.statusText}`.trim();
     err.status = res.status;
     err.detail = said;
     // A gateway/proxy error (Railway "Application failed to respond", a 502/504
     // on a long render) carries no app JSON detail — the app never saw it. That
     // distinguishes "the connection was cut" from a real app failure.
     err.gateway = !(data && data.detail);
+    if (!err.gateway) offline.misses = 0;
+    else if (++offline.misses > 1) offlineCheck();
     throw err;
   }
   // The one chokepoint every call passes through, so the tutorial engine
@@ -118,10 +79,6 @@ function roleHead(role) {
 const AUTO_ATTACH_HEADS = ["WORLD_TEXTURE", "COLOR_PALETTE",
                            "CINEMATOGRAPHY_STYLE", "BOARD_RENDERING_STYLE"];
 
-/* The app's own dialog (plan v3 C15) — replaces every browser prompt()/
-   confirm(). Resolves to an object of field values on confirm, null on
-   cancel/Escape/scrim click. Same endpoints, same rules — only the box
-   belongs to the app now. */
 const HEXOK = /^#[0-9a-fA-F]{6}$/;
 
 /* PALETTE_GROUPS_PLAN — swatch helpers, module scope because both the
@@ -137,14 +94,6 @@ const rampOrder = sws => [...sws].sort((a, b) =>
   (b.hero ? 1 : 0) - (a.hero ? 1 : 0)
   || lumaOf(b.hex) - lumaOf(a.hex)
   || (a.hex < b.hex ? -1 : a.hex > b.hex ? 1 : 0));
-
-// A pair is ONE swatch, so it gets one band's width — split into two
-// half-height stripes rather than two bands.
-const bandStyle = sw => sw.pair_hex
-  ? `background:linear-gradient(${esc(sw.hex)} 0 50%, ${esc(sw.pair_hex)} 50% 100%)`
-  : `background:${esc(sw.hex)}`;
-const band = sw =>
-  `<i data-ref="${esc(sw.ref_id)}" style="flex:${sw.hero ? 2 : 1};${bandStyle(sw)}"></i>`;
 
 // The JS twin of wizard.parse_swatch_notes: proposals write
 // LANGUAGE · NAME · HEX · CITE, manual swatches write NAME · HEX · CITE,
@@ -210,106 +159,6 @@ function seqStep({ n, id = "", label, meta = "", verbs = "", body = "",
     </div>
   </section>`;
 }
-
-
-function modal({ title, body = "", fields = [], confirmLabel = "Confirm",
-                danger = false, custom = "", mount = null,
-                extraLabel = "", extraDanger = false, mayClose = null }) {
-  return new Promise(resolve => {
-    const ov = document.createElement("div");
-    ov.className = "modal-scrim";
-    ov.innerHTML = `
-      <div class="modal${custom ? " modal-custom" : ""}" role="dialog" aria-modal="true">
-        ${custom || `<div class="modal-title">${esc(title)}</div>`}
-        ${custom ? "" : body ? `<p class="modal-body">${esc(body)}</p>` : ""}
-        ${fields.map((f, i) => `
-          <label class="modal-field">${esc(f.label)}
-            ${f.textarea
-              ? `<textarea data-mf="${i}" placeholder="${esc(f.placeholder || "")}">${esc(f.value || "")}</textarea>`
-              : f.color
-              ? `<span class="mf-color${HEXOK.test((f.value || "").trim()) ? "" : " is-unset"}">
-                   <input type="text" data-mf="${i}" value="${esc(f.value || "")}" placeholder="${esc(f.placeholder || "")}">
-                   <input type="color" data-mfc="${i}" value="${HEXOK.test((f.value || "").trim()) ? esc(f.value.trim()) : "#000000"}"
-                          title="Pick a color — the hex beside it follows" aria-label="${esc(f.label)} picker">
-                 </span>`
-              : `<input type="text" data-mf="${i}" value="${esc(f.value || "")}" placeholder="${esc(f.placeholder || "")}">`}
-            ${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ""}
-            ${(f.recall || []).length ? `<span class="mf-recall">${
-              f.recall.map(rc => `<button type="button" class="text-act" data-mfr="${i}"
-                title="Use this brief again">${esc(rc)}</button>`).join("")}</span>` : ""}
-          </label>`).join("")}
-        ${custom ? "" : `<div class="modal-actions">
-          ${extraLabel ? `<button class="${extraDanger ? "danger" : "ghost"}"
-            data-mf="extra" style="margin-right:auto">${esc(extraLabel)}</button>` : ""}
-          <button class="ghost" data-mf="cancel">Cancel</button>
-          <button class="${danger ? "danger" : "primary"}" data-mf="ok">${esc(confirmLabel)}</button>
-        </div>`}
-      </div>`;
-    document.body.append(ov);
-    const done = val => { window.removeEventListener("keydown", onKey, true); ov.remove(); resolve(val); };
-    // mayClose() lets a pop-up with unsaved work ask first, whichever way
-    // it is being closed; the browser's Back asks it too (modalsFollowUrl).
-    ov._mayClose = mayClose;
-    const quit = () => { if (!mayClose || mayClose()) done(null); };
-    const collect = () => Object.fromEntries(
-      fields.map((f, i) => [f.name, $(`[data-mf="${i}"]`, ov).value.trim()]));
-    // A recalled value fills its own field — recall, never constraint (R3).
-    $$("[data-mfr]", ov).forEach(b => b.onclick = () => {
-      const t = $(`[data-mf="${b.dataset.mfr}"]`, ov);
-      t.value = b.textContent.trim();
-      t.focus();
-    });
-    // A colour field is two views of ONE value: the hex is what gets
-    // collected, the picker is a way to reach it (user 2026-08-06). Each
-    // follows the other, and a half-typed hex never resets the picker.
-    $$("[data-mfc]", ov).forEach(pick => {
-      const txt = $(`[data-mf="${pick.dataset.mfc}"]`, ov);
-      const mark = () => pick.closest(".mf-color")
-        .classList.toggle("is-unset", !HEXOK.test(txt.value.trim()));
-      pick.oninput = () => { txt.value = pick.value.toUpperCase(); mark(); };
-      txt.oninput = () => {
-        const v = txt.value.trim();
-        if (HEXOK.test(v)) pick.value = v;
-        mark();
-      };
-    });
-    const onKey = e => {
-      // Only the one on top answers: a picture or a question opened from
-      // here closes by itself.
-      if ($$(".modal-scrim").pop() !== ov
-          || !$("#lightbox").classList.contains("hidden")) return;
-      if (e.key === "Escape") { e.stopPropagation(); quit(); }
-      // Enter on a button presses THAT button. Taken here, it confirmed
-      // while Cancel had the focus.
-      else if (e.key === "Enter" && e.target.closest?.("button")) return;
-      else if (!custom && e.key === "Enter" && e.target.tagName !== "TEXTAREA") { e.preventDefault(); done(collect()); }
-    };
-    window.addEventListener("keydown", onKey, true);
-    ov.addEventListener("mousedown", e => { if (e.target === ov) quit(); });
-    if (custom) {
-      // A custom body brings its own verbs; the shell supplies only the
-      // overlay, Esc and backdrop dismissal (PALETTE_GROUPS_PLAN §2).
-      if (mount) mount(ov, done);
-      // Focus the dialog itself, not its first button: focusing × paints
-      // the amber focus ring on the one control that is not the point.
-      // A window that names where to start gets that.
-      const dlg = $(".modal", ov);
-      dlg.tabIndex = -1;
-      ($("[data-first]", dlg) || dlg).focus({ preventScroll: true });
-      return;
-    }
-    $("[data-mf=cancel]", ov).onclick = () => done(null);
-    $("[data-mf=ok]", ov).onclick = () => done(collect());
-    // A destructive act inside an edit modal (R17): resolves with a
-    // sentinel; the caller runs its own confirm before acting.
-    const extra = $("[data-mf=extra]", ov);
-    if (extra) extra.onclick = () => done({ __extra: true });
-    const first = $("input, textarea", ov);
-    (first || $("[data-mf=ok]", ov)).focus();
-  });
-}
-const askConfirm = async (title, body, confirmLabel = "Confirm", danger = false) =>
-  (await modal({ title, body, confirmLabel, danger })) !== null;
 
 // Revision identity (one board per unit, 2026-08-13) — mirrors
 // app/revisions.py. Prefer server-sent revision fields when present;
@@ -385,226 +234,10 @@ const baseOf = id => (barScenes || []).find(s => s.specification_id === id)?.bas
   || String(id).replace(/_R\d+$/, "");
 const revOf = s => Number(s?.revision || 1);
 
-async function copyText(text, what = "Prompt") {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(`${what} copied — ${text.length.toLocaleString()} chars.`);
-  } catch {
-    toast("Clipboard unavailable — select the text and copy manually.", true);
-  }
-}
-
-// Reading view (canonical, design review 2026-07-30): the app dialog holding
-// one scrollable Courier document with an identity line — a copied prompt
-// must not lose its context. For prompts, logs, raw JSON; never for forms.
-function promptOverlay(title, text, identity = "") {
-  const ov = document.createElement("div");
-  ov.className = "modal-scrim";
-  ov.innerHTML = `
-    <div class="modal prompt-full" role="dialog" aria-modal="true">
-      <div class="modal-title">${esc(title)}</div>
-      ${identity ? `<div class="reading-id">${esc(identity)}</div>` : ""}
-      <pre class="prompt-full-pre">${esc(text)}</pre>
-      <div class="modal-actions">
-        <button class="ghost" data-mf="copy">Copy</button>
-        <button class="primary" data-mf="ok">Close</button>
-      </div>
-    </div>`;
-  document.body.append(ov);
-  const done = () => { window.removeEventListener("keydown", onKey, true); ov.remove(); };
-  const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); done(); } };
-  window.addEventListener("keydown", onKey, true);
-  ov.addEventListener("mousedown", e => { if (e.target === ov) done(); });
-  $("[data-mf=copy]", ov).onclick = () => copyText(text);
-  $("[data-mf=ok]", ov).onclick = done;
-  $("[data-mf=ok]", ov).focus();
-}
-
 /* The kinds of role a picture can have, for reading one back. */
 const ROLE_HEADS = ["SCENE_REFERENCE", "LOCATION_GEOMETRY", "ENVIRONMENT_LAYOUT", "LIGHTING_REFERENCE",
   "MATERIAL_REFERENCE", "CHARACTER_LIKENESS", "VEHICLE_GEOMETRY", "PROP_REFERENCE", "WORLD_TEXTURE",
   "COLOR_PALETTE", "CINEMATOGRAPHY_STYLE", "BOARD_RENDERING_STYLE", "BOARD_LAYOUT_STYLE"];
-
-const askText = async (title, label, opts = {}) => {
-  const r = await modal({
-    title, body: opts.body || "",
-    // `textarea` passes through: a description is a sentence or two and
-    // a trait list is one per line — both are unreadable in a one-line
-    // input, which is what they got until 2026-09-12.
-    fields: [{ name: "v", label, value: opts.value || "",
-               textarea: !!opts.textarea,
-               placeholder: opts.placeholder || "", hint: opts.hint || "" }],
-    confirmLabel: opts.confirmLabel || "Confirm", danger: !!opts.danger,
-  });
-  return r === null ? null : r.v;
-};
-
-/* --------------------------------------------------------------- lightbox */
-
-const lb = {
-  items: [], index: 0, zoomed: false,
-  panX: 0, panY: 0, dragging: false, startX: 0, startY: 0,
-};
-
-function openLightbox(items, index = 0) {
-  lb.items = items;
-  lb.index = index;
-  const wasOpen = !$("#lightbox").classList.contains("hidden");
-  $("#lightbox").classList.remove("hidden");
-  lbShow();
-  if (!wasOpen) modalOpened($("#lightbox"), "image", () => {
-    $("#lightbox").classList.add("hidden"); lb.items = []; });
-}
-
-function closeLightbox() {
-  $("#lightbox").classList.add("hidden");
-  lb.items = [];
-  modalClosed($("#lightbox"));
-}
-
-// The lightbox opens at the md tier (a few hundred KB) for a fast fit-view and
-// pulls the raw 20–40 MB full image only when the user zooms to 100% (user
-// 2026-08-09: loading full on open was slow and sometimes stalled). Only our
-// image endpoints take ?size=; anything else loads unchanged.
-const lbSize = (s, sz) => /\/image(\?v=\d+)?$/.test(String(s || "")) ? `${s}${s.includes("?") ? "&" : "?"}size=${sz}` : s;
-
-// The picture on screen, at full size, as a file.
-async function lbDownload(btn) {
-  const item = lb.items[lb.index], src = String(item.src).replace(/([?&])size=\w+/, "$1size=full");
-  btn.disabled = true;
-  btn.textContent = "Downloading";
-  try {
-    const res = await fetch(src);
-    if (!res.ok) throw new Error(`The picture could not be read (${res.status})`);
-    const blob = await res.blob(), url = URL.createObjectURL(blob);
-    const ext = { "image/jpeg": "jpg", "image/svg+xml": "svg" }[blob.type] || blob.type.split("/")[1] || "png";
-    const name = String(item.caption || "").replace(/[\\/:*?"<>|\s]+/g, " ").trim().slice(0, 80) || "picture";
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${name}.${ext}` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  } catch (err) { btn.title = err.message; toast(`Not downloaded. ${err.message}`, true); }
-  finally { btn.disabled = false; btn.textContent = "Download"; }
-}
-
-function lbShow() {
-  const item = lb.items[lb.index];
-  if (!item) return;
-  lb.zoomed = false; lb.panX = lb.panY = 0; lb.atFull = false;
-  lb.full = item.src;
-  const img = $("#lb-img");
-  const stage = $(".lb-stage");
-  stage.classList.remove("zoomed");
-  img.style.transform = "";
-  img.onload = null;
-  img.src = lbSize(item.src, "md");
-  // B10: the same fact travels with the picture into the lightbox.
-  $("#lb-caption").textContent = `${item.caption}${
-    item.grammar ? `  ·  GRAMMAR — ${item.grammar}` : ""}  ·  ${
-    lb.index + 1}/${lb.items.length}`;
-  const setZoomLabel = () => {
-    $("#lb-zoom").textContent = img.naturalWidth
-      ? `${img.naturalWidth}×${img.naturalHeight} — fit (click for 100%)`
-      : "";
-  };
-  img.complete ? setZoomLabel() : (img.onload = setZoomLabel);
-  // The md tier paints immediately (2026-08-09: loading the raw 20-40MB
-  // file on open was slow and sometimes stalled), and then the FULL image
-  // is fetched behind it and swapped in when it has decoded — so the
-  // lightbox always ends at full size without ever waiting to open
-  // (user 2026-08-15: "I do not get the full sized image"). Zoom no
-  // longer has to be the way you reach it.
-  const full = lb.full;
-  if (full && lbSize(full, "md") !== full) {
-    const pre = new Image();
-    pre.onload = () => {
-      // the viewer may have stepped to another take while this loaded
-      if (lb.full !== full) return;
-      img.src = full;
-      lb.atFull = true;
-      setZoomLabel();
-    };
-    pre.src = full;
-  }
-  $(".lb-prev").style.visibility = lb.items.length > 1 ? "visible" : "hidden";
-  $(".lb-next").style.visibility = lb.items.length > 1 ? "visible" : "hidden";
-}
-
-function lbStep(delta) {
-  if (lb.items.length < 2) return;
-  lb.index = (lb.index + delta + lb.items.length) % lb.items.length;
-  lbShow();
-}
-
-function lbApplyPan() {
-  $("#lb-img").style.transform = `translate(${lb.panX}px, ${lb.panY}px)`;
-}
-
-function initLightbox() {
-  const box = $("#lightbox");
-  const stage = $(".lb-stage", box);
-  const img = $("#lb-img");
-
-  $(".lb-close", box).onclick = closeLightbox;
-  $(".lb-get", box).onclick = e => lbDownload(e.currentTarget);
-  $(".lb-prev", box).onclick = () => lbStep(-1);
-  $(".lb-next", box).onclick = () => lbStep(1);
-  box.addEventListener("click", e => { if (e.target === stage) closeLightbox(); });
-
-  img.addEventListener("click", () => {
-    if (lb.moved) { lb.moved = false; return; }
-    lb.zoomed = !lb.zoomed;
-    stage.classList.toggle("zoomed", lb.zoomed);
-    if (lb.zoomed) {
-      // center the 100% view on the stage
-      const zoomIn = () => {
-        lb.panX = Math.min(0, (stage.clientWidth - img.naturalWidth) / 2);
-        lb.panY = Math.min(0, (stage.clientHeight - img.naturalHeight) / 2);
-        lbApplyPan();
-        $("#lb-zoom").textContent = `${img.naturalWidth}×${img.naturalHeight} — 100% (drag to pan, click to fit)`;
-      };
-      // Pull the real pixels only now — the fit view was the md tier.
-      if (!lb.atFull && lb.full && lbSize(lb.full, "md") !== lb.full) {
-        lb.atFull = true;
-        $("#lb-zoom").textContent = "loading full resolution…";
-        img.onload = () => { img.onload = null; if (lb.zoomed) zoomIn(); };
-        img.src = lb.full;
-      } else zoomIn();
-    } else {
-      img.style.transform = "";
-      $("#lb-zoom").textContent = `${img.naturalWidth}×${img.naturalHeight} — fit (click for 100%)`;
-    }
-  });
-
-  img.addEventListener("mousedown", e => {
-    if (!lb.zoomed) return;
-    e.preventDefault();
-    lb.dragging = true;
-    lb.moved = false;
-    lb.startX = e.clientX - lb.panX;
-    lb.startY = e.clientY - lb.panY;
-    stage.classList.add("panning");
-  });
-  window.addEventListener("mousemove", e => {
-    if (!lb.dragging) return;
-    const nx = e.clientX - lb.startX, ny = e.clientY - lb.startY;
-    if (Math.abs(nx - lb.panX) + Math.abs(ny - lb.panY) > 3) lb.moved = true;
-    lb.panX = nx; lb.panY = ny;
-    lbApplyPan();
-  });
-  window.addEventListener("mouseup", () => {
-    lb.dragging = false;
-    stage.classList.remove("panning");
-  });
-
-  window.addEventListener("keydown", e => {
-    if (box.classList.contains("hidden")) return;
-    if (e.key === "Escape") closeLightbox();
-    else if (e.key === "ArrowLeft") lbStep(-1);
-    else if (e.key === "ArrowRight") lbStep(1);
-  });
-}
 
 /* ------------------------------------------------------------- navigation */
 
@@ -713,19 +346,15 @@ document.addEventListener("click", async e => {
       .find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
   }
   const current = node?.textContent.trim();
-  if (!current) return toast("No editable text there — Alt-click directly on words.", true);
+  if (!current) return say("Press directly on the words");
   // If this text is already a rewrite, edit against its ORIGINAL so one
   // key per string exists and "clear" restores cleanly.
   const key = Object.keys(_textOverrides)
     .find(k => _textOverrides[k] === current) || current;
-  const vals = await modal({
-    title: "Rewrite page text",
-    body: "Applies everywhere this exact text appears and survives refresh. "
-          + "Workbench copy on this install only — never production data.",
-    fields: [{ name: "text", label: "Text", textarea: true, value: current }],
-    confirmLabel: "Rewrite",
-  });
-  if (vals === null) return;
+  const vals = await askForm({ title: "Change this text", url: "change-text", yes: "Change it",
+    note: "Everywhere it appears, on this install only.",
+    fields: [{ name: "text", label: "Text", textarea: true, value: current }], save: v => v });
+  if (!vals) return;
   const next = vals.text;
   if (!next || next === key) delete _textOverrides[key];
   else _textOverrides[key] = next;
@@ -736,9 +365,8 @@ document.addEventListener("click", async e => {
       node.textContent = node.textContent.replace(current, next || key);
     }
     applyTextOverrides();
-    toast(next && next !== key ? "Text rewritten — applies everywhere it appears."
-                               : "Rewrite removed — original text restored on next render.");
-  } catch (err) { toast(err.message, true); }
+    say(next && next !== key ? "Text changed" : "The original text is back");
+  } catch (err) { oops(err, "Your change wasn’t saved"); }
 }, true);
 
 for (const navSel of ["#nav", "#tools-nav"]) {
@@ -988,11 +616,12 @@ let _modalBacking = 0;      // history.back() calls of our own, in flight
 let _routedPath = "";
 const MODAL_OPENERS = {};
 function modalName(ov) {
+  if (ov._question) return "";          // Back answers it, and it has no address
   if (ov.dataset.url) return ov.dataset.url;
-  const t = $(".modal-title, .sv-title", ov)?.textContent || "";
+  const t = $(".pz-wt h2", ov)?.textContent || "";
   return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "dialog";
 }
-function modalParam() { return _modals.map(m => m.name).join("~"); }
+function modalParam() { return _modals.map(m => m.name).filter(Boolean).join("~"); }
 function modalUrl() {
   return location.pathname + pageSearch({ modal: modalParam() || null });
 }
@@ -1011,21 +640,19 @@ function modalClosed(ov) {
 }
 function modalsFollowUrl() {
   if (_modalBacking) { _modalBacking--; return true; }
-  const want = (new URLSearchParams(location.search).get("m") || "").split("~").filter(Boolean).length;
+  const want = history.state?.sbModal
+    ?? (new URLSearchParams(location.search).get("m") || "").split("~").filter(Boolean).length;
   if (_modals.length <= want) return false;
   while (_modals.length > want) {
     const m = _modals[_modals.length - 1];
-    if (m.ov._mayClose && !m.ov._mayClose()) {
+    if (m.ov._mayClose && !m.ov._mayClose("back")) {
       // It stays open and asks, so it keeps its address.
       history.pushState({ sbModal: _modals.length }, "", modalUrl());
       return true;
     }
     m.ov._closedByBack = true;
     if (m.close) { m.close(); modalClosed(m.ov); continue; }
-    // The modal's own Escape, so whatever it does on close still happens
-    // (the palette modal sends its controls home).
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    if (m.ov.isConnected) m.ov.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    m.ov._quit?.("back");
     if (m.ov.isConnected) m.ov.remove();
     if (_modals.includes(m)) modalClosed(m.ov);
   }
@@ -1069,7 +696,7 @@ async function showView(name, { push = true } = {}) {
   });
   _routedPath = location.pathname;
   try { await views[name](); }
-  catch (err) { toast(err.message, true); }
+  catch (err) { oops(err, "This page didn’t load"); whenBack("page", () => activeView === name && showView(name, { push: false })); }
   _routedPath = location.pathname;
   modalFromUrl();
   // Navigation is the other half of the tutorial engine's event surface
@@ -1329,7 +956,7 @@ async function renderSettings(openTab = "") {
     md.more = false; md.q = "";
     uiSet("settingsTab", tab);
     syncUrl(true);
-    show(tab).catch(err => toast(err.message, true));
+    show(tab).catch(err => oops(err, "This page didn’t load"));
   });
   // The last one used; Productions the first time.
   const at = settingsTab(openTab || uiGet("settingsTab", ""));
@@ -1350,8 +977,8 @@ async function renderSettings(openTab = "") {
         await api("/api/settings", { method: "POST",
                                      json: { debug_mock: mockBox.checked } });
         mockState();
-        toast(mockBox.checked ? "Mock engine on" : "Mock engine off");
-      } catch (err) { mockBox.checked = !mockBox.checked; toast(err.message, true); }
+        say(mockBox.checked ? "Mock engine on" : "Mock engine off");
+      } catch (err) { mockBox.checked = !mockBox.checked; oops(err, "Your change wasn’t saved"); }
     };
     // The show of a read, with no model called.
     const rp = $("#dbg-read-preview");
@@ -1361,7 +988,7 @@ async function renderSettings(openTab = "") {
     te.onchange = () => {
       localStorage.setItem("sbTextEdit", te.checked ? "1" : "0");
       updateTextEditChip();
-      toast(te.checked ? "Text edit mode on" : "Text edit mode off");
+      say(te.checked ? "Text edit mode on" : "Text edit mode off");
     };
     const count = () => {
       const n = Object.keys(_textOverrides).length;
@@ -1378,29 +1005,25 @@ async function renderSettings(openTab = "") {
       try {
         const r = await api("/api/debug/text-overrides/publish", { method: "POST" });
         if (r.published) {
-          toast(`${r.count} edit(s) written to source`);
+          say(`${r.count} ${r.count === 1 ? "change" : "changes"} written to the app’s files`);
         } else {
           // Not a failure: it is the honest answer on a hosted studio, and
           // the payload is what someone commits by hand.
-          await promptOverlay(
-            "Publish needs a commit — this install cannot write its own source",
-            JSON.stringify(r.overrides, null, 2),
-            "SAVE AS app/content/ui_text.json, COMMIT, DEPLOY");
+          await readText({ title: "This install can’t change its own files", url: "text-changes",
+            sub: "Save this as app/content/ui_text.json and commit it.", text: JSON.stringify(r.overrides, null, 2) });
         }
-      } catch (err) { toast(err.message, true); }
+      } catch (err) { oops(err, "Your change wasn’t saved"); }
     };
 
     $("#dbg-text-clear").onclick = async () => {
-      if (!(await askConfirm("Clear all text edits",
-          "Every rewritten string on this install returns to its original text.",
-          "Clear edits", true))) return;
+      if (!(await askConfirm({ title: "Put all the original text back?", text: "Every change you made to the app’s words goes. This can’t be undone.", yes: "Put it back", no: "Keep my changes" }))) return;
       try {
         await api("/api/debug/text-overrides", { method: "DELETE" });
         _textOverrides = {};
         count();
-        toast("Text edits cleared");
+        say("The original text is back");
         showView("settings");
-      } catch (err) { toast(err.message, true); }
+      } catch (err) { oops(err, "Your change wasn’t saved"); }
     };
   }
 }
@@ -1409,424 +1032,12 @@ async function renderSettings(openTab = "") {
 /* ----------------------------------------------------------- setup wizard */
 
 
-/* The swatch viewer and its helpers live at MODULE scope (2026-08-08):
-   the Reference page consolidates the same swatches into the same ramps,
-   and one viewer serving both pages is the standing contract. The two
-   page-specific facts ride opts: `refresh` (which view to re-render) and
-   `onRescan` (absent where no engine picker exists — the Rescan act only
-   renders where its precondition is met). */
-    const swBlock = (hex, pair) => pair
-      ? `<span class="sw-pair"><i style="background:${esc(hex)}"></i><i style="background:${esc(pair)}"></i></span>`
-      : `<span class="sw-tile" style="background:${esc(hex)}"></span>`;
-
-    // Repaint every element that shows this reference — a colour appears
-    // in the strip ramp and, while it is open, in the viewer too.
-    const paintSwatch = (refId, hex, pair) => {
-      $$(`[data-ref="${CSS.escape(refId)}"]`).forEach(el => {
-        if (el.tagName === "I" && el.parentElement.classList.contains("sw-ramp")) {
-          el.setAttribute("style", `flex:${el.style.flex || 1};`
-            + bandStyle({ hex, pair_hex: pair }));
-        }
-      });
-      $$(`.sv-row[data-ref="${CSS.escape(refId)}"]`).forEach(row => {
-        $(".sv-chip", row).outerHTML =
-          `<span class="sv-chip">${swBlock(hex, pair)}</span>`;
-        $(".sv-hex", row).textContent = hex + (pair ? " · " + pair : "");
-        row.dataset.hex = hex;
-        row.dataset.pair = pair || "";
-      });
-    };
-
-    // D8 still holds: a verdict is a per-reference status record with a
-    // reason. The group bar and the viewer footer run those records in
-    // sequence — they are not a new kind of verdict.
-    const verdictFor = (refId, status) =>
-      api(`/api/references/${refId}/status`, { method: "POST",
-        json: { status, reason: status === "REJECTED"
-          ? "swatch proposal rejected in review" : "" } });
-
-    /* ONE statement of what a swatch IS — a name, a colour, and an
-       optional value-key pair — shared by adding one and editing one.
-       They were two forms: this modal, and an inline row in the palette
-       column that could not state a pair at all and left a filled colour
-       chip on screen looking like a swatch nobody had added. */
-    const swatchFields = ({ name = "", hex = "", pair = "", editing } = {}) => [
-      // A colour whose name no longer describes it is worse than an
-      // unnamed one (user 2026-08-22), and a repaint is exactly when
-      // the name stops being true.
-      { name: "name", label: "Name", value: name,
-        placeholder: "e.g. oxide rust", maxlength: 48,
-        hint: editing ? "Leave it as it is to keep the current name."
-                      : "Optional — the hex names it otherwise." },
-      { name: "hex", label: "Color", value: hex, placeholder: "#8A4B2E",
-        color: true },
-      { name: "pair", label: "Value-key pair", value: pair,
-        placeholder: "leave empty for one flat color", color: true,
-        hint: "The same hue at the opposite value key — renders as two halves." },
-    ];
-
-    const recolorSwatch = async (refId, hex, pair, swName = "",
-                                refresh = () => {}) => {
-      const vals = await modal({
-        title: "Edit this swatch",
-        body: "Edits the swatch where it stands — it keeps its id, its design "
-          + "language and its place in this review.",
-        fields: swatchFields({ name: swName, hex, pair: pair || "",
-                               editing: true }),
-        confirmLabel: "Save swatch",   // not "Repaint" — it renames too
-      });
-      if (vals === null) return null;
-      const rec = await api(`/api/references/${refId}/swatch`,
-        { method: "POST", json: { hex: vals.hex, pair_hex: vals.pair,
-                                  name: (vals.name || "").trim() } });
-      paintSwatch(refId, rec.hex, rec.pair_hex);
-      toast(`${refId} is now ${(vals.name || "").trim() || rec.hex} ${rec.hex}.`);
-      refresh();
-      return rec;
-    };
-
-    // ---- the swatch viewer -------------------------------------------
-    // Opened from a ramp; holds every per-colour fact and verb. `group` is
-    // live — the viewer mutates it and the caller re-renders from it, so
-    // the strip and the viewer never disagree about what is left.
-    // The viewer takes a LIST of groups: one for a ramp click, all of them
-    // for Review all. `approved` swaps the verbs — Approve is meaningless
-    // on a swatch that already is, and Reject there means demote out of
-    // canon (which is NOT the row's ×: that deletes the reference).
-    const openSwatchViewer = (groups, opts = {}) => {
-      const { focusRef = null, onChange = () => {}, approved = false,
-              refresh = () => {}, onRescan = null } = opts;
-      const many = groups.length > 1;
-      const count = () => groups.reduce((n, g) => n + g.swatches.length, 0);
-      const groupOf = refId => groups.find(g =>
-        g.swatches.some(sw => sw.ref_id === refId));
-
-      const rows = g => rampOrder(g.swatches).map(sw => `
-        <div class="sv-row${sw.hero ? " is-hero" : ""}" data-ref="${esc(sw.ref_id)}"
-             data-hex="${esc(sw.hex)}" data-pair="${esc(sw.pair_hex || "")}"
-             data-name="${esc(sw.name || "")}">
-          <span class="sv-chip">${swBlock(sw.hex, sw.pair_hex)}</span>
-          <span class="sv-id">
-            <span class="sv-name">${esc(sw.name)}${
-              sw.hero ? '<span class="sw-hero">HERO</span>' : ""}</span>
-            <span class="sv-hex mono">${esc(sw.hex)}${
-              sw.pair_hex ? " · " + esc(sw.pair_hex) : ""}</span>
-            ${sw.cite ? `<span class="sv-cite">&ldquo;${esc(sw.cite)}&rdquo;</span>` : ""}
-          </span>
-          <span class="sv-acts">
-            <button class="text-act" data-f="rc">Edit</button>
-            <button class="text-act" data-f="rj"${approved
-              ? ' title="Demote out of canon — a status record with a reason, not a deletion"'
-              : ' title="Drop this colour from the palette — the rest approve together"'
-              }>Reject</button>
-          </span>
-        </div>`).join("");
-
-      const section = g => {
-        const hero = g.swatches.find(sw => sw.hero);
-        return `<div class="sv-group">
-          ${many ? `<p class="sw-ramp-label sv-grouphead">
-            <span class="lang">${esc(g.language.toUpperCase())}</span>
-            <span class="n">${g.swatches.length}</span>
-            <span class="hero${hero ? "" : " open"}">${
-              hero ? `HERO ${esc(hero.hex)}` : "OPEN"}</span></p>` : ""}
-          <div class="sv-rampwrap">
-            <div class="sw-ramp sv-ramp">${rampOrder(g.swatches).map(sw =>
-              `<i data-ref="${esc(sw.ref_id)}" class="${sw.hero ? "is-hero" : ""}"
-                  style="flex:${sw.hero ? 2 : 1};${bandStyle(sw)}"
-                  title="Make this the hero"></i>`).join("")}</div>
-            ${many ? "" : '<p class="sv-note mono">HERO — THE COLOR SPLASHED THROUGH THIS FACTION\u2019S SETS, COSTUMES AND PROPS</p>'}
-          </div>
-          <div class="sv-rows">${rows(g)}</div>
-        </div>`;
-      };
-
-      const draw = () => {
-        const n = count();
-        const state = approved ? "APPROVED" : "PROPOSED, NOT CANON";
-        return `<div class="sv${many ? " sv-many" : ""}">
-          <div class="sv-head">
-            <span class="sv-title">${esc(many
-              ? `${groups.length} design languages` : groups[0].language)}</span>
-            <span class="sv-sub mono">${n} SWATCH${n === 1 ? "" : "ES"} · ${state}</span>
-            ${many || !onRescan ? "" : `<button class="text-act sv-rescan" data-f="rescan"
-              title="Ask for the colors this design language is still missing">Rescan this language</button>`}
-            <button class="sv-x" data-f="x" title="Close">&times;</button>
-          </div>
-          ${many ? '<p class="sv-note mono sv-note-top">HERO — THE COLOR SPLASHED THROUGH THAT FACTION\u2019S SETS, COSTUMES AND PROPS</p>' : ""}
-          <div class="sv-body">${groups.map(section).join("")}</div>
-          <div class="sv-foot">
-            ${approved ? "" : `<button class="primary" data-f="ap-all">${
-              many ? `Approve all ${groups.length} palettes` : "Approve palette"}</button>
-            <button class="text-act" data-f="rj-all">${
-              many ? `Reject all ${n}` : "Reject the group"}</button>`}
-            <span class="sv-footnote mono">A LANGUAGE'S SWATCHES APPROVE AS ONE PALETTE</span>
-            ${approved && !many ? `<button class="text-act sv-remove" data-f="rm-group"
-              title="Delete these references for good — the ramp row no longer carries this act">Remove group</button>` : ""}
-          </div>
-        </div>`;
-      };
-
-      return modal({
-        custom: draw(),
-        mount: (ov, done) => {
-          const wire = () => {
-            const drop = refId => {
-              const g = groupOf(refId);
-              if (g) g.swatches = g.swatches.filter(s => s.ref_id !== refId);
-              for (let k = groups.length - 1; k >= 0; k--) {
-                if (!groups[k].swatches.length) groups.splice(k, 1);
-              }
-              onChange();
-              if (!count()) return done(null);
-              // A rejected hero leaves the group OPEN — the user chooses a
-              // hero, the app never guesses one after the fact.
-              $(".sv", ov).outerHTML = draw();
-              wire();
-            };
-            $("[data-f=x]", ov).onclick = () => done(null);
-            $$(".sv-ramp i", ov).forEach(b => b.onclick = async () => {
-              const refId = b.dataset.ref;
-              const g = groupOf(refId);
-              if (!g || g.swatches.find(s => s.ref_id === refId)?.hero) return;
-              try {
-                await api(`/api/references/${refId}/hero`, { method: "POST" });
-              } catch (err) { return toast(err.message, true); }
-              // Single-valued within its OWN language only — the server
-              // clears the rest of that language, never another's.
-              g.swatches.forEach(s => { s.hero = s.ref_id === refId; });
-              onChange();
-              $(".sv", ov).outerHTML = draw();
-              wire();
-              refresh();
-            });
-            $$(".sv-row", ov).forEach(row => {
-              const refId = row.dataset.ref;
-              $("[data-f=rc]", row).onclick = async () => {
-                try {
-                  const rec = await recolorSwatch(refId, row.dataset.hex,
-                    row.dataset.pair, row.dataset.name, refresh);
-                  if (!rec) return;
-                  const sw = groupOf(refId)?.swatches.find(s => s.ref_id === refId);
-                  if (sw) {
-                    sw.hex = rec.hex; sw.pair_hex = rec.pair_hex;
-                    if (rec.name) sw.name = rec.name;
-                  }
-                  onChange();
-                } catch (err) { toast(err.message, true); }
-              };
-              $("[data-f=rj]", row).onclick = async () => {
-                try { await verdictFor(refId, "REJECTED"); drop(refId); }
-                catch (err) { toast(err.message, true); }
-              };
-            });
-            const sweepAll = async status => {
-              for (const g of [...groups]) {
-                for (const sw of [...g.swatches]) {
-                  try { await verdictFor(sw.ref_id, status); }
-                  catch (err) { toast(err.message, true); break; }
-                  g.swatches = g.swatches.filter(s => s.ref_id !== sw.ref_id);
-                }
-              }
-              if (status === "APPROVED") refresh();
-              onChange();
-              done(null);
-            };
-            // R4 — a destructive act is only offered where its object can
-            // be read in full. The ramp row lost its ×; this is the only
-            // place the whole group is visible at once.
-            const rmBtn = $("[data-f=rm-group]", ov);
-            if (rmBtn) rmBtn.onclick = async () => {
-              const ids = groups[0].swatches.map(sw => sw.ref_id);
-              if (!(await askConfirm(`Remove ${ids.length} reference${
-                ids.length === 1 ? "" : "s"}?`,
-                `Every swatch in ${groups[0].language} is deleted from the reference `
-                + "library and from future generations. Each removal is logged. "
-                + "This cannot be undone.", `Remove ${ids.length}`, true))) return;
-              try {
-                for (const id of ids) await api(`/api/references/${id}`, { method: "DELETE" });
-                toast(`${ids.length} references removed.`);
-              } catch (err) { return toast(err.message, true); }
-              onChange();
-              done(null);
-            };
-            const rescanBtn = $("[data-f=rescan]", ov);
-            if (rescanBtn) rescanBtn.onclick = async () => {
-              const lang = groups[0].language;
-              let r;
-              try {
-                r = await onRescan(lang, $(".sv-foot", ov));
-              } catch (err) { return toast(err.message, true); }
-              if (!r) return;
-              const found = r.groups.reduce((t, g) => t + g.swatches.length, 0);
-              toast(found
-                ? `${found} more proposed for ${lang}`
-                : "Nothing more found");
-              onChange();
-              done(null);
-            };
-            const apAll = $("[data-f=ap-all]", ov);
-            if (apAll) apAll.onclick = () => sweepAll("APPROVED");
-            const rjAll = $("[data-f=rj-all]", ov);
-            if (rjAll) rjAll.onclick = () => sweepAll("REJECTED");
-          };
-          wire();
-          if (focusRef) {
-            const row = $(`.sv-row[data-ref="${CSS.escape(focusRef)}"]`, ov);
-            if (row) {
-              row.classList.add("is-focus");
-              row.scrollIntoView({ block: "nearest" });
-            }
-          }
-        },
-      });
-    };
-
-
 /* Process World Visualization (user 2026-10-04). The upload's click is the
    consent: the read, then the Art Direction Bible, then small thumbnails
    of every design language, environment and character, all server-side
    (app/world_build.py). This line stands beside every button that starts
    it, so the cost of the click is read before it is made. */
 const WORLD_CONSENT = "Can take up to an hour";
-
-
-// Ask the screenplay something about ONE panel (user 2026-08-16: "a Scan
-// Screenplay button that will rescan for information. A modal will pop up
-// asking for information to scan for which the AI will use to get better
-// info. In that modal, an Open Screenplay button will open the screenplay
-// in a new tab").
-//
-// The ask leads, because a narrow question is the whole point — a second
-// full re-draft is what the breakdown already had. Findings come back as a
-// proposal: each carries the VERBATIM line it came from, so accepting one
-// is reading evidence rather than trusting a model, and nothing changes
-// until you accept. Every quote was checked against the text server-side;
-// anything the screenplay did not literally say was dropped before it got
-// here, and the count of drops is stated rather than hidden.
-function scanScreenplayDialog({ specId, panelId, has, accept, acceptBrief = null,
-                                brief = "" }) {
-  const ov = document.createElement("div");
-  ov.className = "modal-scrim sb";
-  const back = document.activeElement;
-  ov.innerHTML = `
-    <div class="modal scan-modal" role="dialog" aria-modal="true" aria-label="Refine from your notes">
-      <div class="modal-title">Refine ${esc(panelId)} from your notes</div>
-      <p class="modal-body">Add your notes. You’ll get suggested changes that fit the scene, to accept or skip.</p>
-      <textarea data-f="ask" rows="4" aria-label="Your notes" placeholder="Your notes"></textarea>
-      <div class="modal-actions">
-        <button class="ghost" data-f="open-sp"
-          title="Open the screenplay in a new tab to read or copy from it">Open screenplay ↗</button>
-        <span style="flex:1"></span>
-        <button class="ghost" data-f="cancel">Cancel</button>
-        <button class="primary" data-f="go">Get suggestions</button>
-      </div>
-      <div data-f="busy"></div>
-      <div data-f="out"></div>
-    </div>`;
-  document.body.append(ov);
-  const close = () => { document.removeEventListener("keydown", onKey); ov.remove();
-    if (back?.isConnected) back.focus({ preventScroll: true }); };
-  const onKey = e => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
-  ov.addEventListener("click", e => { if (e.target === ov) close(); });
-  $("[data-f=cancel]", ov).onclick = close;
-  $("[data-f=open-sp]", ov).onclick = () =>
-    window.open("/api/screenplay/file", "_blank", "noopener");
-  const ask = $("[data-f=ask]", ov);
-  ask.focus();
-
-  const out = $("[data-f=out]", ov);
-  const go = $("[data-f=go]", ov);
-  go.onclick = async () => {
-    go.disabled = true;
-    out.innerHTML = "";
-    const busy = startBusy($("[data-f=busy]", ov),
-      `Re-reading the screenplay for ${panelId}…`,
-      "one text call — no image is generated");
-    try {
-      const r = await api(`/api/specs/${specId}/panels/${panelId}/scan`, {
-        method: "POST", json: { ask: ask.value },
-      });
-      busy.done();
-      const src = r.anchor?.matched
-        ? `THE SCREENPLAY SCENE${r.anchor.location
-            ? ` · ${esc(String(r.anchor.location).toUpperCase())}` : ""}`
-        : "THE SHEET&rsquo;S OWN SCENE PROSE — THE SCREENPLAY SCENE WAS NOT LOCATED";
-      const head = `<div class="mini mono">READ ${src} · ${esc(r.model || "")}${
-        r.unverified_dropped
-          ? ` · ${r.unverified_dropped} CLAIMED THE SCRIPT AND COULD NOT SHOW IT` : ""}</div>`;
-      // Provenance is the whole trust model, so it is drawn, not implied:
-      // a screenplay proposal shows the line it came from, a direction
-      // proposal says plainly that it came from you.
-      const findHtml = (f, i) => `
-        <div class="scan-find" data-i="${i}">
-          <span class="scan-from mono ${f.from === "screenplay" ? "sp" : "dir"}">${
-            f.from === "screenplay" ? "From the script" : "From your notes"}</span>
-          <div class="scan-detail">${esc(f.detail)}</div>
-          ${f.quote ? `<blockquote class="scan-quote">${esc(f.quote)}</blockquote>` : ""}
-          ${f.object ? `<button type="button" class="ghost" data-add="${esc(f.object)}"
-            data-quote="${esc(f.quote)}">+ ${esc(f.object)}</button>`
-            : `<span class="mini mono">Context only</span>`}
-        </div>`;
-      const briefHtml = (r.brief && acceptBrief && r.brief.trim() !== String(brief).trim())
-        ? `<div class="scan-brief">
-             <span class="scan-from mono dir">Suggested description</span>
-             <div class="scan-detail">${esc(r.brief)}</div>
-             ${r.brief_reason ? `<p class="mini">${esc(r.brief_reason)}</p>` : ""}
-             <button type="button" class="ghost" data-f="use-brief">Use this description</button>
-           </div>` : "";
-      if (!briefHtml && !r.finds.length) {
-        out.innerHTML = `<div class="report"><b>No suggestions</b>
-          <p class="mini">${esc(r.note || "The scene and what you said did not add anything this panel is missing.")}</p>
-          ${head}</div>`;
-        go.disabled = false;
-        return;
-      }
-      out.innerHTML = `<div class="report">${head}
-        ${briefHtml}
-        <div class="scan-finds">${r.finds.map(findHtml).join("")}</div>
-        ${r.note ? `<p class="mini">${esc(r.note)}</p>` : ""}</div>`;
-
-      const useBrief = $("[data-f=use-brief]", out);
-      if (useBrief) useBrief.onclick = async () => {
-        useBrief.disabled = true;
-        try { await acceptBrief(r.brief); useBrief.textContent = "✓ Description updated"; }
-        catch (err) { useBrief.disabled = false; toast(err.message, true); }
-      };
-
-      $$("[data-add]", out).forEach(b => b.onclick = async () => {
-        b.disabled = true;
-        const prev = b.textContent;
-        try {
-          // The quote travels WITH the object: a screenplay-sourced object
-          // is SCRIPT_EXPLICIT evidence against that line, a directed one
-          // is USER_DIRECTED. Which it is was decided server-side.
-          const added = await accept(b.dataset.add, b.dataset.quote || "", !!r.anchor?.matched);
-          b.textContent = added ? `✓ ${b.dataset.add}` : "Already included";
-        } catch (err) {
-          b.textContent = prev;
-          b.disabled = false;
-          toast(err.message, true);
-        }
-      });
-      const already = has().map(x => String(x).toLowerCase());
-      $$("[data-add]", out).forEach(b => {
-        if (already.includes(b.dataset.add.toLowerCase())) {
-          b.disabled = true;
-          b.textContent = `Already included · ${b.dataset.add}`;
-        }
-      });
-      go.disabled = false;
-      go.textContent = "Get more suggestions";
-    } catch (err) {
-      busy.done();
-      out.innerHTML = `<div class="report fail">${esc(err.message)}</div>`;
-      go.disabled = false;
-    }
-  };
-}
-
 
 
 /* ------------------------------------------------------------------ specs */
@@ -1963,7 +1174,7 @@ function listSpecs(specs, gate = null) {
     tr.innerHTML = `
       <td><b>${esc(s.specification_id)}</b></td>
       <td>${esc(s.subject)}</td>
-      <td class="mini">${esc(s.mode)}</td>
+      <td class="mini">${s.mode === "DESIGN_EXPLORATION" ? "Design exploration" : "From the script"}</td>
       <td>${s.panel_count}</td>
       <td><span class="badge ${s.status}">${s.status}</span>${s.locked ? ' <span class="badge LOCKED">LOCKED</span>' : ""}</td>
       <td style="white-space:nowrap">
@@ -1975,17 +1186,14 @@ function listSpecs(specs, gate = null) {
       </td>`;
     $("[data-f=open]", tr).onclick = () => openSpecEditor(s.specification_id, { move: true });
     $("[data-f=del]", tr).onclick = async () => {
-      const warn = s.locked
-        ? `${s.specification_id} is APPROVED and LOCKED. Deleting it anyway removes all its candidate images, its notes and its board layout. Refused automatically if it has any approved candidates or boards.`
-        : `All of ${s.specification_id}'s candidate images, its notes and its board layout are removed with it. This cannot be undone.`;
-      if (!(await askConfirm(`Delete ${s.specification_id} forever`, warn,
-        "Delete forever", true))) return;
+      if (!(await askConfirm({ title: `Delete ${s.specification_id}?`, yes: "Delete it", no: "Keep it",
+        text: "Its takes, notes and board layout are deleted too. This can’t be undone." }))) return;
       try {
         const r = await api(`/api/specs/${s.specification_id}`, { method: "DELETE" });
         forgetSheet(s.specification_id);
-        toast(`${r.deleted} deleted — ${r.candidates_removed} candidate record(s), ${r.images_removed} image(s) removed.`);
+        say(`${r.deleted} deleted`);
         refreshSpecs();
-      } catch (err) { toast(err.message, true); }
+      } catch (err) { oops(err, `${s.specification_id} wasn’t deleted`); }
     };
     tbody.append(tr);
   }
@@ -2010,7 +1218,7 @@ function closeBreakdown() {
   openSheetNow = null;
   drawBar();
   scriptView?.open(null);
-  refreshSpecs().catch(err => toast(err.message, true));
+  refreshSpecs().catch(err => oops(err, "The list didn’t load"));
 }
 
 function toSheetTop(el, smooth = true) {
@@ -2039,6 +1247,7 @@ async function draftScene(scene) {
   syncUrl(true);
   scriptView?.open(null);
   showDrafting();
+  const job = working(`Breaking down ${scene.location || scene.heading}`, { shown: () => activeView === "specs" });
   try {
     const taken = (await api("/api/specs")).map(s => s.specification_id);
     const spec = await api("/api/specs/autofill", { method: "POST", json: {
@@ -2048,8 +1257,7 @@ async function draftScene(scene) {
         + "the set, dressing, props and atmosphere the script gives this scene.",
       scene_line: scene.line, scene_heading: scene.heading } });
     drafting = null;
-    toast(`${spec.specification_id} drafted: ${spec.panels.length} panels, `
-          + `${spec.evidence_ledger.length} evidence rows`);
+    if (activeView !== "specs") say(`The breakdown of ${spec.subject || spec.specification_id} is ready`);
     updateBand();
     if (!$("#spec-list")) return;        // they went to another page
     scriptView?.busy(false);
@@ -2059,14 +1267,14 @@ async function draftScene(scene) {
     if (!elsewhere) await openSpecEditor(spec.specification_id);
   } catch (err) {
     drafting = null;
-    if (!$("#spec-list")) { toast(err.message, true); return; }
+    if (!$("#spec-list")) { oops(err, "The breakdown wasn’t made"); return; }
     scriptView?.busy(false);
     underScript("list");
     const box = $("#spec-failed");
     box.hidden = false;
     $("[data-f=why]", box).textContent = err.message;
     toSheetTop(box);
-  }
+  } finally { job.done(); }
 }
 
 
@@ -2114,7 +1322,7 @@ const CINEMA_STYLES = [];
 async function saveCineSetting(patch) {
   try { return await api("/api/cinematography/setting",
                          { method: "PUT", json: patch }); }
-  catch (err) { toast(err.message, true); }
+  catch (err) { oops(err, "Your change wasn’t saved"); }
 }
 
 /* The RENDERS switch that stood here is retired (user, 2026-08-22:
@@ -2151,8 +1359,7 @@ async function loadStyleLibrary(library, into) {
     /* Never swallow this. The styles are READ from a document, so "none"
        is a real possible answer and a silently empty picker cannot be
        told apart from a broken fetch (user, 2026-08-21). */
-    toast(`Could not load the ${library} styles: ${err.message} — they are `
-          + `read from ${STYLE_DOCS[library]}.`, true);
+    oops(err, "The styles didn’t load");
     into.failed = true;
     return into;
   }
@@ -2189,8 +1396,7 @@ async function loadCameraRecipes() {
     /* Same rule as the style libraries: never swallow it. An empty
        picker and a failed fetch look identical, and this one decides the
        lens a render is made at. */
-    toast(`Could not load the camera recipes: ${err.message} — they are `
-          + `read from docs/CAMERA_RECIPES.md.`, true);
+    oops(err, "The camera styles didn’t load");
     CAMERA_RECIPES.failed = true;
   }
   return CAMERA_RECIPES;
@@ -2320,37 +1526,6 @@ async function adoptHouseStyle() {
     card.source = "FROM THIS PRODUCTION — ITS BIBLE AND ITS APPROVED PANELS";
   }
   if (h.plate) card.shot = h.plate;
-}
-
-// B4 (RULE_PASS 2026-08-16): three things that reward reading, behind one
-// door. Seven text roles is a document rendered as a cell, and nobody
-// reads an essay inside a grid. The key question leads — it keeps its
-// emphasis by being FIRST, not by being italic (B5 refuses italic
-// outright: the system has two voices and they are families, not slants).
-function openGrammarReader(st) {
-  const ov = document.createElement("div");
-  ov.className = "modal-scrim";
-  ov.innerHTML = `
-    <div class="modal rs-prompt-modal" role="dialog" aria-modal="true">
-      <div class="modal-title">${esc(st.name)}</div>
-      <p class="rs-sub mono">${esc(st.subtitle || "")}</p>
-      <p class="rs-q">${esc(st.question || "")}</p>
-      <p class="rs-principle"><b>Operating principle</b> ${esc(st.principle || "")}</p>
-      <p class="rs-read-k mono">IMAGE-MODEL PROMPT</p>
-      <pre class="rs-prompt-text mono">${esc(st.prompt || "")}</pre>
-      <div class="modal-actions">
-        <button class="ghost" data-f="copy">Copy the prompt</button>
-        <button class="ghost" data-f="close">Close</button>
-      </div>
-    </div>`;
-  document.body.append(ov);
-  const close = () => ov.remove();
-  $("[data-f=close]", ov).onclick = close;
-  ov.addEventListener("click", e => { if (e.target === ov) close(); });
-  $("[data-f=copy]", ov).onclick = async () => {
-    try { await navigator.clipboard.writeText(st.prompt || ""); toast("Prompt copied."); }
-    catch { toast("Could not copy", true); }
-  };
 }
 
 // B1 (RULE_PASS 2026-08-16): ONE card, two lives, one function. The
@@ -2604,7 +1779,6 @@ const sendsPlates = (settings, provider) => {
 $("#brand-menu").onclick = prMenuOpen;
 $("#engine-dots").onclick = e => { const b = e.target.closest("button"); if (b) openModels(b.dataset.role); };
 
-initLightbox();
 
 // With no production and nothing in the root layout, the app opens on
 // naming one (productions.js).

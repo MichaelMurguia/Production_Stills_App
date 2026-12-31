@@ -82,8 +82,8 @@ class CopyPointsAtTheRightPlace(unittest.TestCase):
             self.assertNotRegex(html, pat)
         self.assertNotRegex(WIZ, r"Bible first \(step \d\)")
 
-    def test_the_server_refusal_names_the_bible_tab(self):
-        self.assertIn("Draft and save the Bible first (Bible tab).", WIZ)
+    def test_the_server_refusal_names_the_bible(self):
+        self.assertIn("There’s no Art Bible yet, and colors come from it. Write it first.", WIZ)
 
 
 if __name__ == "__main__":

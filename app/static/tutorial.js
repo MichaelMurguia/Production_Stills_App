@@ -488,8 +488,8 @@
       el = await waitForAnchor(step.anchor);
       if (!el && step.optional) return go(i + 1);
       if (!el && running.preview) {
-        toast(`Step ${i + 1}: anchor "${step.anchor}" is not on screen here — `
-              + "shown centred instead.", true);
+        problem(`Step ${i + 1} has nothing to point at`,
+          `“${step.anchor}” is not on this screen, so the step is shown in the middle.`);
       }
     }
     // §5.11: a held step resumed into converts to its centred form —
@@ -665,7 +665,7 @@
   /* Highest priority first, one at a time, never over an open dialog. */
   async function consider() {
     if (running || !BUNDLE) return;
-    if (document.querySelector(".modal-scrim, .lightbox:not(.hidden), .cropper")) return;
+    if (document.querySelector(".modal-scrim, #lightbox, .cropper")) return;
     for (const doc of BUNDLE.tutorials) {
       const from = eligible(doc);
       if (from < 0 || !doc.trigger) continue;
@@ -690,7 +690,7 @@
     anchors: () => ANCHORS,
     run: (id, opts) => {
       const doc = (BUNDLE.tutorials || []).find(t => t.id === id);
-      if (!doc) return toast("No such tutorial.", true);
+      if (!doc) return problem("It didn’t start", "That tutorial isn’t here any more.");
       return start(doc, opts);
     },
     preview: doc => start(doc, { preview: true }),

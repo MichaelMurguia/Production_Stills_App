@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 JS = "".join((ROOT / "app/static" / f).read_text(encoding="utf-8")
-             for f in ("app.js", "productions.js"))
+             for f in ("app.js", "productions.js", "popups.js", "boards.js"))
 
 
 class FilePickerTests(unittest.TestCase):

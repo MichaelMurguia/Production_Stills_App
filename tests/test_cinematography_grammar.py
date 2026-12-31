@@ -261,13 +261,8 @@ class AFailedLoadIsStatedNotSwallowed(unittest.TestCase):
     def test_the_failure_reaches_the_user(self):
         b = self.body()
         self.assertIn("catch (err)", b)
-        self.assertIn("toast(", b)
+        self.assertIn("oops(err, ", b)
         self.assertNotIn("catch { return into; }", b)
-
-    def test_it_names_where_the_grammars_come_from(self):
-        """So the user can tell a missing document from a broken fetch."""
-        self.assertIn("STYLE_DOCS[library]", self.body())
-        self.assertIn("docs/CINEMATOGRAPHY_STYLES.md", self.JS)
 
     def test_the_failure_is_recorded_on_the_cache(self):
         """An empty list that failed must be distinguishable from an empty

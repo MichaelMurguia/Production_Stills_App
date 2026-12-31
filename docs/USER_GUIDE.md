@@ -243,21 +243,21 @@ directive into the anchor, and the Bible drafter is handed the *full*
 entry — every mechanic and the avoid list, fenced into the sections that
 anchor feeds.
 
-Colour Palette has no catalogue on purpose: swatches are proposed **from**
+Color Palette has no catalogue on purpose: swatches are proposed **from**
 the Bible rather than chosen before it.
 
 ### When a palette repeats itself
 
-Every design language should own its own colour, and the Bible is asked to
+Every design language should own its own color, and the Bible is asked to
 say so in a `Color identity` line per language. When the proposals come
 back they are **measured** — in CIE Lab, not by eye — and if the languages
 turn out to share a palette the strip says so:
 
-> `OVERLAP` 23 of 27 colours repeat across the 4 design languages — this is
+> `OVERLAP` 23 of 27 colors repeat across the 4 design languages — this is
 > one palette relabelled, not one palette per language
 
 It reports rather than blocks — the proposals are still there to approve — and it can be dismissed once you have read it.
-The usual cause is a Bible whose design languages never named a colour, so
+The usual cause is a Bible whose design languages never named a color, so
 the palette pass had nothing to tell them apart by — regenerating the
 Bible is the fix, not regenerating the swatches.
 
@@ -307,7 +307,7 @@ languages, atmosphere, forbidden elements, lessons and open questions.
 
 **Panel details** holds one panel: its picture and camera on the left, and its
 description, its location, what must be included, what must be excluded and its design
-languages on the right. **Refine from notes** gives you
+languages on the right. **Change with notes** gives you
 suggested changes that fit the scene; nothing changes until you accept one.
 
 **The bar under the stages** joins Scene Breakdowns and Panels. **Prepare
@@ -472,7 +472,7 @@ them, and so do `Ctrl+Z` and `Ctrl+Shift+Z`.
 - **Arrange for me** — lays the pictures out in panel order with the least
   cropping.
 - **Style** — **Dark**, **Paper** or **Technical**. Paper and Technical can
-  also show colour swatches and material samples, and Technical a panel list.
+  also show color swatches and material samples, and Technical a panel list.
   They add room to the page, so the pictures keep their size.
 - **Spacing** — the space between pictures.
 

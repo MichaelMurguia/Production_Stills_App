@@ -167,7 +167,7 @@ const syNoScenes = err => /^No scenes found/.test(err.message);
 async function syUpload(file) {
   sy.busy = true; syDraw();
   try { await sySend(file); sy.bad = ""; sy.cur = 0; }
-  catch (err) { if (syNoScenes(err)) sy.bad = file.name; else toast(err.message, true); }
+  catch (err) { if (syNoScenes(err)) sy.bad = file.name; else oops(err, "The screenplay wasn’t added"); }
   sy.busy = false;
   if (activeView !== "screenplay") return showView("screenplay");
   await renderScreenplay();
@@ -310,7 +310,7 @@ function syFinish() {
     if (activeView !== "screenplay" || !syHost()) return;
     syDraw();
     syncUrl();
-  }).catch(err => toast(err.message, true));
+  }).catch(err => oops(err, "The screenplay didn’t load"));
 }
 
 /* The read, watched from any page. The Screenplay page shows it; the header
@@ -333,8 +333,8 @@ function readWatch(now = null, { say = "" } = {}) {
     updateBand();
     if (r.state === "failed") {
       if (there) { await sySync(false); syDraw(); syGo(sy.cur); }
-      else toast("The read stopped. Screenplay says why", true);
-    } else if (said) toast(said);
+      else problem("The read stopped", r.error || "", [{ t: "Open Screenplay", go: () => showView("screenplay") }]);
+    } else if (said) say(said);
     if (activeView === "wizard") pzRefresh();
   };
   _reading = setTimeout(ask, 2000);
@@ -353,14 +353,14 @@ async function syBegin(answers = null) {
     if (answers) await api("/api/wizard/interview", { method: "PUT", json: answers });
     const r = await startRead();
     sy.s.read = r;
-  } catch (err) { toast(err.message, true); }
+  } catch (err) { oops(err, "The read didn’t start"); }
   sy.busy = false;
   syDraw();
 }
 /* Settings, for the owner: the show alone, with no model called. */
 async function previewRead() {
   await showView("screenplay");
-  if (!sy.n || sy.show) return toast(sy.show ? "A read is running" : "There is no screenplay to show", true);
+  if (!sy.n || sy.show) return problem("Nothing to show", sy.show ? "A read is running." : "There is no screenplay yet.");
   sy.show = { t0: Date.now(), preview: true };
   syDraw();
 }
@@ -571,7 +571,7 @@ function syReplace() {
       f("go").disabled = pick.disabled = true; f("go").textContent = "Replacing";
       try {
         await sySend(file);
-        close(); toast("Screenplay replaced");
+        close(); say("Screenplay replaced");
         await renderScreenplay(); updateBand();
       } catch (err) {
         pick.disabled = false; f("go").textContent = "Replace"; f("kind").textContent = err.message;
@@ -603,7 +603,7 @@ async function syDocs() {
     rows.onclick = async e => {
       const id = e.target.dataset.rm;
       if (!id) return;
-      try { draw((await api(`/api/story-refs/${encodeURIComponent(id)}`, { method: "DELETE" })).items || []); changed = true; add.focus(); } catch (err) { toast(err.message, true); }
+      try { draw((await api(`/api/story-refs/${encodeURIComponent(id)}`, { method: "DELETE" })).items || []); changed = true; add.focus(); } catch (err) { oops(err, "It wasn’t removed"); }
     };
     add.onclick = () => {
       const i = document.createElement("input");
@@ -614,9 +614,9 @@ async function syDocs() {
         add.disabled = true;
         try {
           const out = await api("/api/story-refs", { method: "POST", body: fd });
-          (out.refused || []).forEach(m => toast(m, true));
+          (out.refused || []).forEach(m => problem("A file wasn’t added", m));
           draw(out.items || []); changed = true;
-        } catch (err) { toast(err.message, true); }
+        } catch (err) { oops(err, "The files weren’t added"); }
         add.disabled = false;
       };
       i.click();
@@ -650,7 +650,7 @@ const syActions = {
 };
 function syClick(e) {
   const b = e.target.closest("[data-a]");
-  if (b && !b.disabled) Promise.resolve(syActions[b.dataset.a]?.(b.dataset.v)).catch(err => toast(err.message, true));
+  if (b && !b.disabled) Promise.resolve(syActions[b.dataset.a]?.(b.dataset.v)).catch(err => oops(err));
 }
 let _syWait = 0;
 function syInput(e) {

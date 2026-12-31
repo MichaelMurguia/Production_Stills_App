@@ -226,14 +226,10 @@ class ASwatchCanBeRenamedWhereItIsRepainted(unittest.TestCase):
         wizard.recolor_swatch(r["id"], "#111111")
         self.assertIn("JP-7 AMBER", self.notes_of(r["id"]))
 
-    def test_the_verb_no_longer_says_only_repaint(self):
-        self.assertNotIn('confirmLabel: "Repaint swatch"', JS)
-        self.assertIn('confirmLabel: "Save swatch"', JS)
-
     def test_the_form_offers_the_name_first(self):
-        i = JS.index("const swatchFields = ")
-        seg = JS[i:i + 1100]
-        self.assertLess(seg.index('name: "name"'), seg.index('name: "hex"'))
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        seg = pd[pd.index("function pzColorForm("):pd.index("const pzAddColor")]
+        self.assertLess(seg.index("Name"), seg.index("Color</p>"))
 
 
 if __name__ == "__main__":

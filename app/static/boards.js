@@ -335,7 +335,7 @@ function boSave() {
         b.rev = got.rev;
         if (!bo.more) Object.assign(b, got);
       } while (bo.more);
-    } catch (err) { bo.bad = { b, clash: err.status === 409, say: err.status && !err.gateway ? err.message : "The app couldn’t be reached. Keep this page open." }; }
+    } catch (err) { bo.bad = { b, clash: err.status === 409, say: err.status && !err.gateway ? err.message : "The app couldn’t be reached. Keep this page open." }; if (err.offline) whenBack("board", () => bo.bad && boSave()); }
     bo.saving = null;
     if (ready !== b.missing.length) updateBand();
     boDraw();
@@ -497,7 +497,7 @@ const boActs = {
     try {
       const { rows } = await api(`/api/boards/${encodeURIComponent(b.id)}/arrange`, { method: "POST", json: { ids: boIds(b) } });
       if (bo.b === b && !boSame(rows, b.rows)) boEdit(() => ({ rows }), "");
-    } catch (err) { toast(`Not arranged. ${err.message}`, true); }
+    } catch (err) { oops(err, "It wasn’t arranged"); }
   },
   done: () => { const id = bo.sel; bo.sel = ""; boDraw(); $(`[data-c="${id}"]`, boHost())?.focus({ preventScroll: true }); },
   larger: () => boEdit(b => ({ rows: boLay.size(b.rows, bo.sel, 1.14) })),
@@ -512,7 +512,7 @@ const boActs = {
     return { rows: boLay.put(b.rows, id, to ? { to, side: r.w * boLay.FW / (r.h * boLay.FH) > 1.5 ? "r" : "b" } : {}) };
   }, id),
   crop: () => boCrop(),
-  whole: () => openLightbox([{ src: boSrc(bo.b.panels[bo.sel].take, "full").replace(/&size=full$/, ""), caption: boName(bo.b, bo.sel) }]),
+  whole: () => openLightbox([{ src: boSrc(bo.b.panels[bo.sel].take, "full").replace(/&size=full$/, ""), name: boName(bo.b, bo.sel) }]),
   export: () => boExport(),
   view: id => { uiSet("drilledBoard", id); history.pushState({ boView: 1 }, "", currentPath()); _routedPath = location.pathname; boViewer(true); },
 };
@@ -656,7 +656,7 @@ function boCrop() {
       const v = seen(), plain = !c.rot && Math.abs(v.w - most.w) < 1e-4 && Math.abs(v.x + v.w / 2 - .5) < 1e-3 && Math.abs(v.y + v.h / 2 - .5) < 1e-3;
       close();
       boEdit(x => { const crops = { ...x.crops }; if (plain) delete crops[id]; else crops[id] = { ...v, rotate: c.rot }; return JSON.stringify(crops) === JSON.stringify(x.crops) ? null : { crops }; });
-      Promise.resolve(bo.saving).then(() => bo.bad || toast("Crop saved"));
+      Promise.resolve(bo.saving).then(() => bo.bad || say("Crop saved"));
     };
     const size = new ResizeObserver(() => { if (stage.isConnected) draw(); else size.disconnect(); });
     size.observe(stage);
@@ -673,7 +673,7 @@ function boExport() {
     const draw = () => {
       const on = document.activeElement, was = form.contains(on) ? [on.name, on.value] : null;
       $(".bo-xf", box).innerHTML = boFace(b, { size: x.size });
-      form.innerHTML = `${b.style === "dark" ? "" : `<fieldset><legend>Also show</legend>${pick("show", "swatches", b.show.swatches, "Colour swatches", "", "checkbox")}${
+      form.innerHTML = `${b.style === "dark" ? "" : `<fieldset><legend>Also show</legend>${pick("show", "swatches", b.show.swatches, "Colors", "", "checkbox")}${
         b.style === "tech" ? pick("show", "panel_list", b.show.panel_list, "Panel list", "", "checkbox") : ""}${b.materials.length ? pick("show", "materials", b.show.materials, "Material samples", "", "checkbox") : ""}</fieldset>`}
         <fieldset><legend>File</legend>${pick("bofile", "png", x.format === "png", "Picture", "PNG, for slides and messages")}${pick("bofile", "pdf", x.format === "pdf", "Document", "PDF, for printing")}</fieldset>
         <fieldset><legend>Size</legend>${BO_SIZES.map((s, i) => pick("bosize", i, s === x.size, s[0], real(s))).join("")}</fieldset>`;
@@ -706,7 +706,7 @@ function boExport() {
         updateBand();
         x.busy = false;
         close();
-        toast("Exported. The file is in your Downloads folder.");
+        say("Exported. The file is in your Downloads folder");
         if (boHost()) renderAssembly();
       } catch (err) {
         x.busy = false; x.bad = err.status || !(err instanceof TypeError) ? err.message : "The app couldn’t be reached.";
@@ -754,16 +754,16 @@ function boViewer(focus = false) {
   shut.onclick = boShut;
   get.onclick = async () => {
     get.disabled = true;
-    try { await boFetch(b.id, x.id, x.format); toast("Downloaded again"); }
-    catch (err) { toast(`Not downloaded. ${err.message}`, true); }
+    try { await boFetch(b.id, x.id, x.format); say("Downloaded again"); }
+    catch (err) { oops(err, "It wasn’t downloaded"); }
     get.disabled = false;
   };
   del.onclick = async () => {
-    if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = "Delete this export?"; return; }
+    if (!(await askConfirm({ title: "Delete this export?", text: "The board stays as it is. This can’t be undone.", yes: "Delete it", no: "Keep it" }))) return;
     del.disabled = true;
     try { await api(`/api/boards/${encodeURIComponent(b.id)}/exports/${encodeURIComponent(x.id)}`, { method: "DELETE" }); }
-    catch (err) { del.disabled = false; return toast(`Not deleted. ${err.message}`, true); }
-    toast("Export deleted");
+    catch (err) { del.disabled = false; return oops(err, "It wasn’t deleted"); }
+    say("Export deleted");
     boShut();
     if (!history.state?.boView) renderAssembly();
   };

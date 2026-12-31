@@ -79,7 +79,7 @@ class AFrozenStepSaysWhyOnScreen(unittest.TestCase):
 
     def test_the_reason_renders_not_only_on_hover(self):
         i = JS.index("function seqStep")
-        seg = JS[i:JS.index("function modal(", i)]
+        seg = JS[i:JS.index("\n}\n", i)]
         self.assertIn('class="step-frozen mono"', seg)
         self.assertIn("frozenWhy", seg)
 

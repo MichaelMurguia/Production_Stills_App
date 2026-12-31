@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/reference.css">
 <link rel="stylesheet" href="/models.css">
 <link rel="stylesheet" href="/productions.css">
+<link rel="stylesheet" href="/popups.css">
 </head>
 <body>
 <header class="sb">
@@ -69,29 +70,17 @@
 <div id="scene-bar" class="sb sw" hidden></div>
 <main id="main"></main>
 
-<div id="toast" class="toast hidden"></div>
 
-<div id="lightbox" class="lightbox hidden">
-  <button class="lb-btn lb-get">Download</button>
-  <button class="lb-btn lb-close" title="Close (Esc)">×</button>
-  <button class="lb-btn lb-prev" title="Previous (←)">‹</button>
-  <button class="lb-btn lb-next" title="Next (→)">›</button>
-  <div class="lb-stage"><img id="lb-img" alt=""></div>
-  <div class="lb-bar">
-    <span id="lb-caption"></span>
-    <span id="lb-zoom" class="lb-zoomstate" title="Click image to toggle 100% pixel view"></span>
-  </div>
-</div>
 
 <template id="tpl-specs">
   <section class="view">
     <div class="panel panel-lead vwbox">
       <div class="vwhead"><h2>New breakdown</h2>
         <span id="spec-why" class="vw-why" hidden></span>
-        <label title="CANON_EXTRACTION: an official board — only what the screenplay actually supports, tight budget for guesses. DESIGN_EXPLORATION: you are deciding new visual canon — looser budget for inferences, but unsupported inventions are still zero.">Mode
+        <label title="From the script: only what the screenplay supports. Design exploration: you are deciding things the script leaves open.">Mode
           <select id="spec-mode">
-            <option value="CANON_EXTRACTION">CANON_EXTRACTION</option>
-            <option value="DESIGN_EXPLORATION">DESIGN_EXPLORATION</option>
+            <option value="CANON_EXTRACTION">From the script</option>
+            <option value="DESIGN_EXPLORATION">Design exploration</option>
           </select></label>
         <label title="Which model reads the scene and drafts the breakdown.">Model
           <select id="spec-model"></select></label></div>
@@ -110,7 +99,7 @@
     <div class="panel" id="spec-list">
       <h2>Breakdowns <span class="sheet-count mono" id="spec-count"></span></h2>
       <table class="table spec-table" id="spec-table">
-        <thead><tr><th>SPEC ID</th><th>SUBJECT</th><th>MODE</th><th>PANELS</th><th>STATUS</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>SUBJECT</th><th>MODE</th><th>PANELS</th><th>STATUS</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -143,21 +132,21 @@
     <div data-subview="workflow" class="set-old hidden">
       <div class="panel doc">
         <h2>The workflow</h2>
-        <p>This app builds <b>canon-locked art direction boards</b>. The chain is:</p>
-        <p class="chain">Screenplay → Cast &amp; anchors (REFERENCE) → Specification → Approve &amp; lock → Render panels → Approve panels → Arrange and export the board</p>
+        <p>This app builds <b>art direction boards that stay true to your script</b>. The chain is:</p>
+        <p class="chain">Screenplay → Cast &amp; anchors (REFERENCE) → Breakdown → Approve &amp; lock → Render panels → Approve panels → Arrange and export the board</p>
         <h3>1 — Load your sources (01 Screenplay / Reference)</h3>
-        <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film on Production Design → Cast to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to make it a canon anchor; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
+        <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film on Production Design → Cast to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to use it in every take it fits; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
         <h3>2 — Write or auto-fill a breakdown (03 Breakdowns)</h3>
-        <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or approved canon). Run the breakdown to read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown with a content hash.</p>
+        <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or something already approved). Run the breakdown to read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown.</p>
         <h3>3 — Render and judge takes (04 Panels)</h3>
         <p>Each panel renders individually at native 1K/2K/4K — never upscaled. Every render re-anchors to the approved references you attach; the prompt is compiled mechanically from the locked breakdown and spells out each reference's role boundary. Takes land in the filmstrip as <b>CANDIDATE — UNAPPROVED</b> until you judge them; reject with a specific reason and it feeds the panel's future prompts. Repair region fixes a painted area with your choice of engine.</p>
         <h3>4 — Arrange and export the board (05 Boards)</h3>
         <p>Every approved breakdown has a board, and it always shows your approved pictures. Drag a picture to move it, drag the bar between two to resize them, or choose one to crop it. Every change is saved and can be undone. <b>Export</b> makes a PNG or a PDF at 4K or print size. Nothing is ever enlarged: when a picture is small, its frame is made smaller.</p>
         <h3>5 — Close the loop</h3>
         <p><b>→ Reference</b> promotes any approved panel into the reference library — e.g. as a <code>SCENE_REFERENCE</code> anchoring that screenplay scene. Future generations attach it, so consistency tightens with every approval. That is how the system improves over time without drifting.</p>
-        <h3>Canon vs. Design Exploration</h3>
-        <p><b>CANON_EXTRACTION</b>: paint what the screenplay and approved canon already establish. Strict — nothing unsupported, max 2 weak inferences. For official boards.<br>
-        <b>DESIGN_EXPLORATION</b>: the screenplay is silent, pitch me options. Everything is proposed-not-canon until you approve a winner and promote it.</p>
+        <h3>From the script, or design exploration</h3>
+        <p><b>From the script</b>: paint what the screenplay and your approved work already establish. Strict — nothing unsupported, max 2 weak inferences. For official boards.<br>
+        <b>Design exploration</b>: the screenplay is silent, so you see options. Nothing is settled until you approve one.</p>
       </div>
     </div>
 
@@ -173,7 +162,7 @@
         <h3>Why won’t a picture on a board get any larger?</h3>
         <p>It is as large as it stays sharp. For a bigger frame, render that panel again at 4K, or use Make a full-size version, and approve the new take.</p>
         <h3>What image sizes should I use?</h3>
-        <p>Iterate at 2K (cheaper, faster), regenerate final picks at 4K. Hero slots fill best with 4:3 or 3:2 aspect; the right-column strips suit 16:9 or 21:9.</p>
+        <p>Iterate at 2K (cheaper, faster), regenerate final picks at 4K. Large frames fill best with 4:3 or 3:2 aspect; the right-column strips suit 16:9 or 21:9.</p>
         <h3>What happens when I reject something?</h3>
         <p>Rejected references are physically quarantined — the pipeline cannot attach them again. Rejected candidates stay visible (dimmed) as a record. Rejection reasons are stored.</p>
         <h3>Can a generated image become a reference?</h3>
@@ -235,6 +224,7 @@
 </script>
 <script src="/tips.js"></script>
 <script src="/script_viewer.js"></script>
+<script src="/popups.js"></script>
 <script src="/breakdown.js"></script>
 <script src="/panels.js"></script>
 <script src="/production_design.js"></script>

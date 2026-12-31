@@ -165,19 +165,8 @@ function prKey(e) {
 }
 document.addEventListener("click", e => { if (pr.more && prHost() && !e.target.closest(".pr-mw")) prCloseMore(); });
 
-function prSay(words, undo = null, bad = false) {
-  $("#pr-note")?.remove();
-  clearTimeout(pr.note);
-  const n = document.createElement("div");
-  n.id = "pr-note"; n.className = "pz";
-  n.innerHTML = `<div class="pz-note${bad ? " err" : ""}" role="status">${esc(words)}${undo ? ` <button type="button" class="pz-t">Undo</button>` : ""}</div>`;
-  document.body.append(n);
-  if (undo) $("button", n).onclick = async () => {
-    n.remove();
-    try { await undo(); await prLoad(); prSay("Put back"); } catch (err) { prSay(err.message, null, true); }
-  };
-  pr.note = setTimeout(() => n.remove(), undo || bad ? 8000 : 4000);
-}
+// An undo reads the page again before it says so.
+const prSay = (words, undo = null) => say(words, { undo: undo && (async () => { await undo(); if (activeView === "settings") await prLoad(); }) });
 
 /* Another production is another set of everything, so the page starts again.
    What was done is said once it has. */
@@ -195,7 +184,7 @@ async function prOpen(slug, { path = "/settings/productions", words = "" } = {})
     const p = prOf(slug) || pr.menu?.projects.find(x => x.slug === slug);
     await prPost("/api/projects/activate", { slug });
     prArrive(path, words || `${p?.name || "It"} is open`);
-  } catch (err) { prSay(err.message, null, true); }
+  } catch (err) { oops(err); }
 }
 
 async function prRename(save) {
@@ -206,7 +195,7 @@ async function prRename(save) {
   pr.ed = null;
   const set = async n => { await prPost("/api/projects/rename", { name: n, slug }); prOf(slug).name = n; if (p.active) $("#brand-project").textContent = n; };
   if (save && name && name !== was) {
-    try { await set(name); prSay("Renamed", () => set(was)); } catch (err) { prSay(err.message, null, true); }
+    try { await set(name); prSay("Renamed", () => set(was)); } catch (err) { oops(err); }
   }
   prDraw();
   $$("[data-a=more]", prHost()).find(b => b.dataset.v === slug)?.focus({ preventScroll: true });
@@ -216,7 +205,7 @@ async function prCopy(slug) {
   if (pr.busy[slug]) return;
   pr.busy[slug] = "Making a copy";
   prDraw();
-  try { await prPost("/api/projects/duplicate", { slug }); prSay("Copy made"); } catch (err) { prSay(err.message, null, true); }
+  try { await prPost("/api/projects/duplicate", { slug }); prSay("Copy made"); } catch (err) { oops(err); }
   delete pr.busy[slug];
   if (prHost()) await prLoad();
 }
@@ -238,7 +227,7 @@ async function prPutNow(slug) {
     const r = await prPost("/api/projects/put-back", { slug });
     if (r.was_active) return prArrive("/settings/productions", `${r.name} is back as it was`);
     prSay(`${r.name} is back as it was`);
-  } catch (err) { prSay(err.message, null, true); }
+  } catch (err) { oops(err); }
   delete pr.busy[slug];
   if (prHost()) await prLoad(); else if (p) prCareAgain();
 }
@@ -267,7 +256,7 @@ async function prBackup(slug) {
   const ok = words === "Backup downloaded";
   if (prHost()) await prLoad().catch(() => {});
   prCareAgain();
-  prSay(words === "stopped" ? "The backup didn’t finish. Nothing was changed. Try again." : words, null, !ok);
+  if (ok) prSay(words); else problem("The backup didn’t finish", words === "stopped" ? "Nothing was changed. Try again." : words);
 }
 
 /* ---- windows ---- */
@@ -305,7 +294,7 @@ async function prCover(slug) {
   const p = prOf(slug);
   if (!p) return;
   let pics;
-  try { pics = (await api(`/api/projects/covers?slug=${encodeURIComponent(slug)}`)).pictures; } catch (err) { return prSay(err.message, null, true); }
+  try { pics = (await api(`/api/projects/covers?slug=${encodeURIComponent(slug)}`)).pictures; } catch (err) { return oops(err); }
   if (!pics.length) return prSay("It has no approved pictures yet");
   const was = p.cover, set = c => prPost("/api/projects/cover", { slug, ...(c ? { spec_id: c.spec_id, cand_id: c.cand_id } : {}) });
   return pzWindow(`cover=${slug}`, "Choose a cover", `${prHead("Choose a cover", "Close")}<div class="pz-wb"><p class="pr-dm">From your approved pictures. Until you choose, it’s the newest one.</p><div class="pr-cv">${pics.map((c, i) =>
@@ -314,7 +303,7 @@ async function prCover(slug) {
     $$("[data-i]", box).forEach(b => b.onclick = async () => {
       close();
       if (b.getAttribute("aria-pressed") === "true" && was.chosen) return;
-      try { await set(pics[+b.dataset.i]); await prLoad(); prSay("Cover changed", () => set(was?.chosen ? was : null)); } catch (err) { prSay(err.message, null, true); }
+      try { await set(pics[+b.dataset.i]); await prLoad(); prSay("Cover changed", () => set(was?.chosen ? was : null)); } catch (err) { oops(err); }
     });
   }, { size: "lg", ...prHome });
 }
@@ -349,7 +338,7 @@ function prClear(what) {
     $("[data-f=go]", box).onclick = async () => {
       close();
       try { const r = await api("/api/storage/clear", { method: "POST", json: { what } }); pr.st = null; await prLoad(); prSay(`${prGB(r.freed)} freed`); }
-      catch (err) { prSay(err.message, null, true); }
+      catch (err) { oops(err); }
     };
   }, prHome);
 }
@@ -489,7 +478,7 @@ async function prMenuOpen() {
     pr.menu = full;
     prMenuDraw();
     if (!m.contains(document.activeElement)) ($(".on", m) || $("button", m)).focus({ preventScroll: true });
-  } catch (err) { prMenuClose(); prSay(err.message, null, true); }
+  } catch (err) { prMenuClose(); oops(err); }
 }
 document.addEventListener("click", e => { if (!e.target.closest(".pmn")) prMenuClose(); });
 

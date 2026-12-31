@@ -10,6 +10,8 @@ const MD_ACC = [
   { k: "anthropic", n: "Anthropic", s: "Claude", ico: "claude-color", g: "t", keys: "console.anthropic.com/settings/keys", bill: "console.anthropic.com/settings/billing", site: "console.anthropic.com" },
   { k: "fal", n: "fal.ai", s: "Image models from many companies", ini: "FAL", g: "i", keys: "fal.ai/dashboard/keys", bill: "fal.ai/dashboard/billing", site: "fal.ai" },
 ];
+// Where an account is paid, by the name a message gives it.
+const mdBill = name => { const a = MD_ACC.find(x => x.n === name) || (/^(Gemini|Nano)/.test(name) ? mdAcc("gemini") : null); return a?.bill ? `https://${a.bill}` : ""; };
 const MD_GIVES = { ti: "Text and images", t: "Text only", i: "Images only" };
 const MD_JOBS = {
   text: { t: "Text model", d: "Used to read the screenplay and write breakdowns and descriptions", need: "OpenRouter, OpenAI, Google or Anthropic", stop: "Nothing can be read or written until this is fixed.", field: "narrative_provider" },
@@ -85,7 +87,7 @@ async function renderModels() {
   if (!host.isConnected) return;
   mdDraw();
   if (want.connected) mdConnected(want.connected, want.set);
-  else if (want.failed && !md.d.first) mdSay("The sign-in didn’t finish. OpenRouter sent you back without connecting", null, true);
+  else if (want.failed && !md.d.first) problem("The sign-in didn’t finish", "OpenRouter sent you back without connecting.");
   else if (want.open) MODAL_OPENERS[want.open[0]](want.open[1]);
   else if (want.fix && !md.d.first) {
     const bad = (want.fix === "any" ? ["text", "image"] : [want.fix]).map(j => md.d[j]).find(m => ["refused", "gone"].includes(m.state) && MD_ACC.some(a => a.k === m.account && a.keys));
@@ -164,26 +166,15 @@ function mdClick(e) {
   })[b.dataset.a]?.();
 }
 
-function mdSay(words, undo = null, bad = false) {
-  $("#md-note")?.remove();
-  clearTimeout(md.note);
-  const n = document.createElement("div");
-  n.id = "md-note"; n.className = "pz";
-  n.innerHTML = `<div class="pz-note${bad ? " err" : ""}" role="status">${esc(words)}${undo ? ` <button type="button" class="pz-t">Undo</button>` : ""}</div>`;
-  document.body.append(n);
-  if (undo) $("button", n).onclick = async () => {
-    n.remove();
-    try { await undo(); await mdRefresh(); mdSay("Put back"); } catch (err) { mdSay(err.message, null, true); }
-  };
-  md.note = setTimeout(() => n.remove(), undo ? 8000 : 4000);
-}
+// An undo reads the page again before it says so.
+const mdSay = (words, undo = null) => say(words, { undo: undo && (async () => { await undo(); if (activeView === "settings") await mdRefresh(); }) });
 
 /* ---- choosing ---- */
 
 const mdSave = json => api("/api/settings", { method: "POST", json });
 async function mdPick(job, m, extra = {}) {
   const J = MD_JOBS[job], was = md.d[job].id, chat = md.d.openai_text === md.d.openai_text_default ? "" : md.d.openai_text;
-  try { await mdSave({ [J.field]: m.id, ...extra }); await mdRefresh(); } catch (err) { return mdSay(err.message, null, true); }
+  try { await mdSave({ [J.field]: m.id, ...extra }); await mdRefresh(); } catch (err) { return oops(err); }
   mdSay(`${J.t} is now ${md.d[job].name}`, was ? () => mdSave({ [J.field]: was, ...("openai_chat_model" in extra ? { openai_chat_model: chat } : {}) }) : null);
 }
 function mdChoose(job) {
@@ -221,7 +212,7 @@ function mdTextId() {
    saved only when it works and this window is still open. */
 async function mdConnect(k) {
   if (k === "openrouter") {
-    try { location.href = (await api("/api/connectors/openrouter/auth")).url; } catch (err) { mdSay(err.message, null, true); }
+    try { location.href = (await api("/api/connectors/openrouter/auth")).url; } catch (err) { oops(err); }
     return;
   }
   const a = MD_ACC.find(x => x.k === k && x.keys);
@@ -333,7 +324,7 @@ function mdDisconnect(k) {
         else await api(`/api/connectors/${k}/disconnect`, { method: "POST" });
         await mdRefresh();
         mdSay("Disconnected");
-      } catch (err) { mdSay(err.message, null, true); }
+      } catch (err) { oops(err); }
     };
   }, { home: "#md [data-a=manage]" });
 }
@@ -396,7 +387,7 @@ async function mdOpenMore() {
 }
 async function mdCatalog() {
   try { md.cat = (await api("/api/connectors/catalog?scope=all")).records; }
-  catch (err) { md.cat = []; mdSay(err.message, null, true); }
+  catch (err) { md.cat = []; oops(err); }
   md.extra = [];
 }
 const mdLabel = m => String(m.label).replace(/^[^:]{2,30}: /, "");
@@ -475,7 +466,7 @@ async function mdAdd(id, on) {
       return mdSay(`Image model is now ${name}`);
     }
     mdSay(on ? `You can pick ${name} for any take now` : `${name} removed`, () => mdEnable(m, !on));
-  } catch (err) { mdSay(err.message, null, true); }
+  } catch (err) { oops(err); }
 }
 async function mdSample(id) {
   const m = mdFindModel(id), name = mdLabel(m), who = mdAcc(m.connector).n, price = m.price_per_image;
@@ -490,6 +481,6 @@ async function mdSample(id) {
   try {
     m.preview = (await api("/api/connectors/preview", { method: "POST", json: { id } })).preview;
     mdSay(`Sample made${price ? `. About $${price} charged by ${who}` : ""}`);
-  } catch (err) { mdSay(err.message, null, true); }
+  } catch (err) { oops(err); }
   md.making = ""; mdRowAgain(id);
 }

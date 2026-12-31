@@ -636,9 +636,9 @@ def autofill_spec(spec_id: str, subject_prompt: str, mode: str,
         raise AutofillError(
             f"provider must be one of {sorted(narrative_choices())}, not: {provider}")
     if not re.fullmatch(r"[A-Za-z0-9._-]+", spec_id):
-        raise AutofillError("spec ID may only contain letters, numbers, dot, dash, underscore")
+        raise AutofillError("A breakdown’s ID can only use letters, numbers, dots, dashes and underscores.")
     if store.get_spec(spec_id) is not None:
-        raise AutofillError(f"specification already exists: {spec_id}")
+        raise AutofillError(f"There’s already a breakdown called {spec_id}.")
     if not subject_prompt.strip() and not source_text.strip():
         raise AutofillError(
             "say what the board should show, or paste the screenplay section "

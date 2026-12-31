@@ -31,18 +31,6 @@ def between(text: str, start: str, end: str) -> str:
     return text[i:text.index(end, i)]
 
 
-class R1_TwoFactsTwoVoices(unittest.TestCase):
-    def test_the_strip_has_a_separate_progress_line(self):
-        self.assertIn('<span class="busy-prog mono"></span>', JS)
-        self.assertIn("progress(msg)", JS)
-
-
-    def test_the_progress_line_is_faint_courier(self):
-        b = between(CSS, ".busy .busy-prog", "}")
-        self.assertIn("var(--ink-faint)", b)
-        self.assertIn("letter-spacing", b)
-
-
 class R2_AReportHasNoAmber(unittest.TestCase):
     def test_the_questions_verb_never_spends_amber(self):
         """R2 stands; §1.4 (2026-08-14) changed WHICH non-amber treatment a
@@ -62,24 +50,16 @@ class R2_AReportHasNoAmber(unittest.TestCase):
 
 
 class R3_GenerationLeavesTheVerdictBar(unittest.TestCase):
-    def viewer(self) -> str:
-        return between(JS, "const openSwatchViewer", "\n    renderSwatchStrip = r =>")
-
-
     def test_a_recalled_brief_fills_the_field(self):
-        self.assertIn("[data-mfr]", JS)
-        self.assertIn("mf-recall", CSS)
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        self.assertIn("t.value = used[+u.dataset.u]", pd)
 
 
 class R4_DestructionWhereItsObjectReads(unittest.TestCase):
 
 
     def test_it_confirms_with_the_count(self):
-        self.assertIn("Remove ${ids.length} reference", JS)
-
-    def test_it_is_offered_only_where_the_group_is_readable(self):
-        """approved && !many — one language, fully on screen."""
-        self.assertIn("${approved && !many ?", JS)
+        self.assertRegex((ROOT / "app/static/production_design.js").read_text(encoding="utf-8"), r"Remove these \$\{[^}]+\} colors\?")
 
 
 class R5_ABulkVerdictIsWithheld(unittest.TestCase):
@@ -97,9 +77,6 @@ class R6_TheColourSwatchIsSquare(unittest.TestCase):
         b = between(CSS, ".mf-color input[type=color] {", "}")
         self.assertIn("aspect-ratio: 1", b)
         self.assertNotIn("width: 46px", b)
-
-    def test_the_hex_is_still_the_value_of_record(self):
-        self.assertIn('fields.map((f, i) => [f.name, $(`[data-mf="${i}"]`, ov).value.trim()])', JS)
 
 
 if __name__ == "__main__":

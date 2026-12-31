@@ -338,9 +338,10 @@ class TheGrammarsComeFromTheDocument(unittest.TestCase):
         for probe in ("rs-frames", "rs-name", "rs-desc", "rs-films",
                       "rs-prompt-link"):
             self.assertIn(probe, seg, f"the card is missing {probe}")
-        r = JS.index("function openGrammarReader(st) {")
-        rd = JS[r:JS.index(chr(10) + "}" + chr(10), r)]
-        for probe in ("rs-sub", "rs-q", "rs-principle"):
+        pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
+        r = pd.index("function readStyle(st")
+        rd = pd[r:pd.index(chr(10) + "}" + chr(10), r)]
+        for probe in ("st.description", "st.principle", "st.prompt"):
             self.assertIn(probe, rd, f"the reading view is missing {probe}")
 
 
@@ -480,7 +481,7 @@ class TheLightboxIsTheTopmostSurface(unittest.TestCase):
     the same bug, and real frames were just the first time anyone looked."""
 
     def test_it_outranks_a_modal(self):
-        lb = re.search(r"\.lightbox \{([^}]*)\}", CSS).group(1)
+        lb = re.search(r"\.po-v\{([^}]*)\}", (ROOT / "app/static/popups.css").read_text(encoding="utf-8")).group(1)
         sc = re.search(r"\.modal-scrim \{([^}]*)\}", CSS, re.S).group(1)
         z = lambda b: int(re.search(r"z-index:\s*(\d+)", b).group(1))
         self.assertGreater(z(lb), z(sc))

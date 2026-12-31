@@ -120,7 +120,7 @@ class Making(Base):
             self.assertEqual([scene_images._ratio(e) for e in "abc"], ["21:9", "16:9", "3:2"])
 
     def test_no_model_spends_nothing_and_says_so(self):
-        with mock.patch.object(generate, "image_engine", lambda: ""):
+        with mock.patch.object(generate, "image_engine", lambda: ""), mock.patch("app.model_choice.why", lambda job: f"No {job} model is connected"):
             r = TestClient(main.app).post("/api/specs/S1/scene-image")
             self.assertEqual((r.status_code, r.json()["detail"]), (422, "No image model is connected. Open Settings, Models."))
         self.assertEqual(self.sent, [])

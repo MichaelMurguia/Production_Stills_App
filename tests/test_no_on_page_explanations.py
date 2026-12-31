@@ -68,7 +68,7 @@ class NoLedesOrHintsInTheTemplates(unittest.TestCase):
     def test_the_labels_stay(self):
         t = templates()
         for label in ("New breakdown",
-                      "<th>SPEC ID</th>"):
+                      "<th>ID</th>"):
             self.assertIn(label, t, label)
 
 
@@ -99,9 +99,9 @@ class GatesAreALabelAndALink(unittest.TestCase):
 class EmptyStatesAndToasts(unittest.TestCase):
 
 
-    def test_an_error_toast_keeps_its_reason(self):
+    def test_an_error_keeps_its_reason(self):
         pd = (ROOT / "app/static/production_design.js").read_text(encoding="utf-8")
-        self.assertIn("toast(`Not saved. ${err.message}`, true)", pd)
+        self.assertIn('oops(err, title || "Your change wasn’t saved")', pd)
 
 
 if __name__ == "__main__":

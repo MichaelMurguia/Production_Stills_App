@@ -181,55 +181,35 @@ class TheAnchorPicksTheRightScene(unittest.TestCase):
 
 
 class TheUiOffersIt(unittest.TestCase):
+    NOTES = SHEET[SHEET.index("function panelNotes("):SHEET.index("function openPanelDetails(")]
 
-    def test_the_modal_says_what_actually_happens(self):
-        """Worded by the Panel details design, 2026-12-28."""
-        i = JS.index("function scanScreenplayDialog")
-        seg = " ".join(JS[i:JS.index("\n}\n", i)].split())
-        self.assertIn("Refine ${esc(panelId)} from your notes", seg)
-        self.assertIn("Add your notes. You’ll get suggested changes that fit the scene, "
-                      "to accept or skip.", seg)
-        for gone in ("Tell me about", "Any info provided", "In your own words",
-                     "Consider this", "already required", "Use this brief"):
-            self.assertNotIn(gone, seg)
-        self.assertNotIn("Ask one question", seg,
-                         "the original framing asked for a query")
-        self.assertNotIn("Say anything.", seg)
+    def test_the_window_says_what_actually_happens(self):
+        for says in ("Change this panel with notes", "What should be different?", "Reading the scene with your notes",
+                     "No pictures are made.", "Nothing changes until you press Use.", "Nothing to change"):
+            self.assertIn(says, self.NOTES)
+        for gone in ("Refine", "Consider this", "already required", "canon"):
+            self.assertNotIn(gone, self.NOTES)
 
-    def test_the_modal_opens_the_screenplay_in_a_new_tab(self):
-        i = JS.index("function scanScreenplayDialog")
-        seg = JS[i:i + 3000]
-        self.assertIn("Open screenplay ↗", seg)
-        self.assertIn('window.open("/api/screenplay/file", "_blank", "noopener")', seg)
+    def test_a_change_states_whose_fact_it_is(self):
+        """The screenplay's own line, word for word, or plainly from you."""
+        self.assertIn('"From the script" : "From your notes"', self.NOTES)
+        self.assertIn("<q>“${esc(f.quote)}”</q>", self.NOTES)
 
-    def test_a_proposal_states_whose_fact_it_is(self):
-        """Drawn, not implied: the screenplay's own line, or plainly that
-        it came from you."""
-        self.assertIn("From the script\" : \"From your notes", JS)
-        self.assertIn('<blockquote class="scan-quote">', JS)
+    def test_the_description_can_be_used_on_its_own(self):
+        self.assertIn('data-n="d"', self.NOTES)
+        self.assertIn('brief: wording && !off.has("d") ? wording : ""', self.NOTES)
 
-    def test_the_brief_can_be_accepted_on_its_own(self):
-        self.assertIn('data-f="use-brief"', JS)
-        self.assertIn("Suggested description", JS)
-        self.assertIn("await acceptBrief(r.brief)", JS)
+    def test_nothing_changes_until_use_is_pressed(self):
+        self.assertEqual(self.NOTES.count("apply({"), 1)
+        self.assertLess(self.NOTES.index('x === "use"'), self.NOTES.index("apply({"))
 
-    def test_nothing_changes_until_a_proposal_is_accepted(self):
-        i = JS.index("function scanScreenplayDialog")
-        seg = JS[i:i + 6500]
-        self.assertIn("const added = await accept(b.dataset.add, b.dataset.quote", seg)
-        self.assertIn("to accept or skip", seg)
-
-    def test_an_unproven_script_claim_is_reported_not_hidden(self):
-        self.assertIn("CLAIMED THE SCRIPT AND COULD NOT SHOW IT", JS)
-
-    def test_an_accept_failure_does_not_look_like_a_success(self):
-        i = JS.index("function scanScreenplayDialog")
-        seg = JS[i:i + 6500]
-        self.assertIn("b.textContent = prev;", seg)
+    def test_a_failure_keeps_the_notes_and_says_why(self):
+        self.assertIn("Your notes are still here.", self.NOTES)
+        self.assertIn('phase = "ask";', self.NOTES)
 
     def test_the_endpoint_exists(self):
         self.assertIn('@app.post("/api/specs/{spec_id}/panels/{panel_id}/scan")', MAIN)
-        self.assertIn("/scan`", JS)
+        self.assertIn("/scan`", SHEET)
 
 
 if __name__ == "__main__":

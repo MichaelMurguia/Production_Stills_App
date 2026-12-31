@@ -354,7 +354,7 @@ class ThePage(unittest.TestCase):
           answer = u => u.endsWith("carried-feedback") ? { items: [], making: [] } : u.includes("/sent/") ? {} : [];
           pickUp("S1", [{ panel: "P01", job: "abc", kind: "take", of: "", engine: "gpt", asked: "", started: "2026" }]);
           await new Promise(r => real(r, 60)); return [takeTrouble["S1/P01"].title, jobsOf("P01").length];""")
-        self.assertEqual(got, ["Take 1 didn’t render", 0])
+        self.assertEqual(got, ["Take 1 wasn’t made", 0])
 
     def test_one_the_user_stopped_waiting_for_stays_stopped(self):
         got = _js.run("""room({ takes: takes("CANDIDATE") }); answer = () => new Promise(() => {}); newTake();
@@ -391,7 +391,7 @@ class ThePage(unittest.TestCase):
         got = _js.run("""room({ takes: takes("CANDIDATE") }); editDrafts.C1 = { text: "red", paint: {} };
           roomActs.previous(); await new Promise(r => setTimeout(r, 20)); return editDrafts.C1;""")
         self.assertEqual(got, {"text": "red", "paint": None})
-        self.assertIn("unpaint(c); toast(`Take", _js.PANELS)
+        self.assertIn("unpaint(c); say(`Take", _js.PANELS)
 
     def test_a_shape_openrouter_chose_is_not_the_users(self):
         got = _js.run("""const [a, b] = takes("CANDIDATE", "CANDIDATE");

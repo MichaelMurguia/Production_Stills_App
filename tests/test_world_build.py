@@ -314,8 +314,8 @@ class Consent(unittest.TestCase):
         self.assertIn("up to an hour. It’s charged to the account you connected.", page[i:i + 200])
         self.assertIn('const WORLD_CONSENT = "Can take up to an hour";', js)
         self.assertIn("${WORLD_CONSENT}", pd, "beside Build the world")
-        i = pd.index('askConfirm("Re-run production design"')
-        self.assertIn("WORLD_CONSENT", pd[i:i + 300], "and in the re-run's question")
+        i = pd.index('askConfirm({ title: "Make what’s missing?"')
+        self.assertIn("up to an hour, and your account is charged", pd[i:i + 400], "and in the re-run's question")
 
 
 class TheScreen(unittest.TestCase):

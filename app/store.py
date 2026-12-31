@@ -1631,9 +1631,8 @@ def unlock_spec(spec_id: str) -> dict:
     approved = _approved_outputs(spec_id)
     if approved:
         raise PermissionError(
-            f"{spec_id} has approved canon output ({', '.join(approved)}) generated "
-            "against its locked hash and cannot be unlocked. Withdraw that "
-            "approval first if you want to change it.")
+            f"{spec_id} has approved work ({', '.join(approved)}), so it can’t be "
+            "unlocked. Withdraw that approval first if you want to change it.")
     locks = _load_locks()
     old = locks.pop(spec_id)
     _atomic_write_json(paths.SPEC_LOCKS, locks)
@@ -1678,10 +1677,9 @@ def refuse_if_panel_approved(spec_id: str, panel_id: str, what: str) -> None:
     approved = approved_takes_by_panel(spec_id).get(panel_id, [])
     if approved:
         raise PermissionError(
-            f"{panel_id} has approved canon output ({', '.join(approved)}) "
-            f"painted from its current {what}. Withdraw that approval first "
-            "if you intend to change what this panel asks for — withdrawing "
-            "keeps the image and carries nothing into future prompts.")
+            f"{panel_id} has an approved take ({', '.join(approved)}) made "
+            f"from its current {what}. Withdraw that approval first to change "
+            "it. The picture is kept.")
 
 
 def refuse_if_any_panel_approved(spec_id: str, fields: list[str]) -> None:
@@ -1809,10 +1807,9 @@ def amend_panel_prompt(spec_id: str, panel_id: str, text: str) -> dict:
         # silently strip the panel of its canon rules.
         if len(body) < 200:
             raise ValueError(
-                "a saved prompt replaces the whole compiled prompt — canon "
-                "rules, camera, references and all. This one is "
-                f"{len(body)} characters, which is too short to be that. "
-                "Edit the compiled text rather than replacing it.")
+                "Your prompt replaces the whole automatic one: rules, camera and "
+                f"references. This one is {len(body)} characters, which is too "
+                "short. Change the automatic text instead of replacing it.")
         panel["prompt_override"] = body
         panel["prompt_override_at"] = utcnow()
     else:
@@ -2264,9 +2261,8 @@ def delete_spec(spec_id: str) -> dict:
     approved = _approved_outputs(spec_id)
     if approved:
         raise PermissionError(
-            f"{spec_id} has approved canon output ({', '.join(approved)}) and cannot "
-            "be deleted. Reject those candidates/boards first if you truly intend to "
-            "destroy them.")
+            f"{spec_id} has approved work ({', '.join(approved)}), so it can’t be "
+            "deleted. Withdraw those approvals first.")
 
     n_images = len(list(board_dir.glob("*.png"))) if board_dir.exists() else 0
     locked = spec_locked(spec_id)

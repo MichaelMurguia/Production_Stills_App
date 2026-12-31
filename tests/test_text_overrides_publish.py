@@ -198,7 +198,7 @@ class TheUiOffersIt(unittest.TestCase):
         i = JS.index('$("#dbg-text-publish").onclick')
         seg = JS[i:i + 1400]
         self.assertIn("if (r.published)", seg)
-        self.assertIn("cannot write its own source", seg)
+        self.assertIn("This install can’t change its own files", seg)
 
     def test_a_refusal_shows_the_json_to_commit(self):
         i = JS.index('$("#dbg-text-publish").onclick')

@@ -113,11 +113,19 @@ class SavesAreRefusedNotMerged(unittest.TestCase):
                   "const api = async () => { throw new Error('409'); };")
         self.assertEqual(got, ["409", "Mine"])
 
-    def test_a_field_changed_elsewhere_since_is_asked_about(self):
+    def test_a_field_changed_elsewhere_since_shows_both(self):
         got = run("""const b = sheet(); editField(b, "scene", "Mine");
-          b.spec.scene = "Theirs"; confirmAnswer = false;
-          return [await saveScene(b), sent.length, fieldNow(b, "scene")];""", self.API)
-        self.assertEqual(got, [False, 0, "Mine"])
+          b.spec.scene = "Theirs";
+          return [await saveScene(b), sent.length, fieldNow(b, "scene"), shown[0][0].mine, shown[0][0].theirs];""",
+                  self.API + "let shown = []; const askWhich = async rows => { shown.push(rows); return null; };")
+        self.assertEqual(got, [False, 0, "Mine", "Mine", "Theirs"])
+
+    def test_the_one_chosen_is_the_one_saved(self):
+        for pick, want in (("mine", "Mine"), ("theirs", "Theirs")):
+            got = run("""const b = sheet(); editField(b, "scene", "Mine");
+              b.spec.scene = "Theirs"; await saveScene(b); return b.spec.scene;""",
+                      self.API + "const askWhich = async rows => Object.fromEntries(rows.map(r => [r.name, %s]));" % json.dumps(pick))
+            self.assertEqual(got, want)
 
     def test_typing_it_back_is_not_an_edit(self):
         self.assertEqual(run("""const b = sheet(); editField(b, "scene", "x");
@@ -148,8 +156,8 @@ class ALockIsNotAFreeze(unittest.TestCase):
         got = run("""const draw = more => panelCardHtml(sheet({ asking: "P01", ...more }),
             SPEC.panels[0]);
           return [draw({ frozen: new Set(["P01"]) }), draw({ carried: new Set(["P01"]) }), draw({})]
-            .map(h => h.includes("data-delete"));""")
-        self.assertEqual(got, [False, False, True])
+            .map(h => /data-trash=[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-trash=/.test(h));""")
+        self.assertEqual(got, [True, True, False])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -249,13 +257,14 @@ class ThePageAndTheServerAgree(unittest.TestCase):
 class ClosingAsksFirst(unittest.TestCase):
     def test_every_way_of_closing_asks(self):
         """Close, Escape, a click outside and the browser's Back."""
-        modal = APP[APP.index("function modal({"):]
-        modal = modal[:modal.index("\n}\n")]
-        self.assertGreaterEqual(modal.count("mayClose"), 3)
+        pop = (ROOT / "app/static/popups.js").read_text(encoding="utf-8")
+        self.assertIn("if (!mayClose || mayClose(how)) done(null)", pop)
+        for how in ('_quit("key")', '_quit("outside")'):
+            self.assertIn(how, pop)
         follow = APP[APP.index("function modalsFollowUrl"):]
         self.assertIn("_mayClose", follow[:follow.index("\n}\n")])
-        self.assertIn("if (!mayClose || mayClose()) done(null)", SHEET)
-        self.assertIn("You have unsaved changes.", SHEET)
+        self.assertIn("Save your changes?", SHEET)
+        self.assertIn("Don’t save", SHEET)
 
     def test_leaving_the_page_with_unsaved_scene_details_asks(self):
         self.assertIn('addEventListener("beforeunload"', SHEET)

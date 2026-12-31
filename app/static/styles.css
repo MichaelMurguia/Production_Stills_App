@@ -183,7 +183,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
    inherit the 14px body — at which point it renders 9px caps, which is
    the whole fault the floor exists for. */
 code, pre, .badge, .num, .pid, .pid-badge, .role, .subj-sub,
-.f-label, .grid-head span, .table th, .elapsed, .stage-n, .lb-zoomstate {
+.f-label, .grid-head span, .table th, .elapsed, .stage-n {
   font-family: var(--mono); font-size: var(--t-kicker);
 }
 /* The stragglers: Courier by family, with no size of their own. */
@@ -601,32 +601,11 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
    then the screenplay's own words set apart by a rule and Courier, then
    the one act it offers. The quote is the load-bearing part — it is what
    makes accepting a find reading rather than trusting. */
-.scan-modal { width: min(720px, 94vw); max-height: 86vh; overflow: auto; }
-.scan-finds { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
-.scan-find {
-  border-top: 1px solid var(--line-soft); padding-top: 10px;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-}
-.scan-detail { font-size: var(--t-body); color: var(--ink); }
-.scan-quote {
-  margin: 0; padding: 0 0 0 11px; border-left: 2px solid var(--line);
-  font-family: var(--mono); font-size: var(--t-body); line-height: 1.5;
-  color: var(--ink-dim); white-space: pre-wrap;
-}
-.scan-find button[disabled] { opacity: .55; }
+
 /* Whose fact this is, stated in Courier because provenance IS machine
    data. The screenplay's own voice reads --ok (it is settled, like an
    approval); the designer's own direction reads dim ink — authority, but
    not a citation. Neither is amber: nothing here is a pipeline stage. */
-.scan-from {
-  font-size: var(--t-body); letter-spacing: .13em; font-weight: 700;
-}
-.scan-from.sp { color: var(--ok); }
-.scan-from.dir { color: var(--ink-dim); }
-.scan-brief {
-  border-top: 1px solid var(--line-soft); margin-top: 10px; padding-top: 10px;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-}
 
 /* UNCANONIZED — 2026-08-16 — choose an existing plate for a required object.
    The library card's own anatomy at picker scale: picture first and
@@ -682,39 +661,9 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
    .modal-scrim. Page chrome < 100 · modal-scrim 400 · cropper 480 ·
    lightbox 500. The lightbox is the topmost surface in the app: nothing
    opens on top of a picture at full size. */
-.lightbox { position: fixed; inset: 0; z-index: 500; background: rgba(8, 9, 10, .96); display: flex; flex-direction: column; }
-.lb-stage { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: zoom-in; }
-.lb-stage.zoomed { cursor: grab; align-items: flex-start; justify-content: flex-start; }
-.lb-stage.zoomed.panning { cursor: grabbing; }
-.lb-stage img { max-width: 96vw; max-height: calc(100vh - 62px); user-select: none; -webkit-user-drag: none; }
-.lb-stage.zoomed img { max-width: none; max-height: none; will-change: transform; }
-.lb-bar {
-  height: 46px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 18px; background: var(--bg2); border-top: 1px solid var(--line);
-  font-size: var(--t-body); color: var(--ink);
-}
-.lb-zoomstate { color: var(--ink-dim); font-size: var(--t-body); letter-spacing: .04em; }
-.lb-btn {
-  position: absolute; z-index: 101;
-  background: rgba(21, 24, 27, .9); border: 1px solid var(--line); color: var(--ink-dim);
-  font-size: var(--t-screen); line-height: 1; width: 44px; height: 44px; cursor: pointer;
-  border-radius: var(--radius);
-}
-.lb-btn:hover { border-color: var(--line-strong); color: var(--ink); }
-.lb-close { top: 14px; right: 14px; }
-.lb-get { top: 14px; right: 70px; width: auto; padding: 0 16px; font: 600 19px/1 var(--sans); color: var(--ink); }
-.lb-prev { top: 50%; left: 14px; transform: translateY(-50%); }
-.lb-next { top: 50%; right: 14px; transform: translateY(-50%); }
 
-/* ================================================================== toast */
-.toast { overflow-wrap: anywhere;
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  background: var(--panel2); border: 1px solid var(--line);
-  border-left: 3px solid var(--line); color: var(--ink);  /* audit #18 */
-  padding: 11px 22px; font-size: var(--t-body); z-index: 50; max-width: 80vw;
-  border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
-}
-.toast.error { border-left-color: var(--bad); }
+
+
 /* A hiding utility must always win. `.hidden` and a component's own
    display rule have equal specificity, so source order decided it — and
    .wv-tag (line ~1976) silently beat it, leaving the Bible's save gate
@@ -1574,11 +1523,6 @@ details.meta pre {
   width: min(520px, 94vw); max-height: 88vh; overflow-y: auto;
   padding: 20px 22px; display: flex; flex-direction: column; gap: 12px;
 }
-.modal-title {
-  font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .1em;
-  text-transform: uppercase; color: var(--ink); font-weight: 700;
-}
-.modal-body { margin: 0; font-size: var(--t-body); color: var(--ink-dim); white-space: pre-line; max-width: 74ch; }
 
 /* UNCANONIZED — 2026-09-28 — the rerun dialog. What a rerun does is
    three facts, so it is three columns: KEPT, ADDED, REPLACED, each under
@@ -1605,8 +1549,8 @@ details.meta pre {
   .rr-cols { grid-template-columns: 1fr; }
   .rr-col + .rr-col { border-left: 0; }
 }
-.modal-field { display: flex; flex-direction: column; gap: 5px; font-size: var(--t-body); color: var(--ink-dim); }
-.modal-field textarea { min-height: 74px; }
+
+
 /* UNCANONIZED — 2026-08-06 — colour field (hex + native picker).
    Two views of one value: the hex is what the form collects, the picker
    is a way to reach it. A hex is machine data, so the text half is
@@ -1634,7 +1578,7 @@ details.meta pre {
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
 /* Reading view — canonical (design review 2026-07-30): one scrollable
    Courier document with an identity line; prompts, logs, raw JSON. */
-.modal.prompt-full { width: min(900px, 94vw); }
+
 .reading-id {
   font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em;
   color: var(--ink-faint);
@@ -1669,7 +1613,7 @@ details.meta pre {
 ::-webkit-scrollbar-thumb:hover { background-color: var(--line-strong); background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 /* Dark overlays (lightbox, cropper) get a dimmer thumb so it doesn't glow */
-.lightbox ::-webkit-scrollbar-thumb, .cropper ::-webkit-scrollbar-thumb { background-color: var(--line-soft); background-clip: padding-box; }
+.cropper ::-webkit-scrollbar-thumb { background-color: var(--line-soft); background-clip: padding-box; }
 
 /* ================================================================= motion */
 @media (prefers-reduced-motion: reduce) {
@@ -1921,10 +1865,6 @@ details.meta pre {
 .sec-head { margin: 28px 0 12px; }
 .sec-foot { font-family: var(--mono); font-size: var(--t-mark); letter-spacing: .06em;
   color: var(--ink-faint); margin: 10px 2px 0; }
-
-
-
-
 
  /* never dimmer than its name */
 
@@ -2189,36 +2129,9 @@ body[data-cast="1"] .wiz-head { display: none; }
 
 /* ---- the swatch viewer (PALETTE_GROUPS_PLAN §2) -------------------- */
 .modal.modal-custom { padding: 0; width: min(880px, 92vw); max-width: 92vw; }
-.sv-head { display: flex; align-items: baseline; gap: 12px;
-  padding: 15px 18px; border-bottom: 1px solid var(--line-soft); }
-.sv-title { font-size: var(--t-title); font-weight: 700; color: var(--ink); }
-.sv-sub { font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint); }
-.sv-x { margin-left: auto; background: none; border: 0; padding: 0 2px;
-  font-size: var(--t-body); line-height: 1; color: var(--ink-faint); cursor: pointer; }
-.sv-x:hover { color: var(--ink); }
-.sv-rampwrap { padding: 15px 18px; border-bottom: 1px solid var(--line-soft); }
-.sv-ramp { height: 92px; margin-top: 0; }
-.sv-ramp i { cursor: pointer; }
-.sv-ramp i.is-hero { outline: 2px solid var(--accent); outline-offset: -2px; }
-.sv-note { margin: 8px 0 0; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-faint); }
-.sv-rows { max-height: 46vh; overflow-y: auto; }
-.sv-many .sv-rows { max-height: none; overflow: visible; }
-.sv-row { display: flex; align-items: center; gap: 14px; padding: 11px 18px;
-  border-bottom: 1px solid var(--line-soft); }
+
 /* the mock's #191d21 row tint is --panel */
-.sv-row.is-hero { background: var(--panel); }
-.sv-row.is-focus { outline: 1px solid var(--line); outline-offset: -1px; }
-.sv-chip { flex: none; width: 44px; }
-.sv-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sv-name { font-size: var(--t-body); font-weight: 700; color: var(--ink); }
-.sv-hex { font-size: var(--t-body); color: var(--ink-faint); }
-.sv-cite { font-size: var(--t-body); color: var(--ink-dim); }
-.sv-acts { margin-left: auto; flex: none; display: flex; gap: 16px; }
-.sv-acts .ok-act { color: var(--ok); }
-.sv-foot { display: flex; align-items: center; gap: 16px; padding: 13px 18px; }
-.sv-footnote { margin-left: auto; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-faint); }
+
 .swatch-gen [data-f="sw-busy"] { flex-basis: 100%; }
 .swatch-gen [data-f="sw-busy"]:empty { display: none; }
 .swatch-gen .busy { margin-top: 0; }
@@ -2335,23 +2248,17 @@ option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
 
 /* The viewer's row chip is ONE swatch: a pair's halves touch, like the
    bands in a ramp. (The old card grid spaced them; the ramp rule does not.) */
-.sv-chip .sw-pair { gap: 0; }
-.sv-chip .sw-pair i { border: 0; }
-.sv-chip .sw-tile { border: 0; }
+
 .modal.modal-custom:focus { outline: none; }
 
 /* Review all (user 2026-08-07) — the viewer over every language at once,
    so a blanket Approve is never a blind one. Sections stack in one scroll;
    the per-language head reuses the ramp label's own grammar. */
-.sv-body { max-height: 62vh; overflow-y: auto; }
+
 /* In the all-languages read the ramp is context and the rows are the
    review, so the ramp gives back height — at 92px each, five
    languages is mostly scrolling past colour you have already seen. */
-.sv-many .sv-ramp { height: 56px; }
-.sv-many .sv-group { border-bottom: 1px solid var(--line); }
-.sv-many .sv-group:last-child { border-bottom: 0; }
-.sv-grouphead { padding: 14px 18px 0; margin: 0; }
-.sv-note-top { padding: 10px 18px 0; margin: 0; }
+
 .sw-bar-note { margin-left: auto; font-size: var(--t-body); letter-spacing: .1em;
   color: var(--ink-faint); }
 
@@ -2402,21 +2309,16 @@ option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
 
 /* NON_CANON_REVIEW R1 — an in-card wait states its phase in sentence case
    and its progress in Courier beneath. Two facts, two voices. */
-.busy .busy-prog { flex-basis: 100%; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-faint); }
 
 /* R3 — recall beneath a free-text field: the last three briefs, filling
    the field when clicked. Recall, never constraint. */
-.mf-recall { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
-.mf-recall .text-act { font-size: var(--t-body); color: var(--ink-faint); text-align: left; }
-.mf-recall .text-act:hover { color: var(--ink); }
 /* R4 — Review all stands beside the column's count, not under the rows. */
 .pal-review { margin-left: 8px; font-size: var(--t-body); }
 /* R3 — Rescan left the verdict bar for the viewer's header. */
-.sv-rescan { margin-left: auto; }
-.sv-head .sv-x { margin-left: 12px; }
+
+
 /* R4 — removal lives in the footer, where the whole group can be read. */
-.sv-remove { margin-left: 16px; color: var(--ink-faint); }
+
 
 .loc-reg-foot { font-size: var(--t-mark); letter-spacing: .1em;
   color: var(--ink-faint); padding: 10px 0 0; }
@@ -2695,12 +2597,8 @@ option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
 .cine-ride b { color: var(--ink); font-weight: 600; }
 /* Nothing in this panel may force it wider than its own max-width. */
 .rs-modal > * { min-width: 0; max-width: 100%; }
-.rs-prompt-modal { width: min(760px, 94vw); max-height: 86vh;
-  display: flex; flex-direction: column; }
-.rs-prompt-text { flex: 0 1 auto; overflow: auto; margin: 6px 0 0;
-  padding: 12px 14px; background: var(--field);
-  border: 1px solid var(--line-soft); font-size: var(--t-body); line-height: 1.6;
-  color: var(--ink-dim); white-space: pre-wrap; }
+
+
 .rs-src { font-family: var(--mono); text-transform: uppercase;
   font-size: var(--t-mark); letter-spacing: .07em; color: var(--ink-faint); }
 /* The chosen style, on the card, under its button — the plate small enough
@@ -3569,7 +3467,7 @@ body[data-pd-tab="world"] .env-cards { grid-template-columns: repeat(2, minmax(0
   margin: 0 -22px -20px; padding: 12px 22px 20px;
   background: var(--panel2); border-top: 1px solid var(--line); z-index: 3;
   max-width: none; }
-.rs-modal > .sv-head .sv-x { margin-left: auto; }
+
 
 /* UNCANONIZED — 2026-10-17 — a style's words under its picture on the
    anchor picker page: subtitle in Courier (it is the catalogue's tag),

@@ -47,14 +47,7 @@ class TheGateAndTheQuestions(unittest.TestCase):
         # RULED 2026-10-07 (user): no on-page explanations or instructions. The consequence
         # lives in the answer modal (modals are kept), not on the step.
         self.assertNotIn("ANSWER ONE AND IT BECOMES CANON", seg)
-        self.assertIn("An answer becomes canon for this", SHEET)
-        self.assertIn("render is told not to invent one", SHEET)
-
-    def test_the_mode_aware_copy_survives(self):
-        # RULED 2026-10-07 (user): no on-page explanations or instructions. It survives in the
-        # answer modal, mode-aware as before.
-        self.assertNotIn("EXPLORING IS HOW YOU DECIDE THEM", JS)
-        self.assertIn("A design exploration is where these get decided", SHEET)
+        self.assertIn("Your answers are used in every panel of this scene.", SHEET)
 
 
 class ConfirmationsAreAdvisoryHereToo(unittest.TestCase):

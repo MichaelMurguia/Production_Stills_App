@@ -2318,8 +2318,8 @@ def resolved_attachments(spec_id: str, panel_id: str,
                 and store.role_head(r.get("role", "")) == "COLOR_PALETTE"}
         have.discard("")
         notes.append(
-            f"No colour palette is scoped to {' / '.join(langs)}, so this "
-            "render carries none — its colour comes from the Bible's words "
+            f"No color palette is scoped to {' / '.join(langs)}, so this "
+            "render carries none — its color comes from the Bible's words "
             "alone."
             + (f" Palettes exist for: {', '.join(sorted(have))}." if have else ""))
     # The location's pictures never push out another, so near the limit some
@@ -3741,12 +3741,15 @@ def note_refused_text(provider: str, e: Exception) -> None:
 def _named_failure(provider: str, e: Exception) -> GenerationError | None:
     """The failures with a fix of their own, named the same way whichever
     way the picture was being made. None for anything else."""
+    from . import model_choice
     who = all_providers().get(provider, {}).get("label", provider)
+    # Money and keys belong to the account, so it is the account that is named.
+    paid = model_choice.account_name(model_choice.account_of(provider))
     if out_of_credits(e):
-        return OutOfCredits(f"{who} is out of credits. Add credits to that "
+        return OutOfCredits(f"{paid} is out of credits. Add credits to that "
                             "account, then run it again.")
     if key_refused(e):
-        said = f"{who} refused its key. Update the key in Settings, or use another model."
+        said = f"{paid} refused its key. Update the key in Settings, or use another model."
         record_engine_test(provider, False, said)
         return KeyRefused(said)
     if not isinstance(e, GenerationError) and any(m in str(e).lower() for m in _SAFETY_MARKS):

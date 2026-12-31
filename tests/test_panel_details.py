@@ -43,7 +43,7 @@ class WhatMustBeIncluded(unittest.TestCase):
                                [["Stove", False]], []])
 
     def test_a_suggestion_is_only_from_the_script_when_the_scene_was_found(self):
-        self.assertIn('addObject(o, inScript ? quote : "")', PANEL)
+        self.assertIn('addObject(x.object, x.from === "screenplay" ? x.quote : "")', PANEL)
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -73,7 +73,7 @@ class ALockedPanel(unittest.TestCase):
 
     def test_the_old_words_are_gone(self):
         for gone in ("Purpose", "Required objects", "Forbidden objects", "— free —", "— light —",
-                     "Cited evidence", "Add your direction", "Close without saving", "Keep it",
+                     "Cited evidence", "Add your direction", "Close without saving",
                      "Frozen by", "Also revise", "Open in 04 Panels", "Open in Panels", "Use the scene"):
             self.assertNotIn(gone, PANEL)
 

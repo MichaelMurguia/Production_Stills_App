@@ -328,7 +328,7 @@ async function loadRoom(specId, list = panelRoom?.list) {
       loadCinemaStyles(), loadCameraRecipes()]);
   } catch (err) {
     if (turn !== _boardTurn || !$("#panels-page")) return;
-    if (panelRoom?.id === specId) { toast(err.message, true); return; }
+    if (panelRoom?.id === specId) { oops(err, "This page may be out of date"); return; }
     notLoaded($("#panels-page"), () => loadRoom(specId, list));
     return;
   }
@@ -502,7 +502,7 @@ const ONE_COMING = "One is on its way";
 const failHtml = bad => `<div class="pp-fail" role="alert"><div class="pp-hr"><p class="pp-q">${esc(bad.title)}</p>${
     textBtn("dismiss", "Dismiss")}</div><p>${esc(bad.text)}</p>
   ${bad.raw && bad.open ? `<p class="pp-dim">${esc(bad.raw)}</p>` : ""}
-  <div class="pp-na">${bad.again ? textBtn("again", bad.verb || "Try again", waitsFor(roomPick().panel, bad) ? "disabled" : "")
+  <div class="pp-na">${bad.cure ? textBtn("cure", bad.cure.t) : ""}${bad.again ? textBtn("again", bad.verb || "Try again", waitsFor(roomPick().panel, bad) ? "disabled" : "")
     + (waitsFor(roomPick().panel, bad) ? `<span class="pp-dim">${ONE_COMING}</span>` : "") : ""}${bad.panel ? textBtn("panel", "Prepare this panel") : ""}${
     bad.model ? textBtn("settings", "Change the model") : ""}${
     bad.raw ? textBtn("said", bad.open ? "Hide the error" : "Show the error") : ""}</div></div>`;
@@ -539,10 +539,10 @@ function openSentPrompt() {
   const mine = [said, words].find(x => x && sent.prompt.includes(x));
   const text = mine ? sent.prompt.split(mine).map(esc).join(`<mark>${esc(mine)}</mark>`) : esc(sent.prompt);
   ppWindow({ url: "sent-prompt", label: "The prompt that was sent", home: "#panels-page [data-act=sent]", mount: (box, close) => {
-    box.innerHTML = `${windowTop("The prompt that was sent")}<div class="pp-db"><p class="pp-pre">${text}</p></div>
-      <div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy prompt</button></div>`;
+    box.innerHTML = `${windowTop("The prompt that was sent")}<div class="pp-db"><p class="po-tx">${text}</p></div>
+      <div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy</button></div>`;
     $("[data-x=close]", box).onclick = close;
-    $("[data-x=copy]", box).onclick = () => copyText(sent.prompt);
+    $("[data-x=copy]", box).onclick = e => copyText(sent.prompt, e.currentTarget);
   } });
 }
 
@@ -757,20 +757,20 @@ function troubleFrom(err, { n = 0, edit = false }) {
   const [head, detail = ""] = String(err.message).split("Provider said:");
   const said = head.replace(/^.*?(?:generation|re-render|region repair|derivation) failed: /i, "").trim();
   const quote = t => t.trim() ? `Reason given: “${t.trim().slice(0, 600)}”` : "";
-  const out = { title: edit ? "Your edit didn’t go through" : `Take ${n} didn’t render`, text: said, raw: "", kind: "failed" };
-  const is = (kind, title, text, more = {}) => Object.assign(out, { kind, text, ...(edit ? {} : { title, ...more }) });
+  const out = { title: edit ? "Your edit wasn’t made" : `Take ${n} wasn’t made`, text: said, raw: "", kind: "failed", cure: poFix(head).actions?.[0] || null };
+  const who = head.match(/^(.*?) (?:is out of credits|refused its key)\./)?.[1]?.replace(/^.*: /, "");
+  const is = (kind, text, more = {}) => Object.assign(out, { kind, text, ...(edit ? {} : more) });
   if (head.startsWith("ENGINE REFUSED")) {
-    is("refused", "This picture was refused", "The content breaks this model’s rules. Change the description, or try another model.",
-      { panel: true, model: true });
+    is("refused", "The content breaks this model’s rules. Change the panel, or use another model.", { panel: true, model: true });
     out.raw = quote(detail);
   } else if (/ is out of credits\./.test(head))
-    is("credits", "Your account is out of credits", `${edit ? "Your account is out of credits. " : ""}Add credits to that account, or use another model.`, { model: true });
+    is("credits", `Your ${who ? `${who} ` : ""}account is out of credit. Nothing was charged${n > 2 ? `, and your ${n - 1} other takes are fine` : n > 1 ? ", and your other take is fine" : ""}.`, { model: true });
   else if (/^Not enough disk space/.test(head))
-    is("space", "Not enough space", `${edit ? "Not enough space: " : ""}${head.match(/: (.+?\.)(?:\s|$)/)?.[1] || head}`);
-  else if (/ refused its key\./.test(head)) is("key", "Your model needs a new key", "Its key was refused. Update it in Settings, or use another model.", { model: true });
+    is("space", `There’s no room for it. ${head.match(/: (.+?\.)(?:\s|$)/)?.[1] || head}`);
+  else if (/ refused its key\./.test(head)) is("key", `Your ${who ? `${who} ` : ""}key was refused. Nothing was charged.`, { model: true });
   else {
     const plain = [[/timed? ?out|deadline/i, "It took too long."],
-      [/\b(503|529)\b|overloaded|unavailable/i, "It’s busy right now."],
+      [/\b(503|529)\b|overloaded|unavailable/i, "The model is too busy right now."],
       [/\b429\b|rate.?limit|too many requests/i, "Too many requests. Wait a minute."],
       [/connection error|getaddrinfo|network/i, "The app couldn’t connect."],
       [/returned no image/i, "No picture came back."],
@@ -797,6 +797,9 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   (takesUnderway[key] ??= []).push(mine);
   const slow = () => { if (!mine.slow) { mine.slow = true; drawRoom(); } };
   const clock = setTimeout(slow, 200000);
+  const looking = () => activeView === "boards" && panelRoom?.id === specId && roomPick().panel === pid;
+  // Said on every other screen. This panel's own page shows it in the picture's place.
+  const job = working(`Making ${edit ? `your edit of ${p?.title || pid}` : DERIVED[pid] ? DERIVED[pid].toLowerCase() : `take ${n} of ${p?.title || pid}`}`, { stop: () => ctrl.abort(), shown: looking });
   delete takeTrouble[key];
   if (!back) { staged[pid] = mine.id; persistRoomSel(); moreOpen = askOpen = false; }
   drawRoom();
@@ -812,7 +815,7 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
       } else bad = { ...troubleFrom(err, { n, edit }), verb, edit };
     }
   }
-  clearTimeout(clock);
+  clearTimeout(clock); job.done();
   const saved = await kept?.(!!take, ctrl.signal.aborted);
   // The same words would be refused again. An edit's paint is worth going back to.
   if (bad && (edit || bad.kind !== "refused")) bad.again = again;
@@ -822,15 +825,15 @@ async function makeTake(pid, send, { again = null, verb = "", engine = "", edit 
   if (!takesUnderway[key].length) delete takesUnderway[key];
   // Still on the empty place in the strip: the picture fills it.
   const here = staged[pid] === mine.id;
-  const looking = activeView === "boards" && panelRoom?.id === specId && roomPick().panel === pid;
   if (here) { if (take || was) staged[pid] = take ? take.candidate_id : was; else delete staged[pid]; persistRoomSel(); }
-  if (take && !(here && looking)) toast(`${name} ${pid === "MATERIALS" ? "are" : "is"} ready`);
+  if (take && !(here && looking())) say(`${name} ${pid === "MATERIALS" ? "are" : "is"} ready`);
   if (bad) {
     takeTrouble[key] = bad;
-    if (!looking) toast(DERIVED[pid] ? bad.title : `${name} didn’t render`, true);
+    if (DERIVED[pid]) bad.title = `${DERIVED[pid]} ${pid === "MATERIALS" ? "weren’t" : "wasn’t"} made`;
+    if (!looking()) problem(edit || DERIVED[pid] ? bad.title : `${name} wasn’t made`, bad.text, [...(bad.cure ? [bad.cure] : []), { t: "Go to the panel", go: () => toRender(specId, pid) }]);
   }
   if (ctrl.signal.aborted && !take) {
-    toast("If it still arrives, it will appear with the takes");
+    say("Stopped. If it still arrives, it will be with the takes");
     pollForNewTake(specId, pid, before, { tries: 60, match }).then(c => c && refreshPanels(specId).then(() => refreshTakes(specId)));
   }
   await refreshPanels(specId);
@@ -918,7 +921,7 @@ async function newTake(retry = null) {
 async function offerArrived(specId, pid) {
   await refreshPanels(specId);
   if (activeView === "boards" && panelRoom?.id === specId && roomPick().panel === pid && narrowPage.matches && offerFor(panelNow()))
-    toast("Suggested changes are below");
+    say("Suggested changes are below");
 }
 
 /* A note is read for changes to the panel itself. Only advice: without a
@@ -962,7 +965,7 @@ async function act(work, after = null) {
   acting = true;
   const specId = panelRoom.id;
   try { await work(); after?.(); await refreshPanels(specId); }
-  catch (err) { toast(err.message, true); }
+  catch (err) { oops(err, "Your change wasn’t saved"); }
   finally { acting = false; }
 }
 // Paint belongs to the picture it was put on. The words stay.
@@ -993,8 +996,8 @@ const roomActs = {
   zoom: () => {
     const pid = roomPick().panel, own = takesOf(pid), c = shownTake(pid) || olderTake(pid);
     const all = own.includes(c) ? own : [c];
-    openLightbox(all.map(x => ({ src: takeUrl(x), caption: `${panelNow()?.title || DERIVED[pid]}${
-      own.length > 1 ? `, take ${takeNo(x)}` : ""}` })), all.indexOf(c));
+    openLightbox(all.map(x => ({ src: takeUrl(x), name: `${panelNow()?.title || DERIVED[pid]}${
+      DERIVED[pid] ? "" : `, take ${takeNo(x)}`}` })), all.indexOf(c));
   },
   details: () => { moreOpen = false; drawRoom(); openTakeDetails(); },
   more: () => { moreOpen = !moreOpen; drawRoom(); },
@@ -1007,6 +1010,7 @@ const roomActs = {
   sent: () => openSentPrompt(),
   stop: () => waitingFor(roomPick().panel)?.ctrl.abort(),
   again: () => takeTrouble[takeKey(roomPick().panel)].again(),
+  cure: () => takeTrouble[takeKey(roomPick().panel)].cure.go(),
   said: () => { const t = takeTrouble[takeKey(roomPick().panel)]; t.open = !t.open; drawRoom(); },
   dismiss: () => { delete takeTrouble[takeKey(roomPick().panel)]; drawRoom(); },
 
@@ -1031,23 +1035,24 @@ const roomActs = {
   undo: () => act(() => setStatus(shownTake(roomPick().panel), "CANDIDATE")),
   revise: async () => {
     const p = panelNow();
-    if (!(await askSure({ title: `Add ${p.title || p.id} to this revision?`, yes: "Add to revision", danger: false,
-      text: "The board will ask for a new take of it. This can’t be undone." }))) return;
+    if (!(await askConfirm({ title: `Change ${p.id} in this revision?`, yes: "Change it", no: "Leave it as it is",
+      text: "You can edit it from now on, and the board will need a new take for it. This can’t be undone." }))) return;
     act(() => api(`/api/specs/${encodeURIComponent(panelRoom.id)}/revision-scope`, { method: "POST", json: { panel_id: p.id } }), updateBand);
   },
 
   replace: async () => {
     const c = shownTake(roomPick().panel), n = takeNo(c), ok = c.status === "APPROVED";
-    if (ok && !(await askSure({ title: `Replace take ${n}?`, yes: "Choose a picture", danger: false,
+    if (ok && !(await askConfirm({ title: `Replace take ${n}?`, yes: "Choose a picture", no: "Keep this one", picture: takeUrl(c, "md"),
       text: "This take is approved. Replacing its picture withdraws the approval, so the board loses it until you approve it again." }))) return;
     const file = await pickPicture();
     if (!file) return;
     const body = new FormData();
     body.append("file", file);
     showTake(c.spec_id, c.panel_id, c.candidate_id);
-    toast("Uploading your picture");
-    act(() => api(`${takePath(c, "replace")}${ok ? "?withdraw=true" : ""}`, { method: "POST", body }),
-      () => { unpaint(c); toast(`Take ${n} is now your picture. The old one is under More, Previous picture.`); updateBand(); });
+    const job = working("Adding your picture");
+    await act(() => api(`${takePath(c, "replace")}${ok ? "?withdraw=true" : ""}`, { method: "POST", body }),
+      () => { unpaint(c); say(`Take ${n} is now your picture. The old one is under More, Previous picture`); updateBand(); });
+    job.done();
   },
   previous: () => {
     const c = shownTake(roomPick().panel);
@@ -1062,16 +1067,16 @@ const roomActs = {
   delete: async () => {
     const c = shownTake(roomPick().panel);
     moreOpen = false; drawRoom();
-    if (!(await askSure({ title: DERIVED[c.panel_id] ? `Delete this ${DERIVED[c.panel_id].toLowerCase()}?` : `Delete take ${takeNo(c)}?`,
-      text: `The picture can’t be recovered.${DERIVED[c.panel_id] ? "" : " Your note about it is kept."}` }))) return;
+    if (!(await askConfirm({ title: DERIVED[c.panel_id] ? `Delete ${c.panel_id === "MATERIALS" ? "these materials" : "this palette"}?` : `Delete take ${takeNo(c)}?`,
+      text: `${DERIVED[c.panel_id] ? "" : "Your note about it is kept. "}This can’t be undone.`, yes: "Delete it", no: "Keep it", picture: c.swatches?.length ? "" : takeUrl(c, "md") }))) return;
     act(() => deleteTake(c), () => delete roomPick().staged[c.panel_id]);
   },
   // This panel's only. Every other panel's takes stay.
   purge: async () => {
     const pid = roomPick().panel, gone = canGo(pid);
     moreOpen = false; drawRoom();
-    if (!(await askSure({ title: `Delete ${plural(gone.length, "rejected take")}?`,
-      text: "The pictures can’t be recovered. Your notes about them are kept." }))) return;
+    if (!(await askConfirm({ title: `Delete ${plural(gone.length, "rejected take")}?`, yes: gone.length === 1 ? "Delete it" : "Delete them", no: gone.length === 1 ? "Keep it" : "Keep them",
+      text: `Your notes about ${gone.length === 1 ? "it" : "them"} are kept. This can’t be undone.` }))) return;
     act(async () => { for (const c of gone) await deleteTake(c); });
   },
 
@@ -1091,12 +1096,12 @@ const roomActs = {
     act(() => noteCall(n, "feedback-retire", { retired: !n.retired }));
   },
   "note-delete": async ({ id }) => {
-    if (!(await askSure({ title: "Delete this note?", text: "New takes will stop following it.", yes: "Delete" }))) return;
+    if (!(await askConfirm({ title: "Delete this note?", text: "New takes stop following it.", yes: "Delete it", no: "Keep it" }))) return;
     act(() => noteCall(panelRoom.notes.find(x => x.source === id), "feedback-delete", {}), () => { noteEdit = null; });
   },
   "sug-apply": ({ id }) => {
     const n = panelRoom.notes.find(x => x.source === id), indices = offered(n).filter(x => x.on).map(x => x.i);
-    act(() => noteCall(n, "correction-intake/apply", { indices }), () => toast(indices.length ? "Added to the panel" : "Left out of new takes"));
+    act(() => noteCall(n, "correction-intake/apply", { indices }), () => say(indices.length ? "Added to the panel" : "Left out of new takes"));
   },
 
   derive: () => {
@@ -1164,33 +1169,17 @@ const ppWindow = ({ url, label, wide = false, home = "", mount }) => popUp({ url
   mount: (box, close) => { box.classList.add("pp-dlg"); if (wide) box.classList.add("wide"); mount(box, close); } });
 const windowTop = title => `<div class="pp-dh"><h2>${esc(title)}</h2><button type="button" class="pp-b" data-x="close" data-k="close">Close</button></div>`;
 
-// A yes-or-no question. The safe answer has the focus.
-async function askSure({ title, text, yes = "Delete", danger = true }) {
-  let ok = false;
-  await ppWindow({ url: "question", label: title, home: "#panels-page [data-home]", mount: (box, close) => {
-    box.setAttribute("role", "alertdialog");
-    box.parentElement.classList.add("pp-sure");
-    box.innerHTML = `<div class="pp-dh"><h2>${esc(title)}</h2></div><div class="pp-db"><p>${esc(text)}</p></div>
-      <div class="pp-df"><button type="button" class="pp-b" data-x="no">Cancel</button>
-      <button type="button" class="pp-b ${danger ? "pp-danger" : "main"}" data-x="yes">${esc(yes)}</button></div>`;
-    $("[data-x=no]", box).onclick = close;
-    $("[data-x=yes]", box).onclick = () => { ok = true; close(); };
-    setTimeout(() => $("[data-x=no]", box)?.focus(), 0);
-  } });
-  return ok;
-}
-
 async function tryOtherLighting(specId, c) {
-  if (!(await askSure({ title: "Try other lighting?", yes: "Create it", danger: false,
+  if (!(await askConfirm({ title: "Try other lighting?", yes: "Create it", no: "Not now",
     text: "This makes a new breakdown with one panel for each lighting mood you approved in Prod. Design. The shot itself stays the same. You’ll find it in Scene Breakdowns." }))) return;
   try {
     await api(takePath({ ...c, spec_id: c.spec_id || specId }, "lighting-study"), { method: "POST", json: {} });
-    toast("Added to Scene Breakdowns");
+    say("Added to Scene Breakdowns");
     updateBand();
   } catch (err) {
-    if (!/no atmospheres/i.test(err.message)) { toast(err.message, true); return; }
-    if (await askSure({ title: "No lighting moods yet", yes: "Go to Prod. Design", danger: false,
-      text: "Approve lighting moods in Prod. Design first. Each one becomes a panel." })) showView("wizard");
+    if (!/no atmospheres/i.test(err.message)) { oops(err, "The breakdown wasn’t made"); return; }
+    if (await askConfirm({ title: "Approve lighting moods first?", yes: "Go to Prod. Design", no: "Not now",
+      text: "This production has none yet. Each one you approve becomes a panel." })) showView("wizard");
   }
 }
 
@@ -1301,7 +1290,7 @@ function openSaveReference(crop = false) {
           : await api(takePath(c, "promote"), { method: "POST", json });
         await joinCard(ref, name);
         close();
-        toast("Saved. You can turn it on in Take settings.");
+        say("Saved. You can turn it on in Take settings");
         refreshPanels(specId);
       } catch (err) { busy = false; live(); el("says").textContent = err.message; }
     };
@@ -1333,12 +1322,12 @@ function openTakeDetails() {
       facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${refs.length ? `<div class="pp-sec"><h2 class="pp-h2">References used</h2><div class="pp-refs">${refs.map(x => `<div class="pp-ref"><span class="pp-th"><img src="${refUrl(x.id)}" alt="" onerror="this.remove()"></span><span><b>${
         esc(sentence(String(x.role).split("—")[1].trim()))}</b></span></div>`).join("")}</div></div>` : ""}
-      ${text ? `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">Prompt used</h2></div><p class="pp-pre">${esc(text)}</p></div>` : ""}
+      ${text ? `<div class="pp-sec"><div class="pp-hr"><h2 class="pp-h2">What this take was made from</h2></div><p class="po-tx">${esc(text)}</p></div>` : ""}
       ${c.model_notes ? `<div class="pp-sec"><h2 class="pp-h2">Notes from this take</h2><p class="pp-pre">${esc(c.model_notes)}</p></div>` : ""}</div>
-      ${text ? `<div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy prompt</button><button type="button" class="pp-b" data-x="save">Download prompt</button></div>` : ""}`;
+      ${text ? `<div class="pp-df"><button type="button" class="pp-b" data-x="copy">Copy</button><button type="button" class="pp-b" data-x="save">Download</button></div>` : ""}`;
     $("[data-x=close]", box).onclick = close;
     if (!text) return;
-    $("[data-x=copy]", box).onclick = () => copyText(text);
+    $("[data-x=copy]", box).onclick = e => copyText(text, e.currentTarget);
     $("[data-x=save]", box).onclick = () => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([[`# ${title}`, "", ...facts.map(([k, v]) => `- ${k}: ${v}`),
@@ -1375,7 +1364,7 @@ function openTakeSettings() {
   };
   const sendRefs = () => {
     api(`${base}/refs`, { method: "POST", json: { ref_ids: p.ref_ids } })
-      .catch(err => toast(`This choice was not saved. ${err.message}`, true));
+      .catch(err => { oops(err, "This choice wasn’t saved"); if (err.offline) whenBack(`refs-${key}`, () => api(`${base}/refs`, { method: "POST", json: { ref_ids: p.ref_ids } })); });
     count();
     if (pr.open) readPrompt();
   };
@@ -1547,13 +1536,13 @@ function openTakeSettings() {
         await api(`${base}/object-refs`, { method: "POST", json: { object: o, exclude: [g.name] } });
         ((p.ref_exclusions ??= {})[o] ??= []).push(g.name);
         open = ""; saveRefs(on.filter(x => x.name !== g.name), pal); paint();
-      } catch (err) { toast(err.message, true); }
+      } catch (err) { oops(err, "Your change wasn’t saved"); }
     },
     pr: () => { pr.open = !pr.open; if (pr.open) readPrompt(); else paint(); },
     keep: () => savePrompt((oncePrompt[key] || "").trim()),
     auto: async () => {
       if (!p.prompt_override) { delete oncePrompt[key]; paint(); return; }
-      if (await askSure({ title: "Use the automatic prompt?", yes: "Use automatic", text: "Your edited prompt for this panel is deleted." }))
+      if (await askConfirm({ title: "Use the automatic prompt?", text: "Your edited prompt for this panel is deleted. This can’t be undone.", yes: "Use automatic", no: "Keep mine" }))
         savePrompt("");
     },
     rewrite: () => ask("rewrite", async () => {
@@ -1569,7 +1558,7 @@ function openTakeSettings() {
         Object.entries(pr.check.suggested_camera).filter(([k, x]) => AXIS_WORDS[k] && x)) } });
       // The camera it warned about is the one just changed.
       pr.check = { ...pr.check, suggested_camera: null, findings: pr.check.findings.filter(f => f.axis !== "ANGLE") };
-      toast("Camera changed on the panel");
+      say("Camera changed on the panel");
       await readPrompt();
     }),
     "use-text": () => ask("Saving", async () => {
@@ -1595,7 +1584,7 @@ function openTakeSettings() {
         else uiSet("gen", { ...uiGet("gen", {}), [x === "shape" ? "aspect" : x]: t.value });
         if (x === "shape") uiSet("takeShape", { ...uiGet("takeShape", {}), [key]: t.value });
         const s = takeSettings(p);
-        if (x === "model" && s.shape !== was) toast(`${shortModel(s.model)} can’t make ${was}. The shape is now ${s.shape}.`);
+        if (x === "model" && s.shape !== was) say(`${shortModel(s.model)} can’t make ${was}. The shape is now ${s.shape}`);
         paint();
       }
       if (x === "pal") { saveRefs(onGroups(), t.value); paint(); }
