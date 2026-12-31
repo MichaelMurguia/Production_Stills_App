@@ -470,7 +470,6 @@ body {
 .price-kind { font-family: var(--mono); font-size: var(--t-body); letter-spacing: 2px; color: var(--ink-faint); margin-bottom: 10px; }
 .license-box { background: var(--field); border: 1px solid var(--line); padding: 18px 20px; margin: 26px 0; }
 .license-label { font-family: var(--mono); font-size: var(--t-body); letter-spacing: 2px; color: var(--ink-faint); margin-bottom: 6px; }
-.license-token { font-family: var(--mono); font-size: var(--t-body); color: var(--ink); word-break: break-all; }
 
 /* footer */
 .site-foot { border-top: 1px solid var(--line); background: var(--bg2); }
@@ -481,13 +480,6 @@ body {
 .foot-links a:hover { color: var(--ink); text-decoration: underline; }
 
 /* License recovery + legal pages (tier A, 2026-08-01) */
-.recover-form { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
-.recover-form input {
-  flex: 1 1 280px; max-width: 380px; padding: 12px 14px;
-  background: var(--field); border: 1px solid var(--line); color: var(--ink);
-  font-family: var(--mono); font-size: var(--t-body);
-}
-.recover-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .legal h2 { margin: 30px 0 8px; font-size: var(--t-title); }
 .legal p { color: var(--ink-dim); max-width: 74ch; line-height: 1.55; }
 .legal a { color: var(--ink); }
@@ -507,64 +499,7 @@ body {
 .brand-link { text-decoration: none; color: inherit; display: block; }
 .brand-link:hover .wordmark { color: var(--accent); }
 
-/* Token disclosure (2026-08-01): the happy path never shows a credential. */
-.token-reveal { margin-top: 22px; }
-.token-reveal summary { font-family: var(--mono); font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); cursor: pointer; }
-.token-reveal summary:hover { color: var(--ink-dim); }
-.token-reveal[open] { border: 1px solid var(--line-soft); padding: 12px 16px; }
-
-/* Studio-name live preview (2026-08-01): the corrected address forms as
-   you type — format can never be a submit error. */
-.name-preview { margin-top: 8px; font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); min-height: 14px; }
-.name-preview.bad { color: var(--ink-faint); border-left: 2px solid var(--bad); padding-left: 7px; }
-
-/* Studio naming terms (2026-08-01): what a rename does and does not do,
-   stated at the form — never discovered after the fact. */
-.name-terms { margin-top: 10px; font-size: var(--t-body); color: var(--ink-faint); max-width: 52ch; }
-
-/* router pages (STORE_ROUTER_PLAN 2026-08-01) */
-.router-page { max-width: 720px; }
-.router-addr { font-family: var(--mono); font-size: var(--t-logline); font-weight: 700; word-break: break-all; letter-spacing: .01em; margin-bottom: 16px; }
-.router-rule { border-top: 1px solid var(--line); margin: 34px 0 18px; }
-.hold-kicker { color: var(--ink-faint); }
-.status-block { border: 1px solid var(--line); border-left: 2px solid var(--hold, #7d8fd0); background: var(--field); padding: 16px 20px; margin-top: 22px; }
-.status-row { display: flex; gap: 24px; font-size: var(--t-body); letter-spacing: .06em; padding: 4px 0; color: var(--ink-faint); }
-.status-row span { width: 130px; flex: none; }
-.status-row b { color: var(--ink); font-weight: 400; word-break: break-all; }
-.status-row b.ok { color: var(--ok); }
-.recheck-note { font-size: var(--t-body); letter-spacing: .08em; color: var(--ink-faint); }
-.mail-link { color: var(--accent); }
-
-/* T3 — the workspace door's stated gate + live chip (mock 11c) */
-.prov-block {
-  display: flex; gap: 14px; align-items: flex-start;
-  background: var(--field); border: 1px solid var(--line);
-  border-left: 2px solid var(--hold, #7d8fd0);
-  padding: 14px 16px; margin: 22px 0 0;
-  font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim);
-  line-height: 1.7;
-}
-.prov-chip {
-  flex: none; border: 1px solid var(--hold); color: var(--ink-faint);
-  padding: 1px 8px; font-size: var(--t-body); letter-spacing: .1em;
-}
-.live-chip {
-  border: 1px solid var(--ok); color: var(--ok);
-  padding: 0 6px; font-size: var(--t-body); letter-spacing: .1em; margin-left: 8px;
-}
 .figs-from { color: var(--ink-dim); }
-
-/* Naming-first workspace door (user ruling 2026-08-03): a new studio
-   leads with its name, never with infrastructure hostnames. */
-.name-box { border-left: 2px solid var(--accent); }
-.name-form .name-row { display: flex; gap: 10px; margin-top: 6px; }
-.name-input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line);
-  color: var(--ink); padding: 10px 12px; font-size: var(--t-body); }
-.name-input:focus { outline: none; border-color: var(--accent); }
-.name-preview { margin-top: 8px; font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-dim); }
-.name-err { margin-top: 8px; font-size: var(--t-body); letter-spacing: .06em;
-  color: var(--ink-faint); border-left: 2px solid var(--bad); padding-left: 7px; }
-.name-terms { margin-top: 10px; font-size: var(--t-body); color: var(--ink-faint); }
 
 /* Operator console (/admin, 2026-08-06) — internal surface: store chrome,
    Courier tables, no amber beyond the one Mint fill. NON-CANON, logged in
@@ -644,26 +579,6 @@ body {
 .people-table col.p-act { width: 104px; }
 .admin-act { padding: 3px 10px; font-size: var(--t-body); font-family: var(--sans); }
 
-/* S2 — the code door is an escape hatch, not a second front door. One
-   line that expands in place; no box, no weight of its own. */
-.code-hatch { margin-top: 22px; border-top: 1px solid var(--line-soft);
-  padding-top: 18px; }
-.code-hatch > summary { cursor: pointer; color: var(--ink-dim); font-size: var(--t-body);
-  list-style: none; }
-.code-hatch > summary::-webkit-details-marker { display: none; }
-.code-hatch > summary::before { content: "+ "; color: var(--ink-faint); }
-.code-hatch[open] > summary::before { content: "− "; }
-.code-hatch > summary:hover { color: var(--ink); }
-.hatch-act { color: var(--ink); text-decoration: underline;
-  text-underline-offset: 3px; }
-.hatch-note { font-size: var(--t-body); letter-spacing: .06em; color: var(--ink-faint);
-  line-height: 1.7; margin-top: 10px; }
-
-/* Two trial acts, one fill: Personal is the common path and takes the
-   amber, Business sits beside it as a ghost (§8 — never two fills side
-   by side). */
-.trial-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-
 /* A hiding utility must always win — the app's stylesheet learned this
    the hard way when an equal-specificity component rule out-ordered it
    (2026-08-06). */
@@ -685,77 +600,18 @@ body {
   padding: 6px 12px; white-space: nowrap; max-width: calc(100% - 24px);
   overflow: hidden; text-overflow: ellipsis; }
 
-/* G1 (SIGNIN_BRANDING) — GOOGLE_SIGNIN_SNIPPET.html, transliterated.
-   THE BRANDING VALUES ARE NOT OURS TO TUNE: Google's guidelines fix
-   them, and an approved button that has been "adjusted to fit" is no
-   longer an approved button. Do not convert these hexes to tokens.
-
-   THE RADIUS EXCEPTION, STATED: this product is square-cornered
-   (--radius: 0). Google's mark specifies 4px and the third-party brand
-   wins inside its own button, because a modified sign-in button reads
-   as a phishing affordance to exactly the users trained to trust the
-   real one. Nothing else on the page borrows this radius. */
-.btn-google {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
-  background: #131314;
-  border: 1px solid #8E918F;
-  border-radius: 4px;              /* Google's spec — see note above */
-  font-family: 'Roboto', 'Archivo', sans-serif;
-  font-size: var(--t-body);
-  font-weight: 500;
-  color: #E3E3E3;
-  cursor: pointer;
-  text-decoration: none;
-}
-.btn-google:hover  { background: #1c1c1e; }
-.btn-google:active { background: #26262a; }
-.btn-google:focus-visible { outline: 2px solid #8E918F; outline-offset: 2px; }
-.btn-google img { display: block; width: 18px; height: 18px; flex: none; }
-/* The snippet's button is width:100%; the mock shows it at the width of
-   the form beside it, so its wrapper — not the button — carries that. */
-.google-slot { max-width: 420px; margin-top: 26px; }
-/* The OR divider: two hairlines and a Courier word. */
-.or-rule { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px;
-  max-width: 420px; }
-.or-rule::before, .or-rule::after { content: ""; flex: 1;
-  border-top: 1px solid var(--line); }
-.or-rule span { font-family: var(--mono); font-size: var(--t-body);
-  letter-spacing: .12em; color: var(--ink-faint); }
-
 /* Inline links in prose. Without this they inherit the browser's blue,
    which is glaring on a dark page — it was being patched per-element
    with style="color:var(--ink)" on four templates, which is the
    re-declaration problem HATCH_RULE names, one layer up. */
-.order a, .order .hero-sub a, .hatch-note a { color: var(--ink);
+.order a, .order .hero-sub a { color: var(--ink);
   text-decoration: underline; text-underline-offset: 3px;
   text-decoration-color: var(--line); }
-.order a:hover, .hatch-note a:hover { text-decoration-color: var(--line-strong); }
+.order a:hover { text-decoration-color: var(--line-strong); }
 /* Buttons are not prose links. */
-.order a.btn, .order a.btn-google { text-decoration: none; }
+.order a.btn { text-decoration: none; }
 .order a.btn-primary { color: var(--accent-ink); }
 .order a.btn-secondary { color: var(--ink); }
-
-/* S1/S2 — the workspace door. The studio NAME is the card's headline:
-   it is what the user chose, what they rename, and how they refer to the
-   place. The URL demotes to a Courier line beneath it. */
-.door-box { padding: 0; overflow: hidden; }
-.door-preview { position: relative; height: 180px; }
-.door-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.door-prov { position: absolute; right: 10px; bottom: 10px;
-  background: rgba(11, 12, 14, .82); border: 1px solid var(--line);
-  color: var(--ink-dim); font-family: var(--mono); font-size: var(--t-body);
-  letter-spacing: .06em; padding: 4px 8px; }
-.door-name { font-size: var(--t-title); font-weight: 600; color: var(--ink);
-  padding: 16px 20px 0; display: flex; align-items: center; gap: 10px; }
-.door-url { padding: 4px 20px 18px; font-size: var(--t-body); }
-.door-url a { color: var(--ink-faint); text-decoration: none; }
-.door-url a:hover { color: var(--ink-dim); }
 
 /* E1 (RULE_PASS 2026-08-16): the fleet's worst state in a sentence, above
    the table. The table stays whole beneath it — collapsing a healthy
@@ -768,14 +624,3 @@ body {
 }
 .fleet-headline:empty { display: none; }
 
-/* UNCANONIZED — 2026-12-27 — cancellation: one row per production archive.
-   The name takes the slack, the state is Courier, the act is a ghost. */
-.arch-list { margin: 14px 0 18px; }
-.arch-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  padding: 12px 0; border-top: 1px solid var(--line-soft); }
-.arch-row:last-child { border-bottom: 1px solid var(--line-soft); }
-.arch-name { flex: 1; min-width: 180px; color: var(--ink); font-size: var(--t-body); }
-.arch-state { color: var(--ink-faint); font-size: var(--t-kicker); letter-spacing: .06em; }
-.arch-row[data-sent] .arch-state { color: var(--ok); }
-.arch-leave { margin-top: 14px; }
-.arch-done .btn:disabled { color: var(--ink-faint); border-color: var(--line-soft); cursor: default; }

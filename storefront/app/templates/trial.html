@@ -1,107 +1,45 @@
-{% extends "base.html" %}
-{% block title %}Try Screenboard Studio — Screenboard Studio{% endblock %}
-{% block meta_description %}Run a production through Screenboard Studio before you pay for it — a full cloud studio, your own model keys, for {{ trial_days }} days.{% endblock %}
+{% extends "account_base.html" %}
+{% block title %}Try it free for {{ trial_days }} days{% endblock %}
+{% block robots %}<meta name="description" content="Try the whole of Screenboard Studio online, free for {{ trial_days }} days. Nothing to install.">{% endblock %}
+{% macro choice(slug, name, who, price, on) %}
+<label class="ac-pl"><input type="radio" name="plan" value="{{ slug }}" data-price="{{ price }}"{% if on %} checked{% endif %}><span><b>{{ name }}</b><small>{{ who }}</small></span>{% if price %}<em>{{ price }}<small>a month</small></em>{% endif %}</label>
+{% endmacro %}
 {% block content %}
-
-<section class="order">
-  <p class="price-kind">FREE TRIAL</p>
-
-  {% if held %}
-  {# Already trialing: the page's job is to say where they stand, not to
-     sell them something they are already using. #}
-  <h1>Your trial is running.</h1>
-  <p class="hero-sub">A full cloud studio, CLOUD {{ (held.tier or "personal")|upper }} —
-  everything the paid edition does, on your own model keys.</p>
-  <div class="license-box">
-    <p class="license-label">TRIAL · {{ held.trial_kind|upper }}</p>
-    <p class="license-token">{{ held.days_left }} DAY{{ "" if held.days_left == 1 else "S" }} LEFT
-      &middot; ENDS {{ held.trial_ends_at.strftime("%d %b %Y") }}</p>
-    <p class="hero-sub" style="margin-top:12px">
-      {% if held.trial_kind == "card" %}
-      On that date your card is charged and the studio simply keeps running.
-      Cancel any time before then and nothing is taken.
-      {% else %}
-      This time was granted directly — no card is on file and nothing will be
-      charged. When it ends the studio stops serving; subscribe before then to
-      keep working without a gap.
-      {% endif %}
-    </p>
-    <p style="margin-top:16px"><a class="btn btn-secondary" href="/account">Open your studio</a></p>
-  </div>
-
-  {% elif has_studio is defined and has_studio %}
-  <h1>You already have a studio.</h1>
-  <p class="hero-sub">Trials are for people who haven't started yet. Yours is
-  live on your account page.</p>
-  <p style="margin-top:20px"><a class="btn btn-secondary" href="/account">Open your studio</a></p>
-
-  {% else %}
-  <h1>Run a production through it first.</h1>
-  <p class="hero-sub">A trial is the whole cloud edition — the screenplay read,
-  the art direction bible, scene breakdowns with cited evidence, and native-4K
-  boards. Not a demo mode, not a watermark: the studio your art department
-  would actually use.</p>
-
-  {% if error %}
-  <p class="license-label" style="color:var(--bad);margin-top:22px">{{ error|upper }}</p>
-  {% endif %}
-
-  {# --- the card trial --------------------------------------------------- #}
-  <div class="license-box">
-    <p class="license-label">{{ trial_days }} DAYS &middot; CARD ON FILE &middot; EITHER EDITION</p>
-    {% if trials_open %}
-    <h2 style="font-size:var(--t-title);margin-bottom:10px">Start a {{ trial_days }}-day trial</h2>
-    <ul class="traits mono">
-      <li class="t-yes">THE FULL CLOUD EDITION, PERSONAL OR BUSINESS &mdash; NOTHING IS HELD BACK</li>
-      <li class="t-yes">YOUR OWN MODEL KEYS &mdash; RENDER COSTS ARE YOURS, NEVER RESOLD</li>
-      <li class="t-yes">YOUR WORK STAYS YOURS IF YOU SUBSCRIBE</li>
-      <li class="t-yes">NOTHING IS CHARGED UNTIL DAY {{ trial_days }}</li>
-      <li class="t-no">A CARD IS TAKEN NOW AND CHARGED ON DAY {{ trial_days }} UNLESS YOU CANCEL</li>
-    </ul>
-    {# Both editions trial (user, 2026-08-06 — reverses S2's ruling that
-       Business is not self-serve trialable). §8 still caps the page:
-       Personal takes the one fill as the common path, Business sits
-       beside it as a ghost — never two fills side by side. #}
-    <p class="trial-acts">
-      {% if trial_ready.personal %}
-      <a class="btn btn-primary" href="/trial/start/cloud-personal">Start Personal Trial</a>
-      {% endif %}
-      {% if trial_ready.business %}
-      <a class="btn btn-secondary" href="/trial/start/cloud-business">Start Business Trial</a>
-      {% endif %}
-    </p>
-    <p class="hero-sub mono" style="font-size:var(--t-body);letter-spacing:.06em;margin-top:14px;color:var(--ink-faint)">
-      NOTHING IS CHARGED TODAY &middot; CANCEL ANY TIME IN THE FIRST {{ trial_days }} DAYS &middot; STRIPE HOLDS THE CARD, WE NEVER SEE IT
-    </p>
+<main class="ac-m ac-t">
+  <div class="im"><img src="/static/img/web/p07-w1200.webp" srcset="/static/img/web/p07-w800.webp 800w, /static/img/web/p07-w1200.webp 1200w, /static/img/web/p07-w1600.webp 1600w" sizes="(max-width:1180px) 100vw, 780px" alt=""></div>
+  <div>
+    {% if held %}
+    <h1>You already have a studio</h1>
+    <div class="row"><a class="pz-b main lg" href="/account">Open it</a></div>
     {% else %}
-    {# Gates are stated, never errored (STORE_DESIGN_SYSTEM §5). #}
-    <h2 style="font-size:var(--t-title);margin-bottom:10px">Trials open shortly</h2>
-    <p class="license-label" style="color:var(--hold)">SETUP — FREE TRIALS ARE NOT SWITCHED ON YET</p>
-    <p class="hero-sub">The editions below are on sale now; a trial will appear
-    here the moment it opens.</p>
-    <p style="margin-top:16px"><a class="btn btn-secondary" href="/#pricing">See the editions</a></p>
+    {% if trials_open %}
+    <h1>Try it free for {{ trial_days }} days</h1>
+    <p class="ld">The whole studio, online. Nothing to install.</p>
+    <form action="/trial/start" method="get">
+      {% if trial_ready.personal %}{{ choice("cloud-personal", "Personal", "One person", prices.personal, true) }}{% endif %}
+      {% if trial_ready.business %}{{ choice("cloud-business", "Business", "A whole art department, one production", prices.business, not trial_ready.personal) }}{% endif %}
+      <div class="row"><button type="submit" class="pz-b main lg">Start free trial</button></div>
+    </form>
+    {% set first = prices.personal if trial_ready.personal else prices.business %}
+    <p class="dm">Today is $0. On {{ first_charge }} it becomes {% if first %}<span data-price-now>{{ first }}</span> a month{% else %}a paid plan{% endif %}, unless you end it first. You need a card.</p>
+    <p class="dm">Pictures are made with your own model account, which charges you separately.</p>
+    {% else %}
+    <h1>Free trials aren’t open yet</h1>
+    <p class="ld">You can start one here once they are.</p>
+    <div class="row"><a class="pz-b" href="/#pricing">See the plans</a></div>
+    {% endif %}
+    {% set open = code or error %}
+    <p class="nt"{% if open %} hidden{% endif %}>Have a code? <button type="button" class="pz-t" data-more="code">Use it</button></p>
+    <div id="code"{% if not open %} hidden{% endif %}>
+      <form class="cd" method="post" action="/trial/redeem">
+        <label>Your code<input class="pz-in" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="{{ code_prefix }}-A2B3-C4D5" value="{{ code }}" required></label>
+        <button type="submit" class="pz-b" data-needs="code">Use code</button>
+      </form>
+      <p class="er" role="alert">{{ error }}{% if error and "already have a studio" in error %} <a href="/account">Open it</a>{% endif %}</p>
+      <p class="nt">With a code you don’t need a card.</p>
+    </div>
+    <noscript><style>#code[hidden]{display:block}</style></noscript>
     {% endif %}
   </div>
-
-  {# --- the escape hatch (S2) ---------------------------------------------
-     Not a peer of the card trial: a second box of equal weight asks every
-     visitor to choose between paths, and redemption is only available to
-     someone who already knows they have a code. Presented as a peer it
-     plants "do I need a code?" in everyone who doesn't. One line,
-     expanding in place. #}
-  <details class="code-hatch"{% if code or error %} open{% endif %}>
-    <summary>Have a code? <span class="hatch-act">Redeem it</span></summary>
-    <form method="post" action="/trial/redeem" class="recover-form">
-      <input type="text" name="code" value="{{ code }}" spellcheck="false"
-             placeholder="{{ code_prefix }}-A1B2-C3D4" required
-             style="text-transform:uppercase;font-family:var(--mono)">
-      <button class="btn btn-secondary" type="submit">Redeem</button>
-    </form>
-    <p class="hatch-note mono">A CODE CARRIES ITS OWN LENGTH AND NEEDS NO CARD AT ALL{% if not email %}<br>SIGNING IN COMES NEXT — A TRIAL BELONGS TO AN ACCOUNT, AND YOUR CODE IS KEPT WHILE YOU DO IT{% endif %}</p>
-  </details>
-
-  <p class="hero-sub">Rather just buy it? <a href="/#pricing">The editions are here</a>.</p>
-  {% endif %}
-</section>
-
+</main>
 {% endblock %}

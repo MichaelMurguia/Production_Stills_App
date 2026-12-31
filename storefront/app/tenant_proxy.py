@@ -17,7 +17,6 @@ and never to a branded address (which would loop back here).
 """
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -42,25 +41,6 @@ _jinja = jinja2.Environment(
     loader=jinja2.FileSystemLoader(Path(__file__).resolve().parent / "templates"),
     autoescape=True)
 
-# Last time each studio's upstream answered, by subdomain — in-process
-# only, so the LAST ANSWERED row simply drops after a storefront restart
-# rather than ever guessing (T2's rule: no data, no row).
-_last_answered: dict[str, float] = {}
-
-
-def _ago(seconds: float) -> str:
-    s = int(seconds)
-    if s < 60:
-        return f"{s} SECOND{'S' if s != 1 else ''} AGO"
-    m = s // 60
-    if m < 60:
-        return f"{m} MINUTE{'S' if m != 1 else ''} AGO"
-    return f"{m // 60} HOUR{'S' if m // 60 != 1 else ''} AGO"
-
-
-def _studio_name(sub: str) -> str:
-    return " ".join(w.capitalize() for w in sub.split("-") if w) or sub
-
 
 async def _page(send, status: int, body: bytes,
                 extra_headers: list | None = None) -> None:
@@ -73,7 +53,7 @@ async def _page(send, status: int, body: bytes,
 
 def _render(template: str, **ctx) -> bytes:
     return _jinja.get_template(template).render(
-        base_url=settings.BASE_URL.rstrip("/"), **ctx).encode()
+        site=settings.BASE_URL.rstrip("/"), **ctx).encode()
 
 
 class TenantProxy:
@@ -200,18 +180,14 @@ class TenantProxy:
             pending = await run_in_threadpool(self._pending, sub)
             if pending:
                 await _page(send, 503, _render(
-                    "router_coming_soon.html",
-                    host=host.split(":", 1)[0],
-                    studio_name=_studio_name(sub),
-                    state="SETTING UP" if pending == "PENDING"
-                          else "SETTING UP — RETRYING"),
+                    "router_coming_soon.html", sub=sub),
                     extra_headers=[(b"retry-after", b"15"),
                                    (b"x-robots-tag", b"noindex")])
                 return
             # The one failure page that sells (T1): a stranger, a typo, or
-            # someone guessing — full store chrome, the address as the H1.
+            # someone guessing.
             await _page(send, 404, _render(
-                "router_unclaimed.html", host=host.split(":", 1)[0], sub=sub),
+                "router_unclaimed.html", host=host.split(":", 1)[0]),
                 extra_headers=[(b"x-robots-tag", b"noindex")])
             return
         await self._forward(scope, receive, send, target, host, sub)
@@ -261,12 +237,8 @@ class TenantProxy:
             # A paying customer locked out mid-session (T2): reassure
             # about the work first, state what is known, recheck honestly.
             # 503 + Retry-After — this is temporary and says so.
-            seen = _last_answered.get(sub)
             await _page(send, 503, _render(
-                "router_unreachable.html",
-                host=host.split(":", 1)[0],
-                studio_name=_studio_name(sub),
-                last_answered=_ago(time.time() - seen) if seen else ""),
+                "router_unreachable.html", sub=sub),
                 extra_headers=[(b"retry-after", b"15"),
                                (b"x-robots-tag", b"noindex")])
             return
@@ -286,16 +258,11 @@ class TenantProxy:
         if (edge_error and scope["method"] in ("GET", "HEAD")
                 and "text/html" in accept):
             await resp.aclose()
-            seen = _last_answered.get(sub)
             await _page(send, 503, _render(
-                "router_unreachable.html",
-                host=host.split(":", 1)[0],
-                studio_name=_studio_name(sub),
-                last_answered=_ago(time.time() - seen) if seen else ""),
+                "router_unreachable.html", sub=sub),
                 extra_headers=[(b"retry-after", b"15"),
                                (b"x-robots-tag", b"noindex")])
             return
-        _last_answered[sub] = time.time()
         try:
             # Private studios are never crawlable — every proxied tenant
             # response says so (SEO pass, 2026-08-03).

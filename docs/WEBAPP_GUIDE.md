@@ -37,17 +37,20 @@ publicly or packaged into a release.**
 |---|---|
 | `GET /` | Landing + pricing. Plans whose price ID is unset render as disabled buttons with the condition stated. |
 | `GET /checkout/{plan}` | Creates a Stripe Checkout session, 303-redirects to Stripe. Plan slugs: `download-personal`, `download-business`, `cloud-personal`, `cloud-business`. |
-| `GET /success?session_id=` | Retrieves the session from Stripe; if paid, fulfills (idempotent) and shows license token / subscription confirmation. |
+| `GET /success?session_id=` | Where Stripe returns a buyer. Fulfills a paid session (idempotent), then sends them on to their account or to sign-in. |
 | `GET /download/{token}` | Serves the CURRENT release for a PAID token; `?version=` serves any staged past version (resolved only through the file registry). 404 unknown token/version, 503 missing artifact. |
-| `POST /stripe/webhook` | Signature-verified. `checkout.session.completed` → fulfill; `customer.subscription.deleted` → mark purchase CANCELED. |
+| `POST /stripe/webhook` | Signature-verified. `checkout.session.completed` → fulfill; `customer.subscription.updated` → trial dates, a failed or recovered payment; `customer.subscription.deleted` → mark purchase CANCELED; a full `charge.refunded` or a `charge.dispute.created` ends a download license. |
 | `GET/POST /studio/{id}/cancel`, `GET /studio/{id}/archive`, `GET /studio/{id}/archive/status` | The cancellation flow (2026-12-27). Offers every production's archive, streamed from the studio, then cancels in Stripe **first** and deletes the service and its volume. If Stripe refuses, nothing is deleted. `Workspace.erase_volume` marks that the owner confirmed here; a subscription ended anywhere else deletes the service and leaves the volume. |
 | `GET /healthz` | `{ok, rev}` — the git commit currently serving. First stop when asking "did my deploy land?" |
-| `GET`/`POST /recover` | License recovery. Anti-enumeration by construction: identical response either way; details only ever mail to the owning address. SMTP unset → stated gate. |
+| `GET /recover` | Old address. Goes to `/signin`, which replaced license recovery. |
+| `GET`/`POST /signin/key` | Opens what one license key bought. It is not a sign-in: the rest of the account stays closed. |
 | `GET /terms`, `GET /privacy` | Plain-language legal pages (Stripe activation expects them). |
 | `GET /admin/export?token=` | Entitlement backup (purchases/licenses/workspaces JSON). Exists only when `ADMIN_EXPORT_TOKEN` is set; wrong token → 404. |
-| `GET /signin`, `/signup` · `POST /auth/email` · `GET /auth/verify` | Passwordless accounts: magic links (single-use, 30 min, uniform responses) create-or-sign-in on click. No passwords exist anywhere. |
+| `GET /signin` · `POST /auth/email` · `GET`/`POST /auth/verify` | Passwordless accounts: one page for new and returning people, magic links (single-use, 30 min, uniform responses). `GET` shows a button and `POST` uses the link, so a mail scanner cannot spend it. No passwords exist anywhere. |
 | `GET /auth/google` + `/callback` · `POST /auth/logout` | Google OIDC (stdlib, no SDK): signed state, code exchange, verified-email required. Env-gated — button hides unconfigured. |
-| `GET /account` | Signed in: every purchase on the account email — download buttons, workspace doors, studio naming. Signed out: token-as-credential fallback. **Polls `/account/status` while any studio is still being built** — the page says "it appears right here the moment it's ready" and a trial redeem lands here rather than on `/success`, so it has to. |
+| `GET /account` | Every purchase on the account email: studios, downloads, dates and card from Stripe, one notice at the top. What each state says is decided in `account_view.py`. Polls `/account/status` while a studio is being built. |
+| `GET /studio/{id}/card`, `/receipts`, `/card/done` | Owner-only doors into Stripe's own pages for the card and the receipts. `/card/done` makes the new card the one the subscription uses. |
+| `GET /studio/name/check` | Says whether an address is free as it is typed. `POST /studio/name` checks again. |
 | `GET /account/status` | Counts only — `{pending, failed, active}` for the signed-in account. State, never a credential or an address; the same contract as `/success/status`. An anonymous caller gets zeroes. |
 | `POST /studio/name` | Owner-only claim/rename of a studio's subdomain (validated, reserved-listed, unique). Old domains keep answering — Railway serves every domain ever attached. Unclaimed studios carry a random two-word slug, never the purchase number. |
 
@@ -126,7 +129,7 @@ destructive requires introducing Alembic first.
 
 ### Mail — and how it is tested (2026-08-06)
 
-Both sends (magic link, license recovery) are **background tasks**: the
+Sends that answer a visitor (the sign-in link) are **background tasks**: the
 response goes out first and SMTP happens after, so a slow or dead mail
 host can never hold a page open. The port picks the handshake —
 `SMTP_SSL` for 465 (implicit TLS), `SMTP` + `starttls()` for 587/25 —
@@ -149,8 +152,6 @@ choice, login and recipients:
   from the captured body and followed, and must produce a working
   session; it works exactly once; expired and forged tokens are refused;
   and one person's link never signs in another.
-- **Recovery**: the mail carries the real credential and never another
-  account's.
 - **Failure**: a dead host never changes what the visitor sees, while the
   owner's log names the endpoint that failed.
 
@@ -162,10 +163,38 @@ better, assert that the next request is authenticated. And because
 must speak `https://testserver` or it will refuse to send it back and the
 round trip will fail against working code.
 
-### The workspace door's render preview (built 2026-08-06)
+The mails nobody asked for are in `letters.py`: the license key after a
+download is bought, a payment that failed (once per invoice), and a trial
+that ends within three days (once). They are sent by fulfillment, the
+webhook and the ten-minute clock. With no `SMTP_*` set none is sent.
+
+### The account pages (rebuilt 2026-12-30)
+
+`account_base.html`, `account.css` and `account.js` are shared by sign-in,
+account, trial, cancel, keep and the three studio-address pages.
+
+- **`account_view.py`** turns rows and Stripe facts into the page's words.
+  Put a new state there, not in the template, so a test can read it.
+- **`billing.py`** is the only module that reads a subscription. Facts are
+  cached for 60 seconds. No card detail is stored. If Stripe does not
+  answer, the page still opens and says less.
+- **Stripe's pages open from a portal configuration the store creates
+  itself**, with canceling turned off, so nobody can end a studio without
+  being offered their work first.
+- **Subscribing keeps the studio.** During a trial the checkout carries the
+  studio's id and the new purchase takes it over; the trial becomes
+  `CONVERTED`. After a trial has lapsed, `provisioner.reopen()` queues a new
+  service and attaches the volume the old one left. The page promises this
+  for `trials.KEEP_DAYS` (30). Nothing deletes the volume on day 31.
+- **Someone who buys signed out, under another address, is not matched to
+  their trial.** The trial can still be kept from its own account.
+
+Tests: `tests/test_account_page.py`.
+
+### The studio card's render preview (built 2026-08-06)
 
 The store cannot read a tenant's disk, so it asks. `GET
-/api/preview-render` on the **studio** returns one random approved
+/api/preview-render` on the **studio** returns the most recently approved
 panel's identity (production, board, candidate, image path) — and is
 deliberately **not** in `_AUTH_EXEMPT`, because an open endpoint would
 publish a customer's approved artwork to anyone who guessed the
@@ -173,17 +202,15 @@ subdomain. The storefront authenticates server-to-server with the
 `sb_session` cookie set to that workspace's `access_token`, which it
 already holds.
 
-Two storefront routes, both owner-gated by `_studio_for()` (the
-signed-in account must own an ACTIVE workspace): `/studio/{id}/preview`
-returns the metadata, `/studio/{id}/preview.img` streams the bytes
+`/studio/{id}/preview.img`, owner-gated by `_studio_for()` (the
+signed-in account must own an ACTIVE workspace), streams the bytes
 through the store so the studio's credential never reaches a browser.
 Answers are cached 5 minutes per workspace — a page reload must not
 hammer a customer's service.
 
-The door renders its hatch first and fills it in asynchronously: the
-account page never blocks on a tenant. Every failure — unreachable
-studio, no approved panels, a 404 on the image — lands on the hatch as a
-stated condition, and the door's Open button keeps working regardless.
+The picture loads after the page, so the account page never blocks on a
+studio. If there is no picture the card shows without one, and Open studio
+works regardless.
 
 ### The admin hub (built 2026-08-06)
 
@@ -321,7 +348,7 @@ parsed hostname, and refuses websockets on tenant hosts.
 public pages (`/`, `/pipeline`, `/terms`, `/privacy`) are indexable and
 listed in `/sitemap.xml`; `robots.txt` disallows everything
 transactional, and those pages ALSO carry `noindex` meta (account,
-success, signin/signup, recover, both router pages). Canonicals and
+success, signin, the router pages). Canonicals and
 `og:url` always build from `BASE_URL`, never the request host. The
 index page's JSON-LD offer prices must change in the same commit as the
 displayed prices (same rule as the price/template pairing above). Every
@@ -373,11 +400,10 @@ name on it (redemption requires a signed-in account).
 1. ~~Cloud workspace provisioning~~ — **built 2026-07-31** (see section
    above). Remaining: grant the `RAILWAY_*` variables and run the
    supervised first live provision (`docs/DEPLOYMENT.md` setup section).
-2. ~~License recovery~~ — **built 2026-08-01** (`/recover`, SMTP-gated,
-   anti-enumeration).
-3. ~~Transactional email~~ — **built 2026-08-01** for recovery mail
-   (stdlib SMTP via `mailer.py`); purchase-confirmation mail beyond
-   Stripe's receipts still open.
+2. ~~License recovery~~ — **built 2026-08-01**, replaced by
+   sign-in on 2026-12-30.
+3. ~~Transactional email~~ — **built 2026-08-01**, extended 2026-12-30
+   (`letters.py`). Receipts are Stripe's own.
 4. **Go-live** — Stripe activation + live keys swap; checklist in
    `docs/DEPLOYMENT.md` (now includes backups, SMTP, CI, legal review).
 5. **Tenant data care** — operator-side volume snapshots + retention

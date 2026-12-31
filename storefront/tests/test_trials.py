@@ -144,7 +144,7 @@ class CodeTrialTests(unittest.TestCase):
             trials.redeem(s, row.code, f"b-{self.email}")
             with self.assertRaises(trials.TrialError) as ctx:
                 trials.redeem(s, row.code, f"c-{self.email}")
-            self.assertIn("full number of times", str(ctx.exception))
+            self.assertEqual(ctx.exception.why, "used")
 
     def test_withdrawn_and_stale_codes_state_their_refusal(self):
         row = self._code()
@@ -153,7 +153,7 @@ class CodeTrialTests(unittest.TestCase):
             s.commit()
             with self.assertRaises(trials.TrialError) as ctx:
                 trials.redeem(s, row.code, self.email)
-            self.assertIn("withdrawn", str(ctx.exception))
+            self.assertEqual(ctx.exception.why, "off")
 
         stale = self._code(valid_days=1)
         with db.session() as s:
@@ -162,13 +162,14 @@ class CodeTrialTests(unittest.TestCase):
             s.commit()
             with self.assertRaises(trials.TrialError) as ctx:
                 trials.redeem(s, stale.code, self.email)
-            self.assertIn("expiry", str(ctx.exception))
+            self.assertEqual(ctx.exception.why, "stale")
 
     def test_unknown_code_never_reveals_whether_it_exists(self):
         with db.session() as s:
             with self.assertRaises(trials.TrialError) as ctx:
                 trials.redeem(s, "SB-ZZZZ-ZZZZ", self.email)
-            self.assertEqual(str(ctx.exception), "That code is not recognized.")
+            self.assertEqual(ctx.exception.why, "unknown")
+            self.assertIn("isn’t one of ours", str(ctx.exception))
 
     def test_one_studio_per_account(self):
         a, b = self._code(), self._code()
@@ -176,7 +177,7 @@ class CodeTrialTests(unittest.TestCase):
             trials.redeem(s, a.code, self.email)
             with self.assertRaises(trials.TrialError) as ctx:
                 trials.redeem(s, b.code, self.email)
-            self.assertIn("already has a studio", str(ctx.exception))
+            self.assertEqual(ctx.exception.why, "studio")
 
     def test_expiry_revokes_the_studio_through_reconcile(self):
         row = self._code(days=7)
@@ -250,8 +251,8 @@ class TrialRouteTests(unittest.TestCase):
         self.addCleanup(setattr, settings, "TRIAL_DAYS", saved)
         r = TestClient(store).get("/trial")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("NOT SWITCHED ON YET", r.text)
-        self.assertNotIn("/trial/start/cloud-personal", r.text)
+        self.assertIn("Free trials aren’t open yet", r.text)
+        self.assertNotIn("/trial/start", r.text)
         # The code door stays open — codes never needed Stripe.
         self.assertIn("/trial/redeem", r.text)
 
@@ -280,7 +281,7 @@ class TrialRouteTests(unittest.TestCase):
         self.assertEqual(r.headers["location"], "/signin?trial=1")
         self.assertIn(main.TRIAL_COOKIE, r.cookies)
         # The sign-in page says the code is safe.
-        self.assertIn("REDEEMS ITSELF", c.get("/signin?trial=1").text)
+        self.assertIn("Your code is saved.", c.get("/signin?trial=1").text)
 
         # Completing a magic-link sign-in redeems it on the spot.
         with db.session() as s:
@@ -288,7 +289,7 @@ class TrialRouteTests(unittest.TestCase):
             s.add(t)
             s.commit()
             token = t.token
-        r = c.get(f"/auth/verify?token={token}", follow_redirects=False)
+        r = c.post("/auth/verify", data={"token": token}, follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         self.assertEqual(r.headers["location"], "/account?trial=1")
         self.assertIn(auth.SESSION_COOKIE, r.cookies,
@@ -308,16 +309,17 @@ class TrialRouteTests(unittest.TestCase):
                    follow_redirects=False)
         self.assertEqual(r.headers["location"], "/account?trial=1")
         page = c.get("/account").text
-        self.assertIn("TRIAL", page)
-        self.assertIn("NO CARD ON FILE", page)
+        self.assertIn("Free, no card needed", page)
 
     def test_a_bad_code_returns_a_stated_error_not_a_500(self):
         c = _signed_in(self.email)
         r = c.post("/trial/redeem", data={"code": "SB-QQQQ-QQQQ"},
                    follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertIn("error=", r.headers["location"])
-        self.assertIn("not+recognized", r.headers["location"].replace("%20", "+"))
+        self.assertEqual(r.headers["location"], "/trial?error=unknown&code=SB-QQQQ-QQQQ")
+        page = c.get(r.headers["location"]).text
+        self.assertIn("This code isn’t one of ours.", page)
+        self.assertIn('value="SB-QQQQ-QQQQ"', page, "what was typed stays")
 
     def test_trial_page_reports_a_running_trial_instead_of_selling(self):
         with db.session() as s:
@@ -325,9 +327,9 @@ class TrialRouteTests(unittest.TestCase):
         c = _signed_in(self.email)
         c.post("/trial/redeem", data={"code": code})
         page = c.get("/trial").text
-        self.assertIn("Your trial is running.", page)
-        self.assertIn("12 DAYS LEFT", page)
-        self.assertNotIn("Start the trial", page)
+        self.assertIn("You already have a studio", page)
+        self.assertNotIn("Start free trial", page)
+        self.assertNotIn("/trial/redeem", page)
 
 
 # ----------------------------------------------------- card trial + Stripe
@@ -595,14 +597,11 @@ class BothEditionsTrialTests(unittest.TestCase):
              settings.STRIPE_PRICE_CLOUD_BUSINESS) = self.saved
         self.addCleanup(restore)
 
-    def test_both_acts_render_with_one_fill(self):
+    def test_both_plans_and_one_button(self):
         page = TestClient(store).get("/trial").text
-        self.assertIn("Start Personal Trial", page)
-        self.assertIn("Start Business Trial", page)
-        self.assertIn('btn-primary" href="/trial/start/cloud-personal"', page)
-        self.assertIn('btn-secondary" href="/trial/start/cloud-business"', page)
-        self.assertEqual(page.count("btn-primary"), 1,
-                         "two fills side by side is exactly what §8 forbids")
+        self.assertIn('value="cloud-personal"', page)
+        self.assertIn('value="cloud-business"', page)
+        self.assertEqual(page.count("pz-b main"), 1)
 
     def test_business_trial_opens_a_business_subscription(self):
         captured = {}
@@ -629,9 +628,8 @@ class BothEditionsTrialTests(unittest.TestCase):
     def test_an_edition_without_a_price_is_simply_not_offered(self):
         settings.STRIPE_PRICE_CLOUD_BUSINESS = ""
         page = TestClient(store).get("/trial").text
-        self.assertIn("Start Personal Trial", page)
-        self.assertNotIn("Start Business Trial", page)
-
+        self.assertIn('value="cloud-personal"', page)
+        self.assertNotIn('value="cloud-business"', page)
 
 class ExpiryPickerTests(unittest.TestCase):
     """CODE EXPIRES is the code's own shelf life, counted from minting —
@@ -779,7 +777,7 @@ class MailPathTests(unittest.TestCase):
         r = TestClient(store).post("/auth/email", data={
             "email": "quiet@example.com", "mode": "signin"})
         self.assertEqual(r.status_code, 200)
-        self.assertIn("Check your inbox", r.text)
+        self.assertIn("Check your email", r.text)
         self.assertNotIn("nope", r.text)
 
     def test_the_self_test_reports_the_real_error(self):

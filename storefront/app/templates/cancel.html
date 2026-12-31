@@ -1,94 +1,43 @@
-{% extends "base.html" %}
-{% block title %}Cancel — Screenboard Studio{% endblock %}
-{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% extends "account_base.html" %}
+{% block title %}{{ "End your trial?" if trial else "End your subscription?" }}{% endblock %}
 {% block content %}
+<main class="ac-m ac-e" data-end="{{ ws_id }}">
+  <p><a class="pz-t" href="/account">Back to your account</a></p>
+  <h1>{{ "End your trial?" if trial else "End your subscription?" }}</h1>
+  <p class="ld">It ends today. <b>{{ studio }}</b> and everything in it is deleted right away, and you won’t be charged{{ "" if trial else " again" }}.</p>
+  {% if error %}<p class="er" role="alert">{{ error }}</p>{% endif %}
 
-<section class="order">
-  <p class="price-kind">{{ "END TRIAL" if trial else "CANCEL SUBSCRIPTION" }}</p>
-  <h1>Take your work with you.</h1>
-  <p class="hero-sub">Canceling deletes <span class="mono">{{ studio }}</span> and
-  everything in it right away, not at the end of the month. You are not charged
-  again. <a href="/account">Keep my studio</a>.</p>
-
-  {% if error %}
-  <p class="license-label" style="color:var(--bad);margin-top:22px">{{ error|upper }}</p>
-  {% endif %}
-
+  {# "Could not reach it" and "there is nothing in it" must never look alike. #}
   {% if not reachable %}
-  {# Stated, never hidden: this is the one page where "could not reach it"
-     and "there is nothing in it" must not look alike. #}
-  <div class="license-box">
-    <p class="license-label">YOUR ARCHIVES</p>
-    <p class="license-token">your studio is not answering, so its archives cannot be downloaded right now</p>
-    <p class="hero-sub">Your work is still there. <a href="/studio/{{ ws_id }}/cancel">Try again</a>
-    in a few minutes, or write help@screenboardstudio.com.</p>
-  </div>
+  <section class="ac-al"><div><b>Your studio isn’t answering</b><p>Your work is still there, but it can’t be downloaded right now. Try again in a few minutes.</p></div><a class="pz-b" href="/studio/{{ ws_id }}/cancel">Try again</a></section>
   {% elif productions %}
-  <div class="license-box">
-    <p class="license-label">DOWNLOAD YOUR PRODUCTIONS</p>
-    <p class="hero-sub" style="margin-top:0">Each archive holds one production: every
-    rendered image at full size, the screenplay, references, breakdowns, boards
-    and approvals. Any Screenboard can restore it.</p>
-    <div class="arch-list" data-ws="{{ ws_id }}">
+  <section>
+    <div class="sh"><h2>1. Save your productions</h2>{% if productions | length > 1 %}<button type="button" class="pz-b" data-all{% if not left %} hidden{% endif %}>Download all</button>{% endif %}</div>
+    <p class="dm">Each file has every picture at full size, the screenplay and all your work. Any Screenboard can open it.</p>
+    <ul>
       {% for p in productions %}
-      <div class="arch-row" data-slug="{{ p.slug }}"{% if p.sent %} data-sent{% endif %}>
-        <span class="arch-name">{{ p.name }}</span>
-        <span class="arch-state mono" aria-live="polite">{{ "SENT · CHECK YOUR DOWNLOADS" if p.sent else "NOT DOWNLOADED" }}</span>
-        <a class="btn btn-secondary" href="/studio/{{ ws_id }}/archive?slug={{ p.slug|urlencode }}">Download archive</a>
-      </div>
+      <li data-slug="{{ p.slug }}"{% if p.sent %} data-sent{% endif %}>
+        <span><b>{{ p.name }}</b>{% if p.size %}<small>{{ p.size }}</small>{% endif %}</span>
+        <em class="ok" role="status"{% if not p.sent %} hidden{% endif %}>Downloaded</em>
+        <em class="rn" role="status" hidden><i class="pz-ring s"></i>Downloading</em>
+        <a class="pz-b" aria-label="Download {{ p.name }}" href="/studio/{{ ws_id }}/archive?slug={{ p.slug | urlencode }}"{% if p.sent %} hidden{% endif %}>Download</a>
+      </li>
       {% endfor %}
-    </div>
-    <form method="post" action="/studio/{{ ws_id }}/cancel" class="arch-done">
-      <input type="hidden" name="archived" value="1">
-      <button class="btn btn-secondary" type="submit"{% if not all_sent %} disabled{% endif %}>I have my files. Cancel and delete</button>
-      <p class="hatch-note mono arch-gate{% if all_sent %} hidden{% endif %}">OPENS WHEN EVERY ARCHIVE HAS BEEN SENT</p>
-    </form>
-  </div>
+    </ul>
+  </section>
   {% endif %}
 
-  <div class="license-box">
-    <p class="license-label">{{ "LEAVE WITHOUT THEM" if productions or not reachable else "NOTHING TO DOWNLOAD" }}</p>
-    {% if productions or not reachable %}
-    <p class="hero-sub" style="margin-top:0">Every production and every render is
-    deleted at once. We cannot get them back for you.</p>
-    {% else %}
-    <p class="hero-sub" style="margin-top:0">This studio has no productions in it yet.</p>
-    {% endif %}
-    <form method="post" action="/studio/{{ ws_id }}/cancel" class="arch-leave">
-      <button class="btn btn-secondary" type="submit">{{ "Cancel and delete without archives" if productions or not reachable else "Cancel and delete" }}</button>
+  <section>
+    <h2>{{ "2. " if reachable and productions }}Delete the studio</h2>
+    <form method="post" action="/studio/{{ ws_id }}/cancel">
+      {% if not reachable or productions %}
+      <label class="ck" data-tick{% if reachable and not left %} hidden{% endif %}><input type="checkbox" name="skip" value="1">Delete it without saving my productions. They can’t be brought back.</label>
+      <p class="dm" role="status" data-why>{% if not reachable %}Tick the box to go on without them.{% elif left %}Download {{ "all " ~ left if left == productions | length and left > 1 else "it" if productions | length == 1 else left ~ " more" }} first, or tick the box.{% else %}{{ "All " ~ productions | length ~ " are downloaded." if productions | length > 1 else "It’s downloaded." }}{% endif %}</p>
+      {% else %}
+      <p class="dm">There are no productions in it.</p>
+      {% endif %}
+      <div class="row"><a class="pz-b" href="/account">Keep my studio</a><button type="submit" class="pz-b main" data-go>End it and delete the studio</button></div>
     </form>
-  </div>
-</section>
-
-<script>
-// A download gives the page no event, so it asks the store which archives
-// have been sent in full. The button opens on that answer, never on a click.
-(() => {
-  const list = document.querySelector(".arch-list");
-  if (!list) return;
-  const rows = [...list.querySelectorAll(".arch-row")];
-  const say = (row, t) => { row.querySelector(".arch-state").textContent = t; };
-  let timer = null, until = 0;
-  const check = async () => {
-    timer = null;
-    try {
-      const d = await (await fetch(`/studio/${list.dataset.ws}/archive/status`)).json();
-      rows.forEach(r => {
-        if (!d.sent.includes(r.dataset.slug)) return;
-        r.dataset.sent = "";
-        say(r, "SENT · CHECK YOUR DOWNLOADS");
-      });
-    } catch (e) { /* transient, ask again */ }
-    const all = rows.every(r => "sent" in r.dataset);
-    document.querySelector(".arch-done button").disabled = !all;
-    document.querySelector(".arch-gate").classList.toggle("hidden", all);
-    if (!all && Date.now() < until) timer = setTimeout(check, 3000);
-  };
-  rows.forEach(r => r.querySelector("a").addEventListener("click", () => {
-    if (!("sent" in r.dataset)) say(r, "PREPARING · A LARGE ONE TAKES A MINUTE");
-    until = Date.now() + 30 * 60 * 1000;
-    if (!timer) timer = setTimeout(check, 3000);
-  }));
-})();
-</script>
+  </section>
+</main>
 {% endblock %}

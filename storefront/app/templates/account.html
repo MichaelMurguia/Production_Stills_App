@@ -1,232 +1,153 @@
-{% extends "base.html" %}
-{% block title %}Your Screenboard — Screenboard Studio{% endblock %}
-{% block robots %}<meta name="robots" content="noindex">{% endblock %}
-{% block content %}
-
-<section class="order">
-  <p class="price-kind">YOUR SCREENBOARD</p>
-
-  {% if email is defined and email %}
-  <h1>{{ email }}</h1>
-  {% if trial_started is defined and trial_started %}
-  <p class="license-label" style="color:var(--ok)">TRIAL REDEEMED — YOUR STUDIO IS BEING BUILT, IT APPEARS BELOW WITHIN A MINUTE</p>
-  {% endif %}
-  {% if just_canceled is defined and just_canceled %}
-  <p class="license-label" style="color:var(--ok)">CANCELED — YOUR STUDIO IS BEING DELETED AND YOU WILL NOT BE CHARGED AGAIN</p>
-  {% endif %}
-  {% if purchases %}
-  {% for p in purchases %}
-  <div class="license-box">
-    {% if p.kind == "download" and p.license %}
-    <p class="license-label">DOWNLOAD {{ (p.tier or "personal")|upper }} · {{ "ACTIVE" if p.status == "PAID" else p.status }}</p>
-    <p class="license-token">{{ p.license.token }}</p>
-    <p style="margin-top:12px"><a class="btn btn-primary" href="/download/{{ p.license.token }}">Download Screenboard Studio{% if versions %} {{ versions[0] }}{% endif %}</a></p>
-    {% if versions and versions|length > 1 %}
-    <details class="token-reveal">
-      <summary>ALL VERSIONS</summary>
-      {% for v in versions %}
-      <p class="license-token" style="margin-top:6px"><a href="/download/{{ p.license.token }}?version={{ v }}">{{ v }}</a>{% if loop.first %} <span class="mono" style="color:var(--ink-faint)">— CURRENT</span>{% endif %}</p>
-      {% endfor %}
-    </details>
-    {% endif %}
-    {% elif p.kind == "cloud" %}
-    <p class="license-label">CLOUD {{ (p.tier or "personal")|upper }} ·
-      {% if p.on_trial %}TRIAL — {{ p.trial_days_left }} DAY{{ "" if p.trial_days_left == 1 else "S" }} LEFT{% else %}{{ "ACTIVE" if p.status == "PAID" else p.status }}{% endif %}</p>
-    {% if p.on_trial %}
-    {# The end of a trial is a date, not a vibe: state it, and state what
-       happens on it, because those are two different facts. #}
-    <p class="hero-sub mono" style="font-size:var(--t-body);letter-spacing:.06em;color:var(--ink-faint);margin-top:0">
-      {% if p.trial_kind == "card" %}
-      CONVERTS {{ p.trial_ends_at.strftime("%d %b %Y") }} &middot; YOUR CARD IS CHARGED THEN AND THE STUDIO KEEPS RUNNING &middot; CANCEL ANY TIME BEFORE
-      {% else %}
-      ENDS {{ p.trial_ends_at.strftime("%d %b %Y") }} &middot; NO CARD ON FILE &middot; THE STUDIO STOPS SERVING ON THAT DATE
-      {% endif %}
-    </p>
-    {% if p.trial_kind == "code" and p.trial_days_left <= 3 %}
-    {# Not an amber fill: the download button on this page already holds
-       one, and the urgency is carried by the stated date above. #}
-    <p style="margin-top:10px"><a class="btn btn-secondary" href="/#pricing">Subscribe to keep this studio</a></p>
-    {% endif %}
-    {% endif %}
-    {% if p.status == "EXPIRED" %}
-    <p class="hero-sub">This trial has ended and the studio was taken down.
-    Subscribing builds a fresh studio under this account &mdash;
-    <a href="/#pricing">the editions are here</a>.</p>
-    {% endif %}
-    {% if p.workspace and p.workspace.status == "ACTIVE" and p.status == "PAID" %}
-    {% set ws = p.workspace %}
-    {% include "_workspace_door.html" %}
-    {% if tenant_base %}
-    {% if named %}<p class="hero-sub mono" style="margin-top:12px;color:var(--ok)">STUDIO RENAMED &mdash; THE NEW ADDRESS GOES LIVE IN A MINUTE AND REPLACES THE OLD ONE.</p>{% endif %}
-    {% if name_error %}<p class="hero-sub mono" style="margin-top:12px;color:var(--bad)">{{ name_error.upper() }}</p>{% endif %}
-    <form method="post" action="/studio/name" class="recover-form studio-name-form" style="margin-top:12px">
-      <input type="hidden" name="workspace_id" value="{{ p.workspace.id }}">
-      <input type="text" name="name" placeholder="name your studio…"
-             value="{{ claim or p.workspace.subdomain }}" title="Type anything — the address form appears below as you type.">
-      <button class="btn btn-secondary" type="submit">{{ "Rename" if p.workspace.name_claimed else "Claim name" }}</button>
-    </form>
-    <p class="name-preview mono" aria-live="polite"></p>
-    {# The address led the door two blocks up (S2) — stating it a third
-       time, after WILL BE already previews it live, is the kind of
-       repetition the mock deliberately does not have. #}
-    {# S3 ruling: lead with the consequence that costs something. A user
-       skimming a faint line reads the first clause only, and the clause
-       that can surprise them later is the release, not the reassurance. #}
-    <p class="hero-sub name-terms">Renaming releases your previous name for
-    anyone else to claim &mdash; until someone does, old links forward to the
-    new address. Only the URL and studio name change;
-    your productions are not touched. One studio per license.</p>
-    {% endif %}
-    {% elif p.status == "PAID" and p.workspace and p.workspace.status == "FAILED" %}
-    <p class="license-token" data-ws-wait>setup hit a snag — it retries automatically and your studio appears right here the moment it's ready. stuck for more than an hour? write help@screenboardstudio.com</p>
-    {% elif p.status == "PAID" %}
-    <p class="license-token" data-ws-wait>your studio is being set up — it appears right here the moment it's ready</p>
-    {% else %}
-    <p class="license-token">subscription ended</p>
-    {% endif %}
-    {% if p.status == "PAID" and p.workspace %}
-    <p class="hero-sub name-terms"><a href="/studio/{{ p.workspace.id }}/cancel">{{ "End trial" if p.on_trial else "Cancel subscription" }}</a></p>
-    {% endif %}
-    {% endif %}
-  </div>
-  {% endfor %}
-  {% else %}
-  <p class="hero-sub">Nothing here yet. Purchases made with
-  <span class="mono">{{ email }}</span> appear automatically —
-  <a href="/">choose a plan</a> to get started, or bought with a different
-  address? <a href="/recover">Recover by email</a>.</p>
-  {% endif %}
-
-  {# The page said "it appears right here the moment it's ready" and then sat
-   still: a customer who redeemed a trial code watched it for ten minutes
-   (user-hit 2026-08-22). Checkout has polled since it existed — a trial
-   redeem lands HERE instead, and this page never learned to. Same shape as
-   success.html: state only, reload when it lands, and stop claiming to
-   check rather than spinning for ever. #}
-<script>
-(() => {
-  if (!document.querySelector("[data-ws-wait]")) return;
-  let ticks = 0;
-  const say = t => document.querySelectorAll("[data-ws-wait]")
-    .forEach(el => { el.textContent = t; });
-  const poll = async () => {
-    ticks += 1;
-    try {
-      const d = await (await fetch("/account/status")).json();
-      if (!d.pending && !d.failed) { location.reload(); return; }
-      if (d.failed) {
-        say("setup hit a snag — it retries automatically and this page keeps "
-            + "checking. your subscription is safe. stuck for more than an "
-            + "hour? write help@screenboardstudio.com");
-      }
-    } catch (e) { /* transient — keep polling */ }
-    // Twenty minutes of checking, then stop claiming to. A promise the page
-    // cannot keep is what put the customer here in the first place.
-    if (ticks >= 150) {
-      say("this is taking longer than it should — refresh to check, or "
-          + "write help@screenboardstudio.com and we will finish it by hand");
-      return;
-    }
-    setTimeout(poll, 8000);
-  };
-  setTimeout(poll, 8000);
-})();
-</script>
-
-{% if request.state.is_owner %}
-  {# Debug tools live on /admin now — this page is the customer's view of
-     their own purchases, and an owner is a customer here too. #}
-  <p class="hero-sub mono" style="font-size:var(--t-body);letter-spacing:.06em;color:var(--ink-faint)">
-    OWNER &middot; DEBUG TOOLS AND TRIAL CODES MOVED TO <a href="/admin">/ADMIN</a>
-  </p>
-  {% endif %}
-
-  {% elif purchase %}
-    {% if purchase.kind == "download" %}
-    <h1>Your license.</h1>
-    <p class="hero-sub">Download {{ purchase.tier or "personal" }} license,
-    registered to <span class="mono">{{ purchase.email }}</span>.</p>
-    <div class="license-box">
-      <p class="license-label">LICENSE TOKEN</p>
-      <p class="license-token">{{ purchase.license.token }}</p>
-    </div>
-    <a class="btn btn-primary" href="/download/{{ purchase.license.token }}">Download Screenboard Studio</a>
-    {% else %}
-    <h1>Your workspace.</h1>
-    <p class="hero-sub">Cloud {{ purchase.tier or "personal" }} subscription,
-    registered to <span class="mono">{{ purchase.email }}</span>.</p>
-    {% if purchase.workspace and purchase.workspace.status == "ACTIVE" %}
-    {% set ws = purchase.workspace %}
-    {% include "_workspace_door.html" %}
-    <p class="hero-sub" style="margin-top:14px">Opens in a new tab, already
-    signed in &mdash; nothing to copy.</p>
-    <details class="token-reveal">
-      <summary>ADVANCED &mdash; SHOW ACCESS TOKEN</summary>
-      <p class="hero-sub">Only for signing in manually at the studio's own
-      login page.</p>
-      <p class="license-token">{{ purchase.workspace.access_token }}</p>
-    </details>
-    <p class="hero-sub" style="margin-top:14px">Want to name your studio?
-    <a href="/signin">Sign in</a> and claim it on Your Screenboard.</p>
-    {% else %}
-    <p class="hero-sub">Your workspace is being prepared — check back here in
-    a few minutes.</p>
-    {% endif %}
-    {% endif %}
-
-  {% else %}
-  <h1>Sign in with your token.</h1>
-  <p class="hero-sub">Have an account instead? <a href="/signin">Sign in with
-  Google or email</a>. Otherwise your license token (download) or workspace
-  access token (cloud) is your credential — it's in your order
-  confirmation.</p>
-  {% if missed %}
-  <p class="hero-sub mono" style="color:var(--bad)">THAT TOKEN DOESN'T MATCH
-  AN ACTIVE PURCHASE.</p>
-  {% endif %}
-  <form method="post" action="/account" class="recover-form">
-    <input type="password" name="token" placeholder="paste your token" required>
-    <button class="btn btn-primary" type="submit">Sign in</button>
-  </form>
-  <p class="hero-sub" style="margin-top:14px"><a href="/recover">Lost your
-  token?</a> We'll mail everything registered to your address.</p>
-  {% endif %}
+{% extends "account_base.html" %}
+{% macro row(dt, dd, small="", link="", href="", label="") %}
+<div><dt>{{ dt }}</dt><dd>{{ dd }}{% if small %}<small>{{ small }}</small>{% endif %}</dd>{% if link %}<a class="pz-t" href="{{ href }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ link }}</a>{% endif %}</div>
+{% endmacro %}
+{% macro plan(v) %}
+<section>
+  <h2>{{ "Plan and payment" if v.mine else "Plan" }}</h2>
+  <dl>
+    {{ row("Plan", v.plan) }}
+    {% if v.price %}{{ row("Price", v.price, v.price_note) }}{% endif %}
+    {% if v.card %}{{ row("Card", v.card, "", "Change", "/studio/%s/card" % v.id, "Change the card") }}{% endif %}
+    {% if v.receipts and v.id %}{{ row("Receipts", "Every payment", "", "See them", "/studio/%s/receipts" % v.id, "See every receipt") }}{% endif %}
+  </dl>
+  {% if v.mine and v.id %}<p class="ac-x"><a class="pz-t" href="/studio/{{ v.id }}/cancel">{{ v.end }}</a></p>{% endif %}
 </section>
-
-{% if tenant_base %}
-<script>
-// Studio naming never errors after submit: the name corrects itself in
-// realtime as you type, the address preview shows exactly what you'll
-// get, and the form submits the corrected value.
-document.querySelectorAll(".studio-name-form").forEach(form => {
-  const input = form.querySelector('input[name="name"]');
-  const btn = form.querySelector('button[type="submit"]');
-  const out = form.nextElementSibling;
-  const reserved = new Set({{ reserved_names|tojson }});
-  const norm = v => v.toLowerCase()
-    .replace(/[\s_.]+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 63);
-  const sync = () => {
-    const slug = norm(input.value);
-    const isReserved = reserved.has(slug);
-    const bad = !slug || slug.length < 2 || isReserved;
-    btn.disabled = bad;
-    if (!input.value.trim()) { out.textContent = ""; out.classList.remove("bad"); return; }
-    out.textContent = isReserved
-      ? "THAT NAME IS RESERVED — TRY ANOTHER"
-      : slug.length < 2
-        ? "KEEP TYPING — AT LEAST 2 LETTERS OR DIGITS"
-        : "WILL BE — " + slug + ".{{ tenant_base }}";
-    out.classList.toggle("bad", bad);
-  };
-  input.addEventListener("input", sync);
-  form.addEventListener("submit", () => { input.value = norm(input.value); });
-  sync();
-});
-</script>
+{% endmacro %}
+{% macro computer(l, alone=false) %}
+<section>
+  <h2>{{ "Your license" if alone else "On your computer" }}</h2>
+  <dl>
+    {{ row("License", l.plan ~ ", bought once") }}
+    {% if not alone and versions %}{{ row("Newest", versions[0]) }}{% endif %}
+  </dl>
+  <div class="row">
+    {% if not alone %}<a class="pz-b" href="/download/{{ l.key }}">Download</a><button type="button" class="pz-t" data-open="how">How to install</button>{% endif %}
+    {% if versions | length > 1 %}<button type="button" class="pz-t" data-more="old-{{ l.key }}" data-less="Hide older versions" aria-expanded="false">Older versions</button>{% endif %}
+  </div>
+  {% if versions | length > 1 %}
+  <ul class="ac-v" tabindex="0" aria-label="Older versions" id="old-{{ l.key }}" hidden>
+    {% for v in versions[1:] %}<li><span>{{ v }}</span><a class="pz-t" href="/download/{{ l.key }}?version={{ v }}" aria-label="Download version {{ v }}">Download</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+  <p class="ac-k"><code hidden>{{ l.key }}</code><button type="button" class="pz-t" data-key>Show license key</button></p>
+</section>
+{% endmacro %}
+{% block content %}
+{% set bare = not studios and not licenses %}
+<main class="ac-m" data-counts='{{ counts | tojson }}'{% if session_id %} data-order="{{ session_id }}"{% endif %}>
+{% if notice and not (bare and ended) %}
+<div class="ac-al{{ " ok" if notice.ok }}" role="status"><div><b>{{ notice.title }}</b><p>{{ notice.text }}</p></div>{% if mine %}<a class="pz-t" href="/account">Close</a>{% endif %}</div>
 {% endif %}
 
+{% for v in studios %}
+{% if v.notice %}
+<div class="ac-al"{% if v.notice.act == "Update card" %} role="alert"{% endif %}><div><b>{{ v.notice.title }}</b><p>{{ v.notice.text }}</p></div>{% if v.notice.act %}<a class="pz-b main" href="{{ v.notice.href }}">{{ v.notice.act }}</a>{% endif %}</div>
+{% endif %}
+<section class="ac-st">
+{% if v.state == "live" %}
+  <a class="ac-pic" href="{{ v.door }}" target="_blank" rel="noopener" aria-label="Open {{ v.name }}"{% if v.mine %} data-pic="/studio/{{ v.id }}/preview.img"{% endif %}><span>{{ v.name }}</span></a>
+  <div class="tx">
+    {% if v.chip %}<p class="ac-chip">{{ v.chip }}</p>{% endif %}
+    <h1>{{ v.name }}</h1>
+    <div class="ac-u"><span>{{ v.address }}</span><button type="button" class="pz-t" aria-label="Copy the address" data-copy="https://{{ v.address }}" data-said="Address copied">Copy</button>{% if v.mine and tenant_base %}<button type="button" class="pz-t" aria-label="Change the address" data-open="name-{{ v.id }}">Change</button>{% endif %}</div>
+    <div class="row"><a class="pz-b main lg" href="{{ v.door }}" target="_blank" rel="noopener">Open studio</a></div>
+  </div>
+{% elif v.state == "build" %}
+  <div class="ac-bl">
+    <span class="pz-ring big"></span>
+    <h1>Building your studio</h1>
+    <p class="ld"><span data-clock="{{ v.elapsed }}" data-slow="{{ v.slow_after }}">{{ "%d:%02d" % (v.elapsed // 60, v.elapsed % 60) }}</span>. It usually takes 2 minutes, then opens here. You can close this page.</p>
+    {% if v.claimed %}
+    <p class="ac-nm">{{ v.address }}</p>
+    {% elif tenant_base and v.id %}
+    <form method="post" action="/studio/name" data-name="{{ v.id }}">
+      <input type="hidden" name="workspace_id" value="{{ v.id }}">
+      {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}">{% endif %}
+      <label>Name it while you wait<span class="ac-n"><input class="pz-in" name="name" autocomplete="off" spellcheck="false" maxlength="63" placeholder="yourfilm" value="{{ claim }}" required><em>.{{ tenant_base }}</em></span></label>
+      <button type="submit" class="pz-b">Use this name</button>
+    </form>
+    <p class="ac-w{{ " bad" if name_problem }}" role="status">{{ name_problem }}</p>
+    {% endif %}
+  </div>
+{% elif v.state == "slow" %}
+  <div class="ac-bl">
+    <h1>Your studio isn’t ready yet</h1>
+    <p class="ld">Building it hit a problem. It keeps trying by itself, and it will open here. {{ "Your trial" if v.trial else "Your subscription" }} is safe.</p>
+    <div class="row"><a class="pz-b" href="mailto:help@screenboardstudio.com">Email us</a></div>
+  </div>
+{% else %}
+  <div class="ac-bl">
+    <h1>Your trial has ended</h1>
+    <p class="ld">{% if v.until %}The studio is closed, and your work is kept. Subscribe by {{ v.until }} to get it back.{% else %}The studio is closed. Subscribe to start a new one.{% endif %}</p>
+    <div class="row">{% if v.subscribe %}<a class="pz-b main lg" href="{{ v.subscribe }}">Subscribe</a>{% endif %}<a class="pz-t" href="/#pricing">See the plans</a></div>
+  </div>
+{% endif %}
+</section>
+{% if v.state != "over" %}
+<div class="ac-2">{{ plan(v) }}{% if loop.first %}{% for l in licenses %}{{ computer(l) }}{% endfor %}{% endif %}</div>
+{% endif %}
+{% endfor %}
+
+{% if licenses and (not studios or studios[0].state == "over") %}
+<section class="ac-st">
+  <div class="ac-pic"><img src="/static/img/web/p07-w1200.webp" alt=""></div>
+  <div class="tx">
+    <h1>Screenboard on your computer</h1>
+    {% if versions %}<p class="ld">Version {{ versions[0] }}</p>{% endif %}
+    <div class="row"><a class="pz-b{{ " main lg" if not studios }}" href="/download/{{ licenses[0].key }}">Download</a><button type="button" class="pz-t" data-open="how">How to install</button></div>
+  </div>
+</section>
+<div class="ac-2">{% for l in licenses %}{{ computer(l, alone=loop.first) }}{% endfor %}</div>
+{% endif %}
+
+{% if bare %}
+<section class="ac-bl">
+{% if ended %}
+  <h1>{{ notice.title if notice else "Your subscription has ended" }}</h1>
+  <p class="ld">{{ notice.text if notice else "You won’t be charged again." }}</p>
+  <div class="row"><a class="pz-b" href="/#pricing">See the plans</a></div>
+{% else %}
+  <h1>You don’t have Screenboard yet</h1>
+  <p class="ld">Nothing was bought with <b>{{ email }}</b>.</p>
+  <div class="row"><a class="pz-b main lg" href="/trial">Try it free</a><a class="pz-b" href="/#pricing">See the plans</a></div>
+  <form method="post" action="/auth/logout"><p class="nt">Bought it with another email? <input type="hidden" name="then" value="/signin"><button type="submit" class="pz-t">Sign in with that one</button></p></form>
+{% endif %}
+</section>
+{% endif %}
+
+<p class="ac-help">Stuck? <a href="mailto:help@screenboardstudio.com">help@screenboardstudio.com</a></p>
+</main>
+
+{% for v in studios if v.state == "live" and v.mine and tenant_base %}
+<dialog class="pz-ov" id="name-{{ v.id }}" aria-label="Change the address"{% if claim %} data-now{% endif %}>
+  <form method="post" action="/studio/name" class="pz-win" data-name="{{ v.id }}" data-current="{{ v.name if v.claimed }}">
+    <div class="pz-wt"><h2>Change the address</h2><span class="pz-sp"></span><button type="button" class="pz-b" data-shut>Cancel</button></div>
+    <div class="pz-wb">
+      <input type="hidden" name="workspace_id" value="{{ v.id }}">
+      <label>Name<span class="ac-n"><input class="pz-in" name="name" autocomplete="off" spellcheck="false" maxlength="63" placeholder="yourfilm" value="{{ claim or (v.name if v.claimed else "") }}" required autofocus><em>.{{ tenant_base }}</em></span></label>
+      <p class="ac-w{{ " bad" if name_problem }}" role="status">{{ name_problem }}</p>
+      <p class="nt">Your work stays as it is. The old address leads here until someone else takes it.</p>
+    </div>
+    <div class="pz-wf"><span class="pz-sp"></span><button type="submit" class="pz-b main">Change it</button></div>
+  </form>
+</dialog>
+{% if named %}<p hidden data-say="Your address is now {{ v.address }}"></p>{% endif %}
+{% endfor %}
+
+{% if licenses %}
+<dialog class="pz-ov" id="how" aria-label="How to install">
+  <div class="pz-win">
+    <div class="pz-wt"><h2>How to install on Windows</h2><span class="pz-sp"></span><button type="button" class="pz-b" data-shut autofocus>Close</button></div>
+    <div class="pz-wb">
+      <ol class="ac-s">
+        <li><b>Unblock the zip</b><p>Right-click it, choose Properties, tick Unblock, then OK. This stops a Windows warning.</p></li>
+        <li><b>Extract it</b><p>Right-click it again and choose Extract All.</p></li>
+        <li><b>Double-click run.bat</b><p>The first start takes a few minutes. Screenboard opens in your browser.</p></li>
+      </ol>
+      <p class="nt">You need Python 3.10 or newer. <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Get Python</a></p>
+    </div>
+  </div>
+</dialog>
+{% endif %}
 {% endblock %}

@@ -156,7 +156,7 @@ def api_login(body: dict, request: Request):
 
 @app.get("/api/preview-render")
 def api_preview_render():
-    """One approved panel, for the store's workspace door (S1).
+    """The newest approved panel, for the store's account page.
 
     Deliberately NOT auth-exempt: this is the customer's artwork, and an
     open endpoint would publish it to anyone who guessed the subdomain.
@@ -166,8 +166,6 @@ def api_preview_render():
     Returns the panel's identity, not its bytes — the caller fetches the
     image through the existing candidate route with the same credential.
     """
-    import random
-
     approved = []
     for meta in store.list_specs():
         sid = meta["specification_id"]
@@ -178,7 +176,10 @@ def api_preview_render():
         # A stated empty, not a 404: "looked, found none" is a different
         # fact from "this studio has no such endpoint".
         return {"found": False, "production": store.project_name()}
-    sid, cand = random.choice(approved)
+    # Approving is the last thing that touches an approved take, so its
+    # updated_at is when it was approved.
+    sid, cand = max(approved, key=lambda a: a[1].get("updated_at")
+                    or a[1].get("created_at") or "")
     return {
         "found": True,
         "production": store.project_name(),
@@ -230,9 +231,15 @@ def api_healthz():
 # The '' slug is the legacy root layout every existing install already has.
 
 @app.get("/api/projects")
-def api_list_projects() -> dict:
+def api_list_projects(sizes: int = 0) -> dict:
+    """Every production. `sizes` also measures each one's files, for the
+    store's page that ends a subscription; walking them is too slow for the
+    app's own menu, which never asks."""
     projects = paths.list_projects()
+    measured = storage.each() if sizes else {}
     for p in projects:
+        if p["slug"] in measured:
+            p["bytes"] = measured[p["slug"]]
         p["last_backup_at"] = backup.last_backup_at(p["slug"])
         p["days_since_backup"] = backup.days_since_backup(p["slug"])
     # First run (PRODUCTIONS_PLAN M6): nothing named, nothing in the root

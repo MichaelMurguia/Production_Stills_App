@@ -29,8 +29,29 @@ _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_PREFIX = "SB"
 
 
+# How long a lapsed trial's work can still be had back by subscribing. The
+# volume outlives this; what is promised on the page is this.
+KEEP_DAYS = 30
+
+# Every refusal, in the words the visitor reads.
+REFUSALS = {
+    "unknown": "This code isn’t one of ours. Check each letter. A code never "
+               "has the letters I or O, or the numbers 0 or 1.",
+    "off": "This code was turned off.",
+    "stale": "This code has run out.",
+    "used": "This code has been used already.",
+    "studio": "You already have a studio.",
+    "signin": "Sign in first. A trial belongs to an account.",
+}
+
+
 class TrialError(Exception):
-    """A stated refusal — the message is shown to the visitor verbatim."""
+    """A stated refusal. `why` is its key in REFUSALS; the key, never the
+    sentence, travels in the address bar."""
+
+    def __init__(self, why: str):
+        self.why = why
+        super().__init__(REFUSALS[why])
 
 
 def generate_code() -> str:
@@ -74,18 +95,6 @@ def create_code(s, days: int, tier: str = "personal", max_uses: int = 1,
     return row
 
 
-def active_trial_for(s, email: str) -> db.Purchase | None:
-    """The live trial this address already holds, if any."""
-    email = (email or "").strip().lower()
-    if not email:
-        return None
-    rows = s.scalars(select(db.Purchase).where(
-        db.Purchase.email == email,
-        db.Purchase.kind == "cloud",
-        db.Purchase.status == "PAID")).all()
-    return next((p for p in rows if p.on_trial), None)
-
-
 def has_entitlement(s, email: str) -> bool:
     """Any live cloud studio — paid or trial. A customer who already has a
     studio is not offered a trial; they are offered their studio."""
@@ -107,25 +116,22 @@ def redeem(s, code: str, email: str) -> db.Purchase:
     """
     email = (email or "").strip().lower()
     if not email:
-        raise TrialError("Sign in first — a trial belongs to an account.")
+        raise TrialError("signin")
     normalized = normalize(code)
     if not normalized:
-        raise TrialError("That code is not the right shape — "
-                         f"they look like {CODE_PREFIX}-A1B2-C3D4.")
+        raise TrialError("unknown")
     row = s.scalar(select(db.TrialCode).where(db.TrialCode.code == normalized))
     if row is None:
-        raise TrialError("That code is not recognized.")
+        raise TrialError("unknown")
     state = row.state()
     if state == "DISABLED":
-        raise TrialError("That code has been withdrawn.")
+        raise TrialError("off")
     if state == "STALE":
-        raise TrialError("That code has passed its own expiry date.")
+        raise TrialError("stale")
     if state == "SPENT":
-        raise TrialError("That code has already been used its full number "
-                         "of times.")
+        raise TrialError("used")
     if has_entitlement(s, email):
-        raise TrialError("This account already has a studio — "
-                         "open it from your account page.")
+        raise TrialError("studio")
 
     ends = dt.datetime.utcnow() + dt.timedelta(days=row.days)
     purchase = db.Purchase(
@@ -165,6 +171,41 @@ def expire_due(s) -> list[db.Purchase]:
     if due:
         s.commit()
     return due
+
+
+def back_until(purchase: db.Purchase) -> dt.datetime | None:
+    """Until when a lapsed code trial can be had back by subscribing, or
+    None. Only while its volume still exists, and never one whose owner
+    asked for it to be deleted."""
+    ws = purchase.workspace
+    if (purchase.status != "EXPIRED" or purchase.trial_kind != "code"
+            or not purchase.trial_ends_at or not ws
+            or ws.erase_volume or not ws.railway_volume_id):
+        return None
+    until = purchase.trial_ends_at + dt.timedelta(days=KEEP_DAYS)
+    return until if until > dt.datetime.utcnow() else None
+
+
+def keepable(s, ws_id: int, email: str) -> db.Workspace | None:
+    """The code-trial studio this account may move to a subscription."""
+    ws = s.get(db.Workspace, ws_id) if ws_id else None
+    if not ws or not email or ws.purchase.email != email.strip().lower():
+        return None
+    p = ws.purchase
+    running = p.status == "PAID" and p.trial_kind == "code"
+    return ws if running or back_until(p) else None
+
+
+def keepable_for(s, email: str) -> db.Workspace | None:
+    """Any studio of theirs that a new subscription could carry on."""
+    for p in s.scalars(select(db.Purchase).where(
+            db.Purchase.email == (email or "").strip().lower(),
+            db.Purchase.trial_kind == "code",
+            db.Purchase.status.in_(("PAID", "EXPIRED"))).order_by(
+                db.Purchase.id.desc())):
+        if p.workspace and keepable(s, p.workspace.id, p.email):
+            return p.workspace
+    return None
 
 
 def ending_soon(s, within_days: int = 3) -> list[db.Purchase]:

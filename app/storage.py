@@ -55,6 +55,15 @@ def _tree_bytes(root: Path) -> int:
     return n
 
 
+def _held(base: Path) -> int:
+    return sum(_tree_bytes(base / top) for top in ("data", "project_state", "context"))
+
+
+def each() -> dict[str, int]:
+    """Bytes each production holds, by slug."""
+    return {slug: _held(base) for slug, base in _productions()}
+
+
 def breakdown() -> dict:
     """What fills the disk, by kind, across every production. Rejected takes
     are counted only when `clear` would really delete them."""
@@ -62,7 +71,7 @@ def breakdown() -> dict:
     each, takes = {}, 0
     for slug, base in _productions():
         boards = _tree_bytes(base / "data" / "boards")
-        mine = sum(_tree_bytes(base / top) for top in ("data", "project_state", "context"))
+        mine = _held(base)
         with paths.pinned(slug):
             gone = rejected()
         size = sum(n for *_, n in gone)

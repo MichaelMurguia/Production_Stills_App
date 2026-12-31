@@ -1,0 +1,14 @@
+{% extends "account_base.html" %}
+{% block title %}Use your license key{% endblock %}
+{% block content %}
+<main class="ac-1">
+  <h1>Use your license key</h1>
+  <p class="ld">You saw it when you bought Screenboard.</p>
+  <form method="post" action="/signin/key">
+    <label>License key<input class="pz-in" name="token" autocomplete="off" spellcheck="false" required autofocus></label>
+    <button type="submit" class="pz-b main lg" data-needs="token">Sign in</button>
+  </form>
+  <p class="er" role="alert">{% if missed %}This key doesn’t match anything you can open. Check it, or sign in with your email.{% endif %}</p>
+  <p class="nt">Can’t find it? <a href="/signin">Sign in with your email</a></p>
+</main>
+{% endblock %}

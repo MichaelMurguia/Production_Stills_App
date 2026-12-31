@@ -79,15 +79,16 @@ class TenantProxyTests(unittest.TestCase):
     def test_unknown_studio_is_a_stated_404(self):
         r = self.client(f"never-claimed.{BASE}").get("/")
         self.assertEqual(r.status_code, 404)
-        self.assertIn("NO STUDIO AT THIS ADDRESS", r.text)
-        # T1: full store chrome, the address as the H1, and a prefilled
-        # claim path — the one failure page that sells.
-        self.assertIn(f"never-claimed.{BASE}", r.text)
-        self.assertIn("claim=never-claimed", r.text)
-        self.assertIn("The pipeline", r.text)
-        self.assertIn("LOOKING FOR A STUDIO YOU WERE INVITED TO?", r.text)
-        # Served on a tenant host: every asset must name the store host.
-        self.assertNotIn('href="/static', r.text)
+        self.assertIn("No studio here", r.text)
+        self.assertIn(f"<b>never-claimed.{BASE}</b> isn’t in use.", r.text)
+        self.assert_links_leave_this_host(r.text)
+
+    def assert_links_leave_this_host(self, page):
+        """Drawn on a studio's own host, where a relative link would come
+        straight back to the router."""
+        import re
+        for url in re.findall(r'(?:href|src)="([^"]*)"', page):
+            self.assertTrue(url == "" or url.startswith(("http", "mailto:")), url)
 
     def test_inactive_or_unpaid_studios_do_not_serve(self):
         _mk_workspace("gone-studio", ws_status="REVOKED")
@@ -142,19 +143,11 @@ class TenantProxyTests(unittest.TestCase):
         r = TestClient(proxy, base_url=f"https://dead-studio.{BASE}").get("/")
         self.assertEqual(r.status_code, 503)
         self.assertEqual(r.headers.get("retry-after"), "15")
-        self.assertIn("YOUR STUDIO DID NOT ANSWER", r.text)
-        self.assertIn("Dead Studio", r.text, "H1 names the studio")
-        self.assertIn("Nothing you approved\n  is at risk"
-                      .replace("\n  ", " "), r.text.replace("\n  ", " "))
-        self.assertIn("SAFE &mdash; STORED SEPARATELY", r.text)
-        self.assertIn("RECHECKING AUTOMATICALLY EVERY 15 SECONDS", r.text)
+        self.assertIn("dead-studio isn’t answering", r.text)
+        self.assertIn("Your work is safe.", r.text)
+        self.assertIn("location.reload()", r.text)
         self.assertIn("help@screenboardstudio.com", r.text)
-        # Nothing to buy on a trust page: no nav, no pricing, no footer.
-        self.assertNotIn("Pricing", r.text)
-        self.assertNotIn("The pipeline", r.text)
-        # No proxy success yet in this process → the LAST ANSWERED row
-        # drops rather than guessing.
-        self.assertNotIn("LAST ANSWERED", r.text)
+        self.assert_links_leave_this_host(r.text)
 
     def test_railway_edge_errors_never_reach_a_browser_raw(self):
         """Regression (a12-oxcart, 2026-08-05): during a fleet update the
@@ -196,27 +189,6 @@ class TenantProxyTests(unittest.TestCase):
         self.assertEqual(r2.status_code, 404)
         self.assertIn(b"app knows", r2.content,
                       "the app's own 404s are its business and pass through")
-
-    def test_last_answered_appears_after_a_good_response(self):
-        _mk_workspace("blinky-studio",
-                      railway_url="https://tenant-blink.up.railway.app")
-        state = {"up": True}
-
-        def blinky(request: httpx.Request) -> httpx.Response:
-            if request.url.host == "tenant-blink.up.railway.app":
-                if not state["up"]:
-                    raise httpx.ConnectError("refused")
-                return httpx.Response(200, content=b"ok")
-            return httpx.Response(200, content=b"ok")
-
-        proxy = TenantProxy(store, transport=httpx.MockTransport(blinky))
-        c = TestClient(proxy, base_url=f"https://blinky-studio.{BASE}")
-        self.assertEqual(c.get("/api/healthz").status_code, 200)
-        state["up"] = False
-        r = c.get("/")
-        self.assertEqual(r.status_code, 503)
-        self.assertIn("LAST ANSWERED", r.text)
-        self.assertIn("AGO", r.text)
 
     def test_post_bodies_reach_the_tenant(self):
         _mk_workspace("post-studio")

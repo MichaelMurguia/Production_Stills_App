@@ -200,12 +200,13 @@ class StoreTokenTests(unittest.TestCase):
 
         from app.main import store
         c = TestClient(store)
-        for path in ("/", "/trial", "/pipeline", "/account", "/recover",
-                     "/signin"):
+        for path in ("/", "/trial", "/pipeline", "/account",
+                     "/signin", "/signin/key"):
             r = c.get(path)
             if r.status_code != 200:
                 continue
-            fills = r.text.count("btn-primary")
+            fills = len(re.findall(r'class="(?:btn-primary|pz-b main)[" ]',
+                                   r.text))
             self.assertLessEqual(fills, 2,
                                  f"{path} renders {fills} amber fills — "
                                  "§8 caps a page at two")
@@ -232,16 +233,16 @@ class StoreTokenTests(unittest.TestCase):
 
 
 
-class TheCancelPageSellsNothing(unittest.TestCase):
-    """2026-12-27: no amber fill, and the state is never color alone."""
+class TheCancelPageKeepsAWayOut(unittest.TestCase):
+    """Approved design, 2026-12-30: ending it is the page's one main button,
+    and keeping the studio is always beside it."""
 
-    def test_no_fill_on_the_cancel_page(self):
+    def test_keep_sits_beside_end(self):
         html = (TEMPLATES / "cancel.html").read_text(encoding="utf-8")
-        self.assertNotIn("btn-primary", html)
+        self.assertEqual(html.count("pz-b main"), 1)
+        self.assertLess(html.index("Keep my studio"),
+                        html.index("End it and delete the studio"))
 
-    def test_the_archive_row(self):
-        self.assertIn("border-top: 1px solid var(--line-soft)", block(".arch-row"))
-        self.assertIn("color: var(--ok)", block(".arch-row[data-sent] .arch-state"))
 
 if __name__ == "__main__":
     unittest.main()
@@ -365,31 +366,20 @@ class ReviewLedgerTests(unittest.TestCase):
 
 
 class GoogleButtonTests(unittest.TestCase):
-    """GOOGLE_SIGNIN_SNIPPET.html is the authority for this element. The
-    branding values are not ours to tune — an approved button that has
-    been "adjusted to fit" is no longer an approved button — so the
-    contract pins them literally, including the radius this
-    square-cornered product yields on."""
+    """The approved account pages draw Google's own light button (2026-12-30):
+    white, dark text, the full-colour G, and one of Google's three strings."""
 
     def test_the_branding_values_are_exact(self):
-        b = block(".btn-google")
-        for decl in ("background: #131314", "border: 1px solid #8E918F",
-                     "color: #E3E3E3", "font-size: var(--t-body)", "font-weight: 500",
-                     "gap: 12px", "min-height: 40px",
-                     "font-family: 'Roboto', 'Archivo', sans-serif"):
-            self.assertIn(decl, b, f".btn-google: missing '{decl}'")
+        css = (ROOT / "app/static/account.css").read_text(encoding="utf-8")
+        rule = css[css.index(".pz.acc .ac-g{"):]
+        rule = rule[:rule.index("}")]
+        for decl in ("background:#fff", "color:#1f1f1f", "min-height:56px"):
+            self.assertIn(decl, rule)
 
-    def test_the_radius_exception_holds(self):
-        """The one place --radius: 0 yields. A modified sign-in button
-        reads as a phishing affordance to the users trained to trust the
-        real one."""
-        self.assertIn("border-radius: 4px", block(".btn-google"))
-
-    def test_the_radius_never_leaks_to_anything_else(self):
+    def test_nothing_in_the_sales_css_is_round(self):
         stray = [ln.strip() for ln in CSS.splitlines()
                  if "border-radius" in ln and "0" not in ln.split("border-radius")[1][:6]]
-        self.assertEqual(len(stray), 1,
-                         f"only the Google button may be round: {stray}")
+        self.assertEqual(stray, [])
 
     def test_the_mark_is_the_shipped_asset_not_a_rebuild(self):
         svg = ROOT / "app/static/storefront_img/google-g.svg"
@@ -403,10 +393,7 @@ class GoogleButtonTests(unittest.TestCase):
 
     def test_only_googles_approved_strings_are_used(self):
         signin = (TEMPLATES / "signin.html").read_text(encoding="utf-8")
-        self.assertIn("Sign in with Google", signin)
-        self.assertIn("Sign up with Google", signin)
-        self.assertNotIn("Continue with Google", signin,
-                         "the snippet names this string forbidden")
+        self.assertIn("Continue with Google", signin)
         self.assertNotIn("Log in with Google", signin)
 
     def test_no_google_fonts_link_for_roboto(self):

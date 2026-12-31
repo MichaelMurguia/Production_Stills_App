@@ -5,7 +5,7 @@ under the line "your studio is being set up — it appears right here the
 moment it's ready". It does not. The page was static: no poll, no
 refresh, no timeout, nothing.
 
-Checkout has polled since it existed — `success.html` hits
+Checkout had polled since it existed: its own page then hit
 `/success/status` every eight seconds and reloads when the workspace goes
 ACTIVE. A TRIAL redeem lands on /account instead (`/trial/redeem`
 redirects to `/account?trial=1`), and this page never learned to. The
@@ -23,42 +23,30 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 ACCOUNT = (ROOT / "app" / "templates" / "account.html").read_text(encoding="utf-8")
-SUCCESS = (ROOT / "app" / "templates" / "success.html").read_text(encoding="utf-8")
+JS = (ROOT / "app" / "static" / "account.js").read_text(encoding="utf-8")
 MAIN = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
 
 
 class TheAccountPageChecksBack(unittest.TestCase):
-    def test_the_wait_lines_are_addressable(self):
-        """Both of them — the poller rewrites whichever is on screen."""
-        self.assertEqual(ACCOUNT.count('class="license-token" data-ws-wait>'),
-                         2, "the pending line and the snag line")
+    def seg(self):
+        i = JS.index('const page = $("main[data-counts]")')
+        return JS[i:JS.index('main[data-reload]')]
 
-    def test_it_polls(self):
-        self.assertIn('fetch("/account/status")', ACCOUNT)
-        self.assertIn("setTimeout(poll, 8000)", ACCOUNT)
-
-    def test_it_reloads_when_nothing_is_pending(self):
-        i = ACCOUNT.index('fetch("/account/status")')
-        seg = ACCOUNT[i:i + 400]
-        self.assertIn("if (!d.pending && !d.failed) { location.reload(); return; }",
-                      seg)
-
-    def test_a_snag_is_stated_not_spun(self):
-        i = ACCOUNT.index('fetch("/account/status")')
-        self.assertIn("if (d.failed)", ACCOUNT[i:i + 500])
-        self.assertIn("help@screenboardstudio.com", ACCOUNT)
-
-    def test_it_stops_claiming_to_check_eventually(self):
-        """A promise the page cannot keep is what put the customer here.
-        Twenty minutes, then it says so and names a way out."""
-        self.assertIn("ticks >= 150", ACCOUNT)
-        i = ACCOUNT.index("ticks >= 150")
-        self.assertIn("taking longer than it should", ACCOUNT[i:i + 400])
+    def test_it_polls_both_ways_in(self):
+        """/account for someone signed in, the order link for someone not."""
+        self.assertIn('"/account/status"', self.seg())
+        self.assertIn("/success/status?session_id=", self.seg())
+        self.assertIn("setTimeout(ask, 8000)", self.seg())
+        self.assertIn("return again();", self.seg())
 
     def test_it_does_nothing_when_there_is_nothing_to_wait_for(self):
-        """An account with every studio live must not poll for ever."""
-        self.assertIn('if (!document.querySelector("[data-ws-wait]")) return;',
-                      ACCOUNT)
+        self.assertIn("if (was.pending)", self.seg())
+
+    def test_a_long_wait_is_stated_with_a_way_out(self):
+        """Twenty minutes, then it says so (tests/test_account_page.py)."""
+        self.assertIn("s >= +clock.dataset.slow", JS)
+        self.assertIn("It keeps trying by itself, and it will open here.", ACCOUNT)
+        self.assertIn("mailto:help@screenboardstudio.com", ACCOUNT)
 
 
 class TheStatusEndpointCarriesStateOnly(unittest.TestCase):
@@ -82,14 +70,6 @@ class TheStatusEndpointCarriesStateOnly(unittest.TestCase):
         seg = self.endpoint()
         for leak in ("subdomain", "license", "token", "stripe"):
             self.assertNotIn(leak, seg.lower(), leak)
-
-    def test_the_two_pollers_agree_on_the_shape_of_waiting(self):
-        """success.html and account.html are two views of one question.
-        They may differ in what they show; they may not differ in when
-        they stop waiting."""
-        for page in (ACCOUNT, SUCCESS):
-            self.assertIn("setTimeout(poll, 8000)", page)
-            self.assertIn("location.reload()", page)
 
 
 class TheTrialRedeemLandsWhereThePollerIs(unittest.TestCase):

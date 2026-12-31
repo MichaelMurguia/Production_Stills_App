@@ -1,0 +1,13 @@
+{% extends "account_base.html" %}
+{% block title %}Keep the studio you have?{% endblock %}
+{% block content %}
+<main class="ac-1">
+  <h1>Keep the studio you have, or start an empty one?</h1>
+  <p class="ld">You have a trial studio{% if name %}, <b>{{ name }}</b>{% endif %}. If you keep it, it carries on with everything in it.</p>
+  <div class="row">
+    <a class="pz-b main lg" href="/checkout/{{ plan }}?workspace={{ ws_id }}">Keep my studio</a>
+    <a class="pz-t" href="/checkout/{{ plan }}?new=1">Start an empty one</a>
+  </div>
+  <p class="nt">An empty one doesn’t change your trial. That still closes on its date.</p>
+</main>
+{% endblock %}

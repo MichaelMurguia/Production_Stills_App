@@ -1,5 +1,4 @@
-"""Tier A invariants: license recovery is anti-enumeration and env-gated,
-legal pages exist, the entitlement export hides without its token and never
+"""Tier A invariants: every old way back in still leads somewhere, legal pages exist, the entitlement export hides without its token and never
 leaks with a wrong one."""
 from __future__ import annotations
 
@@ -52,26 +51,11 @@ class RecoveryTests(unittest.TestCase):
         for path in ("/terms", "/privacy", "/recover"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
-        self.assertIn("/recover", self.client.get("/terms").text)
-
-    def test_unconfigured_recovery_is_a_stated_gate(self):
-        r = self.client.post("/recover", data={"email": "x@example.com"})
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("isn't set up yet", r.text)
-
-    def test_recovery_is_uniform_and_mails_only_the_owner(self):
-        self._configure_mail()
-        p = _fulfill(dl_session("cs_rec_1", "owner@example.com"))
-        hit = self.client.post("/recover", data={"email": "owner@example.com"})
-        miss = self.client.post("/recover", data={"email": "stranger@example.com"})
-        self.assertEqual(hit.status_code, miss.status_code)
-        self.assertEqual(hit.text, miss.text,
-                         "responses must not reveal whether an address has purchases")
-        self.assertEqual(len(self.sent), 1)
-        to, subject, body = self.sent[0]
-        self.assertEqual(to, "owner@example.com")
-        self.assertIn(p.license.token, body)
-        self.assertIn("/download/", body)
+        self.assertIn("Lost license", self.client.get("/terms").text)
+        # In people's bookmarks and old mail; one page does both jobs now.
+        for old in ("/recover", "/signup"):
+            r = self.client.get(old, follow_redirects=False)
+            self.assertEqual((r.status_code, r.headers["location"]), (308, "/signin"))
 
     def test_export_hides_without_token_and_refuses_wrong_one(self):
         _fulfill(dl_session("cs_exp_1", "export@example.com"))
@@ -124,14 +108,20 @@ class AccountTests(unittest.TestCase):
         self.assertIn('href="/signin"', self.client.get("/").text,
                       "the signed-out header must carry the sign-in widget")
 
-    def test_license_token_signs_in(self):
+    def test_a_license_key_opens_what_it_bought_and_nothing_else(self):
+        """The key is in a mail, and mails get passed on. It opens its own
+        download; the rest of the account still needs the address."""
         p = _fulfill(dl_session("cs_acct_1", "acct@example.com"))
-        r = self.client.post("/account", data={"token": p.license.token})
-        self.assertIn(p.license.token, r.text)
+        other = _fulfill(dl_session("cs_acct_1b", "acct@example.com"))
+        r = self.client.post("/signin/key", data={"token": f" {p.license.token} "})
         self.assertIn(f"/download/{p.license.token}", r.text)
+        self.assertNotIn(other.license.token, r.text)
+        self.assertEqual(self.client.get("/account", follow_redirects=False)
+                         .headers["location"], "/signin")
 
     def test_wrong_token_is_one_uniform_miss(self):
-        r = self.client.post("/account", data={"token": "not-a-real-token"})
+        r = self.client.post("/signin/key", data={"token": "not-a-real-token"})
         self.assertEqual(r.status_code, 200)
-        self.assertIn("DOESN'T MATCH", r.text.upper().replace("&#39;", "'"))
+        self.assertIn("This key doesn’t match anything you can open.", r.text)
         self.assertNotIn("/download/", r.text)
+

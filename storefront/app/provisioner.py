@@ -13,6 +13,7 @@ PENDING with the condition stated).
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 import secrets
 import threading
@@ -68,6 +69,24 @@ def valid_subdomain(name: str) -> bool:
     return bool(_SUBDOMAIN_RE.fullmatch(name)) and name not in RESERVED_SUBDOMAINS
 
 
+def slug(text: str) -> str:
+    """What a typed name becomes. account.js does the same as you type."""
+    text = re.sub(r"[\s_.]+", "-", (text or "").lower())
+    text = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "", text))
+    return text.strip("-")[:63].strip("-")
+
+
+def name_problem(s, name: str, ws_id: int = 0) -> str:
+    """Why a studio may not take this name: "short", "taken", or ""."""
+    if len(name) < 2:
+        return "short"
+    if not valid_subdomain(name):
+        return "taken"   # reserved; to the person asking it is the same thing
+    holder = s.scalar(select(db.Workspace).where(
+        db.Workspace.subdomain == name, db.Workspace.id != ws_id))
+    return "taken" if holder else ""
+
+
 def random_subdomain(s) -> str:
     """An unclaimed studio's slug: adjective-noun, digits appended only on
     collision. Checked against the table so it is unique at assignment."""
@@ -110,6 +129,26 @@ def ensure_workspace_row(s, purchase: db.Purchase) -> db.Workspace:
     return ws
 
 
+def reopen(s, ws: db.Workspace) -> None:
+    """A studio that was closed is paid for again. Queue it to be built on
+    the volume it left behind, under its old name if nobody took it. The
+    token and the at-rest key are the row's own, so the work opens as it was.
+    Does not commit."""
+    ws.status = "PENDING"
+    ws.build_started_at = dt.datetime.utcnow()
+    ws.railway_service_id = ""
+    ws.url = ws.railway_url = ""   # both named the deleted service
+    ws.domain_live = 0
+    ws.reattach = 1 if ws.railway_volume_id else 0
+    ws.detail = ""
+    if not ws.subdomain:
+        old = ws.prev_subdomain
+        ws.subdomain = (old if old and not name_problem(s, old, ws.id)
+                        else random_subdomain(s))
+        if ws.subdomain == old:
+            ws.prev_subdomain = ""
+
+
 def _is_owner(purchase: db.Purchase) -> bool:
     return (purchase.email or "").strip().lower() in settings.OWNER_EMAILS
 
@@ -125,6 +164,11 @@ def _provision(s, ws: db.Workspace, purchase: db.Purchase, railway) -> None:
         if not ws.railway_volume_id:
             ws.railway_volume_id = railway.create_volume(
                 ws.railway_service_id, MOUNT_PATH)
+            s.commit()
+        if ws.reattach:
+            railway.attach_volume(ws.railway_volume_id,
+                                  ws.railway_service_id, MOUNT_PATH)
+            ws.reattach = 0
             s.commit()
         _ensure_secret_key(s, ws)
         variables = {
@@ -148,10 +192,12 @@ def _provision(s, ws: db.Workspace, purchase: db.Purchase, railway) -> None:
             railway.configure_graceful_deploys(ws.railway_service_id)
         except Exception:
             pass  # a tenant without drain still works; next update retries
-        if not ws.url:
-            ws.url = f"https://{railway.create_domain(ws.railway_service_id)}"
         if not ws.railway_url:
-            ws.railway_url = ws.url
+            # Never inferred from a branded url: a studio named while it is
+            # being built has one before it has a real address.
+            ws.railway_url = (ws.url if ws.url.endswith(".up.railway.app") else
+                              f"https://{railway.create_domain(ws.railway_service_id)}")
+            ws.url = ws.url or ws.railway_url
         railway.redeploy(ws.railway_service_id)
         ws.status = "ACTIVE"
         ws.detail = ""
@@ -238,6 +284,8 @@ def _revoke(s, ws: db.Workspace, railway, reason: str = "") -> None:
             ws.railway_volume_id = ""
             reason = "canceled by the owner — service and volume deleted"
         ws.status = "REVOKED"
+        # Released, but remembered: a trial that subscribes gets it back.
+        ws.prev_subdomain = ws.subdomain or ws.prev_subdomain
         ws.subdomain = ""
         ws.detail = reason or "subscription canceled — service deleted"
     except Exception as e:
@@ -445,7 +493,7 @@ def _due(s) -> list[int]:
         .where(db.Purchase.kind == "cloud", or_(
             and_(db.Purchase.status == "PAID",
                  or_(db.Workspace.id.is_(None),
-                     db.Workspace.status.in_(("PENDING", "FAILED")))),
+                     db.Workspace.status.in_(("PENDING", "FAILED", "REVOKED")))),
             and_(ended,
                  or_(db.Workspace.status.in_(("ACTIVE", "FAILED", "PENDING")),
                      and_(db.Workspace.erase_volume == 1,
@@ -501,6 +549,11 @@ def run_clock(stop: threading.Event, railway=railway_client) -> None:
                 print(f"[fleet] retry: {out}", flush=True)
         except Exception as e:
             print(f"[fleet] retry failed, will try again: {e}", flush=True)
+        try:
+            from . import letters
+            letters.remind_trials()
+        except Exception as e:
+            print(f"[mail] trial reminders failed, will retry: {e}", flush=True)
 
 
 def _reconcile(railway, out: dict, only: set[int] | None = None) -> dict:
@@ -517,7 +570,14 @@ def _reconcile(railway, out: dict, only: set[int] | None = None) -> dict:
         for purchase in cloud:
             if only is not None and purchase.id not in only:
                 continue
+            if purchase.status == "CONVERTED":
+                continue   # its studio belongs to the subscription now
             ws = ensure_workspace_row(s, purchase)
+            if purchase.status == "PAID" and ws.status == "REVOKED":
+                # Closed, then paid for: a lapsed trial that subscribed, or
+                # one that subscribed in the moment it was being closed.
+                reopen(s, ws)
+                s.commit()
             if purchase.status == "PAID" and ws.status in ("PENDING", "FAILED"):
                 if not settings.railway_configured():
                     ws.detail = NOT_CONFIGURED

@@ -1,72 +1,59 @@
-{% extends "base.html" %}
-{% block title %}{{ "Create account" if mode == "signup" else "Sign in" }} — Screenboard Studio{% endblock %}
-{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% extends "account_base.html" %}
+{% block title %}{{ {"sent": "Check your email", "expired": "This link has run out"}.get(state, "Sign in") }}{% endblock %}
 {% block content %}
-
-<section class="order">
-  <p class="price-kind">{{ "CREATE ACCOUNT" if mode == "signup" else "SIGN IN" }}</p>
-
-  {% if sent %}
-  <h1>Check your inbox.</h1>
-  <p class="hero-sub">If that address is valid, a sign-in link is on its way —
-  it works for 30 minutes, once. Clicking it
-  {{ "creates your account" if mode == "signup" else "signs you in" }} on the
-  spot. No password exists, so there's nothing to forget or leak.</p>
-
-  {% else %}
-  {% if trial_pending is defined and trial_pending %}
-  {# The code is already held (signed cookie); it redeems itself the
-     instant this sign-in completes, so say so rather than making the
-     visitor wonder whether they lost it. #}
-  <p class="license-label" style="color:var(--ok)">YOUR TRIAL CODE IS HELD — IT REDEEMS ITSELF THE MOMENT YOU SIGN IN</p>
-  {% endif %}
-  <h1>{{ "No passwords here." if mode == "signup" else "Welcome back." }}</h1>
-  <p class="hero-sub">{{ "Your account is just your verified email — prove the
-  inbox is yours and you're in." if mode == "signup" else "Sign in with Google
-  or a one-time email link." }}</p>
-
-  {% if error %}
-  <p class="hero-sub mono" style="color:var(--bad)">{{ error.upper() }}</p>
-  {% endif %}
-
-  {% if google_ready %}
-  {# GOOGLE_SIGNIN_SNIPPET.html, transliterated. The G is the shipped
-     asset — official, four-colour, served locally, never rebuilt by
-     hand. Each context uses Google's own approved string; the snippet
-     rules out the alternatives, and it outranks the mock, which still
-     shows one of them. #}
-  <div class="google-slot">
-    <a class="btn-google" href="/auth/google">
-      <img src="/static/storefront_img/google-g.svg" alt="" width="18" height="18">
-      <span>{{ "Sign up with Google" if mode == "signup" else "Sign in with Google" }}</span>
-    </a>
-  </div>
-  {% if mail_ready %}
-  <div class="or-rule"><span>OR</span></div>
-  {% endif %}
-  {% endif %}
-
-  {% if mail_ready %}
-  <form method="post" action="/auth/email" class="recover-form">
-    <input type="email" name="email" placeholder="you@example.com" required>
-    <input type="hidden" name="mode" value="{{ mode }}">
-    {# G2 — our amber returns to OUR action in both cases: with Google
-       wearing its own mark the two no longer compete in one voice. #}
-    <button class="btn btn-primary" type="submit">Email me a sign-in link</button>
+<main class="ac-1">
+{% if state == "sent" %}
+  <h1>Check your email</h1>
+  <p class="ld">We sent a link to <b>{{ email }}</b>. It works once, for 30 minutes.</p>
+  <form method="post" action="/auth/email" class="row">
+    <input type="hidden" name="email" value="{{ email }}">
+    <button type="submit" class="pz-b" data-wait="60">Send it again</button>
+    <a class="pz-t" href="/signin">Use another email</a>
   </form>
-  {% elif not google_ready %}
-  <p class="hero-sub mono" style="margin-top:20px">SIGN-IN IS NOT CONFIGURED
-  YET — YOUR LICENSE OR WORKSPACE TOKEN STILL WORKS ON
-  <a href="/account">THE ACCOUNT PAGE</a>.</p>
-  {% endif %}
+  <p class="nt">Nothing there? Look in spam. It comes from Screenboard Studio.</p>
 
-  <p class="hero-sub" style="margin-top:22px">
-    {% if mode == "signup" %}Already have an account?
-    <a href="/signin">Sign in</a>{% else %}New here?
-    <a href="/signup">Create an account</a> &middot;
-    <a href="/account">Use a token instead</a>{% endif %}
-  </p>
-  {% endif %}
-</section>
+{% elif state == "confirm" %}
+  <h1>Sign in to Screenboard Studio</h1>
+  <p class="ld">As <b>{{ email }}</b></p>
+  <form method="post" action="/auth/verify" class="row">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button type="submit" class="pz-b main lg" autofocus>Sign in</button>
+  </form>
+  <p class="nt">Not you? Close this page. Nothing happens until you press it.</p>
 
+{% elif state == "expired" %}
+  <h1>This link has run out</h1>
+  <p class="ld">A link works once, for 30 minutes.</p>
+  <form method="post" action="/auth/email" class="row">
+    {% if email %}
+    <input type="hidden" name="email" value="{{ email }}">
+    <button type="submit" class="pz-b main lg" autofocus>Send me a new one</button>
+    <a class="pz-t" href="/signin">Use another email</a>
+    {% else %}
+    <a class="pz-b main lg" href="/signin">Send me a new one</a>
+    {% endif %}
+  </form>
+
+{% else %}
+  <h1>Sign in</h1>
+  <p class="ld">{% if code_held %}Your code is saved. Your trial starts when you sign in.{% else %}New here? This makes your account too.{% endif %}</p>
+  {% if google_ready %}
+  <a class="ac-g" href="/auth/google"><img src="/static/storefront_img/google-g.svg" alt="" width="22" height="22"><span>Continue with Google</span></a>
+  {% endif %}
+  {% if google_ready and mail_ready %}<p class="ac-or"><span>or</span></p>{% endif %}
+  {% if mail_ready %}
+  <form method="post" action="/auth/email"{% if google_ready %} class="near"{% endif %}>
+    <label>Email<input class="pz-in" type="email" name="email" autocomplete="email" placeholder="you@example.com" required autofocus></label>
+    <button type="submit" class="pz-b main lg" data-needs="email">Email me a link</button>
+  </form>
+  {% endif %}
+  {% if error %}<p class="er" role="alert">{{ error }}</p>{% endif %}
+  {% if google_ready or mail_ready %}
+  <p class="nt">There’s no password. Use the email you bought with, and everything you own is there.</p>
+  {% else %}
+  <p class="nt">Signing in isn’t set up here yet. Your license key still works.</p>
+  {% endif %}
+  <p class="nt">No access to that email? <a href="/signin/key">Use your license key</a></p>
+{% endif %}
+</main>
 {% endblock %}

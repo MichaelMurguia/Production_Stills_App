@@ -231,6 +231,37 @@ class PreviewRenderTests(unittest.TestCase):
                       body["image"])
         self.assertEqual(body["count"], 1)
 
+    def test_the_newest_approval_wins_not_the_newest_take(self):
+        import json as _json
+        from app import paths, store as appstore
+        for bid in ("BOARD-0001", "BOARD-0002"):
+            appstore.create_spec_from_dict(
+                {"specification_id": bid, "subject": "diner",
+                 "mode": "CANON_EXTRACTION", "panels": [{"id": "P01"}]})
+        for bid, cid, status, made, touched in (
+                ("BOARD-0001", "CAND-0001", "APPROVED", "2026-12-01", "2026-12-20"),
+                ("BOARD-0001", "CAND-0002", "REJECTED", "2026-12-02", "2026-12-29"),
+                ("BOARD-0002", "CAND-0003", "APPROVED", "2026-12-10", "2026-12-11")):
+            d = paths.BOARDS_DIR / bid
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{cid}.json").write_text(_json.dumps(
+                {"candidate_id": cid, "status": status,
+                 "created_at": made, "updated_at": touched}), encoding="utf-8")
+        for _ in range(5):
+            self.assertEqual(self.client.get("/api/preview-render").json()["candidate"],
+                             "CAND-0001")
+
+    def test_sizes_are_measured_only_when_asked(self):
+        """The store's ending page shows them; the app's menu must stay quick."""
+        from app import paths
+        (paths.BOARDS_DIR).mkdir(parents=True, exist_ok=True)
+        (paths.BOARDS_DIR / "x.bin").write_bytes(b"x" * 5000)
+        plain = self.client.get("/api/projects").json()["projects"]
+        sized = self.client.get("/api/projects?sizes=1").json()["projects"]
+        self.assertTrue(sized)
+        self.assertFalse(any("bytes" in p for p in plain))
+        self.assertGreaterEqual(max(p["bytes"] for p in sized), 5000)
+
 
 if __name__ == "__main__":
     unittest.main()

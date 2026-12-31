@@ -191,9 +191,10 @@ run them.
 Card trials need nothing else: they run on `STRIPE_PRICE_CLOUD_*`, the
 same price ids the paid plans use. Stripe must be able to reach the
 webhook (already configured) — add **`customer.subscription.updated`** to
-the endpoint's event list so the trial's date and its conversion are
-recorded. Without it a converted subscription keeps counting down on the
-account page; entitlement is unaffected either way.
+the endpoint's event list. It records the trial's date and conversion, and
+it is what tells the store **a payment failed**: without it no failed-payment
+email goes out and the account page learns of it only when Stripe is read.
+Entitlement is unaffected either way.
 
 **Granting a free trial by hand** (the operator flow):
 
@@ -223,13 +224,15 @@ Stripe's — never end one from here; cancel it in Stripe if you must.
 ## Cancellation (2026-12-27)
 
 Customers cancel from `/account`, which offers their archives before it
-deletes anything. **Turn off cancellation in the Stripe billing portal**
-(Settings → Billing → Customer portal): a customer who cancels there is never
-offered their work, and the studio is still taken down. A volume deleted by
+deletes anything. The store opens Stripe's portal with **its own
+configuration, which has canceling turned off**, so the portal's default
+settings in Stripe do not matter to it. A volume deleted by
 our flow can be restored for 48 hours from the link Railway mails to the
 account holder; after that it is gone. A volume left behind by a studio ended
 any other way stays in the tenants project, and is billed, until removed by
-hand. A partial refund changes nothing. A full refund ends a download
+hand. **Do not remove a lapsed trial's volume inside 30 days**: the account
+page promises the work back if they subscribe, and `volumeAttach` puts that
+volume on the new service. A partial refund changes nothing. A full refund ends a download
 license; it does not end a cloud subscription.
 
 ## House entitlements (decided 2026-08-03)
@@ -290,8 +293,7 @@ render-engine keys and is a different concern entirely).
   `checkout.session.completed` (fulfill),
   `customer.subscription.deleted` (mark purchase CANCELED), and
   `customer.subscription.updated` (a card trial's date and its conversion —
-  see the Trials section; without it a converted subscription keeps
-  counting down on the account page, though entitlement is unaffected).
+  and a failed or recovered payment; see the Trials section).
   `charge.refunded` / `charge.dispute.created` are also handled if
   subscribed.
 - **Fulfillment is idempotent on `stripe_session_id`** — both the webhook and
@@ -430,12 +432,13 @@ field access (no dict `.get()`) — both regression-tested.
    `/terms` and `/privacy` exist for this; **read both pages yourself
    before submitting** (they are plain-language drafts, not legal advice).
 2. In **live mode**, recreate the four products/prices (same names/amounts).
-3. In live mode, add a webhook endpoint for the same URL and two events.
+3. In live mode, add a webhook endpoint for the same URL and every event listed under
+   "Webhook" above.
 4. In Railway, replace all six `STRIPE_*` values with live ones
    (`sk_live_...`, four live `price_...`, live `whsec_...`).
 5. Enable Railway Postgres backups and set `ADMIN_EXPORT_TOKEN`; pull one
    export and confirm it parses (see "Data safety").
-6. Set the `SMTP_*` variables and send yourself a `/recover` mail.
+6. Set the `SMTP_*` variables and send yourself a sign-in link from `/signin`.
 7. Confirm the latest `main` is green in GitHub Actions.
 8. Run one real purchase with a real card, then refund it from the Stripe
    dashboard. Confirm license + download + webhook 200.

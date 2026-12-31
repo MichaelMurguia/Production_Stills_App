@@ -1,0 +1,51 @@
+{# The account pages' own shell (Website: account pages, 2026-12-30). The
+   sales pages keep base.html until the design reaches them.
+
+   Also drawn by the address router on a studio's hostname, outside FastAPI:
+   there `site` is the store's full address, because a relative link would
+   lead back into the router, and there is no request to ask who is here. #}
+{% set site = site | default("") %}
+{% set here = request.state if request is defined and request else none %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Your account{% endblock %} — Screenboard Studio</title>
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% if here %}<link rel="canonical" href="{{ base_url }}{{ request.url.path }}">{% endif %}
+<link rel="icon" href="{{ site }}/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="{{ site }}/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="{{ site }}/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#1a1a1a">
+<link rel="stylesheet" href="{{ site }}/static/account.css">
+</head>
+<body class="pz acc">
+<header class="ac-hd">
+  <a href="{{ site }}/" class="ac-br"><small>PRODUCTION TOOLING</small><b>Screenboard Studio</b></a>
+  <nav aria-label="Site">
+    <a href="{{ site }}/pipeline">The pipeline</a>
+    <a href="{{ site }}/#gallery">Gallery</a>
+    <a href="{{ site }}/#pricing">Pricing</a>
+    {% if not here or not here.account_email %}<a href="{{ site }}/trial">Try free</a>{% endif %}
+    {% if here and here.is_owner %}<a href="/admin">Admin</a>{% endif %}
+  </nav>
+  <span class="pz-sp"></span>
+  {% if here and here.account_email %}
+  <a href="/account" class="ac-me" aria-label="Your account, {{ here.account_email }}"><i aria-hidden="true">{{ here.account_name[:1] | upper }}</i><span>{{ here.account_name }}</span></a>
+  <form method="post" action="/auth/logout" class="so"><button type="submit" class="pz-b">Sign out</button></form>
+  {% else %}
+  <a class="pz-b" href="{{ site }}/signin">Sign in</a>
+  {% endif %}
+</header>
+{% block content %}{% endblock %}
+<footer class="ac-ft">
+  <span>SCREENBOARD STUDIO</span>
+  <nav aria-label="More"><a href="{{ site }}/signin">Lost license</a><a href="{{ site }}/terms">Terms</a><a href="{{ site }}/privacy">Privacy</a></nav>
+</footer>
+{% if here %}
+<script src="/static/account.js"></script>
+{% include "_site_text.html" %}
+{% endif %}
+</body>
+</html>

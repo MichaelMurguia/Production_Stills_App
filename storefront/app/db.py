@@ -33,7 +33,9 @@ class Purchase(Base):
     stripe_subscription_id: Mapped[str] = mapped_column(String(255), default="")
     # Lets charge.refunded / dispute events find their purchase.
     stripe_payment_intent: Mapped[str] = mapped_column(String(255), default="")
-    # PAID | CANCELED | REFUNDED | EXPIRED (a code trial that ran out)
+    # PAID | CANCELED | REFUNDED | EXPIRED (a code trial that ran out) |
+    # CONVERTED (a code trial whose studio moved to a paid subscription; it
+    # owns nothing any more, so nothing may ever be ended because of it)
     status: Mapped[str] = mapped_column(String(16), default="PAID")
     # --- trials -----------------------------------------------------------
     # Two kinds, deliberately different in who governs the ending:
@@ -49,6 +51,16 @@ class Purchase(Base):
     trial_kind: Mapped[str] = mapped_column(String(8), default="")
     trial_ends_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     trial_code: Mapped[str] = mapped_column(String(32), default="")
+    # The "ends in 2 days" mail has gone out.
+    trial_reminded: Mapped[int] = mapped_column(Integer, default=0)
+    # --- payment ----------------------------------------------------------
+    # Stripe's own word for the subscription. past_due and unpaid mean the
+    # last payment failed; until 2026-12-31 both read as ACTIVE here.
+    stripe_status: Mapped[str] = mapped_column(String(24), default="")
+    # When Stripe tries the card again. Null: it will not, or did not say.
+    payment_due_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # The invoice the customer has been mailed about, so it is one mail each.
+    failed_invoice: Mapped[str] = mapped_column(String(255), default="")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.timezone.utc))
 
     license: Mapped["License | None"] = relationship(back_populates="purchase", uselist=False)
@@ -61,6 +73,10 @@ class Purchase(Base):
         nobody: no studio on their account page, no recovery mail, no way
         to cancel (found 2026-12-27)."""
         return (value or "").strip().lower()
+
+    @property
+    def payment_failed(self) -> bool:
+        return self.status == "PAID" and self.stripe_status in ("past_due", "unpaid")
 
     @property
     def trial_days_left(self) -> int:
@@ -133,6 +149,11 @@ class Workspace(Base):
     # them, so its volume is left alone.
     erase_volume: Mapped[int] = mapped_column(Integer, default=0)
     url: Mapped[str] = mapped_column(String(255), default="")
+    # A closed studio is being rebuilt on the volume it left behind, which
+    # still has to be attached to the new service.
+    reattach: Mapped[int] = mapped_column(Integer, default=0)
+    # When this build began, if not when the row was made.
+    build_started_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     detail: Mapped[str] = mapped_column(String(600), default="")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=lambda: dt.datetime.now(dt.timezone.utc))
     updated_at: Mapped[dt.datetime] = mapped_column(
@@ -267,6 +288,12 @@ def init_db() -> None:
                 "ALTER TABLE workspaces ADD COLUMN prev_subdomain VARCHAR(63) DEFAULT ''",
                 "ALTER TABLE workspaces ADD COLUMN secret_key VARCHAR(64) DEFAULT ''",
                 "ALTER TABLE workspaces ADD COLUMN erase_volume INTEGER DEFAULT 0",
+                "ALTER TABLE workspaces ADD COLUMN reattach INTEGER DEFAULT 0",
+                "ALTER TABLE workspaces ADD COLUMN build_started_at TIMESTAMP NULL",
+                "ALTER TABLE purchases ADD COLUMN trial_reminded INTEGER DEFAULT 0",
+                "ALTER TABLE purchases ADD COLUMN stripe_status VARCHAR(24) DEFAULT ''",
+                "ALTER TABLE purchases ADD COLUMN payment_due_at TIMESTAMP NULL",
+                "ALTER TABLE purchases ADD COLUMN failed_invoice VARCHAR(255) DEFAULT ''",
                 "CREATE UNIQUE INDEX IF NOT EXISTS ux_workspaces_subdomain "
                 "ON workspaces (subdomain) WHERE subdomain <> ''"):
         try:

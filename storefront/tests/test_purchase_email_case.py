@@ -42,19 +42,12 @@ class OneBuyerOneSpelling(unittest.TestCase):
         self.assertIn(f"/studio/{ws}/cancel", self.client.get("/account").text)
         self.assertEqual(self.client.get(f"/studio/{ws}/cancel").status_code, 200)
 
-    def test_recovery_mail_finds_it(self):
-        self.buy("download-personal")
-        with mock.patch.object(main.mailer, "configured", lambda: True), \
-             mock.patch.object(main, "_send_recovery") as send:
-            self.client.post("/recover", data={"email": self.typed})
-        self.assertEqual(send.call_args[0][0], self.email)
-
     def test_boot_corrects_older_rows_and_only_those(self):
         pid = self.buy("download-personal").id
         with db.engine.begin() as c:   # as the old code stored it
             c.execute(text("UPDATE purchases SET email = :e WHERE id = :i"),
                       {"e": self.typed, "i": pid})
-        self.assertIn("Nothing here yet", self.client.get("/account").text)
+        self.assertIn("You don’t have Screenboard yet", self.client.get("/account").text)
         with mock.patch("builtins.print") as said:
             db.init_db()
             db.init_db()
@@ -62,7 +55,7 @@ class OneBuyerOneSpelling(unittest.TestCase):
         with db.session() as s:
             self.assertEqual(s.scalar(select(db.Purchase.email).where(
                 db.Purchase.id == pid)), self.email)
-        self.assertNotIn("Nothing here yet", self.client.get("/account").text)
+        self.assertNotIn("You don’t have Screenboard yet", self.client.get("/account").text)
 
 
 if __name__ == "__main__":

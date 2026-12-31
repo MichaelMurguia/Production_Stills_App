@@ -15,13 +15,16 @@ from fastapi.responses import (FileResponse, JSONResponse, RedirectResponse,
                                Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import delete as sa_delete, func, select
+from sqlalchemy import delete as sa_delete, func, select, update as sa_update
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
-from . import auth, db, mailer, provisioner, settings, trials
+from . import (account_view, auth, billing, db, letters, mailer, provisioner,
+               settings, trials)
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
+# The library waits 80 seconds by default. The account page reads from it.
+stripe.default_http_client = stripe.RequestsClient(timeout=15)
 
 app = FastAPI(title="Screenboard Studio — Storefront")
 db.init_db()
@@ -52,6 +55,10 @@ async def security_headers(request: Request, call_next):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/static/fonts/"):
+        # The address pages are served on studio hosts and use these fonts;
+        # a browser refuses a font from another host without this.
+        resp.headers["Access-Control-Allow-Origin"] = "*"
     return resp
 
 
@@ -140,7 +147,7 @@ def _consume_trial_code(request: Request, resp, email: str) -> str:
             purchase = trials.redeem(s, code, email)
             provisioner.ensure_workspace_row(s, purchase)
         except trials.TrialError as e:
-            return f"/trial?error={quote(str(e))}&code={quote(code)}"
+            return f"/trial?error={e.why}&code={quote(code)}"
     threading.Thread(target=provisioner.reconcile, daemon=True).start()
     return "/account?trial=1"
 
@@ -285,8 +292,6 @@ def robots_txt():
         "Disallow: /account\n"
         "Disallow: /success\n"
         "Disallow: /signin\n"
-        "Disallow: /signup\n"
-        "Disallow: /recover\n"
         "Disallow: /auth/\n"
         "Disallow: /checkout/\n"
         "Disallow: /download/\n"
@@ -349,19 +354,42 @@ def api_clear_site_text(request: Request) -> dict:
 
 
 @app.get("/checkout/{plan}")
-def checkout(plan: str):
+def checkout(request: Request, plan: str, workspace: int = 0, new: int = 0):
+    """Buy a plan. `workspace` carries on a code trial's own studio, for its
+    signed-in owner only. Someone on such a trial who arrives without saying
+    is asked, because the other answer used to cost them their work: a new,
+    empty studio, and the old one closed on its date (found 2026-12-30)."""
     if plan not in PLANS:
         raise HTTPException(404)
     price = PLANS[plan]["price"]()
     if not (settings.STRIPE_SECRET_KEY and price):
         raise HTTPException(503, "Stripe is not configured yet")
+    email = request.state.account_email
+    cloud = PLANS[plan]["mode"] == "subscription"
+    if workspace and not email:
+        return RedirectResponse("/signin", status_code=303)
+    if cloud and email and not new:
+        with db.session() as s:
+            if workspace:
+                if not trials.keepable(s, workspace, email):
+                    raise HTTPException(404)
+            else:
+                ws = trials.keepable_for(s, email)
+                if ws:
+                    return templates.TemplateResponse(request, "keep.html", {
+                        "plan": plan, "ws_id": ws.id,
+                        "name": ws.subdomain or ws.prev_subdomain})
+    metadata = {"plan": plan}
+    if workspace:
+        metadata |= {"workspace": str(workspace), "account": email}
     try:
         checkout_session = stripe.checkout.Session.create(
             mode=PLANS[plan]["mode"],
             line_items=[{"price": price, "quantity": 1}],
             success_url=f"{settings.BASE_URL}/success?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{settings.BASE_URL}/",
-            metadata={"plan": plan},
+            cancel_url=f"{settings.BASE_URL}/{'account' if workspace else ''}",
+            metadata=metadata,
+            **({"customer_email": email} if email else {}),
         )
     except stripe.StripeError as e:
         # A misconfigured price/key must read as a stated condition, not a
@@ -414,9 +442,22 @@ def _fulfill(checkout_session) -> db.Purchase:
             trial_ends_at=(dt.datetime.utcnow() + dt.timedelta(days=trial_days)
                            if trial_days else None),
         )
+        # Subscribing from a trial carries on that studio. The account was
+        # written by us at checkout; ownership is checked again regardless.
+        account = _sget(checkout_session.metadata, "account") or ""
+        kept = trials.keepable(
+            s, int(_sget(checkout_session.metadata, "workspace") or 0), account)
+        if kept:
+            purchase.email = account
         s.add(purchase)
         if kind == "download":
             purchase.license = db.License()
+        if kept:
+            # One transaction: there is no moment when the trial still owns
+            # the studio, or when nobody does.
+            s.flush()
+            kept.purchase.status = "CONVERTED"
+            kept.purchase_id = purchase.id
         try:
             s.commit()
         except IntegrityError:
@@ -434,21 +475,28 @@ def _fulfill(checkout_session) -> db.Purchase:
         if kind == "cloud":
             provisioner.ensure_workspace_row(s, purchase)
         _detach_loaded(s, purchase)
+        purchase.just_made = True   # for the caller that mails the license
         return purchase
 
 
-def _detach_loaded(s, purchase: db.Purchase) -> None:
-    """Force-load the relationships templates read, then detach — the
-    detached-safe rule from the DetachedInstanceError production bug."""
-    if purchase.license:
-        _ = purchase.license.token
-    if purchase.workspace:
-        ws = purchase.workspace
-        _ = (ws.id, ws.status, ws.url, ws.access_token,
-             ws.railway_url, ws.domain_live, ws.subdomain)
-        # Claimed vs auto-assigned drives the door's naming-first state.
-        ws.name_claimed = bool(ws.subdomain
-                               and not provisioner.is_random_slug(ws.subdomain))
+def _after_buying(purchase: db.Purchase, background: BackgroundTasks) -> None:
+    """What follows a fulfillment, whichever door it came through. Only the
+    one that created the purchase mails the key."""
+    if purchase.kind == "cloud":
+        background.add_task(provisioner.reconcile)
+    elif getattr(purchase, "just_made", False) and purchase.license:
+        background.add_task(letters.bought_download, purchase.email,
+                            purchase.license.token)
+
+
+def _detach_loaded(s, *purchases: db.Purchase) -> None:
+    """Load everything the page reads, then detach — the detached-safe rule
+    from the DetachedInstanceError production bug."""
+    for purchase in purchases:
+        s.refresh(purchase)
+        for row in (purchase.license, purchase.workspace):
+            if row is not None:
+                s.refresh(row)
     s.expunge_all()
 
 
@@ -463,17 +511,19 @@ def success(request: Request, background: BackgroundTasks, session_id: str = "",
         # Garbage or foreign session ids are a visitor problem, not a 500.
         return RedirectResponse("/")
     if checkout_session.payment_status not in ("paid", "no_payment_required"):
-        return templates.TemplateResponse(request, "success.html",
-                                          {"state": "PENDING", "purchase": None})
+        return templates.TemplateResponse(request, "pending.html", {})
     purchase = _fulfill(checkout_session)
-    if purchase.kind == "cloud":
-        # Provision after the response goes out; the buyer revisits this
-        # page (idempotent) and finds the workspace once it's ACTIVE.
-        background.add_task(provisioner.reconcile)
-    return templates.TemplateResponse(request, "success.html",
-                                      {"state": "PAID", "purchase": purchase,
-                                       "session_id": session_id,
-                                       "name_error": name_error[:120]})
+    _after_buying(purchase, background)
+    bought = "trial-card" if purchase.on_trial else "bought"
+    if purchase.email == request.state.account_email:
+        return RedirectResponse(
+            "/account?" + ("trial=card" if purchase.on_trial else "new=1"),
+            status_code=303)
+    # Buying signs nobody in: the address typed at Stripe proves nothing. The
+    # order link opens what it bought, without the card or the receipts.
+    return _account_html(request, [purchase], mine=False, notice=bought,
+                         email=purchase.email, session_id=session_id,
+                         name_error=name_error)
 
 
 @app.get("/account/status")
@@ -498,7 +548,7 @@ def account_status(request: Request):
         for purchase in s.scalars(select(db.Purchase).where(
                 db.Purchase.email == email)):
             ws = purchase.workspace
-            if purchase.status not in ("PAID", "TRIAL"):
+            if purchase.status != "PAID":
                 continue
             state = (ws.status if ws else "PENDING") or "PENDING"
             if state == "ACTIVE":
@@ -580,25 +630,25 @@ def privacy(request: Request):
     return templates.TemplateResponse(request, "privacy.html", {})
 
 
-def _auth_page(request: Request, mode: str, **ctx):
+def _auth_page(request: Request, state: str = "in", **ctx):
     return templates.TemplateResponse(request, "signin.html", {
-        "mode": mode, "google_ready": auth.google_configured(),
-        "mail_ready": mailer.configured(), "sent": False,
-        "error": "", **ctx})
+        "state": state, "google_ready": auth.google_configured(),
+        "mail_ready": mailer.configured(), "email": "", "error": "", **ctx})
 
 
 @app.get("/signin")
 def signin_page(request: Request, trial: int = 0):
+    """One page for new and returning people: a sign-in link makes the
+    account if there is none. `trial` says a typed code is being held."""
     if request.state.account_email:
         return RedirectResponse("/account")
-    return _auth_page(request, "signin", trial_pending=bool(trial))
+    return _auth_page(request, code_held=bool(trial))
 
 
 @app.get("/signup")
-def signup_page(request: Request):
-    if request.state.account_email:
-        return RedirectResponse("/account")
-    return _auth_page(request, "signup")
+@app.get("/recover")
+def old_signin_doors():
+    return RedirectResponse("/signin", status_code=308)
 
 
 # Last magic-link send per address — one mail a minute is plenty for a
@@ -609,19 +659,16 @@ _magic_last: dict[str, float] = {}
 
 @app.post("/auth/email")
 def auth_email(request: Request, background: BackgroundTasks,
-               email: str = Form(""), mode: str = Form("signin")):
-    """Send a magic link. Uniform response for any address; creating vs
-    signing in converges at the link — the inbox is the proof."""
-    import datetime as dt
-    import time
-    mode = "signup" if mode == "signup" else "signin"
+               email: str = Form("")):
+    """Send a magic link. The answer is the same for every address; creating
+    and signing in converge at the link — the inbox is the proof."""
     if not mailer.configured():
-        return _auth_page(request, mode)
+        return _auth_page(request)
     email = email.strip().lower()
-    if email and "@" in email:
-        now = time.time()
-        if now - _magic_last.get(email, 0) < 60:
-            return _auth_page(request, mode, sent=True)  # uniform response
+    if "@" not in email:
+        return _auth_page(request, error="Type the whole email address.")
+    now = time.time()
+    if now - _magic_last.get(email, 0) >= 60:
         _magic_last[email] = now
         with db.session() as s:
             # Opportunistic hygiene: dead tokens never accumulate forever.
@@ -632,14 +679,12 @@ def auth_email(request: Request, background: BackgroundTasks,
             s.add(t)
             s.commit()
             link = f"{settings.BASE_URL}/auth/verify?token={t.token}"
-        # The SMTP round trip — connect, STARTTLS, AUTH, send — ran inline
-        # and the browser waited for all of it (user-hit 2026-08-06: 20
-        # seconds to reach "check your inbox"; the 30s timeout was the
-        # worst case). It goes out AFTER the response now. Nothing is
-        # lost: the response never depended on the send succeeding,
-        # because it must be identical for every address.
+        # The SMTP round trip goes out AFTER the response (user-hit
+        # 2026-08-06: 20 seconds to reach "check your inbox"). Nothing is
+        # lost: the response never depended on the send succeeding, because
+        # it must be identical for every address.
         background.add_task(_send_magic_link, email, link)
-    return _auth_page(request, mode, sent=True)
+    return _auth_page(request, "sent", email=email[:320])
 
 
 def _send_magic_link(email: str, link: str) -> None:
@@ -648,24 +693,42 @@ def _send_magic_link(email: str, link: str) -> None:
     which addresses exist."""
     try:
         mailer.send(email, "Sign in to Screenboard Studio",
-                    "Click to sign in (valid 30 minutes, single use):\n\n"
-                    f"{link}\n\nNot you? Ignore this mail — nothing "
-                    "happens without the link.\n\n— Screenboard Studio")
+                    "Open this link, then press Sign in. It works once, for "
+                    f"30 minutes.\n\n{link}\n\nNot you? Ignore this email. "
+                    "Nothing happens without the link." + letters.SIGN)
         mailer.record("magic link", email, "")
     except mailer.MailError as e:
         mailer.record("magic link", email, str(e))
         print(f"[auth] magic link send failed for {email}: {e}")
 
 
+def _live_token(s, token: str) -> db.LoginToken | None:
+    t = s.scalar(select(db.LoginToken).where(db.LoginToken.token == token))
+    return t if t and not t.used and t.expires_at >= dt.datetime.utcnow() else None
+
+
 @app.get("/auth/verify")
-def auth_verify(request: Request, token: str = ""):
-    import datetime as dt
+def auth_verify_page(request: Request, token: str = ""):
+    """Shows a button and changes nothing. Some mail scanners open every link
+    they deliver, and opening it used to spend it (2026-12-30)."""
     with db.session() as s:
-        t = s.scalar(select(db.LoginToken).where(db.LoginToken.token == token))
-        if not t or t.used or t.expires_at < dt.datetime.utcnow():
-            return _auth_page(request, "signin",
-                              error="That link is expired or already used — request a fresh one.")
-        t.used = 1
+        t = _live_token(s, token)
+        if t:
+            return _auth_page(request, "confirm", email=t.email, token=token)
+        old = s.scalar(select(db.LoginToken).where(db.LoginToken.token == token))
+        return _auth_page(request, "expired", email=old.email if old else "")
+
+
+@app.post("/auth/verify")
+def auth_verify(request: Request, token: str = Form("")):
+    with db.session() as s:
+        t = _live_token(s, token)
+        # The UPDATE decides, so two presses at once cannot both win.
+        won = t and s.execute(sa_update(db.LoginToken).where(
+            db.LoginToken.id == t.id, db.LoginToken.used == 0)
+            .values(used=1)).rowcount
+        if not won:
+            return _auth_page(request, "expired", email=t.email if t else "")
         email = t.email
         s.commit()
     _login_account(email)
@@ -697,12 +760,14 @@ def auth_google_callback(request: Request, code: str = "", state: str = ""):
         raise HTTPException(404)
     state_cookie = request.cookies.get(auth.STATE_COOKIE, "")
     if not code or not auth.check_state(state, state_cookie):
-        return _auth_page(request, "signin",
-                          error="Google sign-in didn't complete — try again.")
+        return _auth_page(request, error="Google didn’t finish signing you in. "
+                                         "Try again.")
     try:
         ident = auth.google_identity(code)
     except auth.AuthError as e:
-        return _auth_page(request, "signin", error=str(e))
+        print(f"[auth] {e}", flush=True)
+        return _auth_page(request, error="Google didn’t finish signing you in. "
+                                         "Try again.")
     _login_account(ident["email"], ident["name"], ident["sub"],
                    ident.get("picture", ""))
     resp = RedirectResponse("/account", status_code=303)
@@ -715,8 +780,9 @@ def auth_google_callback(request: Request, code: str = "", state: str = ""):
 
 
 @app.post("/auth/logout")
-def auth_logout():
-    resp = RedirectResponse("/", status_code=303)
+def auth_logout(then: str = Form("")):
+    resp = RedirectResponse("/signin" if then == "/signin" else "/",
+                            status_code=303)
     resp.delete_cookie(auth.SESSION_COOKIE)
     return resp
 
@@ -731,18 +797,14 @@ def name_studio(request: Request, background: BackgroundTasks,
     the workspace itself (a fresh buyer has not signed in yet). The
     wildcard router serves the new name the moment reconcile commits it;
     the old name then reads as unclaimed."""
-    from urllib.parse import quote
     email = request.state.account_email
     if not email and not session_id:
         return RedirectResponse("/signin", status_code=303)
     back = (f"/success?session_id={quote(session_id)}" if session_id
             else "/account")
-    name = name.strip().lower()
+    typed = name.strip()[:63]
+    name = provisioner.slug(name)
     err = ""
-    if not provisioner.valid_subdomain(name):
-        err = ("names are 2-63 characters: lowercase letters, digits, and "
-               "hyphens (not first or last)" if name not in
-               provisioner.RESERVED_SUBDOMAINS else "that name is reserved")
     with db.session() as s:
         ws = s.get(db.Workspace, workspace_id)
         owner_ok = ws and (
@@ -750,12 +812,9 @@ def name_studio(request: Request, background: BackgroundTasks,
             or (session_id and ws.purchase.stripe_session_id == session_id))
         if not owner_ok:
             raise HTTPException(404)
-        if not err and ws.subdomain != name:
-            clash = s.scalar(select(db.Workspace).where(
-                db.Workspace.subdomain == name, db.Workspace.id != ws.id))
-            if clash:
-                err = "that name is taken"
-            else:
+        if ws.subdomain != name:
+            err = provisioner.name_problem(s, name, ws.id)
+            if not err:
                 old_name = ws.subdomain
                 ws.subdomain = name
                 # The door must tell the truth on the very next render —
@@ -772,14 +831,36 @@ def name_studio(request: Request, background: BackgroundTasks,
                     # Two buyers claimed the same name in the same instant;
                     # the partial unique index picks exactly one winner.
                     s.rollback()
-                    err = "that name is taken"
+                    err = "taken"
     if err:
         sep = "&" if "?" in back else "?"
-        return RedirectResponse(f"{back}{sep}name_error={quote(err)}",
-                                status_code=303)
+        return RedirectResponse(
+            f"{back}{sep}name_error={err}&claim={quote(typed)}", status_code=303)
     background.add_task(provisioner.reconcile)
     sep = "&" if "?" in back else "?"
     return RedirectResponse(f"{back}{sep}named=1", status_code=303)
+
+
+_name_checks: dict[str, list[float]] = {}
+
+
+@app.get("/studio/name/check")
+def check_studio_name(request: Request, name: str = "", workspace_id: int = 0):
+    """Is this name free? Asked when typing stops. Saving checks again:
+    someone else can take it in between. Signed in and rate limited, so the
+    list of studios cannot be read out through it."""
+    email = request.state.account_email
+    if not email:
+        raise HTTPException(401)
+    now = time.time()
+    recent = [t for t in _name_checks.get(email, []) if now - t < 60]
+    if len(recent) >= 40:
+        raise HTTPException(429)
+    _name_checks[email] = recent + [now]
+    name = provisioner.slug(name)
+    with db.session() as s:
+        return {"name": name,
+                "problem": provisioner.name_problem(s, name, workspace_id)}
 
 
 # --------------------------------------------- the door's render preview
@@ -828,25 +909,11 @@ def _ask_studio(studio: dict) -> dict:
     return out
 
 
-@app.get("/studio/{ws_id}/preview")
-def studio_preview(request: Request, ws_id: int):
-    """What the door should show. Never blocks the account page — the
-    page renders its hatch first and this fills it in."""
-    studio = _studio_for(request, ws_id)
-    if not studio:
-        raise HTTPException(404)
-    info = _ask_studio(studio)
-    if not info.get("found"):
-        return {"found": False}
-    return {"found": True, "src": f"/studio/{ws_id}/preview.img",
-            "production": info.get("production", ""),
-            "board": info.get("board", "")}
-
-
 @app.get("/studio/{ws_id}/preview.img")
 def studio_preview_image(request: Request, ws_id: int):
     """Streams the panel through the store so the studio's credential
-    stays server-side. Owner-gated exactly like the JSON above."""
+    stays server-side. Owner-gated by _studio_for. A 404 leaves the
+    plain box with the studio’s name standing."""
     studio = _studio_for(request, ws_id)
     if not studio:
         raise HTTPException(404)
@@ -877,6 +944,9 @@ def studio_preview_image(request: Request, ws_id: int):
 # memory on purpose — a restart asks for the download again, which is the
 # safe way to be wrong.
 _archives_sent: set[tuple[int, str]] = set()
+# Being sent now, and until when to believe it without another byte. A browser
+# tells the page nothing when a download is stopped.
+_archives_going: dict[tuple[int, str], float] = {}
 
 
 def _cancelable(request: Request, ws_id: int) -> dict | None:
@@ -890,10 +960,21 @@ def _cancelable(request: Request, ws_id: int) -> dict | None:
             return None
         return {"id": ws.id, "live": ws.status == "ACTIVE",
                 "door": ws.railway_url or ws.url, "token": ws.access_token,
-                "name": ws.subdomain or "your studio",
+                "name": (f"{ws.subdomain}.{settings.TENANT_DOMAIN_BASE}"
+                         if ws.subdomain and settings.TENANT_DOMAIN_BASE
+                         else ws.subdomain or "Your studio"),
                 "trial": ws.purchase.on_trial,
                 "code_trial": ws.purchase.trial_kind == "code",
                 "sub": ws.purchase.stripe_subscription_id}
+
+
+def _size(n) -> str:
+    """A studio on an older build sends no size, and none is shown."""
+    if not isinstance(n, (int, float)) or n < 0:
+        return ""
+    if n >= 1e9:
+        return f"{n / 1e9:.1f} GB"
+    return f"{max(1, round(n / 1e6))} MB"
 
 
 def _studio_productions(studio: dict) -> list[dict] | None:
@@ -904,7 +985,7 @@ def _studio_productions(studio: dict) -> list[dict] | None:
         return []   # never finished building, so nothing was ever made in it
     import httpx
     try:
-        r = httpx.get(f"{studio['door']}/api/projects",
+        r = httpx.get(f"{studio['door']}/api/projects", params={"sizes": 1},
                       cookies={"sb_session": studio["token"]},
                       timeout=10.0, follow_redirects=False)
         if r.status_code != 200:
@@ -913,10 +994,21 @@ def _studio_productions(studio: dict) -> list[dict] | None:
         if d.get("first_run"):
             return []
         return [{"slug": str(p["slug"]), "name": str(p.get("name") or p["slug"]),
+                 "size": _size(p.get("bytes")),
                  "sent": (studio["id"], str(p["slug"])) in _archives_sent}
                 for p in d["projects"]]
     except Exception:
         return None
+
+
+# Keys travel in the address bar, never sentences.
+CANCEL_ERRORS = {
+    "archive": "That production couldn’t be downloaded. Nothing was deleted. "
+               "Try again.",
+    "left": "Some productions haven’t been downloaded yet. Nothing was deleted.",
+    "billing": "Your subscription couldn’t be ended just now, so nothing was "
+               "deleted. Try again, or email help@screenboardstudio.com.",
+}
 
 
 @app.get("/studio/{ws_id}/cancel")
@@ -930,8 +1022,8 @@ def cancel_page(request: Request, ws_id: int, error: str = ""):
     return templates.TemplateResponse(request, "cancel.html", {
         "ws_id": ws_id, "studio": studio["name"], "trial": studio["trial"],
         "reachable": productions is not None, "productions": productions or [],
-        "all_sent": all(p["sent"] for p in productions or []),
-        "error": error[:200]})
+        "left": sum(not p["sent"] for p in productions or []),
+        "error": CANCEL_ERRORS.get(error, "")})
 
 
 @app.get("/studio/{ws_id}/archive")
@@ -943,6 +1035,9 @@ def studio_archive(request: Request, ws_id: int, slug: str = ""):
     if not studio or not studio["live"]:
         raise HTTPException(404)
     import httpx
+    key = (ws_id, slug)
+    # The studio packs the file before the first byte, which can take minutes.
+    _archives_going[key] = time.time() + 620
     client = httpx.Client(timeout=httpx.Timeout(15, read=600),
                           cookies={"sb_session": studio["token"]})
     try:
@@ -954,9 +1049,9 @@ def studio_archive(request: Request, ws_id: int, slug: str = ""):
         failed = True
     if failed:
         client.close()
-        return RedirectResponse(f"/studio/{ws_id}/cancel?error=" + quote(
-            "That archive could not be made. Nothing was deleted. Try again."),
-            status_code=303)
+        _archives_going.pop(key, None)
+        return RedirectResponse(f"/studio/{ws_id}/cancel?error=archive",
+                                status_code=303)
     size = int(r.headers.get("content-length") or 0)
 
     def body():
@@ -964,10 +1059,12 @@ def studio_archive(request: Request, ws_id: int, slug: str = ""):
         try:
             for chunk in r.iter_raw(1 << 20):
                 out += len(chunk)
+                _archives_going[key] = time.time() + 120
                 yield chunk
             if out and out == size:
-                _archives_sent.add((ws_id, slug))
+                _archives_sent.add(key)
         finally:
+            _archives_going.pop(key, None)
             r.close()
             client.close()
     return StreamingResponse(body(), media_type="application/zip", headers={
@@ -981,17 +1078,19 @@ def studio_archive(request: Request, ws_id: int, slug: str = ""):
 def studio_archive_status(request: Request, ws_id: int):
     if not _cancelable(request, ws_id):
         raise HTTPException(404)
-    return {"sent": [slug for w, slug in list(_archives_sent) if w == ws_id]}
+    now = time.time()
+    return {"sent": [slug for w, slug in list(_archives_sent) if w == ws_id],
+            "going": [k[1] for k, until in list(_archives_going.items())
+                      if k[0] == ws_id and until > now]}
 
 
 def _stop_billing(studio: dict) -> str:
-    """End the subscription now. Returns "" or the sentence to show. Nothing
+    """End the subscription now. Returns "" or a CANCEL_ERRORS key. Nothing
     may be deleted unless this succeeds: a customer billed for a studio that
     no longer exists is the worst outcome available here."""
     if studio["code_trial"]:
         return ""   # no card, no Stripe object
-    refused = ("Your subscription could not be canceled just now, so nothing "
-               "was deleted. Try again, or write help@screenboardstudio.com.")
+    refused = "billing"
     if not studio["sub"]:
         return refused
     try:
@@ -1009,7 +1108,7 @@ def _stop_billing(studio: dict) -> str:
 
 @app.post("/studio/{ws_id}/cancel")
 def cancel_studio(request: Request, background: BackgroundTasks, ws_id: int,
-                  archived: str = Form("")):
+                  skip: str = Form("")):
     if not request.state.account_email:
         return RedirectResponse("/signin", status_code=303)
     studio = _cancelable(request, ws_id)
@@ -1018,15 +1117,16 @@ def cancel_studio(request: Request, background: BackgroundTasks, ws_id: int,
         return RedirectResponse("/account", status_code=303)
 
     def back(why: str):
-        return RedirectResponse(f"/studio/{ws_id}/cancel?error={quote(why)}",
+        return RedirectResponse(f"/studio/{ws_id}/cancel?error={why}",
                                 status_code=303)
-    if archived:
-        # "I have my files" is checked against what was really sent, on a
-        # fresh list: a production made since the page loaded counts too.
+    if skip != "1":
+        # Only the ticked box deletes unsaved work. Otherwise it is checked
+        # against what was really sent, on a fresh list: a production made
+        # since the page loaded counts too, and a studio that will not
+        # answer has not said that it is empty.
         productions = _studio_productions(studio)
         if productions is None or not all(p["sent"] for p in productions):
-            return back("Some archives have not been downloaded yet. "
-                        "Nothing was deleted.")
+            return back("left")
     # Marked before Stripe is told, because its webhook can beat this
     # request to the reconcile. Inert while the purchase is still PAID.
     with db.session() as s:
@@ -1043,7 +1143,8 @@ def cancel_studio(request: Request, background: BackgroundTasks, ws_id: int,
     if refused:
         return back(refused)
     background.add_task(_delete_studio, ws_id)
-    return RedirectResponse("/account?canceled=1", status_code=303)
+    return RedirectResponse(
+        f"/account?ended={'trial' if studio['trial'] else '1'}", status_code=303)
 
 
 def _delete_studio(ws_id: int) -> None:
@@ -1062,50 +1163,114 @@ def _delete_studio(ws_id: int) -> None:
     print(f"[cancel] workspace {ws_id} is still not deleted: {detail}", flush=True)
 
 
+NOTICES = {
+    "bought": ("Thank you. It’s yours", "A receipt is on its way to {email}."),
+    "trial": ("Your trial has started", "No card needed."),
+    "trial-card": ("Your trial has started", "You weren’t charged today."),
+    "ended": ("Your subscription has ended",
+              "Your studio is being deleted. You won’t be charged again."),
+    "ended-trial": ("Your trial has ended",
+                    "Your studio is being deleted. You won’t be charged."),
+    "stripe": ("Stripe isn’t answering",
+               "Your card and receipts are kept there. Try again in a few minutes."),
+}
+
+
+def _account_html(request: Request, purchases: list[db.Purchase], *,
+                  mine: bool, email: str, facts: dict | None = None,
+                  notice: str = "", session_id: str = "", name_error: str = "",
+                  claim: str = "", named: int = 0):
+    title, text = NOTICES.get(notice, ("", ""))
+    name = provisioner.slug(claim)
+    problem = {"short": "Use at least 2 letters or numbers.",
+               "taken": f"{name} is taken. Try another."}.get(name_error, "")
+    return templates.TemplateResponse(request, "account.html", {
+        **account_view.page(purchases, facts or {}, mine),
+        "mine": mine, "email": email, "session_id": session_id,
+        "notice": {"title": title, "text": text.format(email=email),
+                   "ok": notice != "stripe"} if title else None,
+        "tenant_base": settings.TENANT_DOMAIN_BASE,
+        "claim": claim[:63], "name_problem": problem, "named": bool(named),
+        "versions": [v for v, _ in available_versions()]})
+
+
 @app.get("/account")
 def account_page(request: Request, name_error: str = "", named: int = 0,
-                 claim: str = "", trial: int = 0, canceled: int = 0):
-    # ?claim=<name> arrives from the router's unclaimed-address page (T1):
-    # it prefills the naming form so "Claim this name" lands ready to go.
-    claim = claim.strip().lower()[:63]
+                 claim: str = "", new: int = 0, trial: str = "",
+                 ended: str = "", problem: str = ""):
     email = request.state.account_email
     if not email:
-        return templates.TemplateResponse(request, "account.html", {
-            "purchase": None, "missed": False, "purchases": None, "email": None})
+        return RedirectResponse("/signin", status_code=303)
+    facts = {}
     with db.session() as s:
         purchases = s.scalars(select(db.Purchase).where(
             db.Purchase.email == email).order_by(db.Purchase.id.desc())).all()
         for p in purchases:
-            # Detached-safe: touch every column the template reads while the
-            # session is still open (the DetachedInstanceError rule).
-            _ = (p.trial_kind, p.trial_ends_at, p.status)
-            if p.license:
-                _ = p.license.token
-            if p.workspace:
-                _ = (p.workspace.id, p.workspace.status, p.workspace.url,
-                     p.workspace.access_token, p.workspace.subdomain,
-                     p.workspace.railway_url, p.workspace.domain_live)
-                # Claimed vs still-auto-assigned drives Claim name/Rename.
-                p.workspace.name_claimed = bool(
-                    p.workspace.subdomain
-                    and not provisioner.is_random_slug(p.workspace.subdomain))
-        s.expunge_all()
-    return templates.TemplateResponse(request, "account.html", {
-        "purchase": None, "missed": False, "purchases": purchases,
-        "email": email, "tenant_base": settings.TENANT_DOMAIN_BASE,
-        "name_error": name_error[:120], "named": named, "claim": claim,
-        "trial_started": bool(trial), "just_canceled": bool(canceled),
-        "versions": [v for v, _ in available_versions()],
-        "reserved_names": sorted(provisioner.RESERVED_SUBDOMAINS)})
+            if p.kind == "cloud" and p.status == "PAID" and p.stripe_subscription_id:
+                facts[p.id] = billing.subscription(p.stripe_subscription_id)
+                if facts[p.id]:
+                    billing.note(p, facts[p.id])
+        s.commit()
+        _detach_loaded(s, *purchases)
+    notice = ("bought" if new else "trial-card" if trial == "card"
+              else "trial" if trial else
+              "ended-trial" if ended == "trial" else "ended" if ended else
+              "stripe" if problem == "stripe" else "")
+    return _account_html(request, purchases, mine=True, email=email, facts=facts,
+                         notice=notice, name_error=name_error, claim=claim,
+                         named=named)
 
 
-@app.post("/account")
-def account(request: Request, token: str = Form("")):
-    """Token-as-credential sign-in: a license token or workspace access
-    token shows its purchase. Tokens are unguessable 24-byte values; misses
-    pay a small delay and get one uniform message."""
+@app.get("/studio/{ws_id}/card")
+@app.get("/studio/{ws_id}/receipts")
+def stripe_pages(request: Request, ws_id: int):
+    """Stripe's own page for the card, or for the receipts. It holds the
+    card; we never see it."""
+    if not request.state.account_email:
+        return RedirectResponse("/signin", status_code=303)
+    if not _cancelable(request, ws_id):
+        raise HTTPException(404)
+    with db.session() as s:
+        customer = s.get(db.Workspace, ws_id).purchase.stripe_customer_id
+    if not customer:
+        raise HTTPException(404)
+    card = request.url.path.endswith("/card")
+    back = f"{settings.BASE_URL}/" + (f"studio/{ws_id}/card/done" if card
+                                      else "account")
+    try:
+        return RedirectResponse(billing.portal(customer, card, back),
+                                status_code=303)
+    except stripe.StripeError as e:
+        print(f"[billing] portal for workspace {ws_id}: {e}", flush=True)
+        return RedirectResponse("/account?problem=stripe", status_code=303)
+
+
+@app.get("/studio/{ws_id}/card/done")
+def card_changed(request: Request, ws_id: int):
+    """Back from Stripe. A new card is put to work before the page is shown."""
+    studio = _cancelable(request, ws_id)
+    if not studio:
+        return RedirectResponse("/account", status_code=303)
+    try:
+        billing.use_new_card(studio["sub"])
+    except stripe.StripeError as e:
+        print(f"[billing] new card for workspace {ws_id}: {e}", flush=True)
+        return RedirectResponse("/account?problem=stripe", status_code=303)
+    return RedirectResponse("/account", status_code=303)
+
+
+@app.get("/signin/key")
+def key_page(request: Request):
+    return templates.TemplateResponse(request, "key.html", {"missed": False})
+
+
+@app.post("/signin/key")
+def key_signin(request: Request, token: str = Form("")):
+    """For someone who cannot reach their email. The key opens what it
+    bought and nothing more: it starts no session, so whoever holds one
+    cannot rename, end or see the card of anything. Keys are unguessable
+    24-byte values; misses pay a small delay and get one uniform message."""
     token = token.strip()
-    purchase = None
     if token:
         with db.session() as s:
             lic = s.scalar(select(db.License).where(db.License.token == token))
@@ -1113,84 +1278,11 @@ def account(request: Request, token: str = Form("")):
                 db.Workspace.access_token == token))
             found = (lic.purchase if lic else ws.purchase if ws else None)
             if found and found.status == "PAID":
-                purchase = found
-                if purchase.license:
-                    _ = purchase.license.token
-                if purchase.workspace:
-                    _ = (purchase.workspace.status, purchase.workspace.url,
-                         purchase.workspace.access_token)
-                s.expunge_all()
-    if purchase is None:
-        import time
-        time.sleep(0.5)
-    return templates.TemplateResponse(request, "account.html", {
-        "purchase": purchase, "missed": purchase is None})
-
-
-@app.get("/recover")
-def recover_page(request: Request):
-    return templates.TemplateResponse(request, "recover.html", {
-        "mail_ready": mailer.configured(), "sent": False})
-
-
-def _recovery_body(purchases: list[db.Purchase]) -> str:
-    lines = ["Here is everything registered to this address:", ""]
-    for p in purchases:
-        if p.kind == "download" and p.license:
-            lines += [f"- Download license ({p.tier or 'personal'}):",
-                      f"  token: {p.license.token}",
-                      f"  download: {settings.BASE_URL}/download/{p.license.token}", ""]
-        elif p.kind == "cloud":
-            ws = p.workspace
-            if ws and ws.status == "ACTIVE":
-                lines += [f"- Cloud workspace ({p.tier or 'personal'}):",
-                          f"  url: {ws.url}",
-                          f"  access token: {ws.access_token}", ""]
-            else:
-                lines += [f"- Cloud subscription ({p.tier or 'personal'}): "
-                          "workspace pending — revisit your Stripe receipt's "
-                          "order link", ""]
-    lines += ["— Screenboard Studio"]
-    return "\n".join(lines)
-
-
-@app.post("/recover")
-def recover(request: Request, background: BackgroundTasks,
-            email: str = Form("")):
-    """Anti-enumeration by construction: the response is identical whether
-    the address has purchases or not — details only ever travel to the
-    address itself."""
-    if not mailer.configured():
-        return templates.TemplateResponse(request, "recover.html", {
-            "mail_ready": False, "sent": False})
-    email = email.strip().lower()
-    if email:
-        with db.session() as s:
-            purchases = s.scalars(select(db.Purchase).where(
-                db.Purchase.email == email,
-                db.Purchase.status == "PAID")).all()
-            for p in purchases:
-                if p.license:
-                    _ = p.license.token
-                if p.workspace:
-                    _ = (p.workspace.status, p.workspace.url,
-                         p.workspace.access_token)
-            s.expunge_all()
-        if purchases:
-            # After the response, for the same reason as the magic link.
-            background.add_task(_send_recovery, email,
-                                _recovery_body(purchases))
-    return templates.TemplateResponse(request, "recover.html", {
-        "mail_ready": True, "sent": True})
-
-
-def _send_recovery(email: str, body: str) -> None:
-    try:
-        mailer.send(email, "Your Screenboard Studio licenses", body)
-        mailer.record("recovery", email, "")
-    except mailer.MailError as e:
-        mailer.record("recovery", email, str(e))
-        print(f"[recover] send failed for {email}: {e}")  # ops-only
+                _detach_loaded(s, found)
+                return _account_html(request, [found], mine=False,
+                                     email=found.email)
+    time.sleep(0.5)
+    return templates.TemplateResponse(request, "key.html", {"missed": True})
 
 
 def _admin_gate(request: Request, token: str) -> None:
@@ -1530,19 +1622,10 @@ def admin_export(request: Request, token: str = ""):
 def _trial_context(request: Request, **extra) -> dict:
     """Everything the trial page needs to state its own conditions."""
     email = request.state.account_email
-    held = None
+    held = False
     if email:
         with db.session() as s:
-            held = trials.active_trial_for(s, email)
-            if held:
-                _ = (held.trial_ends_at, held.trial_kind, held.tier)
-                held.days_left = held.trial_days_left
-                if held.workspace:
-                    _ = (held.workspace.status, held.workspace.url,
-                         held.workspace.subdomain)
-                s.expunge_all()
-            elif trials.has_entitlement(s, email):
-                extra.setdefault("has_studio", True)
+            held = trials.has_entitlement(s, email)
     ctx = {"trial_days": settings.TRIAL_DAYS,
            "trials_open": settings.trials_open(),
            # Each edition is offered only when its own price exists —
@@ -1553,19 +1636,32 @@ def _trial_context(request: Request, **extra) -> dict:
                "business": bool(settings.TRIAL_DAYS and settings.STRIPE_SECRET_KEY
                                 and settings.STRIPE_PRICE_CLOUD_BUSINESS)},
            "email": email, "held": held,
+           "prices": {
+               "personal": billing.list_price(settings.STRIPE_PRICE_CLOUD_PERSONAL),
+               "business": billing.list_price(settings.STRIPE_PRICE_CLOUD_BUSINESS)},
+           "first_charge": billing.day(dt.datetime.utcnow() + dt.timedelta(
+               days=settings.TRIAL_DAYS)),
            "code_prefix": trials.CODE_PREFIX}
     ctx.update(extra)
     return ctx
 
 
+TRIAL_ERRORS = {
+    **trials.REFUSALS,
+    "closed": "Free trials aren’t open right now.",
+    "edition": "That plan can’t be tried yet.",
+}
+
+
 @app.get("/trial")
 def trial_page(request: Request, error: str = "", code: str = ""):
     return templates.TemplateResponse(request, "trial.html", _trial_context(
-        request, error=error[:200], code=code[:32]))
+        request, error=TRIAL_ERRORS.get(error, ""), code=code[:32]))
 
 
+@app.get("/trial/start")
 @app.get("/trial/start/{plan}")
-def trial_start(request: Request, plan: str):
+def trial_start(request: Request, plan: str = "cloud-personal"):
     """Card trial: an ordinary subscription that begins in trial. The
     payment method is captured now and Stripe converts on day N with no
     action from us — so the buyer's only decision at the end is whether
@@ -1575,12 +1671,10 @@ def trial_start(request: Request, plan: str):
         raise HTTPException(404)
     if not settings.trials_open():
         # Gates are stated, never errored (STORE_DESIGN_SYSTEM §5).
-        return RedirectResponse("/trial?error=" + quote(
-            "Free trials are not open right now."), status_code=303)
+        return RedirectResponse("/trial?error=closed", status_code=303)
     price = PLANS[plan]["price"]()
     if not price:
-        return RedirectResponse("/trial?error=" + quote(
-            "That edition is not available for trial yet."), status_code=303)
+        return RedirectResponse("/trial?error=edition", status_code=303)
     email = request.state.account_email
     try:
         checkout_session = stripe.checkout.Session.create(
@@ -1620,7 +1714,7 @@ def trial_redeem(request: Request, background: BackgroundTasks,
             purchase = trials.redeem(s, code, email)
         except trials.TrialError as e:
             return RedirectResponse(
-                f"/trial?error={quote(str(e))}&code={quote(code.strip()[:32])}",
+                f"/trial?error={e.why}&code={quote(code.strip()[:32])}",
                 status_code=303)
         provisioner.ensure_workspace_row(s, purchase)
     background.add_task(provisioner.reconcile)
@@ -1633,33 +1727,48 @@ def _admin_back(token: str, msg: str) -> str:
     return f"/admin?ok={quote(msg)}" + (f"&token={quote(token)}" if token else "")
 
 
-def _handle_subscription_updated(obj) -> None:
-    """Keep our copy of a card trial's window honest.
+def _handle_subscription_updated(obj) -> dict | None:
+    """Keep our copy of a subscription honest: a card trial's window, and
+    whether the last payment went through.
 
-    Stripe's subscription is the authority on both facts we display: when
-    the trial ends, and whether it still is one. This event carries the
-    end date while trialing, and reports the conversion by moving to
-    `active` with no trial_end — which is what makes the account page
-    stop counting down. Never touches entitlement: a conversion does not
-    change status, and only `customer.subscription.deleted` cancels.
+    Stripe's subscription is the authority on all of it. Never touches
+    entitlement: a conversion or a declined card does not change status, and
+    only `customer.subscription.deleted` cancels. Returns what to tell the
+    customer when a payment has failed.
     """
     sub_id = _sget(obj, "id") or ""
     if not sub_id:
-        return
+        return None
     trial_end = _sget(obj, "trial_end")
     sub_status = _sget(obj, "status") or ""
+    billing.forget(sub_id)
     with db.session() as s:
         purchase = s.scalar(select(db.Purchase).where(
             db.Purchase.stripe_subscription_id == sub_id))
         if not purchase:
-            return
+            return None
+        purchase.stripe_status = sub_status[:24]
         if sub_status == "trialing" and trial_end:
             purchase.trial_kind = "card"
             purchase.trial_ends_at = dt.datetime.utcfromtimestamp(int(trial_end))
         elif sub_status in ("active", "past_due", "unpaid"):
             purchase.trial_kind = ""
             purchase.trial_ends_at = None
+        told = None
+        if sub_status in billing.FAILED:
+            # The event is a snapshot; ask what is true now, for the card
+            # that was declined and when it is tried again.
+            facts = billing.subscription(sub_id) or {}
+            if facts:
+                billing.note(purchase, facts)
+            told = {"purchase_id": purchase.id,
+                    "invoice": facts.get("invoice", "")
+                    or str(_sget(obj, "latest_invoice") or ""),
+                    "card": facts.get("card", ""), "due": facts.get("due")}
+        else:
+            purchase.payment_due_at = None
         s.commit()
+        return told
 
 
 @app.get("/admin/trials")
@@ -1725,6 +1834,9 @@ def admin_trials_end(request: Request, background: BackgroundTasks,
                 db.Purchase.trial_kind == "code",
                 db.Purchase.status == "PAID")).all():
             p.status = "EXPIRED"
+            # The 30 days to get it back run from today, not the old date.
+            p.trial_ends_at = min(p.trial_ends_at or dt.datetime.utcnow(),
+                                  dt.datetime.utcnow())
         s.commit()
     background.add_task(provisioner.reconcile)
     return RedirectResponse(_admin_back(token, "trial ended"),
@@ -1748,9 +1860,7 @@ async def stripe_webhook(request: Request, background: BackgroundTasks):
         # fulfilling would hand out licenses for money that never arrives.
         # Unpaid sessions wait for async_payment_succeeded.
         if checkout_session.payment_status in ("paid", "no_payment_required"):
-            purchase = _fulfill(checkout_session)
-            if purchase.kind == "cloud":
-                background.add_task(provisioner.reconcile)
+            _after_buying(_fulfill(checkout_session), background)
     elif event["type"] in ("charge.refunded", "charge.dispute.created"):
         obj = event["data"]["object"]
         pi = _sget(obj, "payment_intent") or ""
@@ -1769,7 +1879,10 @@ async def stripe_webhook(request: Request, background: BackgroundTasks):
             # Download gate reads status; cloud studios get revoked.
             background.add_task(provisioner.reconcile)
     elif event["type"] == "customer.subscription.updated":
-        _handle_subscription_updated(event["data"]["object"])
+        failed = await run_in_threadpool(_handle_subscription_updated,
+                                         event["data"]["object"])
+        if failed:
+            background.add_task(letters.payment_failed, **failed)
     elif event["type"] == "customer.subscription.deleted":
         sub_id = event["data"]["object"]["id"]
         with db.session() as s:

@@ -148,6 +148,14 @@ class MailBase(unittest.TestCase):
     def browser() -> TestClient:
         return TestClient(store, base_url="https://testserver")
 
+    @staticmethod
+    def press(browser, link):
+        """Open the page the link leads to, then press its button."""
+        token = link.split("=", 1)[1]
+        browser.get(f"/auth/verify?token={token}")
+        return browser.post("/auth/verify", data={"token": token},
+                            follow_redirects=False)
+
     def path_of(self, url: str) -> str:
         return url.replace(settings.BASE_URL, "")
 
@@ -195,7 +203,7 @@ class SendPathTests(MailBase):
                              data={"email": self.email, "mode": "signin"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self.out.sent, [])
-        self.assertNotIn("Check your inbox", r.text,
+        self.assertNotIn("Check your email", r.text,
                          "an unconfigured mailer must not claim it sent one")
 
     def test_the_secret_never_appears_in_the_message(self):
@@ -218,7 +226,7 @@ class ReceivePathTests(MailBase):
                         f"unexpected link: {link}")
 
         fresh = self.browser()
-        r = fresh.get(self.path_of(link), follow_redirects=False)
+        r = self.press(fresh, link)
         self.assertEqual(r.status_code, 303)
         self.assertEqual(session_email(r), self.email)
         # The proof that matters is behavioural: the next request is
@@ -229,14 +237,14 @@ class ReceivePathTests(MailBase):
     def test_the_link_works_exactly_once(self):
         self.client.post("/auth/email",
                          data={"email": self.email, "mode": "signin"})
-        path = self.path_of(self.out.link())
-        first = self.browser().get(path, follow_redirects=False)
+        link = self.out.link()
+        first = self.press(self.browser(), link)
         self.assertEqual(first.status_code, 303)
-        second = self.browser().get(path, follow_redirects=False)
+        second = self.press(self.browser(), link)
         self.assertEqual(second.status_code, 200,
                          "a spent link must re-render the page, never sign in")
         self.assertNotIn(auth.SESSION_COOKIE, second.cookies)
-        self.assertIn("expired or already used", second.text.lower())
+        self.assertIn("This link has run out", second.text)
 
     def test_an_expired_link_is_refused(self):
         self.client.post("/auth/email",
@@ -247,65 +255,22 @@ class ReceivePathTests(MailBase):
                 db.LoginToken.token == token))
             row.expires_at = dt.datetime.utcnow() - dt.timedelta(minutes=1)
             s.commit()
-        r = self.browser().get(f"/auth/verify?token={token}",
-                               follow_redirects=False)
+        r = self.press(self.browser(), f"?token={token}")
         self.assertEqual(r.status_code, 200)
         self.assertNotIn(auth.SESSION_COOKIE, r.cookies)
 
     def test_a_forged_token_signs_nobody_in(self):
-        r = self.browser().get("/auth/verify?token=not-a-real-token",
-                               follow_redirects=False)
+        r = self.press(self.browser(), "?token=not-a-real-token")
         self.assertEqual(r.status_code, 200)
         self.assertNotIn(auth.SESSION_COOKIE, r.cookies)
 
     def test_one_persons_link_never_signs_in_another(self):
         other = f"other-{uuid.uuid4().hex[:8]}@example.com"
         self.client.post("/auth/email", data={"email": other, "mode": "signin"})
-        link = self.path_of(self.out.link())
-        r = self.browser().get(link, follow_redirects=False)
+        r = self.press(self.browser(), self.out.link())
         self.assertEqual(session_email(r), other,
                          "the token carries its own address, not the last "
                          "one that asked")
-
-
-# ------------------------------------------------- recovery, both halves
-
-class RecoveryMailTests(MailBase):
-    def _purchase(self, email):
-        with db.session() as s:
-            p = db.Purchase(kind="download", tier="personal", email=email,
-                            stripe_session_id=f"cs_{uuid.uuid4().hex}",
-                            status="PAID")
-            p.license = db.License()
-            s.add(p)
-            s.commit()
-            token = p.license.token
-        return token
-
-    def test_recovery_carries_the_real_credential(self):
-        token = self._purchase(self.email)
-        self.client.post("/recover", data={"email": self.email})
-        self.assertEqual(len(self.out.sent), 1)
-        self.assertEqual(self.out.last_to(), self.email)
-        self.assertIn(token, self.out.last_body(),
-                      "the mail must carry the credential it promises")
-
-    def test_no_purchases_means_no_mail_but_the_same_page(self):
-        r = self.client.post(
-            "/recover", data={"email": f"nobody-{uuid.uuid4().hex[:6]}@example.com"})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.out.sent, [],
-                         "nothing is mailed to an address with no purchases")
-        self.assertIn("Check your inbox", r.text,
-                      "and the page must not reveal that — anti-enumeration")
-
-    def test_a_recovery_mail_never_carries_another_account(self):
-        mine = self._purchase(self.email)
-        theirs = self._purchase(f"neighbour-{uuid.uuid4().hex[:6]}@example.com")
-        self.client.post("/recover", data={"email": self.email})
-        body = self.out.last_body()
-        self.assertIn(mine, body)
-        self.assertNotIn(theirs, body)
 
 
 # ------------------------------------------------ failure stays invisible
@@ -316,7 +281,7 @@ class FailurePathTests(MailBase):
         r = self.client.post("/auth/email",
                              data={"email": self.email, "mode": "signin"})
         self.assertEqual(r.status_code, 200)
-        self.assertIn("Check your inbox", r.text)
+        self.assertIn("Check your email", r.text)
         self.assertNotIn("timed out", r.text)
 
     def test_but_the_owner_can_see_it_with_the_endpoint_named(self):

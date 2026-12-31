@@ -157,6 +157,19 @@ def create_volume(service_id: str, mount_path: str) -> str:
     return data["volumeCreate"]["id"]
 
 
+def attach_volume(volume_id: str, service_id: str, mount_path: str) -> None:
+    """Give an existing volume to a service. The mutation is the one
+    Railway's own CLI uses for `volume attach` (railwayapp/cli, read
+    2026-12-31)."""
+    _gql("""mutation($volumeId: String!, $environmentId: String!,
+                     $serviceId: String!, $mountPath: String!) {
+             volumeInstanceUpdate(volumeId: $volumeId,
+               environmentId: $environmentId,
+               input: {serviceId: $serviceId, mountPath: $mountPath}) }""",
+         {"volumeId": volume_id, "environmentId": environment_id(),
+          "serviceId": service_id, "mountPath": mount_path})
+
+
 def volume_capabilities() -> dict:
     """What Railway's API actually offers for volumes, asked of the schema
     rather than assumed (2026-08-07: one studio's volume is 108x smaller

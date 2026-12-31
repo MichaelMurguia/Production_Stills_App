@@ -1,8 +1,9 @@
 """Account lifecycle: magic links are single-use and uniform, sessions come
-import _offline  # noqa: F401 — no real network in tests
 from signed cookies, the account page lists the email's purchases, Google
 routes gate when unconfigured, and logout clears."""
 from __future__ import annotations
+
+import _offline  # noqa: F401 — no real network in tests
 
 import os
 import re
@@ -55,6 +56,10 @@ class AccountFlowTests(unittest.TestCase):
         self.assertIsNotNone(m, "mail must carry the magic link")
         return m.group(0)
 
+    def _press(self, link):
+        return self.client.post("/auth/verify", data={"token": link.split("=", 1)[1]},
+                                follow_redirects=False)
+
     def test_pages_render_and_google_hides_when_unconfigured(self):
         for p in ("/signin", "/signup"):
             r = self.client.get(p)
@@ -72,29 +77,33 @@ class AccountFlowTests(unittest.TestCase):
     def test_magic_link_full_lifecycle(self):
         _fulfill(dl_session("cs_acc_dl", "flow@example.com"))
         r = self.client.post("/auth/email", data={"email": "flow@example.com", "mode": "signup"})
-        self.assertIn("Check your inbox", r.text)
+        self.assertIn("Check your email", r.text)
         link = self._link()
-        v = self.client.get(link, follow_redirects=False)
+        # A mail scanner opening the link changes nothing (2026-12-30).
+        for _ in range(3):
+            self.assertIn("Not you? Close this page.", self.client.get(link).text)
+        v = self._press(link)
         self.assertEqual(v.status_code, 303)
         self.assertEqual(v.headers["location"], "/account")
         acct = self.client.get("/account")
         self.assertIn("flow@example.com", acct.text)
-        self.assertIn("DOWNLOAD BUSINESS", acct.text)
+        self.assertIn("Business, bought once", acct.text)
         self.assertIn("/download/", acct.text)
         # header flips to signed-in
         self.assertIn("Sign out", self.client.get("/").text)
         # link is single-use
-        again = self.client.get(link)
-        self.assertIn("EXPIRED OR ALREADY USED", again.text.upper())
+        for again in (self.client.get(link), self._press(link)):
+            self.assertIn("This link has run out", again.text)
 
     def test_uniform_response_any_address(self):
         a = self.client.post("/auth/email", data={"email": "nobody@example.com", "mode": "signin"})
         b = self.client.post("/auth/email", data={"email": "flow@example.com", "mode": "signin"})
-        self.assertEqual(a.text, b.text)
+        self.assertEqual(a.text.replace("nobody@example.com", "X"),
+                         b.text.replace("flow@example.com", "X"))
 
     def test_logout_clears_session(self):
         self.client.post("/auth/email", data={"email": "out@example.com", "mode": "signin"})
-        self.client.get(self._link())
+        self._press(self._link())
         self.assertIn("out@example.com", self.client.get("/account").text)
         self.client.post("/auth/logout")
         self.assertNotIn("out@example.com", self.client.get("/account").text)
@@ -275,7 +284,7 @@ class StudioNamingTests(unittest.TestCase):
         import re as _re
         self.client.post("/auth/email", data={"email": email, "mode": "signin"})
         link = _re.search(r"/auth/verify\?token=[\w-]+", self.sent[-1][1]).group(0)
-        self.client.get(link)
+        self.client.post("/auth/verify", data={"token": link.split("=", 1)[1]})
 
     def test_owner_claims_and_strangers_cannot(self):
         import types as _t
@@ -301,15 +310,25 @@ class StudioNamingTests(unittest.TestCase):
         with _db.session() as s:
             self.assertEqual(s.get(_db.Workspace, wid).subdomain, "overland-bound")
 
+        with _db.session() as s:
+            s.get(_db.Workspace, wid).status = "ACTIVE"
+            s.commit()
         bad = self.client.post("/studio/name",
                                data={"workspace_id": wid, "name": "www"},
                                follow_redirects=False)
         self.assertIn("name_error", bad.headers["location"])
-        # realtime preview ships to the page: normalizer + reserved list
-        page = self.client.get("/account")
-        self.assertIn("studio-name-form", page.text)
-        self.assertIn('"www"', page.text)  # reserved list reaches the client
-        self.assertIn("WILL BE", page.text)
+        self.assertIn("www is taken. Try another.",
+                      self.client.get(bad.headers["location"]).text)
+
+        def check(name):
+            return self.client.get("/studio/name/check", params={
+                "name": name, "workspace_id": wid}).json()
+        self.assertEqual(check("The Dig!"), {"name": "the-dig", "problem": ""})
+        self.assertEqual(check("overland bound")["problem"], "", "their own")
+        self.assertEqual(check("x")["problem"], "short")
+        self.assertEqual(check("admin")["problem"], "taken")
+        self.assertIn(429, [self.client.get("/studio/name/check?name=abc").status_code
+                            for _ in range(45)], "nobody reads out the list of studios")
 
         self.client.post("/auth/logout")
         self._signin("stranger-n@example.com")
@@ -317,59 +336,39 @@ class StudioNamingTests(unittest.TestCase):
                              data={"workspace_id": wid, "name": "steal"},
                              follow_redirects=False)
         self.assertEqual(r.status_code, 404)
+        self.assertEqual(TestClient(app).get("/studio/name/check?name=abc").status_code, 401)
 
-    def test_button_says_claim_until_named_then_rename(self):
+    def test_a_studio_nobody_named_is_yours_and_a_named_one_says_its_name(self):
         import types as _t
         from app import db as _db, provisioner
-        from sqlalchemy import select as _sel
         self.assertTrue(provisioner.is_random_slug("gilded-crane"))
         self.assertTrue(provisioner.is_random_slug("amber-anvil-42"))
         self.assertFalse(provisioner.is_random_slug("the-beltminers"))
-        cloud = _t.SimpleNamespace(
+        wid = _fulfill(_t.SimpleNamespace(
             id="cs_name_2", metadata=StripeLike(plan="cloud-personal"),
             mode="subscription",
             customer_details=StripeLike(email="owner-r@example.com"),
-            customer="cus", subscription="sub_name_2")
-        p = _fulfill(cloud)
-        with _db.session() as s:
-            ws = s.scalar(_sel(_db.Workspace).where(
-                _db.Workspace.purchase_id == p.id))
-            ws.status = "ACTIVE"
-            ws.subdomain = "gilded-crane"  # auto-assigned shape
-            ws.railway_url = ws.url = "https://tenant-r.up.railway.app"
-            s.commit()
-            wid = ws.id
-        self._signin("owner-r@example.com")
-        page = self.client.get("/account").text
-        self.assertIn("Claim name", page)
-        self.assertNotIn(">Rename<", page)
-        # The terms are stated at the form, not discovered after the fact.
-        self.assertIn("your productions are not touched", page)
-        self.assertIn("One studio per", page)
-        with _db.session() as s:
-            s.get(_db.Workspace, wid).subdomain = "my-own-studio"
-            s.commit()
-        page = self.client.get("/account").text
-        self.assertIn(">Rename<", page)
-        self.assertNotIn("Claim name", page)
-        # T3: gate stated as a block, never a footnote — and a LIVE chip
-        # once the branded name serves.
-        with _db.session() as s:
-            ws = s.get(_db.Workspace, wid)
-            ws.url = "https://my-own-studio.screenboardstudio.com"
-            ws.domain_live = 0
-            s.commit()
-        page = self.client.get("/account").text
-        self.assertIn("PROVISIONING", page)
-        self.assertIn("RELIABLE ADDRESS MEANWHILE", page)
-        self.assertNotIn("live-chip", page)
-        with _db.session() as s:
-            s.get(_db.Workspace, wid).domain_live = 1
-            s.commit()
-        page = self.client.get("/account").text
-        self.assertIn("live-chip", page)
-        self.assertNotIn("prov-block", page)
+            customer="cus", subscription="sub_name_2")).workspace.id
 
+        def page(**kw):
+            with _db.session() as s:
+                for k, v in kw.items():
+                    setattr(s.get(_db.Workspace, wid), k, v)
+                s.commit()
+            return self.client.get("/account").text
+        self._signin("owner-r@example.com")
+        t = page(status="ACTIVE", subdomain="gilded-crane", domain_live=0,
+                 railway_url="https://tenant-r.up.railway.app",
+                 url="https://gilded-crane.screenboardstudio.com")
+        self.assertIn("<h1>Your studio</h1>", t)
+        self.assertIn("The old address leads here until someone else takes it.", t)
+        # The button opens an address that answers, and never says which.
+        self.assertIn("https://tenant-r.up.railway.app/login#", t)
+        t = page(subdomain="my-own-studio", domain_live=1,
+                 url="https://my-own-studio.screenboardstudio.com")
+        self.assertIn("<h1>my-own-studio</h1>", t)
+        self.assertIn("https://my-own-studio.screenboardstudio.com/login#", t)
+        self.assertNotIn("railway", t)
 
 class VersionTests(unittest.TestCase):
     def setUp(self):

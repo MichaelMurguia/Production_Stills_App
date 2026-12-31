@@ -93,62 +93,33 @@ class DoorPreviewTests(unittest.TestCase):
         self.email = f"door-{uuid.uuid4().hex[:8]}@example.com"
         self.ws = _studio(self.email)
 
-    def test_an_approved_panel_is_found_and_described(self):
-        FakeStudio({"found": True, "production": "The Oxcart",
-                    "board": "BOARD-0001", "candidate": "CAND-0042",
-                    "image": "/api/specs/BOARD-0001/candidates/CAND-0042/image"}
-                   ).install(self)
-        r = _client(self.email).get(f"/studio/{self.ws}/preview")
-        self.assertEqual(r.status_code, 200)
-        d = r.json()
-        self.assertTrue(d["found"])
-        self.assertEqual(d["production"], "The Oxcart")
-        self.assertEqual(d["board"], "BOARD-0001")
-        self.assertEqual(d["src"], f"/studio/{self.ws}/preview.img")
-
-    def test_no_panels_is_a_stated_empty_not_an_error(self):
+    def test_no_panels_leaves_the_plain_box(self):
         FakeStudio({"found": False, "production": "The Oxcart"}).install(self)
-        r = _client(self.email).get(f"/studio/{self.ws}/preview")
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(r.json()["found"])
+        c = _client(self.email)
+        self.assertEqual(c.get(f"/studio/{self.ws}/preview.img").status_code, 404)
+        self.assertIn(f'data-pic="/studio/{self.ws}/preview.img"', c.get("/account").text)
 
-    def test_the_preview_never_hands_the_credential_to_the_browser(self):
-        """The store authenticates to the studio server-side.
-
-        Note what this does NOT claim: the account page has always
-        carried the token in the door link's URL fragment — that is how
-        clicking Open signs you into your own studio, it is owner-gated,
-        and fragments are never sent to a server. The property here is
-        narrower and is the one the preview could have broken: nothing
-        the preview returns carries the credential."""
+    def test_the_picture_never_hands_the_credential_to_the_browser(self):
+        """The door link has always carried the token in its fragment, which
+        is how Open signs you into your own studio. Nothing else may."""
         fake = FakeStudio({"found": True, "production": "P", "board": "B",
                            "image": "/api/x"}).install(self)
         c = _client(self.email)
         with db.session() as s:
             token = s.get(db.Workspace, self.ws).access_token
-        meta = c.get(f"/studio/{self.ws}/preview")
-        # The tenant was handed the token, server-side…
-        self.assertTrue(any(cookie == token for _, cookie in fake.seen_cookies),
-                        "the studio must be authenticated to at all")
-        # …and neither preview response repeats it.
-        self.assertNotIn(token, meta.text)
-        self.assertNotIn(token,
-                         c.get(f"/studio/{self.ws}/preview.img").content.decode(
-                             "latin-1"))
-        # The door link is the ONLY place it appears on the page.
+        r = c.get(f"/studio/{self.ws}/preview.img")
+        self.assertTrue(fake.seen_cookies)
+        self.assertTrue(all(cookie == token for _, cookie in fake.seen_cookies))
+        self.assertNotIn(token, r.content.decode("latin-1") + str(r.headers))
         page = c.get("/account").text
-        self.assertEqual(page.count(token), 2,
-                         "the token belongs in the two door links only — "
-                         "the preview must not add a third appearance")
+        self.assertEqual(page.count(token), page.count(f"/login#{token}"))
 
     def test_only_the_owner_can_see_a_studios_work(self):
         FakeStudio({"found": True, "production": "P", "board": "B",
                     "image": "/api/x"}).install(self)
         stranger = _client(f"other-{uuid.uuid4().hex[:6]}@example.com")
-        self.assertEqual(stranger.get(f"/studio/{self.ws}/preview").status_code, 404)
         self.assertEqual(stranger.get(f"/studio/{self.ws}/preview.img").status_code, 404)
         anon = _client()
-        self.assertEqual(anon.get(f"/studio/{self.ws}/preview").status_code, 404)
         self.assertEqual(anon.get(f"/studio/{self.ws}/preview.img").status_code, 404)
 
     def test_the_image_is_proxied_through_the_store(self):
@@ -168,9 +139,8 @@ class DoorPreviewTests(unittest.TestCase):
             raise OSError("timed out")
         httpx.get = boom
         self.addCleanup(setattr, httpx, "get", real)
-        r = _client(self.email).get(f"/studio/{self.ws}/preview")
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(r.json()["found"], "a dead studio is 'no preview'")
+        r = _client(self.email).get(f"/studio/{self.ws}/preview.img")
+        self.assertEqual(r.status_code, 404, "a dead studio is 'no picture'")
         # And the account page itself still renders.
         self.assertEqual(_client(self.email).get("/account").status_code, 200)
 
@@ -179,14 +149,14 @@ class DoorPreviewTests(unittest.TestCase):
                            "image": "/api/x"}).install(self)
         c = _client(self.email)
         for _ in range(3):
-            c.get(f"/studio/{self.ws}/preview")
+            c.get(f"/studio/{self.ws}/preview.img")
         meta_calls = [u for u, _ in fake.seen_cookies if "preview-render" in u]
         self.assertEqual(len(meta_calls), 1, "the studio is asked once per TTL")
 
     def test_a_revoked_studio_serves_nothing(self):
         dead = _studio(self.email, status="REVOKED")
         self.assertEqual(
-            _client(self.email).get(f"/studio/{dead}/preview").status_code, 404)
+            _client(self.email).get(f"/studio/{dead}/preview.img").status_code, 404)
 
 
 if __name__ == "__main__":

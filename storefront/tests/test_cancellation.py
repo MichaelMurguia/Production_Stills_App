@@ -142,20 +142,21 @@ class TheOffer(Base):
 
     def test_every_production_is_offered(self):
         t = self.client.get(f"/studio/{self.ws}/cancel").text
-        self.assertEqual(t.count(">Download archive<"), 2)
-        self.assertIn("Cancel and delete without archives", t)
+        self.assertEqual(t.count("/archive?slug="), 2)
+        self.assertIn("Download all 2 first, or tick the box.", t)
+        self.assertIn("Delete it without saving my productions.", t)
 
     def test_an_archive_arrives_whole_and_is_counted(self):
         r = self.download("two")
         self.assertEqual((r.status_code, r.content), (200, ZIP))
         self.assertIn("a.zip", r.headers["content-disposition"])
         self.assertEqual(self.client.get(f"/studio/{self.ws}/archive/status").json(),
-                         {"sent": ["two"]})
+                         {"sent": ["two"], "going": []})
 
     def test_a_silent_studio_is_never_called_empty(self):
         self.studio_up = False
         t = self.client.get(f"/studio/{self.ws}/cancel").text
-        self.assertIn("not answering", t)
+        self.assertIn("Your studio isn’t answering", t)
         self.assertNotIn("no productions", t)
         self.assertEqual(self.download("two").status_code, 303)
         self.assertUntouched()
@@ -163,28 +164,43 @@ class TheOffer(Base):
     def test_an_empty_studio_says_so(self):
         self.first_run = True
         t = self.client.get(f"/studio/{self.ws}/cancel").text
-        self.assertIn("no productions in it yet", t)
-        self.assertNotIn("Download archive", t)
+        self.assertIn("There are no productions in it.", t)
+        self.assertNotIn("/archive?slug=", t)
+        self.assertNotIn('name="skip"', t)
 
 
 class Deleting(Base):
     def test_with_archives(self):
         self.download("")
         self.download("two")
-        r = self.confirm(archived="1")
-        self.assertEqual(r.headers["location"], "/account?canceled=1")
+        r = self.confirm()
+        self.assertEqual(r.headers["location"], "/account?ended=1")
         self.cancel.assert_called_once_with("sub_1")
         self.assertDeleted()
 
-    def test_without_archives(self):
-        self.confirm()
+    def test_the_ticked_box_goes_without_them(self):
+        self.confirm(skip="1")
         self.cancel.assert_called_once_with("sub_1")
         self.assertDeleted()
 
     def test_i_have_my_files_is_checked(self):
         self.download("two")
-        self.assertIn("error=", self.confirm(archived="1").headers["location"])
+        self.assertIn("error=", self.confirm().headers["location"])
         self.cancel.assert_not_called()
+        self.assertUntouched()
+
+    def test_a_production_made_since_the_page_loaded_counts(self):
+        self.download("")
+        self.download("two")
+        self.projects.append({"slug": "new", "name": "New"})
+        self.assertIn("error=left", self.confirm().headers["location"])
+        self.assertUntouched()
+
+    def test_a_studio_that_stopped_answering_is_not_deleted_unticked(self):
+        self.download("")
+        self.download("two")
+        self.studio_up = False
+        self.assertIn("error=left", self.confirm().headers["location"])
         self.assertUntouched()
 
     def test_a_cut_off_archive_does_not_count(self):
@@ -196,19 +212,19 @@ class Deleting(Base):
         self.cancel.side_effect = main.stripe.StripeError("nope")
         with mock.patch.object(main.stripe.Subscription, "retrieve",
                                return_value={"status": "active"}):
-            self.assertIn("error=", self.confirm().headers["location"])
+            self.assertIn("error=billing", self.confirm(skip="1").headers["location"])
         self.assertUntouched()
 
     def test_already_canceled_at_stripe_goes_ahead(self):
         self.cancel.side_effect = main.stripe.StripeError("No such subscription")
         with mock.patch.object(main.stripe.Subscription, "retrieve",
                                return_value={"status": "canceled"}):
-            self.confirm()
+            self.confirm(skip="1")
         self.assertDeleted()
 
     def test_a_code_trial_needs_no_stripe(self):
         self.ws = purchase(self.email, trial_kind="code", sub="")
-        self.confirm()
+        self.confirm(skip="1")
         self.cancel.assert_not_called()
         self.assertEqual(self.row()[:2], ("CANCELED", "REVOKED"))
 
@@ -217,14 +233,14 @@ class Deleting(Base):
         base = f"/studio/{self.ws}"
         for path in ("/cancel", "/archive?slug=two", "/archive/status"):
             self.assertEqual(other.get(base + path).status_code, 404, path)
-        other.post(base + "/cancel")
+        other.post(base + "/cancel", data={"skip": "1"})
         anon = TestClient(store, base_url="https://testserver", follow_redirects=False)
-        self.assertEqual(anon.post(base + "/cancel").headers["location"], "/signin")
+        self.assertEqual(anon.post(base + "/cancel", data={"skip": "1"}).headers["location"], "/signin")
         self.assertUntouched()
 
     def test_a_volume_that_will_not_go_is_retried(self):
         self.railway.volume_fails = 1
-        self.confirm()
+        self.confirm(skip="1")
         self.assertEqual([k for k, _ in self.railway.calls],
                          ["service", "volume", "volume"])
         self.assertEqual(self.row()[1], "REVOKED")
