@@ -59,9 +59,9 @@ class TheStripStatesWhichCase(unittest.TestCase):
         # RULED 2026-10-07 (user): no on-page explanations or instructions. Still three cases,
         # still never a lie — each a label now.
         e = JS
-        self.assertIn("NOTHING APPROVED · EDITABLE", e)
-        self.assertIn("PANELS FROZEN", e)
-        self.assertIn("EVERY PANEL APPROVED · SETTLED", e)
+        self.assertIn("Nothing is approved yet, so you can unlock it", e)
+        self.assertIn("To change the scene, first withdraw", e)
+        self.assertIn("Every panel is approved", e)
 
     def test_it_never_claims_read_only_outright(self):
         self.assertNotIn("Approved and read-only — objects, panels, and the ledger cannot change here",

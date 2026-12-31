@@ -171,9 +171,9 @@ class WhatStopsALock(unittest.TestCase):
           return [none, lockReasons(b)];""")
         self.assertEqual(got[0], [])
         self.assertEqual([(r["text"], r["panels"]) for r in got[1]], [
-            ("1 REQUIRED OBJECT(S) WITHOUT A PASS ROW", ["P02"]),
-            ("ALLOCATION 50% OF 100%", []),
-            ("1 EVIDENCE ROW(S) WITHOUT A CITATION", ["P01"])])
+            ("1 required object not confirmed yet", ["P02"]),
+            ("Panel sizes add up to 50%, not 100%", []),
+            ("1 object with no source given", ["P01"])])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -195,22 +195,28 @@ class WhatHoldsABreakdown(unittest.TestCase):
     def test_the_strip_says_what_to_withdraw_before_the_press(self):
         self.assertEqual(self.strip("""{ frozen: new Set(["P01"]), settled: true,
             approved: [{ candidate_id: "CAND-1", panel_id: "P01" }] }"""),
-            ["1 OF 2 PANELS FROZEN · WITHDRAW THE APPROVAL OF P01 TO UNLOCK", True])
+            ["Locked. To change the scene, first withdraw the approval on P01", True])
 
     def test_an_approved_board_alone_holds_it_too(self):
         self.assertEqual(self.strip("""{ settled: true,
             approved: [{ candidate_id: "BOARD-1", panel_id: "BOARD" }] }"""),
-            ["SCENE DETAILS FROZEN · WITHDRAW THE APPROVAL OF THE BOARD TO UNLOCK", True])
+            ["Locked. To change the scene, first withdraw the approval on the board", True])
 
     def test_nothing_approved_can_be_unlocked(self):
-        self.assertEqual(self.strip("{ approved: [] }"), ["NOTHING APPROVED · EDITABLE", False])
+        self.assertEqual(self.strip("{ approved: [] }"), ["Locked. Nothing is approved yet, so you can unlock it", False])
+
+    def test_every_panel_approved_says_so(self):
+        self.assertEqual(self.strip("""{ frozen: new Set(["P01", "P02"]), settled: true,
+            approved: [{ panel_id: "P01" }, { panel_id: "P02" }] }"""),
+            ["Locked. Every panel is approved", True])
 
     def test_two_are_named_and_more_are_counted(self):
+        """Panels are counted, not takes: one with two approved takes is one."""
         got = run("""const at = (...p) => withdrawFirst(p.map(panel_id => ({ panel_id })), "unlock");
-          return [at(), at("P01", "P02"), at("P01", "P01"), at("P01", "P02", "P03", "BOARD")];""")
-        self.assertEqual(got, ["", "Withdraw the approvals of P01 and P02 to unlock",
-                               "Withdraw 2 approvals of P01 to unlock",
-                               "Withdraw 4 approvals to unlock"])
+          return [at(), at("P01", "P02"), at("P01", "P01"), at("P01", "P01", "P02", "P03", "BOARD")];""")
+        self.assertEqual(got, ["", "Withdraw the approvals on P01 and P02 to unlock",
+                               "Withdraw the approvals on P01 to unlock",
+                               "Withdraw the approvals on 3 panels and the board to unlock"])
 
     def test_the_pop_up_the_list_and_the_board_too(self):
         self.assertIn('data-f="unlock"${b.approved?.length ? " disabled" : ""}', SHEET)
@@ -251,7 +257,7 @@ class ThePageAndTheServerAgree(unittest.TestCase):
           forgetSheet("S1");
           return [ticksOf(b), fieldNow(b, "scene"), boardRoomSel, uiGet("roomSel", {})];""")
         self.assertEqual(got, [{}, "A shack.", {}, {"S2": 2}])
-        self.assertIn("forgetSheet(s.specification_id)", APP)
+        self.assertIn("forgetSheet(id)", APP)
 
 
 class ClosingAsksFirst(unittest.TestCase):

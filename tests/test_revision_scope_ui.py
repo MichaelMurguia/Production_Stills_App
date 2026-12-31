@@ -30,7 +30,7 @@ class CreateRevisionIsRetired(unittest.TestCase):
 class CarriedRowPins(unittest.TestCase):
 
     def test_the_header_states_the_scope(self):
-        self.assertRegex(JS, r"REVISES \$\{\s*spec\.revision_scope\.revised\.length\} OF")
+        self.assertRegex(JS, r"Changes \$\{\s*spec\.revision_scope\.revised\.length\} of")
         self.assertIn("This panel is not part of the current revision.", JS)
         self.assertIn('data-f="revise">Add to revision', JS)
         self.assertIn("/revision-scope", JS)

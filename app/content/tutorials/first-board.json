@@ -55,6 +55,9 @@
       "align": "start",
       "goto": "/screenplay",
       "wait": "UPLOAD THE SCREENPLAY",
+      "skip_if": {
+        "state": "stage_summary.screenplay"
+      },
       "advance": {
         "api": {
           "method": "POST",

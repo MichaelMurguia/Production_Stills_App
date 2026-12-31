@@ -42,11 +42,18 @@ async function renderProductions() {
   host.onkeydown = prKey;
   $("#pr-new").onclick = () => prNew();
   $("#pr-backup").onclick = () => prBackupWindow();
-  await prLoad(want?.[0] === "storage");
+  await prLoad(want?.[0] === "storage", true);
   if (!host.isConnected) return;
   if (want) PR_OPEN[want[0]](want[1]);
 }
-async function prLoad(withSizes = false) {
+async function prLoad(withSizes = false, quick = false) {
+  if (quick) {
+    // The open one at once; the others by name until each has been read.
+    const now = await api("/api/projects/summary?open_only=true"), was = pr.d?.projects || [];
+    now.projects = now.projects.map(p => { const had = p.reading && was.find(w => w.slug === p.slug && !w.reading); return had ? { ...had, name: p.name, active: false } : p; });
+    pr.d = now;
+    prDraw();
+  }
   pr.d = await api("/api/projects/summary");
   prDraw();
   // Measuring the disk takes longer than reading the shelf.
@@ -87,6 +94,7 @@ function prHero(p) {
     <div class="pr-ft">${prCareHtml(p)}<span class="pz-sp"></span>${prMore(p)}</div></div></section>`;
 }
 function prCard(p) {
+  if (p.reading) return `<div class="pr-c" aria-busy="true"><span class="pr-pic"></span><h3>${esc(p.name)}</h3></div>`;
   const act = p.error ? "repair" : "open", label = p.error ? `Open a backup of ${p.name}` : `Open ${p.name}`;
   return `<div class="pr-c"><button type="button" class="pr-pic${p.error ? " pr-bad" : ""}" tabindex="-1" data-a="${act}" data-v="${esc(p.slug)}" aria-label="${esc(label)}">${prPicture(p, "thumb")}</button>${prName(p, "h3")}
     <p>${p.error ? "One of its files is damaged. Open a backup to replace it." : esc(p.next.text)}</p><div class="pr-ft">${prCareHtml(p)}</div>
@@ -381,7 +389,7 @@ async function prBackupWindow(target = null) {
     const ask = () => {
       const when = info.backed_up_at && new Date(info.backed_up_at);
       const opt = (v, t, d) => `<label class="pr-rd"><input type="radio" name="pr-how" value="${v}"${how === v ? " checked" : ""}><span><b>${t}</b><small>${d}</small></span></label>`;
-      body.innerHTML = `<div class="pr-in"><div class="pr-hd"><b>${esc(info.name)}</b><span>${when && !isNaN(when) ? `Backed up ${when.toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" })}, ` : ""}${prGB(info.size)}</span></div>${opt("add", "Add it as a new production", "Nothing you have changes.")}${
+      body.innerHTML = `<div class="pr-in"><div class="pr-hd"><b>${esc(info.name)}</b><span>${when && !isNaN(when) ? `Backed up ${when.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}, ` : ""}${prGB(info.size)}</span></div>${opt("add", "Add it as a new production", "Nothing you have changes.")}${
         list.length ? `${opt("swap", "Replace a production with it", "What’s there now is kept, so you can put it back.")}<select class="pz-sel" aria-label="Replace which one?"><option value="">Replace which one?</option>${list.map((p, i) => `<option value="${i}"${p.slug === which ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}</div>`;
       foot.hidden = false;
       foot.innerHTML = `<p class="pz-dim" role="status"></p><span class="pz-sp"></span><button type="button" class="pz-b main" data-f="go"></button>`;

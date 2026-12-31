@@ -67,8 +67,7 @@ class NoLedesOrHintsInTheTemplates(unittest.TestCase):
 
     def test_the_labels_stay(self):
         t = templates()
-        for label in ("New breakdown",
-                      "<th>ID</th>"):
+        for label in ("New breakdown", "Options"):
             self.assertIn(label, t, label)
 
 
@@ -92,7 +91,7 @@ class GatesAreALabelAndALink(unittest.TestCase):
         js = (ROOT / "app/static/breakdown.js").read_text(encoding="utf-8")
         i = js.index("function lockReasons(")
         seg = js[i:js.index("\n}\n", i)]
-        self.assertIn("REQUIRED OBJECT(S) WITHOUT A PASS ROW", seg)
+        self.assertIn("not confirmed yet", seg)
         self.assertNotIn("the model can't promote its own guesses", seg)
 
 

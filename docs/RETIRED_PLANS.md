@@ -528,3 +528,5 @@ delta as new instructions.
   the color windows, notes on a panel, and the bar for when the app stops answering. It holds private art, so it never goes in the repo or a release.
 - `design_handoff/account.zip` — implemented 2026-12-30: the website's sign-in, account, trial and canceling pages,
   and the pages at a studio's address. It holds private art, so it never goes in the repo or a release.
+- `design_handoff/help-and-final-fixes.zip` — implemented 2026-12-31: Settings, Workflow and FAQ, and the 17 fixes
+  found by comparing the app with its designs. It holds private art, so it never goes in the repo or a release.

@@ -179,13 +179,15 @@ async function syUpload(file) {
 
 function syBar(mode) {
   const s = sy.s, r = mode === "read";
-  const d = new Date(s.added), when = isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long",
+  const d = new Date(s.added), when = isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "long", day: "numeric",
     ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
   const facts = [sy.d.paged ? syS(sy.d.pages.length, "page") : "", when ? `added ${when}` : ""].filter(Boolean).join(", ");
   return `<div class="pz-bar sy-bar"><h2 data-f="title">${r ? "Reading your screenplay" : esc(syStem(s.file))}</h2><span class="dimt">${
-    r ? esc(s.file) : esc(facts)}</span><span class="pz-sp"></span>${r ? `<span class="sy-clock" aria-label="Time so far"></span>`
+    r ? esc(s.file) : esc(facts)}</span><span data-f="gone">${r ? "" : syGoneLink()}</span><span class="pz-sp"></span>${r ? `<span class="sy-clock" aria-label="Time so far"></span>`
     : syB("file", /\.pdf$/i.test(s.file) ? "Open the PDF" : "Open the file") + syB("replace", "Replace")}</div>`;
 }
+const syGoneLink = () => sy.s?.gone && uiGet("goneSeen", "") === sy.s.sha
+  ? syT("gone", `${syS(sy.s.gone, "line")} ${sy.s.gone === 1 ? "is" : "are"} gone`) : "";
 const syBarAt = (i, h) => `M${i * 10 + 1} 100V${100 - (h || sy.doc.tall[i])}h8V100z`;
 function syFilm(mode) {
   const n = sy.n || 1, any = sy.d.scenes.some(s => s.spec_id);
@@ -399,8 +401,8 @@ function syNote() {
     if (k === "busy") return bar(" bad", "The read stopped because the service is busy", `Your screenplay is here and safe. Wait a few minutes, then try again.`, again("main"), raw);
     return bar(" bad", "The read stopped", "Your screenplay is here and safe.", again("main"), raw);
   }
-  // Reviewed once is settled: a locked breakdown can't change its quote, and
-  // this bar would hide the ones below it for good.
+  // Once opened, the quiet link in the bar above carries it (syGoneLink):
+  // this one would hide those below it until every line is settled.
   if (s.gone && uiGet("goneSeen", "") !== s.sha) return bar("", `${syS(s.gone, "line")} your breakdowns quote ${s.gone === 1 ? "is" : "are"} gone`,
     "The new draft no longer has them. Nothing was changed.", syB("gone", "Review them", { c: "main" }));
   if (s.has_read && !g.can_break_down) {
@@ -579,16 +581,45 @@ function syReplace() {
     };
   }, { size: "sm" });
 }
+/* A line is settled only by the user: the breakdown is changed, or the line is
+   kept as it is. Opening this list settles nothing. */
 async function syGone() {
-  const { missing } = await api("/api/screenplay/citation-report");
+  let { missing } = await api("/api/screenplay/citation-report");
   if (!missing.length) return;
-  return pzWindow("gone", "Lines that are gone", `${pzTop("Lines that are gone")}<div class="pz-wb sy-win"><p>These breakdowns quote lines the new draft no longer has. Nothing was changed.</p>${missing.map(m =>
-    `<div class="sy-q"><b>${esc([m.subject, m.panel_id].filter(Boolean).join(", "))}</b><p class="cour">“${esc(m.quote.replace(/^["“]|["”]$/g, ""))}”</p><button type="button" class="pz-t" data-open="${esc(m.spec_id)}">Open the breakdown</button></div>`).join("")}</div>`,
-  (box, close) => {
+  const row = (m, i) => `<div class="sy-q"><b>${esc([m.subject, m.panel_id].filter(Boolean).join(", "))}</b><p class="cour">“${esc(m.quote.replace(/^["“]|["”]$/g, ""))}”</p><div class="sy-ga"><button type="button" class="pz-t" data-open="${esc(m.spec_id)}">Open the breakdown</button><button type="button" class="pz-t" data-keep="${i}">Keep it as it is</button></div></div>`;
+  const show = () => {
     uiSet("goneSeen", sy.s?.sha || "");
-    const note = $("#sy [data-f=note]");
+    if (sy.s) sy.s.gone = missing.length;
+    const note = $("#sy [data-f=note]"), link = $("#sy [data-f=gone]");
     if (note) note.innerHTML = syNote();
-    $$("[data-open]", box).forEach(b => b.onclick = () => { close(); setTimeout(() => openSheet(b.dataset.open)); }); });
+    if (link) link.innerHTML = syGoneLink();
+    updateBand();
+  };
+  return pzWindow("gone", "Lines that are gone", `${pzTop("Lines that are gone")}<div class="pz-wb sy-win"><p>These breakdowns quote lines the new draft no longer has. Nothing was changed.</p><div data-f="rows"></div></div>
+    <div class="pz-wf"><p class="pz-dim" role="status"></p><span class="pz-sp"></span><button type="button" class="pz-b" data-f="all">Keep them all</button></div>`, (box, close) => {
+    const rows = $("[data-f=rows]", box), send = async (lines, keep) => {
+      missing = (await api("/api/screenplay/citation-report", { method: "POST", json: { lines: lines.map(({ spec_id, panel_id, quote }) => ({ spec_id, panel_id, quote })), keep } })).missing;
+      show(); draw();
+    };
+    const draw = () => {
+      if (!box.isConnected) return;
+      rows.innerHTML = missing.map(row).join("");
+      $("[role=status]", box).textContent = `${syS(missing.length, "line")} left`;
+    };
+    const keep = async lines => {
+      try { await send(lines, true); } catch (err) { return oops(err, lines.length === 1 ? "The line wasn’t kept" : "The lines weren’t kept"); }
+      say(lines.length === 1 ? "Kept as it is" : `${lines.length} lines kept as they are`, { undo: () => send(lines, false) });
+      if (!missing.length) close(); else $("[data-keep]", rows)?.focus({ preventScroll: true });
+    };
+    draw();
+    show();
+    rows.onclick = e => {
+      const b = e.target.closest("button");
+      if (b?.dataset.keep) keep([missing[+b.dataset.keep]]);
+      else if (b) { close(); setTimeout(() => openSheet(b.dataset.open)); }
+    };
+    $("[data-f=all]", box).onclick = () => keep(missing);
+  });
 }
 /* A world book, character sheets, notes: read beside the script next time. */
 async function syDocs() {

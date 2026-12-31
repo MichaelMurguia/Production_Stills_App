@@ -463,19 +463,17 @@ async function fillNarrativeSelect(sel) {
   }
   if (!usable.length) {
     sel.innerHTML = failed.length
-      ? `<option value="">KEY FAILED ITS TEST</option>`
-      : `<option value="">NO NARRATIVE MODEL</option>`;
+      ? `<option value="">Key doesn’t work</option>`
+      : `<option value="">No text model</option>`;
     sel.disabled = true;
-    sel.title = failed.length
-      ? "Every configured key failed its last test — retest or replace it in Settings."
-      : "Narrative passes need an OpenAI, Gemini or Anthropic key, or the OpenRouter connection.";
+    sel.title = "Connect one in Settings, Models";
     return false;
   }
   const prev = sel.value;
   sel.disabled = false;
   sel.innerHTML = usable.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")
     + failed.map(([v, l]) =>
-      `<option value="${esc(v)}" disabled>${esc(l)} — KEY FAILED ITS TEST</option>`).join("")
+      `<option value="${esc(v)}" disabled>${esc(l)}, key doesn’t work</option>`).join("")
     + MOCK_OPT(s);
   if (prev && (usable.some(([v]) => v === prev) || prev === "mock")) sel.value = prev;
   else if (usable.some(([v]) => v === s.narrative_provider))
@@ -529,6 +527,7 @@ function applyRoute(pathname) {
     if (sel) uiSet("settingsTab", settingsTab(sel));
     mdRouteFrom(sub, location.search);
     if (settingsTab(uiGet("settingsTab", "") || "productions") === "productions") prRouteFrom(location.search);
+    hlRouteFrom(location.search);
   }
   if (view === "projects") prRouteFrom(location.search);
   if (view === "screenplay") syRouteFrom(location.search);
@@ -565,7 +564,7 @@ function pageSearch({ modal = "" } = {}) {
   const s = new URLSearchParams(location.search);
   [...SY_KEYS, ...RF_KEYS, ...MD_KEYS, ...PR_KEYS].forEach(k => s.delete(k));
   const mine = activeView === "screenplay" ? syQuery() : activeView === "references" ? rfQuery()
-    : activeView === "settings" ? mdQuery() : [];
+    : activeView === "settings" ? uiGet("settingsTab", "") === "faq" ? hlQuery() : mdQuery() : [];
   mine.forEach(([k, v]) => { if (v) s.set(k, v); });
   if (modal !== "") { s.delete("m"); if (modal) s.set("m", modal); }
   const t = s.toString();
@@ -789,22 +788,12 @@ async function updateBand() {
   const ss = state.stage_summary || {};
   const pd = ss.production_design || {}, bd = ss.breakdowns || {},
         pn = ss.panels || {}, bo = ss.boards || {};
-  const subs = {
-    screenplay: ss.reading ? "reading" : ss.screenplay ? ss.screenplay.file : "no screenplay",
-    wizard: { noscript: "nothing yet", first: "not started", building: "in progress" }[pd.phase]
-      || (pd.left ? `${pd.left} left to do` : "ready"),
-    specs: (bd.locked || bd.drafts)
-      ? `${bd.locked} locked · ${bd.drafts} draft${bd.drafts === 1 ? "" : "s"}${bd.blocked ? ` · ${bd.blocked} blocked` : ""}`
-      : "none yet",
-    boards: pn.candidates ? `${pn.approved} approved of ${pn.candidates}` : "none yet",
-    assembly: bo.total ? `${bo.ready} of ${bo.total} ready` : "none yet",
-  };
+  const subs = stageSubs(ss);
   // The view named "boards" is STAGE 04, Panels. The view named "assembly"
   // is stage 05, Boards. That collision produced a real deadlock, found in
   // the first user test (2026-08-23: "Approved a panel, 5 did not unlock"):
   // stage 04 read `bo.assembled` — the count of assembled BOARDS, which is
-  // stage 05's OUTPUT — so 04 was never complete, the frontier never
-  // advanced past it, and 05 rendered LOCKED however many panels were
+  // stage 05's OUTPUT — so 04 was never complete, and 05 rendered LOCKED however many panels were
   // approved. The only way out was to click the locked cell, whose
   // popover finds nothing outstanding and quietly lets you through.
   //
@@ -830,7 +819,6 @@ async function updateBand() {
   // missing thing — that repetition is the point.
   const noEngine = new Set((state.blocking || [])
     .filter(b => b.kind === "KEY").flatMap(b => b.stages || []));
-  const frontier = STAGE_ORDER.find(s => !complete[s]) || "assembly";
 
   _bandState = state;
   if (ss.reading) readWatch();
@@ -844,11 +832,10 @@ async function updateBand() {
     if (!btn) continue;
     $(".stage-sub", btn).textContent = subs[stage] || "";
     const isHere = activeView === stage;
-    const isCurrent = isHere || (!STAGE_ORDER.includes(activeView) && stage === frontier && !isHere);
     btn.classList.toggle("here", isHere);
-    btn.classList.toggle("s-cur", isCurrent);
-    btn.classList.toggle("s-bad", !isCurrent && blocked.has(stage) && !pr.first);
-    btn.classList.toggle("s-ok", !isCurrent && !blocked.has(stage) && complete[stage]);
+    btn.classList.toggle("s-cur", isHere);  // Amber is where you are, and nothing else.
+    btn.classList.toggle("s-bad", !isHere && blocked.has(stage) && !pr.first);
+    btn.classList.toggle("s-ok", !isHere && !blocked.has(stage) && complete[stage]);
     // TRIAGE §2 Q3 (2026-08-18): a red cell with no reason is exactly the
     // defect gate-readable-as-state exists to prevent. Two words in the
     // chip slot that already exists — no new colour.
@@ -875,6 +862,24 @@ async function updateBand() {
       why.title = noModelSentence();
     } else why?.remove();
   }
+}
+
+/* The line under each stage, from the server's summary. Settings, Workflow
+   says the same ones (help.js), so the two can't disagree. */
+function stageSubs(ss) {
+  const pd = ss.production_design || {}, bd = ss.breakdowns || {}, pn = ss.panels || {}, bo = ss.boards || {};
+  const gone = ss.gone_lines || 0;
+  return {
+    screenplay: ss.reading ? "reading" : !ss.screenplay ? "no screenplay"
+      : gone ? `${gone} line${gone === 1 ? "" : "s"} to review` : ss.screenplay.file,
+    wizard: { noscript: "nothing yet", first: "not started", building: "in progress" }[pd.phase]
+      || (pd.left ? `${pd.left} left to do` : "ready"),
+    specs: (bd.locked || bd.drafts)
+      ? `${bd.locked} locked · ${bd.drafts} draft${bd.drafts === 1 ? "" : "s"}${bd.blocked ? ` · ${bd.blocked} blocked` : ""}`
+      : "none yet",
+    boards: pn.candidates ? `${pn.approved} approved of ${pn.candidates}` : "none yet",
+    assembly: bo.total ? `${bo.ready} of ${bo.total} ready` : "none yet",
+  };
 }
 
 // Machine IDs inside prose render in Courier (design system: data vs voice).
@@ -944,16 +949,21 @@ async function renderSettings(openTab = "") {
       b.classList.toggle("on", b.dataset.sub === tab);
       b.toggleAttribute("aria-current", b.dataset.sub === tab);
     });
+    // On a phone the row is wider than the screen.
+    const row = $("#settings-subnav"), on = $(".on", row);
+    if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft + on.offsetWidth - row.clientWidth;
     $$("[data-subview]").forEach(v => v.classList.toggle("hidden", v.dataset.subview !== tab));
     if (tab === "tutorials") openTutorialAdmin();
     ["#pr-backup", "#pr-new"].forEach(b => { $(b).hidden = tab !== "productions"; });
     if (tab === "productions") await renderProductions();
     if (tab === "models") await renderModels();
+    if (tab === "workflow") await renderWorkflow();
+    if (tab === "faq") renderFaq();
   };
   $("#settings-subnav").addEventListener("click", e => {
     const tab = e.target.closest("button[data-sub]")?.dataset.sub;
     if (!tab) return;
-    md.more = false; md.q = "";
+    md.more = false; md.q = ""; hl.q = "";
     uiSet("settingsTab", tab);
     syncUrl(true);
     show(tab).catch(err => oops(err, "This page didn’t load"));
@@ -1084,16 +1094,14 @@ async function renderSpecs(openId = null) {
     api("/api/state").catch(() => null), api("/api/screenplay/scenes"),
     listed, fillNarrativeSelect($("#spec-model"))]);
   if (!page.isConnected) return;
-  const mode = $("#spec-mode");
-  mode.value = uiGet("specMode", "CANON_EXTRACTION");
-  mode.onchange = () => uiSet("specMode", mode.value);
+  specOptions();
 
   // What a new breakdown waits for. Reading the script and opening what
   // exists never wait. Approvals come first; then only a model is missing.
   const noModel = $("#spec-model").disabled, why = $("#spec-why");
   $("#spec-gate").innerHTML = script.available ? gateBar(script.gate) : "";
   $("#spec-gate button")?.addEventListener("click", () => showView("wizard"));
-  $$(".vwhead label", page).forEach(l => { l.hidden = script.available && !script.gate.can_break_down; });
+  $("#spec-opt").hidden = noModel || !script.available || !script.gate.can_break_down;
   why.hidden = !noModel || !script.gate?.can_break_down;
   if (!why.hidden) {
     why.innerHTML = `<span class="mono">${esc(_bandState?.capability?.narrative?.why || "No model connected")}</span>
@@ -1141,7 +1149,7 @@ async function renderSpecs(openId = null) {
   }
 }
 
-/* In place of Mode and Model until the look and worlds are approved. */
+/* In place of Options until the look and worlds are approved. */
 function gateBar(g) {
   if (g.can_break_down) return "";
   const one = g.waits_for === "look" || g.waits_for === "worlds" ? g.waits_for : "look and worlds";
@@ -1165,38 +1173,74 @@ function underScript(what) {
 
 function listSpecs(specs, gate = null) {
   underScript("list");
-  const tbody = $("#spec-table tbody");
   $("#spec-count").textContent = specs.length || "";
-  tbody.innerHTML = specs.length ? "" :
-    `<tr><td colspan="6"><p class="gtz">None yet${gate?.can_break_down ? ". Pick a scene above and press Create Breakdown." : ""}</p></td></tr>`;
-  for (const s of specs) {
-    const tr = document.createElement("tr"), held = withdrawFirst(s.approved, "delete");
-    tr.innerHTML = `
-      <td><b>${esc(s.specification_id)}</b></td>
-      <td>${esc(s.subject)}</td>
-      <td class="mini">${s.mode === "DESIGN_EXPLORATION" ? "Design exploration" : "From the script"}</td>
-      <td>${s.panel_count}</td>
-      <td><span class="badge ${s.status}">${s.status}</span>${s.locked ? ' <span class="badge LOCKED">LOCKED</span>' : ""}</td>
-      <td style="white-space:nowrap">
-        <button class="ghost" data-f="open">Open</button>
-        <!-- B4: Delete is not this row's primary verb — the confirm dialog
-           carries the danger at length. -->
-        <button class="ghost" data-f="del" title="Permanently delete this breakdown and its candidates"${held ? " disabled" : ""}>Delete</button>${
-          held ? `<div class="mini" style="white-space:normal">${esc(held)}</div>` : ""}
-      </td>`;
-    $("[data-f=open]", tr).onclick = () => openSpecEditor(s.specification_id, { move: true });
-    $("[data-f=del]", tr).onclick = async () => {
-      if (!(await askConfirm({ title: `Delete ${s.specification_id}?`, yes: "Delete it", no: "Keep it",
-        text: "Its takes, notes and board layout are deleted too. This can’t be undone." }))) return;
-      try {
-        const r = await api(`/api/specs/${s.specification_id}`, { method: "DELETE" });
-        forgetSheet(s.specification_id);
-        say(`${r.deleted} deleted`);
-        refreshSpecs();
-      } catch (err) { oops(err, `${s.specification_id} wasn’t deleted`); }
-    };
-    tbody.append(tr);
-  }
+  const host = $("#spec-cards");
+  host.innerHTML = specs.length ? specs.map(specCard).join("")
+    : `<p class="pz-dim">None yet${gate?.can_break_down ? ". Pick a scene above and press Create breakdown." : ""}</p>`;
+  const more = id => {
+    $$(".pr-mw", host).forEach(w => {
+      const s = specs.find(x => x.specification_id === w.dataset.id), on = w.dataset.id === id;
+      $("[data-f=more]", w).setAttribute("aria-expanded", on);
+      $(".pr-mn", w)?.remove();
+      if (!on) return;
+      const why = withdrawFirst(s.approved, "delete");
+      w.insertAdjacentHTML("beforeend", `<span class="pr-mn" role="menu"><button type="button" role="menuitem" data-f="del"${
+        why ? ` aria-disabled="true"` : ""}>Delete${why ? `<small>${esc(why)}</small>` : ""}</button></span>`);
+      $(".pr-mn button", w).focus({ preventScroll: true });
+      $(".pr-mn", w).scrollIntoView({ block: "nearest" });
+    });
+  };
+  host.onclick = e => {
+    const b = e.target.closest("button"), id = b?.closest("[data-id]")?.dataset.id;
+    if (!b) return more("");
+    if (b.dataset.f === "open") return openSpecEditor(id, { move: true });
+    if (b.dataset.f === "more") return more(b.getAttribute("aria-expanded") === "true" ? "" : id);
+    if (b.dataset.f !== "del" || b.getAttribute("aria-disabled") === "true") return;
+    more("");
+    deleteSpec(specs.find(s => s.specification_id === id));
+  };
+  host.onkeydown = e => {
+    const w = e.target.closest(".pr-mw");
+    if (e.key === "Escape" && $(".pr-mn", host)) { e.stopPropagation(); more(""); $("[data-f=more]", w)?.focus(); }
+  };
+  // Pressing anywhere else puts the menu away.
+  host.onfocusout = e => { if ($(".pr-mn", host) && !e.relatedTarget?.closest?.(".pr-mw")) setTimeout(() => host.isConnected && !host.contains(document.activeElement?.closest(".pr-mw")) && more("")); };
+}
+
+/* A breakdown as Boards draws it: its picture, its name, and how far it is. */
+function specCard(s) {
+  const id = esc(s.specification_id), name = esc(s.subject || "Untitled scene");
+  const say = !s.locked ? "Draft" : `${s.panel_count} panel${s.panel_count === 1 ? "" : "s"}, ${s.approved_panels || "none"} approved`;
+  return `<div class="sl-c" data-id="${id}"><button type="button" class="sl-o" data-f="open"><span class="sl-p">${
+    s.picture ? `<img src="${esc(s.picture)}" loading="lazy" alt="">` : "No picture yet"}</span><b>${name}</b><span class="sl-s">${say}</span></button>
+    <span class="pr-mw" data-id="${id}"><button type="button" class="pz-t" data-f="more" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${name}">More</button></span></div>`;
+}
+
+async function deleteSpec(s) {
+  const id = s.specification_id, name = s.subject || "this breakdown";
+  if (!(await askConfirm({ title: `Delete ${name}?`, yes: "Delete it", no: "Keep it", picture: s.picture || "",
+    text: "Its takes, notes and board layout are deleted too. This can’t be undone." }))) return;
+  try {
+    await api(`/api/specs/${id}`, { method: "DELETE" });
+    forgetSheet(id);
+    say(`${name} deleted`);
+    refreshSpecs();
+  } catch (err) { oops(err, `${name} wasn’t deleted`); }
+}
+
+/* How the next breakdown is written. From the script, with the text model
+   from Settings, unless it is changed here for this visit. */
+function specOptions() {
+  const b = $("#spec-opt-b"), box = $("#spec-options"), model = $("#spec-model"), usual = model.value;
+  const said = () => {
+    $("#spec-chose").textContent = [$("[name=spec-mode]:checked", box).value === "DESIGN_EXPLORATION" ? "Design exploration" : "",
+      model.value !== usual ? model.selectedOptions[0]?.textContent.trim() || "" : ""].filter(Boolean).join(", ");
+  };
+  b.onclick = () => {
+    box.hidden = !box.hidden;
+    b.setAttribute("aria-expanded", !box.hidden);
+  };
+  box.onchange = said;
 }
 
 // The list and the script's buttons, after one is made, changed or
@@ -1240,7 +1284,7 @@ function showDrafting() {
 
 async function draftScene(scene) {
   if (drafting) return;
-  const mode = $("#spec-mode").value, provider = $("#spec-model").value;
+  const mode = $("[name=spec-mode]:checked").value, provider = $("#spec-model").value;
   drafting = scene;
   $("#spec-failed").hidden = true;
   uiSet("openSpec", "");

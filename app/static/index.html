@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/models.css">
 <link rel="stylesheet" href="/productions.css">
 <link rel="stylesheet" href="/popups.css">
+<link rel="stylesheet" href="/help.css">
 </head>
 <body>
 <header class="sb">
@@ -77,13 +78,13 @@
     <div class="panel panel-lead vwbox">
       <div class="vwhead"><h2>New breakdown</h2>
         <span id="spec-why" class="vw-why" hidden></span>
-        <label title="From the script: only what the screenplay supports. Design exploration: you are deciding things the script leaves open.">Mode
-          <select id="spec-mode">
-            <option value="CANON_EXTRACTION">From the script</option>
-            <option value="DESIGN_EXPLORATION">Design exploration</option>
-          </select></label>
-        <label title="Which model reads the scene and drafts the breakdown.">Model
-          <select id="spec-model"></select></label></div>
+        <span id="spec-opt" hidden><span id="spec-chose" role="status"></span>
+          <button type="button" class="verb" id="spec-opt-b" aria-expanded="false" aria-controls="spec-options">Options</button></span></div>
+      <div id="spec-options" hidden>
+        <fieldset><legend>How it is written</legend>
+          <label><input type="radio" name="spec-mode" value="CANON_EXTRACTION" checked><span><b>From the script</b>Only what the screenplay says</span></label>
+          <label><input type="radio" name="spec-mode" value="DESIGN_EXPLORATION"><span><b>Design exploration</b>Also fills in what the script leaves open</span></label></fieldset>
+        <label class="so-m">Text model <select id="spec-model"></select></label></div>
       <div id="spec-gate"></div>
       <div id="spec-script"></div>
     </div>
@@ -96,12 +97,9 @@
       <p class="sc-w2" data-f="what"></p>
       <div class="readbar"><i></i></div></div></div>
     <div id="spec-editor"></div>
-    <div class="panel" id="spec-list">
+    <div class="panel pz" id="spec-list">
       <h2>Breakdowns <span class="sheet-count mono" id="spec-count"></span></h2>
-      <table class="table spec-table" id="spec-table">
-        <thead><tr><th>ID</th><th>SUBJECT</th><th>MODE</th><th>PANELS</th><th>STATUS</th><th></th></tr></thead>
-        <tbody></tbody>
-      </table>
+      <div class="sl-g" id="spec-cards"></div>
     </div>
   </section>
 </template>
@@ -129,50 +127,9 @@
       <div class="pz mdl" id="md"></div>
     </div>
 
-    <div data-subview="workflow" class="set-old hidden">
-      <div class="panel doc">
-        <h2>The workflow</h2>
-        <p>This app builds <b>art direction boards that stay true to your script</b>. The chain is:</p>
-        <p class="chain">Screenplay → Cast &amp; anchors (REFERENCE) → Breakdown → Approve &amp; lock → Render panels → Approve panels → Arrange and export the board</p>
-        <h3>1 — Load your sources (01 Screenplay / Reference)</h3>
-        <p>Upload the current screenplay on stage 01 — it maps every location the script names and how much the script says about each. There is <b>one reference library</b> (Reference), on three shelves by when an image rides along: STYLE (every render, automatically), SUBJECTS (when its subject appears on a panel — cast the film on Production Design → Cast to fill it), SCENES (when a board covers its scene). Every image has a <b>narrow role</b>: a role is the reference's jurisdiction — a <code>CHARACTER_LIKENESS</code> photo controls that character's face and build, <i>not</i> their costume or lighting. Approve a reference to use it in every take it fits; rejecting quarantines the file from the pipeline (Reinstate returns it to provisional review).</p>
-        <h3>2 — Write or auto-fill a breakdown (03 Breakdowns)</h3>
-        <p>A breakdown is the brief you'd give a concept artist, written down and enforceable: panels (each answering one production question), required and forbidden objects, and an <b>evidence ledger</b> — one row per visible object saying why it's allowed to exist (screenplay quote, your direction, or something already approved). Run the breakdown to read the screenplay and draft the breakdown; then edit. The CANNOT-LOCK strip lists anything approval would refuse; Approve &amp; lock freezes the breakdown.</p>
-        <h3>3 — Render and judge takes (04 Panels)</h3>
-        <p>Each panel renders individually at native 1K/2K/4K — never upscaled. Every render re-anchors to the approved references you attach; the prompt is compiled mechanically from the locked breakdown and spells out each reference's role boundary. Takes land in the filmstrip as <b>CANDIDATE — UNAPPROVED</b> until you judge them; reject with a specific reason and it feeds the panel's future prompts. Repair region fixes a painted area with your choice of engine.</p>
-        <h3>4 — Arrange and export the board (05 Boards)</h3>
-        <p>Every approved breakdown has a board, and it always shows your approved pictures. Drag a picture to move it, drag the bar between two to resize them, or choose one to crop it. Every change is saved and can be undone. <b>Export</b> makes a PNG or a PDF at 4K or print size. Nothing is ever enlarged: when a picture is small, its frame is made smaller.</p>
-        <h3>5 — Close the loop</h3>
-        <p><b>→ Reference</b> promotes any approved panel into the reference library — e.g. as a <code>SCENE_REFERENCE</code> anchoring that screenplay scene. Future generations attach it, so consistency tightens with every approval. That is how the system improves over time without drifting.</p>
-        <h3>From the script, or design exploration</h3>
-        <p><b>From the script</b>: paint what the screenplay and your approved work already establish. Strict — nothing unsupported, max 2 weak inferences. For official boards.<br>
-        <b>Design exploration</b>: the screenplay is silent, so you see options. Nothing is settled until you approve one.</p>
-      </div>
-    </div>
-
-    <div data-subview="faq" class="set-old hidden">
-      <div class="panel doc">
-        <h2>FAQ</h2>
-        <h3>Why can't I render panels?</h3>
-        <p>Only <b>approved &amp; locked</b> breakdowns can render. The CANNOT-LOCK strip on the sheet lists exactly what approval would refuse — every required object needs a PASS evidence row, allocation must total 100%, every row needs a citation.</p>
-        <h3>Why is my evidence row on HOLD?</h3>
-        <p>Auto-fill marks weak inferences HOLD deliberately — the model is not allowed to promote its own guesses. Read the cited source; if you agree, set the row to PASS yourself (you are the evidence when you do — that's <code>USER_DIRECTED</code>). A sheet can't lock with HOLD rows on required objects.</p>
-        <h3>What happens when I replace the screenplay?</h3>
-        <p>Approved work is never invalidated. Every quoted citation on every sheet is re-searched in the new draft; quotes that vanish are listed on Screenplay for your review, never corrected for you.</p>
-        <h3>Why won’t a picture on a board get any larger?</h3>
-        <p>It is as large as it stays sharp. For a bigger frame, render that panel again at 4K, or use Make a full-size version, and approve the new take.</p>
-        <h3>What image sizes should I use?</h3>
-        <p>Iterate at 2K (cheaper, faster), regenerate final picks at 4K. Large frames fill best with 4:3 or 3:2 aspect; the right-column strips suit 16:9 or 21:9.</p>
-        <h3>What happens when I reject something?</h3>
-        <p>Rejected references are physically quarantined — the pipeline cannot attach them again. Rejected candidates stay visible (dimmed) as a record. Rejection reasons are stored.</p>
-        <h3>Can a generated image become a reference?</h3>
-        <p>Yes — that's the point. Approve it, then <b>→ Reference</b> with a role (e.g. <code>SCENE_REFERENCE</code>). It enters the library pre-approved and anchors future work.</p>
-        <h3>Where is everything stored?</h3>
-        <p>On this computer, or in your studio if you use the hosted one. <code>data/</code> holds your references, screenplay, breakdowns, boards and keys. <code>project_state/approval_log.md</code> is the record of what you approved. Only what a model needs leaves it: your words and reference pictures go to the account you connected, when you ask for something.</p>
-        <h3>What does a generation cost?</h3>
-        <p>Each render is a paid API call to the engine you picked, billed to your key — rejected takes cost the same as approved ones, which is why validation runs before generation. Boards cost nothing to arrange or export.</p>
-      </div>
-    </div>
+    <!-- Both drawn by help.js. -->
+    <div data-subview="workflow" class="hidden"><div class="pz hlp" id="hl-w"></div></div>
+    <div data-subview="faq" class="hidden"><div class="pz hlp" id="hl-f"></div></div>
 
     <!-- The tutorial CMS. Owner installs only (removed outright below the
          same gate as Debug tools); the runtime that CONSUMES tutorials
@@ -233,6 +190,7 @@
 <script src="/reference.js"></script>
 <script src="/models.js"></script>
 <script src="/productions.js"></script>
+<script src="/help.js"></script>
 <script src="/app.js"></script>
 <!-- Authored onboarding (app/tutorials.py). Loaded after app.js because it
      drives the app's own router and reads its api()/showView globals; the

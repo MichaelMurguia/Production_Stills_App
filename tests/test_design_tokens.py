@@ -286,10 +286,6 @@ class TokenContractTests(unittest.TestCase):
         self.assert_decls(".q-card", ["background: var(--panel)",
                                       "border: 1px solid var(--line)"])
 
-    def test_the_sheets_table_is_labelled(self):
-        self.assert_decls(".spec-table thead th", [
-            "background: var(--field)", "font-family: var(--mono)"])
-
     def test_hidden_always_wins(self):
         """A hiding utility that a component can out-order is not a
         utility. .wv-tag beat .hidden on source order and the Bible's

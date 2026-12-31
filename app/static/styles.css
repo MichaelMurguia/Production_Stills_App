@@ -635,24 +635,6 @@ button.ghost:disabled, button.danger:disabled { background: none; color: var(--i
    that has to be legible where the step is read, not only in the editor. */
 .step-meta-alert { color: var(--accent); }
 
-/* ============================================================== doc panels */
-.doc h3 {
-  margin: 22px 0 7px; font-size: var(--t-body); color: var(--ink);
-  letter-spacing: -.005em; font-weight: 600;
-}
-.doc h3:first-of-type { margin-top: 6px; }
-.doc p { margin: 7px 0; color: var(--ink-dim); max-width: 82ch; line-height: 1.6; text-wrap: pretty; }
-.doc p b { color: var(--ink); font-weight: 600; }
-.doc code {
-  background: var(--field); padding: 1px 6px; border: 1px solid var(--line-soft);
-  border-radius: var(--radius); font-size: var(--t-body); color: var(--ink);
-}
-.doc .chain {
-  background: var(--field); border-left: 3px solid var(--line);
-  border-radius: var(--radius); padding: 12px 15px;
-  font-family: var(--mono); font-size: var(--t-body); color: var(--ink-dim); letter-spacing: .02em;
-}
-
 /* =============================================================== lightbox */
 /* STACKING ORDER, stated once so it stops drifting (user-caught
    2026-08-16: "when you click the thumbs to full sized shows behind the
@@ -2236,12 +2218,8 @@ option.opt-debug { color: var(--ink-faint); font-family: var(--mono); }
   font-family: var(--sans); letter-spacing: 0; text-transform: none; }
 .q-card b { color: var(--ink); font-weight: 600; }
 
-/* B4 — the sheets table is data only, with the labelled-table treatment. */
 .sheet-count { font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint);
   font-weight: 400; margin-left: 8px; }
-.spec-table thead th { background: var(--field); font-family: var(--mono);
-  font-size: var(--t-body); letter-spacing: .1em; color: var(--ink-faint);
-  font-weight: 400; }
 
 .pal-plate { padding: 0; }
 .pal-plate img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2837,10 +2815,6 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
   display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
   padding: 18px 22px 14px;
 }
-.seq-progress {
-  margin-left: auto; font-size: var(--t-body); letter-spacing: .1em;
-  color: var(--ink-dim);
-}
 .seq-autofill { margin: 0 22px 10px; }
 /* a deep link scrolls the editor into view; the band is sticky, so the
    24px subject must not land underneath it */
@@ -3213,7 +3187,7 @@ body[data-view="boards"] main, body[data-view="specs"] main { max-width: 1920px;
    for its own reasons, and this is the floor overruling all of them. */
 code, pre,
 .ref-group .mini, .loc-env-blank, .sc-mark, option.opt-debug,
-.mono, .mini.mono, .doc .chain, nav#nav .stage-sub, .rs-name, .rs-desc, .rs-films,
+.mono, .mini.mono, nav#nav .stage-sub, .rs-name, .rs-desc, .rs-films,
 .rs-chosen .rs-name, .rs-chosen .rs-desc,
 .text-act, .seq .act-bar .text-act, .act-bar .text-act, .update-bar .text-act, .bible-path, .wv-tag, .rp-val,
 input[type=text]#spec-auto-id, input[type=text]#spec-new-id,

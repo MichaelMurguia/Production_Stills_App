@@ -47,3 +47,6 @@ feedback/
 
 # Backups and uploads on their way through
 .transfer/
+
+# A log another program left here
+%localappdata%/

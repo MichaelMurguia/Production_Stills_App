@@ -34,3 +34,15 @@ body[data-view=assembly] > main.sb { width:100%; max-width:none; margin:0; paddi
 .bo-gh[hidden] { display:none; }
 .pz .bo-cr:focus-visible { outline-offset:-3px; }
 .pz input[type=range]:disabled { opacity:.45; cursor:default; }
+/* The list on Scene Breakdowns: the same cards, with a More menu (2026-12-31). */
+.sl-g { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr)); gap:36px 24px; margin-top:18px; }
+.sl-c { position:relative; min-width:0; }
+.pz .sl-o { display:block; width:100%; margin:0; padding:0; background:none; border:0; text-align:left; }
+.sl-p { display:flex; align-items:center; justify-content:center; aspect-ratio:16/9; overflow:hidden; background:var(--stage); color:var(--ink-3); }
+.pz .sl-o:hover .sl-p { outline:2px solid var(--ink); }
+.pz .sl-o:focus-visible { outline-offset:6px; }
+.sl-o b { display:block; margin-top:12px; font-weight:600; overflow-wrap:anywhere; }
+.sl-s { display:block; padding-right:72px; color:var(--ink-2); }
+.pz .sl-c .pr-mw { position:absolute; right:0; bottom:0; }
+.pz .pr-mn button[aria-disabled=true] { color:var(--ink-3); cursor:default; }
+.pz .pr-mn button[aria-disabled=true]:hover { background:none; }

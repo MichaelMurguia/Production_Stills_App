@@ -175,7 +175,7 @@
 
     { "name": "specs.autoform", "selector": "#spec-script",
       "label": "Stage 03 — the script" },
-    { "name": "specs.table", "selector": "#spec-table",
+    { "name": "specs.table", "selector": "#spec-list",
       "label": "Stage 03 — the breakdown list" },
 
     { "name": "boards.picker", "selector": "#scene-bar",

@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2637 tests** across 188 files.
+**2661 tests** across 189 files.
 
 
-## Product app — 2348 tests in 165 files
+## Product app — 2372 tests in 166 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -52,7 +52,7 @@ temp home and external services are faked.
 | `test_board_layout.py` | 5 | The board's layout is worked out twice: app/sheet.py draws the file and app/static/boards.js answers a drag. |
 | `test_boards.py` | 38 | Stage 05: a board is always the scene's approved pictures as they are now, arranged how the user left them, and an export is a file of exactly that. |
 | `test_breakdown_lifecycle.py` | 14 | A breakdown from its first save to its deletion: nothing is lost, nothing is left for the next one, and no order of steps ends where the user cannot g |
-| `test_breakdown_page.py` | 28 | One open breakdown: what each save sends, and what is refused. |
+| `test_breakdown_page.py` | 29 | One open breakdown: what each save sends, and what is refused. |
 | `test_brief_amend.py` | 5 | The panel brief is editable BETWEEN takes (user 2026-08-08). |
 | `test_camera.py` | 26 | Camera & composition language (user 2026-08-09). |
 | `test_camera_recipes.py` | 14 | A1 — the camera recipes, read as a fourth style library. |
@@ -74,7 +74,7 @@ temp home and external services are faked.
 | `test_dependencies_are_pinned.py` | 2 | A studio installs the packages the suite passed with, never whatever was released that morning. |
 | `test_design_language_thumbnails.py` | 14 | Every design-language card gets a thumbnail — rendered by the pipeline. |
 | `test_design_page.py` | 27 | The Production Design page: what is left to do is one rule everywhere, a user's words reach the read and the Art Bible together, and nothing on the pa |
-| `test_design_tokens.py` | 51 | Mechanical token assertions (design-verify step 4, standing suite). |
+| `test_design_tokens.py` | 50 | Mechanical token assertions (design-verify step 4, standing suite). |
 | `test_docs_are_current.py` | 4 | Documentation that can go stale is derived, not restated. |
 | `test_engine_sends_plates.py` | 8 | Which engines put the reference IMAGES in front of the image model. |
 | `test_every_route_is_reachable.py` | 6 | Every route a user needs must be reachable from the UI. |
@@ -86,6 +86,7 @@ temp home and external services are faked.
 | `test_framing_selection.py` | 17 | A3 — the pass that read the scene names the shot. |
 | `test_generate_units.py` | 5 | Engine-facing unit rules: size legality (×16, ≤3840, no upscaling), the ChatGPT-pipeline preset clamp, and deterministic keyword derivation. |
 | `test_harness_tooling.py` | 17 | HARNESS tooling (2026-08-13): the fixture recorder and the replay harness builder. |
+| `test_help.py` | 24 | Settings, Workflow and FAQ, and the fixes that came with them (2026-12-31): lines a new draft lost stay listed until the user settles them, a closed p |
 | `test_image_variants.py` | 21 | Display-tier image serving (app.imaging + candidate/reference resolvers). |
 | `test_isolation_guard.py` | 2 | Every test file isolates itself before it can import the app. |
 | `test_loc_cap.py` | 6 | A long list shows its head and states its tail (SCAN_CONSOLIDATION §3). |

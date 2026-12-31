@@ -111,17 +111,17 @@ def lock_reasons(spec: dict) -> list[dict]:
     types: {text, panels}. The rules are the ones full_validate refuses by."""
     out = []
     if not spec.get("panels"):
-        out.append({"text": "NO PANELS YET", "panels": []})
+        out.append({"text": "No panels yet", "panels": []})
     empty = _empty_panels(spec)
     if empty:
-        out.append({"text": f"{len(empty)} PANEL(S) WITH NO DESCRIPTION AND NO OBJECTS",
+        out.append({"text": f"{len(empty)} panel{'' if len(empty) == 1 else 's'} with no description and no objects",
                     "panels": empty})
-    said = {"UNSUPPORTED": "UNSUPPORTED OBJECT(S) INCLUDED",
-            "PROPOSED_NOT_CANON": "PROPOSED OBJECT(S) INCLUDED IN CANON EXTRACTION"}
+    said = {"UNSUPPORTED": "the script does not support",
+            "PROPOSED_NOT_CANON": "only proposed, in a breakdown made from the script"}
     for cls, rows in barred_rows(spec).items():
         if rows:
             on = dict.fromkeys(str(r.get("panel_id") or "") for r in rows)
-            out.append({"text": f"{len(rows)} {said[cls]}", "panels": [p for p in on if p]})
+            out.append({"text": f"{len(rows)} object{'' if len(rows) == 1 else 's'} {said[cls]}", "panels": [p for p in on if p]})
     return out
 
 

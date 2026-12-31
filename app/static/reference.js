@@ -315,7 +315,7 @@ function rfPicture(id, cut = false) {
   const draw = () => {
     const t = rfThing(rf.at), p = now(), a = list(), i = a.indexOf(p), look = t.kind === "look";
     const lead = look ? p.sent || p.never : i === 0;
-    const added = p.added ? new Date(p.added).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+    const added = p.added ? new Date(p.added).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
     const active = document.activeElement?.dataset?.f;
     $("[data-f=name]", box).textContent = t.name;
     $("[data-f=at]", box).textContent = a.length > 1 ? `Picture ${i + 1} of ${a.length}` : "";

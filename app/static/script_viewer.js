@@ -169,20 +169,20 @@ function mountScript(host, opts) {
   };
   let gate = data.gate.can_break_down;
   const can = s => !!s.spec_id || gate;
-  const verb = s => (s.spec_id ? "Open" : "Create Breakdown");
+  const verb = s => (s.spec_id ? "Open" : "Create breakdown");
   const off = s => (!s.spec_id && (busy || !opts.canCreate) ? " disabled" : "");
   const drawList = () => {
     const { filtered, hits, all } = found();
     const k = Math.floor(page / 10), [a, b] = group(k);
     $("h3", host).textContent = !hits.length
       ? (filtered ? "Nothing found" : "No new scene on these pages")
-      : filtered || all ? plural(hits.length, "scene")
-      : `${data.paged ? (a === b ? `Page ${a}` : `Pages ${a} to ${b}`) + ", " : ""}${plural(hits.length, "scene")}`;
+      : filtered || all || hits.length === scenes.length ? plural(hits.length, "scene")
+      : `${data.paged ? (a === b ? `Page ${a}` : `Pages ${a} to ${b}`) + ", " : ""}${hits.length} of ${plural(scenes.length, "scene")}`;
     list.innerHTML = hits.map(i => {
       const s = scenes[i], t = snippet(i);
       return `<li><button type="button" class="hit" data-go="${i}"${
         i === state.sel ? ' aria-current="true"' : ""}><b>${esc(s.heading)}</b><span
-        class="d k">${s.spec_id ? "BREAKDOWN" : ""}</span><span class="pn">${
+        class="d">${s.spec_id ? "Breakdown" : ""}</span><span class="pn">${
         data.paged ? s.page : ""}</span>${t ? `<span class="sn">${esc(t)}</span>` : ""}</button>
         ${can(s) ? `<button type="button" class="hit-act" data-act="${i}"${off(s)}
         aria-label="${s.spec_id ? "Open" : "Create"} breakdown, ${esc(s.heading)}">${verb(s)}</button>` : ""}${

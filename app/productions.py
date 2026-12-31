@@ -2,6 +2,8 @@
 under the name show for each, its cover, and its name."""
 from __future__ import annotations
 
+import os
+
 from . import backup, generate, insights, paths, store
 
 TAKEN = "You already have a production with this name."
@@ -166,18 +168,53 @@ def _care(slug: str) -> dict:
             "replaced_at": backup.replaced_at(slug)}
 
 
-def shelf() -> list[dict]:
+# What a closed production's row said, and the files it was read from.
+_seen: dict[str, tuple] = {}
+
+
+def _files(base) -> tuple:
+    """Changes whenever a file under `base` is added, removed or written."""
+    n = size = newest = 0
+    stack = [str(base)]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as it:
+                for e in it:
+                    st = e.stat(follow_symlinks=False)
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+                    n, size, newest = n + 1, size + st.st_size, max(newest, st.st_mtime_ns)
+        except FileNotFoundError:
+            continue  # a temporary file, gone while it was being counted
+    return n, size, newest
+
+
+def _remembered(p: dict, cap: str) -> dict:
+    """A closed production's row, read again only when its files, or the
+    models it can use, have changed. Reading one is most of a second."""
+    base = paths._project_base(p["slug"])
+    if p["active"] or base == paths.HOME:
+        return row(p)
+    at = (_files(base), cap)
+    if (got := _seen.get(str(base))) and got[0] == at:
+        return {**got[1], **p, **_care(p["slug"])}
+    out = row(p)
+    _seen[str(base)] = (at, out)
+    return out
+
+
+def shelf(open_only: bool = False) -> list[dict]:
     """Every production, the open one first, then the newest opened. Each is
     read under its own pin, so nothing else in the app sees the sweep: it
     used to point the shared paths at each in turn, and a render running at
     that moment followed it into the wrong one (2026-12-27). One that cannot
     be read never hides the others."""
-    when = paths.opened()
+    when, cap = paths.opened(), repr(generate.capability())
     out = []
     for p in paths.list_projects():
         with paths.pinned(p["slug"]):
             try:
-                r = row(p)
+                r = {**p, "reading": True} if open_only and not p["active"] else _remembered(p, cap)
             except Exception as e:
                 r = {**p, "at": "", "script": True, "cover": None, "pictures": 0,
                      "next": None, "error": str(e)[:200], **_care(p["slug"])}

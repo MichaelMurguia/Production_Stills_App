@@ -48,3 +48,4 @@ body[data-view=screenplay] > main.sb { width:100%; max-width:none; margin:0; pad
 .sy-q > .pz-b { margin-top:10px; }
 .sy-win [data-f=add] { margin-top:18px; }
 @media (max-width:640px){.sy-pile:not(.set) .top b{display:none}}
+.sy-ga { display:flex; flex-wrap:wrap; gap:4px 24px; }

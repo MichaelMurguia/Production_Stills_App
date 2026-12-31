@@ -164,7 +164,7 @@ def blocking() -> list[dict]:
         by_spec[row["spec_id"]] = by_spec.get(row["spec_id"], 0) + 1
     for sid, n in sorted(by_spec.items()):
         out.append({
-            "kind": "CITE", "spec_id": sid, "action": "specs",
+            "kind": "CITE", "spec_id": sid, "action": "specs", "lines": n,
             "text": f"{n} cited quote(s) from {sid} no longer found in "
                     "the current screenplay",
         })
@@ -252,6 +252,7 @@ def stage_summary(blockers: list[dict] | None = None) -> dict:
     from . import assemble
     return {
         "screenplay": app_state.get("screenplay") or None,
+        "gone_lines": sum(b.get("lines", 0) for b in blockers),
         "reading": the_read.running(),
         "production_design": {
             "bible_saved": paths.BIBLE.exists(),
@@ -1135,8 +1136,9 @@ def load_citation_report() -> dict | None:
 
 def gone_quotes() -> list[dict]:
     """The report's lines that a breakdown still quotes. A quote changed or
-    removed since is settled, so it is not listed."""
-    out, seen, specs = [], set(), {}
+    removed since is settled, so it is not listed. So is one the user kept."""
+    out, specs = [], {}
+    seen = {tuple(k) for k in store.load_app_state().get("kept_lines") or []}
     for m in (load_citation_report() or {}).get("missing") or []:
         sid, quote = m.get("spec_id", ""), m.get("quote", "")
         if not quote or (sid, m.get("panel_id"), quote) in seen:
@@ -1149,3 +1151,16 @@ def gone_quotes() -> list[dict]:
                for r in specs[sid].get("evidence_ledger") or []):
             out.append({**m, "subject": specs[sid].get("subject") or sid})
     return out
+
+
+def keep_lines(rows: list[dict], keep: bool = True) -> list[dict]:
+    """The user says these stay as they are, though the draft lost them. The
+    breakdown is not touched, so a line in an approved panel can be settled
+    too. `keep=False` takes it back. Returns what is still listed."""
+    keys = [[str(r.get(k) or "") for k in ("spec_id", "panel_id", "quote")] for r in rows]
+
+    def change(state: dict) -> None:
+        rest = [k for k in state.get("kept_lines") or [] if k not in keys]
+        state["kept_lines"] = rest + keys if keep else rest
+    store.update_app_state(change)
+    return gone_quotes()

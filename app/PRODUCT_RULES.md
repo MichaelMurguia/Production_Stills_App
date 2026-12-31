@@ -585,3 +585,21 @@ Every surface the guard changes:
 uploading spends nothing and the read spends. The last two rows still
 refuse the upload, so the stage opens but cannot take a draft. Finishing
 it means letting a draft land unread, which has not been decided.
+
+## 49. Nothing is red, or waiting, without saying so
+
+- A stage is lit only while its page is open. A red one says why in words.
+- A line a new draft lost stays listed until the user settles it, by changing
+  the breakdown or by keeping the line as it is. Opening the list settles
+  nothing. Keeping a line never touches the breakdown, and can be undone.
+- One count, one place: Settings, Workflow says what the stage bar says, and a
+  panel with two approved takes is one approved panel.
+- Choosing pictures for the cast goes to the next one still waiting, and ends
+  where it started.
+- A closed production is read again only when its files, or the models it can
+  use, change.
+- Every FAQ answer is a promise. When the behavior changes, the answer changes
+  in the same commit.
+
+Enforced by: `app/insights.py::def keep_lines`, `app/insights.py::def gone_quotes`, `app/productions.py::def _remembered`, `app/static/app.js::function stageSubs`, `app/static/production_design.js::function pzWalkOn`, `app/static/help.js::function hlStatus`
+Tested by: `tests/test_help.py`

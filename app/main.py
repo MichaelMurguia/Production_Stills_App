@@ -17,7 +17,7 @@ from . import (activity, assemble, autofill, backup, bible, camera_recipes, comp
                connectors, generate, insights, language_previews, locations, look_tests, model_choice, paths,
                productions, reference_page, sheet,
                secrets_at_rest, storage, store, the_read, tutorials, wizard,
-               worlds)
+               worlds, help_page)
 from . import validation
 from .validation import check_spec, full_validate, lock_reasons
 
@@ -472,10 +472,18 @@ def api_activate_project(body: dict) -> dict:
 
 
 @app.get("/api/projects/summary")
-def api_projects_summary() -> dict:
+def api_projects_summary(open_only: bool = False) -> dict:
     """One row for each production, for Settings, Productions and the menu
-    under the name."""
-    return {"active": paths.ACTIVE_PROJECT, "projects": productions.shelf()}
+    under the name. `open_only`: the open one in full and the others by name,
+    to draw while the rest is read."""
+    return {"active": paths.ACTIVE_PROJECT, "projects": productions.shelf(open_only)}
+
+
+@app.get("/api/help/workflow")
+def api_help_workflow() -> dict:
+    """What Settings, Workflow draws: what is next, and this production's own
+    pictures."""
+    return help_page.workflow()
 
 
 @app.post("/api/projects/duplicate")
@@ -1040,6 +1048,15 @@ def api_citation_report() -> dict:
     return {"missing": insights.gone_quotes()}
 
 
+@app.post("/api/screenplay/citation-report")
+def api_keep_lines(body: dict) -> dict:
+    """Keep these lines as they are; `keep: false` takes it back."""
+    lines = body.get("lines")
+    if not isinstance(lines, list) or not all(isinstance(x, dict) for x in lines):
+        raise HTTPException(422, "lines must be a list")
+    return {"missing": insights.keep_lines(lines, keep=body.get("keep", True) is not False)}
+
+
 # ----------------------------------------------------------------- references
 
 @app.get("/api/references")
@@ -1237,9 +1254,21 @@ def api_reference_image(ref_id: str, size: str = "full", thumb: bool = False):
 @app.get("/api/specs")
 def api_list_specs() -> list[dict]:
     from . import revisions
-    return [{**s, "base_id": revisions.base_of(s["specification_id"]),
-             "approved": store.approved_outputs(s["specification_id"])}
-            for s in store.list_specs()]
+    newest = {}
+    for p in productions.pictures():
+        newest.setdefault(p["spec_id"], p)
+    out = []
+    for s in store.list_specs():
+        sid = s["specification_id"]
+        approved = store.approved_outputs(sid)
+        panels = {str(p.get("id")) for p in (store.get_spec(sid) or {}).get("panels") or []}
+        pic, take = scene_images.url(sid), newest.get(sid)
+        out.append({**s, "base_id": revisions.base_of(sid), "approved": approved,
+                    # A panel with two approved takes is one approved panel.
+                    "approved_panels": len(panels & {a["panel_id"] for a in approved}),
+                    "picture": f"{pic}&size=md" if pic else
+                    f"/api/specs/{sid}/candidates/{take['cand_id']}/image?size=md&v={take['v']}" if take else ""})
+    return out
 
 
 def _require_production_design() -> None:

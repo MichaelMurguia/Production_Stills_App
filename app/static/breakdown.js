@@ -204,7 +204,7 @@ async function readSheet(id) {
     // One approval settles the board-level fields for the whole sheet.
     settled: approved.length > 0,
     settledBy: approved.length
-      ? `SETTLED BY ${approved.map(c => c.candidate_id).join(", ")}` : "",
+      ? `Settled by ${approvalsOn(approved)}` : "",
     // Panels carried from the revision this one was made from are read-only.
     carried: new Set(spec.revision_scope?.carried || []),
   };
@@ -373,19 +373,19 @@ function lockReasons(b) {
   const gaps = (doc.panels || []).flatMap(p => (p.required_objects || [])
     .filter(o => !pass.has(`${p.id}|${String(o).toLowerCase()}`)).map(() => p.id));
   const on = pid => [...new Set(pid)];
-  if (gaps.length) out.push({ text: `${gaps.length} REQUIRED OBJECT(S) WITHOUT A PASS ROW`,
+  if (gaps.length) out.push({ text: `${gaps.length} required object${gaps.length === 1 ? "" : "s"} not confirmed yet`,
                               panels: on(gaps) });
   const share = (doc.layout?.panels || [])
     .filter(x => (doc.panels || []).some(p => p.id === x.id))
     .reduce((n, x) => n + (+x.allocation_percent || 0), 0);
   if ((doc.panels || []).length && (share < 99 || share > 101))
-    out.push({ text: `ALLOCATION ${Math.round(share * 10) / 10}% OF 100%`, panels: [] });
+    out.push({ text: `Panel sizes add up to ${Math.round(share * 10) / 10}%, not 100%`, panels: [] });
   const bare = rows.filter(r => !String(r.source || "").trim());
-  if (bare.length) out.push({ text: `${bare.length} EVIDENCE ROW(S) WITHOUT A CITATION`,
+  if (bare.length) out.push({ text: `${bare.length} object${bare.length === 1 ? "" : "s"} with no source given`,
                               panels: on(bare.map(r => r.panel_id)) });
   const weak = rows.filter(r => r.evidence_class === "WEAK_INFERENCE" && r.status === "PASS");
   const most = +doc.canon_budget?.weak_inference_max || 0;
-  if (weak.length > most) out.push({ text: `WEAK INFERENCE ${weak.length} OF ${most} ALLOWED`,
+  if (weak.length > most) out.push({ text: `${weak.length} weak guess${weak.length === 1 ? "" : "es"} confirmed, ${most} allowed`,
                                      panels: on(weak.map(r => r.panel_id)) });
   return [...out, ...(b.blocked || [])];
 }
@@ -393,13 +393,15 @@ function lockReasons(b) {
 /* What to withdraw before a breakdown can be unlocked or deleted, "" when
    nothing holds it. */
 function withdrawFirst(held, to) {
-  if (!held?.length) return "";
+  return held?.length ? `Withdraw ${approvalsOn(held)} to ${to}` : "";
+}
+/* Counts panels: one with two approved takes is still one. */
+function approvalsOn(held) {
   const word = { BOARD: "the board", PALETTE: "Palette", MATERIALS: "Materials" };
-  const names = [...new Set(held.map(x => word[x.panel_id] || x.panel_id))];
-  const what = held.length > 2 ? `${held.length} approvals`
-    : names.length < held.length ? `${held.length} approvals of ${names[0]}`
-    : `the approval${names.length > 1 ? "s" : ""} of ${names.join(" and ")}`;
-  return `Withdraw ${what} to ${to}`;
+  const ids = [...new Set(held.map(x => x.panel_id))], panels = ids.filter(p => !word[p]);
+  const names = [...(panels.length > 2 ? [`${panels.length} panels`] : panels), ...ids.filter(p => word[p]).map(p => word[p])];
+  return `the approval${held.length > 1 ? "s" : ""} on ${
+    names.length < 2 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
 }
 
 // The next breakdown of this place gets the same name. It must not find
@@ -607,9 +609,9 @@ function sceneCardHtml(b) {
   const note = !pic ? "" : failed ? im.reason : stale ? "Details changed since this image" : "";
   const verb = !im.engine && (!pic || failed) ? ["connect", "Connect a model"]
     : ["make", pic ? "Regenerate" : failed ? "Try again" : "Generate"];
-  const facts = [String(fieldNow(b, "mode")).replace(/_/g, " "),
-    q.all.length ? `${q.answered} OF ${q.all.length} QUESTIONS ANSWERED` : "NO QUESTIONS",
-    Object.keys(editsOf(b)).length ? "NOT SAVED" : ""].filter(Boolean).join(" · ");
+  const left = q.all.length - q.answered;
+  const facts = [left ? `${left} question${left === 1 ? "" : "s"} to answer` : "",
+    Object.keys(editsOf(b)).length ? "Not saved" : ""].filter(Boolean).join(", ");
   return `
     <button type="button" class="scard" data-f="scene"
         aria-label="Scene details, ${esc(fieldNow(b, "subject"))}">
@@ -618,7 +620,7 @@ function sceneCardHtml(b) {
         ${at.tag ? `<span class="sc-h"><span class="sc-tag">${esc(at.tag)}</span>${
           at.page ? `<span class="sc-pg">${esc(at.page)}</span>` : ""}</span>` : ""}
         <span class="sc-d">${esc(fieldNow(b, "scene"))}</span>
-        <span class="sc-f"><span class="k">${esc(facts)}</span><span class="sc-go">Scene details</span></span></span>
+        <span class="sc-f"><span>${esc(facts)}</span><span class="sc-go">Scene details</span></span></span>
     </button>${making ? "" : `
     <div class="sc-re"><button type="button" class="sc-rb" data-f="${verb[0]}"${
       verb[0] === "connect" ? ` title="${esc(noModelSentence())}"` : ""}>${verb[1]}</button><button
@@ -629,20 +631,21 @@ function sceneCardHtml(b) {
 function panelCardHtml(b, p) {
   const take = takeOf(b, p.id), title = esc(p.title || "Untitled panel");
   const id = `<span class="k">${esc(p.id)}</span>`;
-  const shot = p.scale ? `${esc(String(p.scale).replace(/_/g, " "))} SHOT` : "SHOT NOT SET";
+  const scale = String(p.scale || "").replace(/_/g, " ").toLowerCase();
+  const shot = scale ? `${esc(scale[0].toUpperCase() + scale.slice(1))} shot` : "Shot not set";
   const objects = (p.required_objects || []).join(", ") || "No required objects";
   const face = take ? `
       <span class="made-frame">
         <img src="/api/specs/${b.id}/candidates/${encodeURIComponent(take.candidate_id)}/image${pictureQuery(take, "thumb")}" loading="lazy" alt="">
         <span class="made-id k">${esc(p.id)}</span>
-        <span class="made-foot"><span class="made-state k ${take.status === "APPROVED" ? "ok" : "hold"}">${esc(take.status)}</span></span>
+        <span class="made-foot"><span class="made-state ${take.status === "APPROVED" ? "ok" : "hold"}">${TAKE_WORDS[take.status] || ""}</span></span>
       </span>
       <span class="pc-t">${title}</span><span class="pc-p">${esc(p.purpose || "")}</span>` : `
       <span class="pblank">
-        <span class="pb-top">${id}<span class="k pb-n">· NO TAKE YET</span></span>
+        <span class="pb-top">${id}<span class="pb-n">No take yet</span></span>
         <span class="pb-t">${title}</span>
         <span class="pb-d">${esc(p.purpose || "No description yet")}</span>
-        <span class="pb-f"><span class="k">${shot}</span><span class="pb-m">${esc(objects)}</span></span>
+        <span class="pb-f"><span>${shot}</span><span class="pb-m">${esc(objects)}</span></span>
       </span>`;
   const fixed = isFrozen(b, p.id), held = b.carried.has(p.id);
   const why = fixed ? "Its take is approved. Withdraw that approval first" : held ? "It is carried from the locked revision" : "";
@@ -660,35 +663,26 @@ function drawSheet(b) {
   if (!host || openSheetNow !== b) return;
   const { spec, locked } = b, list = panelsOf(b);
   const okCount = list.filter(p => isFrozen(b, p.id)).length;
-  const done = SHEET_STEPS.filter(s => stepDone(b, s)).length;
-  const cites = spec.citations || {}, held = withdrawFirst(b.approved, "unlock");
+  const cites = spec.citations || {}, held = b.approved?.length ? approvalsOn(b.approved) : "";
   const panel = document.createElement("div");
   panel.className = "panel spec-editor seq";
   panel.innerHTML = `
-    <div class="seq-head"><span class="pid-badge k">${esc(b.id)}</span>
-      <h2 class="seq-subject">${esc(fieldNow(b, "subject") || b.id)}</h2>
-      <span class="seq-progress mono k">${[esc(spec.status), locked ? "LOCKED" : "",
-        `R${spec.revision || 1}`, `${done} OF ${SHEET_STEPS.length} ${
-          b.settled ? "SETTLED" : "CONFIRMED"}`].filter(Boolean).join(" · ")}</span>
+    <div class="seq-head"><h2 class="seq-subject">${esc(fieldNow(b, "subject") || "Untitled scene")}</h2>
       <button type="button" class="verb" data-f="close-sheet">Close breakdown</button></div>
     ${b.separate ? `<p class="mini" role="status">An older revision of this breakdown could not be joined to it, so both were kept. ${esc(b.separate)}</p>` : ""}
-    ${b.carried.size ? `<p class="mini mono k seq-by">REVISES ${
-      spec.revision_scope.revised.length} OF ${list.length} PANELS · ${b.carried.size} CARRIED FROM ${
-      esc(spec.revised_from?.specification_id || "")}</p>` : ""}
+    ${b.carried.size ? `<p class="mini seq-by">Changes ${
+      spec.revision_scope.revised.length} of ${list.length} panels. The other ${b.carried.size} stay as they were approved.</p>` : ""}
     ${locked ? `<div class="gate-strip lock-strip">
-      <span class="gate-label k">LOCKED</span>
-      <span class="gate-text mono k">${!okCount ? held ? "SCENE DETAILS FROZEN" : "NOTHING APPROVED · EDITABLE"
-        : okCount === list.length ? "EVERY PANEL APPROVED · SETTLED"
-        : `${okCount} OF ${list.length} PANELS FROZEN`}${held ? ` · ${esc(held.toUpperCase())}` : ""}</span>
-      <button type="button" class="block-act" data-f="lock-unlock"${held ? " disabled" : ""}>Unlock &amp; edit</button></div>` : ""}
+      <span class="gate-text">Locked. ${okCount && okCount === list.length ? "Every panel is approved"
+        : held ? `To change the scene, first withdraw ${esc(held)}` : "Nothing is approved yet, so you can unlock it"}</span>
+      <button type="button" class="block-act" data-f="lock-unlock"${held ? ` disabled title="First withdraw ${esc(held)}"` : ""}>Unlock &amp; edit</button></div>` : ""}
     <div class="scwrap">${sceneCardHtml(b)}</div>
     ${placesHtml(b)}
     <section class="made2" aria-label="Panels"><div class="step-head">
-      <span class="step-label mono k">PANELS</span>
-      <span class="step-meta mono k">${list.length} · ${okCount} APPROVED${cites.demoted
-        ? ` · <span class="step-meta-alert">${cites.demoted} OF ${cites.claimed} CITATIONS NOT FOUND · HELD</span>` : ""}</span>
+      <h3 class="made-n">${list.length} panel${list.length === 1 ? "" : "s"}, ${okCount || "none"} approved</h3>${cites.demoted
+        ? `<span class="step-meta-alert">${cites.demoted} of ${cites.claimed} quotes not found in the script</span>` : ""}
       <span class="step-acts">${ticksOf(b).panels
-          ? `<button type="button" class="step-confirmed mono k" data-f="untick" title="Unconfirm">✓ CONFIRMED</button>`
+          ? `<button type="button" class="step-confirmed" data-f="untick" title="Unconfirm">✓ Confirmed</button>`
           : `<button type="button" class="verb" data-f="tick">Confirm</button>`}</span></div>
       <div class="pgrid">${list.map(p => panelCardHtml(b, p)).join("")}
         <button type="button" class="pcard padd" data-f="add-panel">+ Add panel</button></div></section>`;
@@ -775,12 +769,12 @@ function openSceneDetails(b, { approve = false } = {}) {
       const why = b.locked ? [] : lockReasons(b);
       const open = all.length - answered;
       const gate = b.locked
-        ? `LOCKED · ${esc((withdrawFirst(b.approved, "unlock") || "Editable").toUpperCase())}`
-        : [open ? `${open} QUESTION${open === 1 ? "" : "S"} OPEN` : "",
-           left ? `${left} STEP${left === 1 ? "" : "S"} UNCONFIRMED` : ""]
-          .filter(Boolean).join(" AND ") || "EVERY STEP CONFIRMED, EVERY QUESTION ANSWERED";
-      return `<div class="gen-gate mono k">${gate}</div>${why.map(r => `
-        <div class="lock-why"><span class="gate-label k">CANNOT LOCK</span><span class="k">${esc(r.text)}</span>
+        ? `Locked. ${esc(withdrawFirst(b.approved, "unlock") || "Nothing is approved yet, so you can unlock it")}`
+        : [open ? `${open} question${open === 1 ? "" : "s"} to answer` : "",
+           left ? `${left} step${left === 1 ? "" : "s"} to confirm` : ""]
+          .filter(Boolean).join(", ") || "Everything is confirmed and answered";
+      return `<div class="gen-gate">${gate}</div>${why.map(r => `
+        <div class="lock-why"><b>Not ready yet</b><span>${esc(r.text)}</span>
           ${r.panels.slice(0, 6).map(pid => `<button type="button" class="verb" data-to-panel="${esc(pid)}">${esc(pid)}</button>`).join("")}</div>`).join("")}`;
     };
     const carryHtml = () => {

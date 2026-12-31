@@ -75,9 +75,8 @@ panel), `/boards/SPEC-0001`, `/boards/SPEC-0001/BOARD-0002` (an export), plus
 
 **The band** — five stages, each cell showing a live status subline
 ("2 locked · 1 draft", "11 approved of 26"). The top border tells you where
-things stand: **green** complete, **amber** the current stage (the one you're
-viewing, otherwise the work frontier), **red** carrying a blocker, grey not
-reached. The `HERE` chip marks the stage you're standing in. Every stage opens
+things stand: **green** complete, **amber** the page you're on, **red**
+something to fix, with the reason in words, grey not reached. The `HERE` chip marks the stage you're standing in. Every stage opens
 at any time; one with nothing in it yet is simply empty.
 
 ## 4. Stage 01 — Screenplay
@@ -98,8 +97,9 @@ a character who has no picture yet has a link to add one.
 
 **Replace** puts in a new draft. Nothing is read again until you ask, and
 nothing you approved is changed. If a breakdown quotes a line the new draft no
-longer has, the page says how many, and **Review** shows each one. Nothing is
-corrected for you.
+longer has, the page and the stage bar say how many. **Review them** shows each
+one: open its breakdown to change it, or press **Keep it as it is**. They stay
+listed until you do one or the other.
 
 **Other documents** adds notes, a world book or character sheets. They are used
 the next time the script is read.
@@ -146,7 +146,8 @@ look, older ones say so, and **Set up this test again** fills in the box for you
 colors, people and locations. **Edit** changes its words, and its section of the
 Art Bible follows.
 
-**Cast** has the people, vehicles and props. **Render three to choose from**
+**Cast** has the people, vehicles and props. **Waiting for you** shows the ones
+with pictures to choose from. Choose for one and the next opens. **Render three to choose from**
 makes three pictures of one. The picture you choose goes with every panel that
 person is in. **Look deeper** searches the script for more about them.
 On a cast member's page, **+** uploads pictures, the trash can takes one out,
@@ -264,7 +265,7 @@ Bible is the fix, not regenerating the swatches.
 ## 6. Stage 03 — Breakdowns
 
 **The page is your screenplay.** Every scene heading has a button:
-**Create Breakdown** if the scene has none, **Open** if it does. Creating waits
+**Create breakdown** if the scene has none, **Open** if it does. Creating waits
 until you have approved the look and the worlds in Production Design. When one
 place runs across several headings, they can all open the same breakdown.
 
@@ -275,11 +276,15 @@ scene from the menu, or type in **Search the script**.
 and drafts its panels, required objects and evidence. You can leave the page
 while it works. The breakdown opens when it is ready, and its scene image
 starts by itself. Two headings with the same words make two separate
-breakdowns. Choose the **Mode** first:
+breakdowns. **Options** changes how the next one is written:
 
-- `CANON_EXTRACTION`: an official board, with strict evidence.
-- `DESIGN_EXPLORATION`: the screenplay is silent and you want options.
-  Nothing is canon until you approve it.
+- **From the script** (the usual one): only what the screenplay says.
+- **Design exploration**: also fills in what the script leaves open.
+- **Text model**: the one from Settings, unless you pick another here.
+
+**Your breakdowns** are cards under the script: the scene's picture, its name,
+and how many of its panels are approved. Press one to open it. **More** has
+**Delete**, and says why when it isn't allowed.
 
 **One scene card, one card for each panel.** An open breakdown takes the
 place of the list. **Close breakdown** brings the list back.
@@ -543,6 +548,16 @@ Two pictures of each part of the look are sent. **Send this one** chooses which.
   Panels. Changing the image model here applies to new takes again.
 - **Tutorials** *(owner installs only)* — the tutorial CMS. See §11a.
 
+**Workflow**
+
+The five steps, how far along you are, and what is next. **Show me around**
+starts the walkthrough.
+
+**FAQ**
+
+Type what you need, or open a question. Each one has its own address, so you
+can send someone the link.
+
 ## 11a. Walkthroughs (2026-08-17)
 
 *The whole arrival flow — login, naming your first production, credentials, and where this walkthrough sits among them — is `docs/FIRST_RUN.md`.*
@@ -636,30 +651,4 @@ lock, generate. Same place, same camera — only the light changes.
 
 ## 15. FAQ
 
-**Why can't I render?** Only locked breakdowns render. The
-CANNOT-LOCK strip on the breakdown lists exactly what's missing.
-
-**Why is a row on HOLD?** Auto-fill refuses to promote its own guesses.
-Read the citation; if you agree, set PASS yourself.
-
-**What does a render cost?** Each is a paid API call on your key — rejected
-takes cost the same as approved ones. That is why validation runs *before*
-generation. Arranging and exporting a board costs nothing.
-
-**2K or 4K?** Iterate at 2K; regenerate final picks at 4K. Hero slots suit
-4:3/3:2; strips suit 16:9/21:9. A small picture gets a smaller
-frame on the board.
-
-**Can I rearrange a board without touching the locked breakdown?** Yes —
-everything you do on Boards is saved with the board. The breakdown is
-never touched.
-
-**Why is Export disabled?** A picture is still to go, or the breakdown is
-open for changes. The board says which.
-
-**Where does my rejection reason go?** Onto the take's record, into the
-rejection history, and into the panel's future prompts as rejection
-feedback. Write it like a note to a concept artist.
-
-**Does anything leave my machine?** Only generation/analysis calls to the
-provider whose key you saved. Everything else is local files you can read.
+The answers are in the app: **Settings, FAQ**.
