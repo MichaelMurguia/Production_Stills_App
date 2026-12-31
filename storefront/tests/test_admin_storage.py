@@ -77,6 +77,13 @@ class AStudioThatAnswers(unittest.TestCase):
         self.assertEqual(row["used_pct"], 20)
         self.assertIn("Takes and boards", row["top"])
 
+    def test_a_studio_on_the_newer_build_says_what_is_largest_too(self):
+        """`breakdown` became `kinds` (2026-12-30) and the column went blank."""
+        now = {"total": 5 << 30, "free": 4 << 30, "kinds": {
+            "boards": 10 << 20, "rejected": 700 << 20, "kept": 0, "rest": 1}}
+        row = ask(FakeClient({"https://s.example.com": FakeResponse(200, now)}), ws())
+        self.assertEqual(row["top"], "Rejected takes 700.0 MB")
+
     def test_it_is_asked_with_its_own_session(self):
         c = FakeClient({"https://s.example.com": FakeResponse(200, GOOD)})
         with mock.patch.object(FakeClient, "get", autospec=True) as g:

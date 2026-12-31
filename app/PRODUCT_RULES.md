@@ -598,8 +598,10 @@ it means letting a draft land unread, which has not been decided.
   where it started.
 - A closed production is read again only when its files, or the models it can
   use, change.
+- Production Design is never built from a read of an earlier draft. The new
+  draft is read first, and the page says so before the button is pressed.
 - Every FAQ answer is a promise. When the behavior changes, the answer changes
   in the same commit.
 
-Enforced by: `app/insights.py::def keep_lines`, `app/insights.py::def gone_quotes`, `app/productions.py::def _remembered`, `app/static/app.js::function stageSubs`, `app/static/production_design.js::function pzWalkOn`, `app/static/help.js::function hlStatus`
-Tested by: `tests/test_help.py`
+Enforced by: `app/store.py::def read_is_older`, `app/world_build.py::class ReadFirst`, `app/insights.py::def keep_lines`, `app/insights.py::def gone_quotes`, `app/productions.py::def _remembered`, `app/static/app.js::function stageSubs`, `app/static/production_design.js::function pzWalkOn`, `app/static/help.js::function hlStatus`
+Tested by: `tests/test_help.py`, `tests/test_read_first.py`

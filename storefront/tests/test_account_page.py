@@ -21,6 +21,7 @@ from app import (account_view, auth, billing, db, letters, mailer, provisioner,
 from app.main import _fulfill, store
 
 APP = pathlib.Path(main.__file__).parent
+REAL_FACTS = billing.subscription   # setUp puts a stand-in there
 NOW = dt.datetime.utcnow
 
 
@@ -337,6 +338,73 @@ class ADeclinedCard(Base):
             sub["default_payment_method"] = {"id": "pm_new"}   # came back unchanged
             self.client(self.email).get(f"/studio/{self.ws}/card/done")
             modify.assert_not_called(), pay.assert_not_called()
+
+
+class ACardChangedAtStripe(Base):
+    def test_the_card_shown_is_the_one_charged(self):
+        card = lambda n: {"card": {"brand": "visa", "last4": n}}
+        sub = {"status": "active", "default_payment_method": card("1111"),
+               "customer": {"invoice_settings": {"default_payment_method": card("2222")}}}
+        billing.forget("sub_c")
+        with mock.patch.object(settings, "STRIPE_SECRET_KEY", "x"), \
+             mock.patch.object(billing, "_fetch", return_value=sub):
+            self.assertEqual(REAL_FACTS("sub_c")["card"], "Visa ending 1111")
+        billing.forget("sub_c")
+
+    def test_it_is_used_even_when_nobody_comes_back(self):
+        self.studio(sub="sub_9")
+        with db.session() as s:
+            s.scalar(select(db.Purchase).where(
+                db.Purchase.stripe_subscription_id == "sub_9")).stripe_customer_id = "cus_9"
+            s.commit()
+
+        def tell(before):
+            event = {"type": "customer.updated", "data": {
+                "object": {"id": "cus_9"}, "previous_attributes": before}}
+            with mock.patch.object(main.stripe.Webhook, "construct_event", return_value=event), \
+                 mock.patch.object(billing, "use_new_card") as used:
+                r = TestClient(store).post("/stripe/webhook", content=b"{}",
+                                           headers={"stripe-signature": "x"})
+                self.assertEqual(r.status_code, 200, r.text)
+            return [c.args for c in used.call_args_list]
+        self.assertEqual(tell({"invoice_settings": {"default_payment_method": None}}), [("sub_9",)])
+        self.assertEqual(tell({"email": "old@example.com"}), [])
+
+
+class WhatTheReviewFound(Base):
+    def test_two_fulfillments_of_a_kept_studio_make_one(self):
+        """The insert that loses the race happened outside the `try`."""
+        ws = self.trial()
+        real, raced, sid = trials.keepable, [], f"cs_{uuid.uuid4().hex}"
+
+        def keepable(*a):
+            kept = real(*a)
+            if not raced:   # the other door gets there first
+                raced.append(1)
+                self.pay(ws, sid=sid)
+            return kept
+        with mock.patch.object(trials, "keepable", keepable):
+            self.pay(ws, sid=sid)
+        self.assertEqual(self.row(ws).purchase, "PAID")
+
+    def test_a_download_is_nothing_to_wait_for(self):
+        with db.session() as s:
+            s.add(db.Purchase(kind="download", tier="", email=self.email, status="PAID",
+                              stripe_session_id=f"cs_{uuid.uuid4().hex}"))
+            s.commit()
+        self.assertEqual(self.client(self.email).get("/account/status").json()["pending"], 0)
+
+    def test_a_taken_name_is_still_there_on_the_order_page(self):
+        self.studio(sub="sub_n", ws="PENDING", subdomain="amber-anvil", url="", railway_url="")
+        with db.session() as s:
+            p = s.scalar(select(db.Purchase).where(db.Purchase.stripe_subscription_id == "sub_n"))
+            main._detach_loaded(s, p)
+        with mock.patch.object(main.stripe.checkout.Session, "retrieve",
+                               return_value=types.SimpleNamespace(payment_status="paid")), \
+             mock.patch.object(main, "_fulfill", return_value=p), \
+             mock.patch.object(main, "_after_buying"):
+            page = TestClient(store).get("/success?session_id=cs_x&name_error=taken&claim=North+Ridge").text
+        self.assertIn("north-ridge is taken", page)
 
 
 class StripesOwnPages(Base):

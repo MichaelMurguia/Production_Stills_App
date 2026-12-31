@@ -65,6 +65,10 @@ class Stopped(Exception):
     pass
 
 
+class ReadFirst(Exception):
+    """The script here has not been read, so there is nothing true to build."""
+
+
 def _path():
     return paths.DATA / "world_build.json"
 
@@ -142,8 +146,14 @@ def start(rerun: bool = False) -> dict:
     user may change things on the production design page and re-run it
     until they are happy"). It runs whether or not this draft was built,
     keeps everything they changed, fills whatever is missing, and
-    re-renders the thumbnails their changes left out of date."""
+    re-renders the thumbnails their changes left out of date.
+
+    Refused while the read is of an earlier draft (user 2026-12-31): the
+    account would be charged for pictures of a script that was replaced."""
     slug = paths.ACTIVE_PROJECT
+    if store.read_is_older():
+        raise ReadFirst("Your new draft hasn’t been read yet. Read it first, "
+                        "then the world is built from it.")
     with _lock:   # status() takes this lock too, so it is read after
         t = _running.get(slug)
         due = needed() or (rerun and has_read())

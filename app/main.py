@@ -274,6 +274,21 @@ def _said(e: backup.BackupError) -> HTTPException:
     return HTTPException({backup.NoRoom: 507, backup.Busy: 409}.get(type(e), 422), str(e))
 
 
+class _Sent(StreamingResponse):
+    """Calls `over` however the sending ends. The body cannot do it itself: a
+    page that goes away before the first byte never starts the body."""
+
+    def __init__(self, over, *a, **kw):
+        super().__init__(*a, **kw)
+        self._over = over
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._over()
+
+
 @app.get("/api/projects/backup")
 def api_backup_project(request: Request, slug: str = "", run: str = "") -> Response:
     """One zip of one production: screenplay, bible, references, breakdowns,
@@ -287,21 +302,20 @@ def api_backup_project(request: Request, slug: str = "", run: str = "") -> Respo
         raise _err(e)
     except backup.BackupError as e:
         raise _said(e)
-    size = at.stat().st_size
+    size, f, out = at.stat().st_size, at.open("rb"), 0
 
     async def body():
-        out = 0
-        f = at.open("rb")
-        try:
-            while chunk := await run_in_threadpool(f.read, 1 << 20):
-                if await request.is_disconnected():
-                    break
-                yield chunk
-                out += len(chunk)
-        finally:
-            f.close()
-            backup.sent(slug, at, out == size, run)
-    return StreamingResponse(body(), media_type="application/zip", headers={
+        nonlocal out
+        while chunk := await run_in_threadpool(f.read, 1 << 20):
+            if await request.is_disconnected():
+                break
+            yield chunk
+            out += len(chunk)
+
+    def over():
+        f.close()
+        backup.sent(slug, at, out == size, run)
+    return _Sent(over, body(), media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="{filename}"',
         "Content-Length": str(size), "Cache-Control": "no-store"})
 
@@ -3126,7 +3140,10 @@ def api_world_build(body: dict = Body(default={})) -> dict:
     built. Idempotent — the screen calls it on arrival. `{"rerun": true}`
     is the Re-run production design button: it runs again on purpose."""
     from . import world_build
-    return world_build.start(rerun=bool((body or {}).get("rerun")))
+    try:
+        return world_build.start(rerun=bool((body or {}).get("rerun")))
+    except world_build.ReadFirst as e:
+        raise HTTPException(409, str(e))
 
 
 # One question per anchor, plus the three no anchor can hold (user ruling

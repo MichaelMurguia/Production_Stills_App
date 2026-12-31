@@ -14,6 +14,7 @@ import io
 import json
 import re
 import shutil
+import time
 import uuid
 import zipfile
 import zlib
@@ -151,11 +152,21 @@ def sent(slug: str, at: Path, whole: bool, run: str = "") -> None:
         _RUNS[run].update(state="done" if whole else "stopped", pct=100)
 
 
+HELD_FOR = 6 * 3600
+
+
 def hold(file) -> str:
     """Keep an uploaded backup on disk while its window is open, and answer
     with what to call it. Never read whole into memory."""
     token = uuid.uuid4().hex
     at = _transfer(f"upload-{token}.zip")
+    # One whose page went away without saying so.
+    for old in at.parent.glob("upload-*.zip"):
+        try:
+            if time.time() - old.stat().st_mtime > HELD_FOR:
+                old.unlink()
+        except OSError:   # in use, or gone already
+            pass
     try:
         with at.open("wb") as out:
             shutil.copyfileobj(file, out, 1 << 20)
@@ -233,29 +244,35 @@ def _require_space(need: int) -> None:
                      f"{storage.human(need)} and {storage.human(free)} is free.")
 
 
-def rendering(slug: str) -> bool:
-    """Is a picture being made in this production now? Asked of what already
-    tracks each kind of render."""
+def rendering(slug: str) -> str:
+    """What is being made in this production now: "takes", "read" for its
+    screenplay, or "". Asked of what already tracks each kind."""
     from . import (language_previews, locations, look_tests, scene_images,
-                   world_build)
+                   the_read, world_build)
     with paths.pinned(slug):
+        if the_read.running(slug):
+            return "read"
         here = str(paths.DATA)
         build = world_build._running.get(slug)
-        return bool(
+        return "takes" if (
             store.drawing()
             or (build and build.is_alive())
             or look_tests._drawing()
             or any(k[0] == here for k in list(locations._running))
             or any(k[0] == here for k in list(language_previews._busy))
             or any(k[0] == str(paths.SCENE_IMAGES_DIR)
-                   for k in list(scene_images._running)))
+                   for k in list(scene_images._running))) else ""
 
 
 def _refuse_while_rendering(slug: str) -> None:
     """A picture that lands after the swap would be filed in the imported
-    work, under a number that work may already use."""
-    if rendering(slug):
+    work, under a number that work may already use. A read would be saved
+    over the imported one."""
+    doing = rendering(slug)
+    if doing:
         name = paths._project_name(_project_base(slug), slug or "This production")
+        if doing == "read":
+            raise Busy(f"{name} is reading its screenplay. Wait for it to finish, then try again.")
         raise Busy(f"{name} is making takes. Wait for them to finish, then try again.")
 
 

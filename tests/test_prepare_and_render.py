@@ -110,8 +110,9 @@ class TheWayBetween(unittest.TestCase):
 
 class SaveAndRender(unittest.TestCase):
     def test_it_goes_only_after_the_save_landed(self):
-        save = SHEET[SHEET.index("const save = async (then, tries = 0) => {"):]
-        done, failed = save[:save.index("finally")].split("catch (err)")
+        save = SHEET[SHEET.index("const save = async then => {"):]
+        # The first catch is the retry of a save somebody else beat.
+        done, failed = save[:save.index("finally")].rsplit("catch (err)", 1)
         self.assertLess(done.index("await putSheet"), done.index("then?.()"))
         self.assertNotIn("quit();\n      then", failed)
 

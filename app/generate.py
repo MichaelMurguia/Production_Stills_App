@@ -11,6 +11,7 @@ import re
 import shutil
 import threading
 import time
+import urllib.error
 import uuid
 from pathlib import Path
 
@@ -853,7 +854,11 @@ def test_connection(provider: str = DEFAULT_PROVIDER, key: str = "") -> dict:
         return {"ok": True, "provider": "anthropic", "model": model}
     if provider == "fal" and key:
         from . import connectors as cx
-        cx.fal_probe(key)
+        try:
+            cx.fal_probe(key)
+        except urllib.error.HTTPError as e:
+            # fal says 403 where the others say 401.
+            raise KeyRefused(f"fal.ai refused the key ({e.code})") from e
         return {"ok": True, "provider": "fal", "model": "fal.ai"}
     # A key is proved by its account, whichever models that account offers.
     if provider != "openai" and provider not in all_providers():

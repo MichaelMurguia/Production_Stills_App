@@ -221,7 +221,7 @@ def shelf(open_only: bool = False) -> list[dict]:
             try:
                 r["making"] = backup.rendering(p["slug"])
             except Exception:
-                r["making"] = False
+                r["making"] = ""
         meta = backup._read_project_meta(paths._project_base(p["slug"]))
         r["opened_at"] = when.get(p["slug"]) or max(
             str(meta.get("restored_at") or ""), str(meta.get("created_at") or ""))

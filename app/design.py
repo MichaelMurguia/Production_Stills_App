@@ -396,8 +396,7 @@ def page() -> dict:
         "loose_swatches": [s for k, v in palette.items()
                            if k not in {_cf(w["language"]) for w in ws if w["language"]} for s in v],
         "has_read": bool(a), "script": {k: script.get(k, "") for k in ("file", "sha256")},
-        "older_read": bool(a.get("screenplay_sha256") and script)
-        and a["screenplay_sha256"] != script.get("sha256", ""),
+        "older_read": store.read_is_older(),
         "bible": {"saved": paths.BIBLE.exists(),
                   "rev": int(store.load_app_state().get("bible_rev", 0))}}
 

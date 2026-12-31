@@ -92,8 +92,9 @@ def subscription(sub_id: str) -> dict | None:
         print(f"[billing] {sub_id}: {e}", flush=True)
         return None
     item = get(sub, "items", "data", 0)
-    pm = (get(sub, "customer", "invoice_settings", "default_payment_method")
-          or get(sub, "default_payment_method"))
+    # The subscription's own card is the one Stripe charges.
+    pm = (get(sub, "default_payment_method")
+          or get(sub, "customer", "invoice_settings", "default_payment_method"))
     brand, last4 = get(pm, "card", "brand", default=""), get(pm, "card", "last4", default="")
     names = {"amex": "American Express", "jcb": "JCB", "unionpay": "UnionPay"}
     failed = get(sub, "status") in FAILED

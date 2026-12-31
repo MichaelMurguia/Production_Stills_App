@@ -37,8 +37,8 @@ const pzPlacePic = l => l.picture ? `/api/references/${l.picture}/image?size=md`
 const pzImg = (src, alt = "") => `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`;
 const pzB = (a, t, { v = "", c = "", off = false, label = "" } = {}) =>
   `<button type="button" class="pz-b${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}${off ? " disabled" : ""}>${esc(t)}</button>`;
-const pzT = (a, t, { v = "", c = "", label = "" } = {}) =>
-  `<button type="button" class="pz-t${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}>${esc(t)}</button>`;
+const pzT = (a, t, { v = "", c = "", label = "", off = false } = {}) =>
+  `<button type="button" class="pz-t${c ? " " + c : ""}" data-a="${a}" data-v="${esc(v)}"${label ? ` aria-label="${esc(label)}"` : ""}${off ? " disabled" : ""}>${esc(t)}</button>`;
 const PZ_STAR = `<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M9 1.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L9 13.3l-4.6 2.5.9-5.2L1.5 7l5.2-.7z"/></svg>`;
 // The empty place in a row of pictures: press it to add your own.
 const pzPlus = (a, v, wide) => `<button type="button" class="pz-plus${wide ? " wide" : ""}" data-a="${a}" data-v="${esc(v)}" aria-label="Add pictures"><svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4v20M4 14h20"/></svg></button>`;
@@ -249,7 +249,8 @@ function pzLeft() {
     model: () => t.off ? ["Keys are off on this server", "Start it with .\\dev.bat --keys to use them", "Open Settings", "settings"]
       : [(t.needs && pz.d.capability[t.needs === "text" ? "narrative" : "image"].why) || "No model is connected",
          t.needs && !/connected$/.test(pz.d.capability[t.needs === "text" ? "narrative" : "image"].why) ? "Nothing new can be made until this is fixed" : "Nothing new can be made until one is", "Open Settings", "settings"],
-    build: () => ["The world isn’t finished", t.why || "It stopped part way. What it made is kept", "Finish it", "finish"],
+    build: () => pz.d.older_read ? ["Your new draft hasn’t been read", "The world is finished from it. What’s made already is kept", "Read this draft", "reread"]
+      : ["The world isn’t finished", t.why || "It stopped part way. What it made is kept", "Finish it", "finish"],
     choose: () => { const p = people(t.ids); return [`${who(p)} ${p.length === 1 ? "has a picture" : "have pictures"} to choose from`,
       "Nothing uses one until you choose", "Choose", "walk", p.map(c => c.id).join(" ")]; },
     cast: () => { const p = people(t.ids), s = p.length && pzShort(p[0]); return !p.length ? null
@@ -287,7 +288,7 @@ function pzOverview() {
     ${sec("cast", "Cast", d.cast.length, `<div class="pz-g6">${d.cast.map(c => pzPersonCard(c)).join("")}</div>`)}
     ${sec("locations", "Locations", d.places.locations.length, `<div class="pz-g4">${places.map(l => `<button type="button" class="pz-c" data-a="place" data-v="${l.id}">${
       pzPic(pzPlacePic(l))}<b>${esc(l.name)}</b><small>${pzPlural(l.scenes, "scene")}${l.set_up ? "" : ", not set up yet"}</small></button>`).join("")}</div>`)}
-    <div class="pz-ac pz-end">${pzT("rerun", "Re-run production design")}${pzT("reread", "Read the script again")}${d.older_read ? `<span class="pz-dim">This was read from an older draft</span>` : ""}</div></div>`;
+    <div class="pz-ac pz-end">${pzT("rerun", "Re-run production design", { off: d.older_read })}${pzT("reread", d.older_read ? "Read this draft" : "Read the script again")}${d.older_read ? `<span class="pz-dim">Your new draft hasn’t been read. Read it before you re-run</span>` : ""}</div></div>`;
 }
 
 /* The user agrees to the look, and to the worlds, before a scene is broken
@@ -1296,14 +1297,16 @@ const pzActions = {
     pz.busy.build = true;
     try {
       await api("/api/wizard/interview", { method: "PUT", json: { period, place } });
-      // The read starts the build itself when it is in.
-      if (pz.d.has_read) await api("/api/world/build", { method: "POST" }); else await startRead();
+      // The read starts the build itself when it is in. One of an earlier
+      // draft is not built from: this draft is read first.
+      if (pz.d.has_read && !pz.d.older_read) await api("/api/world/build", { method: "POST" }); else await startRead();
     } catch (err) { pzOops(err); }
     pz.busy.build = false;
     await pzRefresh();
   },
   finish: () => !pz.d.story.stated ? pzTimeWindow() : pzDo(() => api("/api/world/build", { method: "POST" })),
   rerun: async () => {
+    if (pz.d.older_read) return problem("Read your new draft first", "The world is built from what was read.", [{ t: "Read this draft", go: () => pzActions.reread() }]);
     const stop = pzStop("narrative", { bible: false }) || pzStop("image", { bible: false });
     if (stop) return problem("This can’t start yet", stop.t);
     if (!pz.d.story.stated) return pzTimeWindow();

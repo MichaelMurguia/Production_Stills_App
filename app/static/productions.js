@@ -114,13 +114,16 @@ const prCareIn = (p, act = "Back up") => { const c = prCare(p); return `<span cl
 const prCareHtml = p => `<span class="pr-care" data-care="${esc(p.slug)}">${prCareIn(p)}</span>`;
 const prCareAgain = () => $$("[data-care]").forEach(el => { const p = prOf(el.dataset.care); if (p) el.innerHTML = prCareIn(p, el.dataset.act); });
 
+const prDoing = p => p.making === "read" ? ["It is reading its screenplay", `${p.name} is reading its screenplay. Wait for it to finish, then try again.`]
+  : ["It is making takes", `${p.name} is making takes. Wait for them to finish, then try again.`];
+
 function prMore(p) {
   const on = pr.more === p.slug + "\n", size = pr.st?.productions?.[p.slug];
   const item = (a, t, sub = "", off = false) => `<button type="button" role="menuitem" data-a="${a}" data-v="${esc(p.slug)}"${off ? " disabled" : ""}>${t}${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
   const making = pr.run?.slug === p.slug || !!pr.busy[p.slug];
   return `<span class="pr-mw"><button type="button" class="pz-b" aria-haspopup="menu" aria-expanded="${on}" aria-label="More for ${esc(p.name)}" data-a="more" data-v="${esc(p.slug)}">More</button>${on ? `<span class="pr-mn" role="menu">${item("name", "Rename")}${
     p.pictures ? item("cover", "Choose a cover") : ""}${p.error ? "" : item("copy", "Make a copy", size ? `Takes ${prGB(size)}` : "", making)}${
-    item("delete", "Delete", p.active ? "Open another production first" : p.making ? "It is making takes" : making ? "Wait for it to finish" : "", p.active || p.making || making)}</span>` : ""}</span>`;
+    item("delete", "Delete", p.active ? "Open another production first" : p.making ? prDoing(p)[0] : making ? "Wait for it to finish" : "", p.active || p.making || making)}</span>` : ""}</span>`;
 }
 
 function prStorage() {
@@ -355,6 +358,9 @@ function prClear(what) {
    changes until the button that says what it will do. */
 async function prBackupWindow(target = null) {
   if (!pr.d && !pr.first) try { pr.d = await api("/api/projects/summary"); } catch { /* it can still be added */ }
+  // Leaving the page is closing the window. The server cannot tell by itself.
+  const gone = e => { if (!e.persisted && !busy && info?.token) navigator.sendBeacon("/api/projects/import/forget", new Blob([JSON.stringify({ token: info.token })], { type: "application/json" })); };
+  addEventListener("pagehide", gone);
   let info = null, busy = false, stop = null, how = target == null ? "add" : "swap", which = target;
   const list = pr.first ? [] : pr.d?.projects || [];
   await pzWindow("backup", "Open a backup", `${prHead("Open a backup")}<div class="pz-wb"></div><div class="pz-wf" hidden></div>`, (box, close) => {
@@ -403,7 +409,7 @@ async function prBackupWindow(target = null) {
     const sync = (bad = "") => {
       const swap = how === "swap", p = swap && which != null ? list.find(x => x.slug === which) : null, sel = $("select", body), go = $("[data-f=go]", foot), say = $("p", foot);
       if (sel) sel.hidden = !swap;
-      const wait = p?.making ? `${p.name} is making takes. Wait for them to finish, then try again.` : "";
+      const wait = p?.making ? prDoing(p)[1] : "";
       say.textContent = busy ? "" : bad || wait || (swap && !p ? "Choose which one to replace." : "");
       say.classList.toggle("bad", !!bad && !busy);
       go.textContent = busy ? swap ? "Replacing" : "Adding" : swap ? p ? `Replace ${p.name}` : "Replace" : "Add it";
@@ -429,6 +435,7 @@ async function prBackupWindow(target = null) {
     drop();
   }, { mayClose: () => !busy, ...prHome });
   const forget = () => { if (info?.token) prPost("/api/projects/import/forget", { token: info.token }).catch(() => {}); info = null; };
+  removeEventListener("pagehide", gone);
   stop?.abort();
   forget();
 }

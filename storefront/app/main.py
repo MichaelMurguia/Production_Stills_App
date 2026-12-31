@@ -452,13 +452,14 @@ def _fulfill(checkout_session) -> db.Purchase:
         s.add(purchase)
         if kind == "download":
             purchase.license = db.License()
-        if kept:
-            # One transaction: there is no moment when the trial still owns
-            # the studio, or when nobody does.
-            s.flush()
-            kept.purchase.status = "CONVERTED"
-            kept.purchase_id = purchase.id
         try:
+            if kept:
+                # One transaction: there is no moment when the trial still
+                # owns the studio, or when nobody does. The flush inserts the
+                # purchase, so it can lose the race below too.
+                s.flush()
+                kept.purchase.status = "CONVERTED"
+                kept.purchase_id = purchase.id
             s.commit()
         except IntegrityError:
             # Webhook and /success fulfilled the same session at once; the
@@ -502,7 +503,7 @@ def _detach_loaded(s, *purchases: db.Purchase) -> None:
 
 @app.get("/success")
 def success(request: Request, background: BackgroundTasks, session_id: str = "",
-            name_error: str = ""):
+            name_error: str = "", claim: str = ""):
     if not session_id:
         return RedirectResponse("/")
     try:
@@ -523,7 +524,7 @@ def success(request: Request, background: BackgroundTasks, session_id: str = "",
     # order link opens what it bought, without the card or the receipts.
     return _account_html(request, [purchase], mine=False, notice=bought,
                          email=purchase.email, session_id=session_id,
-                         name_error=name_error)
+                         name_error=name_error, claim=claim)
 
 
 @app.get("/account/status")
@@ -548,7 +549,8 @@ def account_status(request: Request):
         for purchase in s.scalars(select(db.Purchase).where(
                 db.Purchase.email == email)):
             ws = purchase.workspace
-            if purchase.status != "PAID":
+            # A download has no studio, so there is nothing to wait for.
+            if purchase.status != "PAID" or purchase.kind != "cloud":
                 continue
             state = (ws.status if ws else "PENDING") or "PENDING"
             if state == "ACTIVE":
@@ -1400,6 +1402,8 @@ STORAGE_REFUSING = 350 * 1024 * 1024
 STORAGE_TIGHT = 1024 * 1024 * 1024
 _storage_cache: dict[str, tuple[float, list]] = {}
 _STORAGE_TTL = 30.0
+_KINDS = {"boards": "Takes and boards", "rejected": "Rejected takes",
+          "kept": "Replaced productions", "rest": "Everything else"}
 
 
 async def _ask_storage(client, ws) -> dict:
@@ -1430,7 +1434,11 @@ async def _ask_storage(client, ws) -> dict:
         # a different fact from silence, and a different thing to go and do.
         row["state"] = "CANNOT MEASURE"
         return row
+    # What takes the most room. Older builds sent a list, largest first.
     top = (d.get("breakdown") or [{}])[0]
+    if d.get("kinds"):
+        kind, size = max(d["kinds"].items(), key=lambda kv: int(kv[1] or 0))
+        top = {"kind": _KINDS.get(kind, kind), "bytes": size}
     row.update({
         "free": free, "total": total,
         "used_pct": round((total - free) / total * 100),
@@ -1727,6 +1735,20 @@ def _admin_back(token: str, msg: str) -> str:
     return f"/admin?ok={quote(msg)}" + (f"&token={quote(token)}" if token else "")
 
 
+def _handle_new_card(customer_id: str) -> None:
+    """Charge the customer's new card for each subscription they still have."""
+    with db.session() as s:
+        subs = list(s.scalars(select(db.Purchase.stripe_subscription_id).where(
+            db.Purchase.stripe_customer_id == customer_id,
+            db.Purchase.stripe_subscription_id != "",
+            db.Purchase.status == "PAID"))) if customer_id else []
+    for sub_id in subs:
+        try:
+            billing.use_new_card(sub_id)
+        except stripe.StripeError as e:
+            print(f"[billing] new card for {sub_id}: {e}", flush=True)
+
+
 def _handle_subscription_updated(obj) -> dict | None:
     """Keep our copy of a subscription honest: a card trial's window, and
     whether the last payment went through.
@@ -1883,6 +1905,13 @@ async def stripe_webhook(request: Request, background: BackgroundTasks):
                                          event["data"]["object"])
         if failed:
             background.add_task(letters.payment_failed, **failed)
+    elif event["type"] == "customer.updated":
+        # Only when the card itself changed. Someone who changes it at Stripe
+        # and closes the page never comes back through /card/done.
+        before = _sget(event["data"], "previous_attributes")
+        if _sget(_sget(before, "invoice_settings"), "default_payment_method",
+                 "none") != "none":
+            await run_in_threadpool(_handle_new_card, event["data"]["object"]["id"])
     elif event["type"] == "customer.subscription.deleted":
         sub_id = event["data"]["object"]["id"]
         with db.session() as s:

@@ -1443,7 +1443,7 @@ function openPanelDetails(b, panelId) {
   };
   const leave = then => { if (dirty()) { unsaved(then); return; } quit(); then?.(); };
 
-  const save = async (then, tries = 0) => {
+  const save = async then => {
     addExclusions();
     read();
     if (busy) return;
@@ -1451,18 +1451,19 @@ function openPanelDetails(b, panelId) {
     if (p.design_languages && !p.design_languages.length) delete p.design_languages;
     if (!p.environment) delete p.environment;
     try {
-      if (stale && !(await joinNewer())) { if (box.isConnected) draw(true); return; }
-      await putSheet(b, () => withPanel(b, d));
+      for (let tries = 0; ; tries++) {
+        if (stale && !(await joinNewer())) { if (box.isConnected) draw(true); return; }
+        try { await putSheet(b, () => withPanel(b, d)); break; } catch (err) {
+          if (err.status !== 409 || tries >= 3) throw err;
+          stale = true;
+        }
+      }
       markPanel(b.id, pid);
       await rereadSheet(b);
       quit();
       then?.();
     } catch (err) {
       busy = false;
-      if (err.status === 409 && tries < 3) {
-        stale = true;
-        return save(then, tries + 1);
-      }
       bad = err.offline ? "The app isn’t answering. What you typed is still here." : err.message;
       drawFoot();
       $("[data-f=save]", box)?.focus();

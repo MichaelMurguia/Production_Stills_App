@@ -293,7 +293,9 @@ render-engine keys and is a different concern entirely).
   `checkout.session.completed` (fulfill),
   `customer.subscription.deleted` (mark purchase CANCELED), and
   `customer.subscription.updated` (a card trial's date and its conversion —
-  and a failed or recovered payment; see the Trials section).
+  and a failed or recovered payment; see the Trials section), and
+  `customer.updated` (a card changed on Stripe's page by someone who never
+  came back from it: their subscription is moved to the new card).
   `charge.refunded` / `charge.dispute.created` are also handled if
   subscribed.
 - **Fulfillment is idempotent on `stripe_session_id`** — both the webhook and

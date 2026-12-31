@@ -24,10 +24,10 @@ the fix. Tests never touch a real install: `app.paths` is redirected to a
 temp home and external services are faked.
 
 
-**2661 tests** across 189 files.
+**2678 tests** across 190 files.
 
 
-## Product app — 2372 tests in 166 files
+## Product app — 2383 tests in 167 files
 
 | File | Tests | What it holds |
 |---|---:|---|
@@ -133,6 +133,7 @@ temp home and external services are faked.
 | `test_prompt_download.py` | 1 | The compiled-prompt download (user 2026-08-06). |
 | `test_prompt_edit.py` | 2 | Step 05's verb says "Read & edit" and both halves have to be true (user-caught 2026-08-16: "there is a 'Read and Edit' button on the prompt, but I can |
 | `test_prompt_limit.py` | 10 | C9: a prompt an engine cannot take is refused before the spend. |
+| `test_read_first.py` | 11 | What the code review of 2026-12-31 found: a build from an earlier draft, a read nobody else could see, and work that ended without anyone being told. |
 | `test_reference_page.py` | 17 | The Reference page (2026-12-30): one thing is all its pictures, what shots match is one setting for them, and what the page says is what a take gets. |
 | `test_reference_roles.py` | 6 | Reference role jurisdiction — what each role tells the model it controls. |
 | `test_rejection_notes.py` | 9 | Rejection notes survive their takes (user ruling 2026-08-13). |
@@ -199,14 +200,14 @@ temp home and external services are faked.
 | `test_worlds.py` | 13 | A world is a design language and its environments, linked and never merged. |
 
 
-## Storefront — 289 tests in 23 files
+## Storefront — 295 tests in 23 files
 
 | File | Tests | What it holds |
 |---|---:|---|
 | `test_account_keeps_its_promise.py` | 8 | Regression, user-hit 2026-08-22 on the live site. |
-| `test_account_page.py` | 27 | The account pages (Website: account pages, 2026-12-30), where money and work meet: a trial that subscribes keeps its studio, a declined card is said o |
+| `test_account_page.py` | 32 | The account pages (Website: account pages, 2026-12-30), where money and work meet: a trial that subscribes keeps its studio, a declined card is said o |
 | `test_accounts.py` | 14 | Account lifecycle: magic links are single-use and uniform, sessions come from signed cookies, the account page lists the email's purchases, Google rou |
-| `test_admin_storage.py` | 23 | Fleet storage on the admin page (user 2026-08-07). |
+| `test_admin_storage.py` | 24 | Fleet storage on the admin page (user 2026-08-07). |
 | `test_audit_fixes.py` | 14 | Regression tests for the 2026-08-02 storefront audit batch: unpaid sessions never fulfill, refunds close the door, canceled services are never abandon |
 | `test_cancellation.py` | 18 | Canceling offers the work first, then deletes at once. |
 | `test_clock.py` | 13 | The clock: a lapsed trial ends and a failed build is retried without anyone visiting the store, and a healthy studio is never touched by it. |

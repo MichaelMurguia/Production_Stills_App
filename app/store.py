@@ -290,6 +290,18 @@ def save_wizard_analysis(analysis: dict) -> None:
     _atomic_write_json(paths.WIZARD_ANALYSIS, analysis)
 
 
+def read_is_older() -> bool:
+    """The last read was of an earlier draft than the script here now. The
+    one answer: the pages show it, and a build is refused on it."""
+    a, sp = load_wizard_analysis() or {}, load_app_state().get("screenplay") or {}
+    if not (a and sp):
+        return False
+    read_of = str(a.get("screenplay_sha256") or "")
+    # A read before 2026-08-31 names only the file.
+    return (read_of != sp.get("sha256") if read_of
+            else bool(a.get("screenplay")) and a["screenplay"] != sp.get("file"))
+
+
 # ---------------------------------------------------------------- screenplay
 
 _EXTRACTED_NAME = "_extracted.txt"

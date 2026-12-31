@@ -47,8 +47,8 @@ def who(provider: str) -> dict:
     return {"name": name, "account": account}
 
 
-def running() -> bool:
-    slug = paths.ACTIVE_PROJECT
+def running(slug: str | None = None) -> bool:
+    slug = paths.ACTIVE_PROJECT if slug is None else slug
     with _lock:
         t = _running.get(slug)
         return bool(t and t.is_alive())
@@ -58,11 +58,16 @@ def status() -> dict:
     """{state: idle|running|done|failed, elapsed, engine, error}. The time
     is counted here, so a reload does not start it again."""
     rec = store._read_json(_path(), {}) or {}
+    alive = running()
+    if rec.get("state") == "running" and not alive:
+        # It may have ended since that was read. How it ended is written
+        # before its thread goes, so asked again now the record is final.
+        rec = store._read_json(_path(), {}) or {}
     out = {"state": rec.get("state") or "idle", "sha": rec.get("sha", ""),
            "engine": who(rec.get("provider") or generate.narrative_default()),
            "error": rec.get("error"), "elapsed": 0.0}
     if out["state"] == "running":
-        if running():
+        if alive:
             began = dt.datetime.fromisoformat(rec["started_at"])
             out["elapsed"] = max(0.0, (dt.datetime.now(dt.timezone.utc) - began).total_seconds())
         else:
@@ -168,7 +173,7 @@ def about() -> dict:
     state = store.load_app_state()
     sp, a = state.get("screenplay") or {}, store.load_wizard_analysis() or {}
     now, cap = status(), generate.capability()
-    said, read_of = store.interview_answers(), str(a.get("screenplay_sha256") or "")
+    said = store.interview_answers()
 
     def known(k: str) -> str:
         guess = str(a.get(k) or "").strip()
@@ -180,9 +185,7 @@ def about() -> dict:
         "read": now, "has_read": bool(a),
         "ask": bool(sp) and not a and now["state"] in ("idle", "done")
         and not store.list_specs() and not bible.load_text().strip(),
-        # A read before 2026-08-31 names only the file.
-        "older": bool(a and sp) and (read_of != sp.get("sha256") if read_of
-                                     else bool(a.get("screenplay")) and a["screenplay"] != sp.get("file")),
+        "older": store.read_is_older(),
         "when": known("period"), "where": known("place"),
         "gone": len(insights.gone_quotes()), "docs": len(story_refs.items()),
         "can_read": cap["narrative"]["usable"], "can_add": cap["any_credential"],

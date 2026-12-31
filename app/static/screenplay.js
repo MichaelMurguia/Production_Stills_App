@@ -335,11 +335,20 @@ function readWatch(now = null, { say = "" } = {}) {
     updateBand();
     if (r.state === "failed") {
       if (there) { await sySync(false); syDraw(); syGo(sy.cur); }
-      else problem("The read stopped", r.error || "", [{ t: "Open Screenplay", go: () => showView("screenplay") }]);
+      else { const [h, t, raw] = syStopped(r.error); problem(h, t, [{ t: "Open Screenplay", go: () => showView("screenplay") }], raw); }
     } else if (said) say(said);
     if (activeView === "wizard") pzRefresh();
   };
   _reading = setTimeout(ask, 2000);
+}
+/* Why a read stopped, for every page that says so: [heading, text, the raw words]. */
+function syStopped(e) {
+  const safe = "Your screenplay is here and safe.", stop = `The read stopped. ${safe}`;
+  const [h, t] = { key: ["The key was refused", stop],
+    credit: ["Your account has no credit left", `${stop} Add credit, then try again.`],
+    busy: ["The read stopped because the service is busy", `${safe} Wait a few minutes, then try again.`],
+  }[e?.kind] || ["The read stopped", safe];
+  return [h, t, e?.said || ""];
 }
 async function startRead(say = "") {
   const r = await api("/api/read", { method: "POST" });
@@ -390,16 +399,13 @@ const syTag = i => {
 /* One bar at most: a read that failed, lines that are gone, Production
    Design, then a draft nobody has read. */
 function syNote() {
-  const s = sy.s, r = s.read, g = sy.d.gate, safe = "The read stopped. Your screenplay is here and safe.";
+  const s = sy.s, r = s.read, g = sy.d.gate;
   const bar = (c, t, d, buttons, raw = "") => `<section class="sy-nt${c}" role="status"><div><b>${esc(t)}</b><p>${esc(d)}</p></div>${buttons}${
     raw ? `<details><summary>Show the error</summary>${esc(raw)}</details>` : ""}</section>`;
   const again = c => c ? syB("again", "Try again", { c }) : syT("again", "Try again");
   if (r.state === "failed") {
-    const k = r.error?.kind, raw = r.error?.said || "";
-    if (k === "key") return bar(" bad", "The key was refused", safe, syB("settings", "Open Settings", { c: "main" }) + again(""), raw);
-    if (k === "credit") return bar(" bad", "Your account has no credit left", `${safe} Add credit, then try again.`, again("main"), raw);
-    if (k === "busy") return bar(" bad", "The read stopped because the service is busy", `Your screenplay is here and safe. Wait a few minutes, then try again.`, again("main"), raw);
-    return bar(" bad", "The read stopped", "Your screenplay is here and safe.", again("main"), raw);
+    const [h, t, raw] = syStopped(r.error);
+    return bar(" bad", h, t, r.error?.kind === "key" ? syB("settings", "Open Settings", { c: "main" }) + again("") : again("main"), raw);
   }
   // Once opened, the quiet link in the bar above carries it (syGoneLink):
   // this one would hide those below it until every line is settled.
